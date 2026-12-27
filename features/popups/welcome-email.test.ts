@@ -86,6 +86,12 @@ describe('the popup welcome email (POP-AUTO-102)', () => {
     expect(text).toContain('Unsubscribe: {% unsubscribe_url %}')
   })
 
+  it('ends with the footer the owner chose, instead of the plain line', () => {
+    const html = welcomeEmailHtml(email, '<p>Chosen {% unsubscribe %}</p>')
+    expect(html).toContain('<p>Chosen {% unsubscribe %}</p>')
+    expect(html).not.toContain('unsubscribe_url')
+  })
+
   it('says what the code gives, and what it is not valid on (POP-OFFER-202)', () => {
     const gift = {
       ...email,

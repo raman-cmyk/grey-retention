@@ -81,6 +81,7 @@ function view(over: Partial<SetupView> = {}): SetupView {
       confirmedSite: 'cedarlane.example',
       klaviyoWorking: false,
       offersSet: false,
+      footerChosen: false,
       following: 0,
       rivalsSkipped: false,
       finished: false
@@ -408,6 +409,7 @@ describe('FinishStep (UI-ONBe)', () => {
         siteReading: true,
         klaviyoWorking: true,
         offersSet: true,
+        footerChosen: true,
         following: 0,
         rivalsSkipped: true,
         finished: false

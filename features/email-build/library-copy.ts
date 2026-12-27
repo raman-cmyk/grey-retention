@@ -2,6 +2,7 @@ import { z } from 'zod'
 import type { Draft } from '@/features/assembly/assemble'
 import type { CatalogProduct } from '@/features/assembly/inputs'
 import type { BlockBrand } from '@/features/blocks/brand'
+import { footerChosenWhy } from '@/features/brand-footer/render'
 import type {
   SwapBrand,
   SwapPicture,
@@ -302,7 +303,8 @@ export const uploadCopiedShare = 0.5
 /** How many of a copy's sections were copied, of how many. */
 export const copiedCount = (sections: readonly CopiedSection[]) => ({
   copied: sections.filter((s) => s.result === 'copied').length,
-  total: sections.length
+  // The footer the owner chose is never a section that failed to copy.
+  total: sections.filter((s) => !s.reason?.includes(footerChosenWhy)).length
 })
 
 /** Pictures of an own design are kept as they are: what is written in them too. */
@@ -417,6 +419,7 @@ export function swapBrandOf(
     icons: [],
     radius: Number(/^(\d+)px$/.exec(brand.radius ?? '')?.[1] ?? 8),
     address: null,
+    ...(brand.footer ? { footer: brand.footer } : {}),
     ...(tokens ? { tokens } : {})
   }
 }

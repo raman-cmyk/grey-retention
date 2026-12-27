@@ -78,6 +78,8 @@ reset role;
 update public.workspace_connections set mode='fixture' where tenant_id='00000000-0000-4000-8000-000000000101' and provider='klaviyo';
 set local role authenticated;
 select lives_ok($$select public.set_max_discount('00000000-0000-4000-8000-000000000101',20,0)$$,'the owner sets a max discount');
+select is(pg_temp.todo('00000000-0000-4000-8000-000000000101'),'footer','then Footer');
+select lives_ok($$select public.set_brand_footer('00000000-0000-4000-8000-000000000101','simple')$$,'the owner chooses a footer');
 select is(pg_temp.todo('00000000-0000-4000-8000-000000000101'),'rivals','then Rivals');
 
 -- Staff, an admin and another workspace's owner set nothing.
@@ -141,6 +143,7 @@ select is(pg_temp.todo('00000000-0000-4000-8000-000000000102'),'brand','back to 
 select lives_ok($$select public.save_onboarding_step('00000000-0000-4000-8000-000000000102','brand','north-studio.example')$$,'the owner confirms website A again');
 select lives_ok($$select public.set_fixture_connection('00000000-0000-4000-8000-000000000102','klaviyo','connected')$$,'Klaviyo');
 select lives_ok($$select public.set_max_discount('00000000-0000-4000-8000-000000000102',10,0)$$,'a max discount');
+select lives_ok($$select public.set_brand_footer('00000000-0000-4000-8000-000000000102','logo')$$,'a footer');
 select lives_ok($$select public.subscribe_competitor('00000000-0000-4000-8000-000000000102','northwind.example')$$,'the owner follows a brand');
 select lives_ok($$select public.save_onboarding_step('00000000-0000-4000-8000-000000000102','finish')$$,'following one brand lets the owner finish');
 select ok((select rivals_skipped_at is null and finished_at is not null from public.onboarding_steps where tenant_id='00000000-0000-4000-8000-000000000102'),'finished without a skip');

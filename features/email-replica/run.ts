@@ -16,6 +16,7 @@ import {
 } from './contracts'
 import { readReplicaSource, type ReplicaSource } from './source'
 import { compileReplica, replicaIssues } from './compile'
+import { withoutFooter } from '@/features/brand-footer/render'
 import { emailLinks } from '@/features/release-qa/checks'
 import { replicaDraftMaxBytes, type ReplicaDesign } from './contracts'
 import { ZodError, type z } from 'zod'
@@ -376,7 +377,7 @@ export function checkCandidate(
     subject: output.subject,
     preview: output.preview,
     html,
-    links: emailLinks(html)
+    links: emailLinks(withoutFooter(html))
   }
   if (
     new TextEncoder().encode(JSON.stringify(design)).byteLength >

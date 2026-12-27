@@ -1,3 +1,4 @@
+import { brandFooterHtml } from '@/features/brand-footer/render'
 import type { BlockBrand } from '@/features/blocks/brand'
 import { footerHtml, klaviyoFooterTags } from '@/features/blocks/klaviyo-tags'
 import {
@@ -139,7 +140,9 @@ export function renderLetter(
     letter.offer ? p(escapeHtml(offerLine(letter.offer))) : '',
     p(signed.map((s) => escapeHtml(s)).join('<br>'), '24px 0 0'),
     hasPs ? p(html(ps(letter.ps!)), '24px 0 0') : '',
-    `<p style="margin:40px 0 0;font-size:12px;line-height:1.5;color:${footerGrey}">${footerHtml(mode, brand.name)}</p>`
+    brand.footer
+      ? `<div style="margin:40px 0 0">${brandFooterHtml(brand, brand.footer, mode)}</div>`
+      : `<p style="margin:40px 0 0;font-size:12px;line-height:1.5;color:${footerGrey}">${footerHtml(mode, brand.name)}</p>`
   ].join('')
   const page = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="x-apple-disable-message-reformatting"><meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark"><!--[if mso]><style>body,div,p{font-family:'Segoe UI',Arial,sans-serif !important}</style><![endif]--><title>${escapeHtml(letter.subject)}</title></head><body style="margin:0;padding:0">${pre}<div class="gr-letter" style="max-width:560px;padding:24px 16px;font-family:${letterFont};font-size:16px;line-height:1.5;text-align:left">${body}</div></body></html>`
 
