@@ -14,6 +14,8 @@ import { gmailClipBytes } from '@/features/release-qa/checks'
 const imgSrc = /(<img\b[^>]*?\ssrc\s*=\s*)(["'])(.*?)\2/gi
 /** An `<img>` whose src is not in quotes: neither moved nor checked otherwise. */
 const unquotedSrc = /<img\b[^>]*?\ssrc\s*=(?!\s*["'])/i
+/** An email with such a picture: its address is neither moved nor checked. */
+export const hasUnquotedSrc = (html: string) => unquotedSrc.test(html)
 const decode = (s: string) => s.replace(/&amp;/g, '&')
 const encode = (s: string) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;')
 
@@ -28,6 +30,19 @@ export function withImages(html: string, moved: Record<string, string>) {
     const to = moved[decode(src)]
     return to ? `${start}"${encode(to)}"` : all
   })
+}
+
+const backgroundUrl = /(url\(\s*)(["']?)(https:\/\/[^"'()\s]+)\2(\s*\))/gi
+/** The email with each moved background picture's address replaced too. */
+export function withBackgrounds(html: string, moved: Record<string, string>) {
+  return html.replace(
+    backgroundUrl,
+    (all, open: string, _q: string, src: string, close: string) => {
+      const to = moved[decode(src)]
+      // Written without quotes, so it fits a style in either kind of quote.
+      return to && !/[()'"\s\\]/.test(to) ? `${open}${encode(to)}${close}` : all
+    }
+  )
 }
 
 /** Pictures an email may have (each is imported into Klaviyo once). */

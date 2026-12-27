@@ -1,6 +1,6 @@
 # Plan: the first journey flow, "Left a cart"
 
-Status: **the screens of step 1 are built and in review (FLOW-101, 27 Dec 2026). Still open in step 1: which product fields a real store's Added to Cart event carries. Step 2 (the design job and the Build button) is built and in review (FLOW-102, 28 Dec 2026), behind `JOURNEY_BUILD=on`; the Klaviyo field names for the reader's product wait for that same real event. Steps 3 to 5 are not built.** Owner decisions behind it are in `docs/PROJECT_TODOS.md` (Flows by customer journey).
+Status: **the screens of step 1 are built and in review (FLOW-101, 27 Dec 2026). Step 2 (the design job and the Build button) is built and in review (FLOW-102, 28 Dec 2026), behind `JOURNEY_BUILD=on`. Step 3 (Save in Klaviyo as a draft) is built and in review (FLOW-103, 28 Dec 2026), behind `JOURNEY_SAVE=on` and the Klaviyo write lock; it has run only against a made-up Klaviyo in tests. Still to be proved in a real test account, with the owner's release of the write lock: that Klaviyo accepts this flow in one request (points 1 and 2 below) and which product fields a real Added to Cart event carries (point 4; GROS now reads them from the store's own newest events at save time and uses only the ones it finds). Steps 4 and 5 are not built.** Owner decisions behind it are in `docs/PROJECT_TODOS.md` (Flows by customer journey).
 
 ## Goal
 
