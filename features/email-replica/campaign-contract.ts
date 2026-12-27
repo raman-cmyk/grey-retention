@@ -185,6 +185,13 @@ export function canRetryCampaignGeneration(
     !Array.isArray(row.checkpoint.replica)
   )
 }
+/** Any saved Claude draft can be taken over by the owner, held or unfinished. */
+export const canAcceptClientDraft = (
+  row: Pick<ReferenceCampaign, 'state' | 'checkpoint' | 'draft'>
+) =>
+  row.checkpoint.referenceEngine === 'client_claude' &&
+  !!row.draft &&
+  (row.state === 'failed' || row.state === 'generating')
 export const campaignIsActive = (state: ReferenceCampaign['state']) =>
   !['ready', 'scheduled', 'failed', 'unknown'].includes(state)
 export function sendInstant(

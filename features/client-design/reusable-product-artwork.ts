@@ -254,7 +254,7 @@ export async function reuseProductArtwork(
       )
       .in('job_id', withAssets)
       .order('version', { ascending: false })
-      .limit(withAssets.length * 9)
+      .limit(1000)
     if (submissions.error)
       throw new Error('Earlier image reviews could not be checked.')
     const latest = new Map<string, Set<string>>()

@@ -7271,3 +7271,19 @@ Owner request (21 Dec 2026): "make sure these are continuously flowing to GROS" 
 - Verification run: focused history, mirror and campaign tests, lint, format and typecheck; the full suite and browser checks run in hosted CI.
 - Known issues: a scheduled campaign deleted in Klaviyo stays on the calendar until the weekly history read, because the merge keeps scheduled emails the mirror no longer has.
 - Next consumer: none.
+
+### 2026-12-28 — GROS-CLIENT-CLAUDE — Designs never get stuck
+
+- Status: review
+- Branch/worktree: `claude/brave-bardeen-bc9ny2`
+- Owner report: a HeavenTallow draft scoring 84/100 was held over a horizontal footer logo and straight badge text, and nothing in GROS could clear the hold. Owner decision: an email must come out every time.
+- A reference detail that email-safe HTML cannot reproduce no longer blocks approval. Low scores, layout, product, claim, price, offer and link checks still report issues.
+- Every submitted design is kept as a draft, also when a check fails or GROS cannot run its checks. `preview_design` keeps a working draft too.
+- Campaigns shows every open point on a held draft and a "Use this draft" button. "Open in Claude" stays available beside it.
+- A held or expired job can be claimed again by its ID, without the three-attempt limit. `get_pending_jobs` still stops offering a job after three attempts.
+- Changed contracts: new RPCs `accept_client_design` (owner) and `client_design_keep_draft` (service role); `client_design_claim` and `client_design_submit` replaced; design versions go to 99; larger draft and submission limits; campaign API op `accept`; playbook `2026-12-28.18`.
+- Migrations: `20261228090000_client_design_never_stuck.sql`.
+- Verification run: see the handoff message; full pgTAP suite and unit tests ran locally.
+- Failed checks are saved with the draft and shown until it is accepted; the accept event records them. An accepted draft can be edited with its known problems, but an edit cannot add one. Its own links and images are not trusted for a send (`checkpoint.ownerAccepted`).
+- Known issues: scheduling is still off for Claude-made designs. Before it is switched on, decide how an accepted draft with GROS-hosted artwork passes the send checks. If Claude stops before its first preview there is no draft yet; the job can be started again.
+- Next consumer: the owner's decision on scheduling Claude-made designs.
