@@ -29,3 +29,9 @@ Owner request, 15 December 2026: put the new GROS marketing website live. The ow
 - `public/logos/brands/` holds eight real brand logos taken from each brand's own website and drawn in one colour. They replace the invented brands in the gravity hero, the "Your competitors, in one inbox" strip and the About page card. All eight are senders in the GROS competitor inbox. They are shown as brands GROS watches, never as customers.
 - The sample emails still use the invented brand Northpeak, so no made-up email is attributed to a real company.
 - To remove a brand, delete its row in the hero list in `public/index.html`, its two pills in the strip and, for the first three, its About page pill.
+
+## Follow-up, 26 December 2026: new GROS logo (owner's pick)
+
+- The owner chose the "Big" logo: fat lowercase letters with the crew's face as a lime "o". Files: `public/logos/gros.svg` (logo) and `gros-icon.svg` (the face on a forest tile).
+- It replaces the forest disc and ring everywhere: website pages, browser tab icon, share image (`og.png`), sample emails and their pictures, and the app. In the app, `Logo` and `Mark` live in `components/gros/mark.tsx`; `app/icon.svg` and `app/apple-icon.png` are the app's icons.
+- Use the logo on white, mist or forest, never on lime. Letters are outlines from Bagel Fat One (SIL Open Font License).

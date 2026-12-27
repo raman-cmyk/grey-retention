@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { grosRoot } from '@/components/gros/font'
-import { Mark } from '@/components/gros/mark'
+import { Logo } from '@/components/gros/mark'
 import { cn } from '@/lib/utils'
 
 /**
@@ -38,8 +38,7 @@ export function SiteHeader({
       >
         {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- the website home is a static file (SITE-001), opened with a full page load */}
         <a href="/" className="flex items-center gap-[var(--space-2)]">
-          <Mark size={36} decorative />
-          <span className="type-heading text-[var(--ink)]">GROS</span>
+          <Logo />
         </a>
         {plain ? null : (
           <>
@@ -118,8 +117,7 @@ export function SiteFooter() {
         <div className="flex flex-col gap-[var(--space-3)]">
           {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- the website home is a static file (SITE-001), opened with a full page load */}
           <a href="/" className="flex items-center gap-[var(--space-2)]">
-            <Mark size={36} decorative />
-            <span className="type-heading text-[var(--ink)]">GROS</span>
+            <Logo />
           </a>
           <p className="type-body text-[var(--stone)]">
             Email autopilot for Klaviyo stores

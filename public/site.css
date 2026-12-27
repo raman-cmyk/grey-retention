@@ -65,7 +65,7 @@ svg{display:block;flex:none}
 .nav{display:flex;align-items:center;justify-content:space-between;gap:16px;background:var(--white);border-radius:var(--pill);padding:10px 10px 10px 20px}
 .brand{display:flex;align-items:center;gap:10px;min-height:44px;text-decoration:none;color:var(--ink)}
 .brand:hover{color:var(--ink)}
-.brand span{font-size:22px;font-weight:600;letter-spacing:-0.03em}
+.brand img{display:block}
 .nav-links,.nav-right{display:flex;align-items:center;gap:4px}
 .nl{display:flex;align-items:center;min-height:44px;padding:0 16px;border-radius:var(--pill);font-size:16px;font-weight:500;color:var(--ink);text-decoration:none;white-space:nowrap;transition:background .2s ease}
 .nl:hover,.nl[aria-current="page"]{background:var(--mist);color:var(--ink)}
