@@ -56,6 +56,35 @@ describe('reference email copy edits', () => {
       /A gentle routine[\s\S]*data-gros-added-section[\s\S]*Explore the routine[\s\S]*\{% unsubscribe %\}/
     )
   })
+  it('offers places in a design that has no markers, never after its footer', () => {
+    const block = (text: string) =>
+      `<tr><td><p>${text}</p><a href="https://brand.example/shop">Shop now</a></td></tr>`
+    const plain = {
+      ...draft,
+      html: `<html><body><div style="display:none">Preheader</div><table><tr><td><table>${block('Hero')}<tr><td>Left</td><td>Right</td></tr>${block('Offer')}<tr><td><a href="{% unsubscribe %}">Unsubscribe</a></td></tr></table></td></tr></table></body></html>`
+    }
+    const places = campaignSectionLocations(plain.html)
+    expect(places.map(({ label }) => label)).toEqual([
+      'Hero Shop now',
+      'Left Right',
+      'Offer Shop now'
+    ])
+    const updated = editedCampaign(
+      plain,
+      { ...edits, sections: [{ ...edits.sections![0]!, after: 2 }] },
+      'https://brand.example'
+    )
+    expect(updated.html).toMatch(
+      /Offer[\s\S]*<tr data-gros-added-section[\s\S]*A note from a customer[\s\S]*Unsubscribe/
+    )
+    // One row of side-by-side cells is one place.
+    expect(
+      campaignSectionLocations(
+        '<table><tr><td>Left</td><td>Right</td></tr></table>'
+      )
+    ).toHaveLength(1)
+    expect(campaignSectionLocations('<body></body>')).toEqual([])
+  })
   it('revises only the selected plain-text line and keeps the link and delivery footer', () => {
     expect(campaignCopyFields(draft.html)).toEqual([
       { position: 0, kind: 'Text', text: 'A gentle routine' },

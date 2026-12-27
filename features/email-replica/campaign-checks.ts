@@ -2,7 +2,10 @@ import { assertUnchangedDraft } from '@/lib/providers/klaviyo/unchanged-draft'
 import { assertDraftAudience } from '@/lib/providers/klaviyo/draft-audience'
 import 'server-only'
 import { checkCopy } from '@/features/copy-qa/check'
-import { hardProblems } from '@/features/email-build/hard-checks'
+import {
+  hardProblems,
+  type HardCheck
+} from '@/features/email-build/hard-checks'
 import { ownStoreSource } from '@/features/onboarding/store-source'
 import { offersAt } from '@/features/email-build/ports'
 import { SupabaseOfferSource } from '@/features/offers/source'
@@ -23,6 +26,13 @@ import { emailLinks } from '@/features/release-qa/checks'
 import type { CampaignDb } from './campaign-store'
 import { brandPhotoAssets, storagePath } from './photo-assets'
 import { replicaLinkIssues } from './link-issues'
+import {
+  designClaimEvidence,
+  readBrandSocials,
+  readDesignFacts
+} from '@/features/client-design/brand-kit'
+import { emailAddresses } from '@/features/client-design/qa'
+import { registeredAssetUrls } from '@/features/client-design/assets'
 
 /** Until advanced exposure rules are available, retain the safe engaged
  * segments and the conservative occupied-date rule for every new send. */
@@ -48,6 +58,22 @@ export async function campaignAudiences(db: CampaignDb, tenant: string) {
     )
     .map((a) => ({ id: a.id, label: a.name }))
 }
+const host = (url: string) => new URL(url).hostname.replace(/^www\./, '')
+/** The same rule a passed Claude design meets: HTTPS links on the store, or
+ * the brand's saved social profiles. */
+function ownLinks(links: string[], site: string, socials: { url: string }[]) {
+  return links.every((link) => {
+    if (socials.some(({ url }) => url === link)) return true
+    try {
+      return new URL(link).protocol === 'https:' && host(link) === host(site)
+    } catch {
+      return false
+    }
+  })
+}
+/** Hard checks on looks only. The footer, links, offer, size and spam checks
+ * always count. */
+const looks = new Set<HardCheck>(['width', 'alt', 'access'])
 export async function checkCampaignContent(
   db: CampaignDb,
   row: ReferenceCampaign,
@@ -74,6 +100,16 @@ export async function checkCampaignContent(
   const offers = await offersAt(new SupabaseOfferSource(db), row.tenant_id, at)
   const draft = row.draft
   const ownerAccepted = row.checkpoint.ownerAccepted === true
+  const claude = row.checkpoint.referenceEngine === 'client_claude'
+  // The brand facts a Claude design was checked against are approved here too.
+  const approvedClaims = claude
+    ? designClaimEvidence(
+        store.facts.approvedClaims,
+        await readDesignFacts(db, row.tenant_id),
+        [],
+        []
+      )
+    : store.facts.approvedClaims
   const copyFailures = (
     email: Pick<typeof content, 'subject' | 'preview' | 'html'>
   ) =>
@@ -85,6 +121,7 @@ export async function checkCampaignContent(
       },
       facts: {
         ...store.facts,
+        approvedClaims,
         bannedPhrases: [
           ...store.facts.bannedPhrases,
           ...(store.neverWords ?? [])
@@ -94,13 +131,10 @@ export async function checkCampaignContent(
       productNames: store.products.map((p) => p.title),
       sendAt: at
     }).failures.map((f) => f.reason)
-  // A draft the owner accepted did not pass GROS checks, so its own links and
-  // images count as approved for editing only, never for a send.
-  const approvedHtml =
-    row.checkpoint.referenceEngine === 'client_claude' &&
-    (editing || !ownerAccepted)
-      ? draft.html
-      : undefined
+  const approvedHtml = claude ? draft.html : undefined
+  // A draft the owner accepted did not pass GROS checks. Before a send, its
+  // own links and images are checked here instead of being trusted.
+  const verify = !!approvedHtml && ownerAccepted && !editing
   const contentProblems = (
     email: Pick<typeof content, 'subject' | 'preview' | 'html'>
   ) => [
@@ -108,19 +142,35 @@ export async function checkCampaignContent(
     ...copyFailures(email),
     ...hardProblems(email.html, {
       maxDiscountPercent: offers.maxDiscountPercent,
-      known: [
-        ...store.products.map((p) => p.title),
-        ...store.facts.approvedClaims
-      ],
+      known: [...store.products.map((p) => p.title), ...approvedClaims],
       brandName: store.brand.name,
       subject: email.subject,
       preheader: email.preview
-    }).map((p) => p.problem)
+    })
+      // How it looks is the owner's call once they accepted what they saw.
+      .filter((p) => !(ownerAccepted && looks.has(p.check)))
+      .map((p) => p.problem)
   ]
   // The owner already saw the accepted draft's open points. Saving an edit
   // must work; it may not add a new problem.
   const known = new Set(editing && ownerAccepted ? contentProblems(draft) : [])
   const problems = contentProblems(content).filter((p) => !known.has(p))
+  const addresses = verify ? emailAddresses(draft.html) : undefined
+  if (addresses === null)
+    problems.push(
+      'This email uses code that mail apps block. Open it in Claude to fix it.'
+    )
+  else if (
+    addresses &&
+    !ownLinks(
+      addresses.links,
+      store.brand.site,
+      await readBrandSocials(db, row.tenant_id)
+    )
+  )
+    problems.push(
+      'A link in this email leaves your store. Open it in Claude to change it.'
+    )
   const featurable = store.products.filter((p) => p.featurable)
   // PHOTO-TAG-001: the designer may also use tagged gallery and site photos
   // and cut-outs. A cut-out's signed link changes on every read, so it is
@@ -133,13 +183,16 @@ export async function checkCampaignContent(
   })
   // Client Claude's successful submission verified the exact hosted artwork
   // against this job. An edit still needs approval for any new image source.
-  const approvedImages = new Set(approvedHtml ? imageSources(approvedHtml) : [])
+  const approvedImages = verify
+    ? await registeredAssetUrls(row.tenant_id, row.id)
+    : new Set(approvedHtml ? imageSources(approvedHtml) : [])
   const allowed = (image: string) => {
     if (assets.has(image) || approvedImages.has(image)) return true
     const path = storagePath(image)
     return !!path && brand.cutoutPaths.has(path)
   }
-  if (imageSources(content.html).some((image) => !allowed(image)))
+  const images = [...imageSources(content.html), ...(addresses?.images ?? [])]
+  if (images.some((image) => !allowed(image)))
     problems.push(
       'A featured product or image is no longer available in your brand catalog.'
     )
@@ -156,9 +209,11 @@ export async function schedulePreflight(
     )
   const checked = await checkCampaignContent(db, row)
   const { store, content, at } = checked
+  // The owner reviews a Claude draft as its live HTML. An accepted draft may
+  // have no stored picture.
+  const claude = row.checkpoint.referenceEngine === 'client_claude'
   if (
-    !row.image_path ||
-    !row.phone_path ||
+    (!claude && (!row.image_path || !row.phone_path)) ||
     !row.send_at ||
     Date.parse(row.send_at) !== Date.parse(at)
   )
@@ -192,7 +247,12 @@ export async function schedulePreflight(
       row.edits!.audience
     )
   }
-  await checkCampaignLinks(content.html, store.brand.site)
+  const socials = claude ? await readBrandSocials(db, row.tenant_id) : []
+  await checkCampaignLinks(
+    content.html,
+    store.brand.site,
+    socials.map(({ url }) => url)
+  )
   return { ...checked, client }
 }
 
@@ -260,7 +320,13 @@ export async function checkSendWindow(
     )
   return client
 }
-export async function checkCampaignLinks(html: string, site: string) {
+/** Store links must open. The brand's saved social profiles are skipped:
+ * those sites refuse automated requests. */
+export async function checkCampaignLinks(
+  html: string,
+  site: string,
+  socials: readonly string[] = []
+) {
   const host = new URL(site).hostname.replace(/^www\./, '')
   const fetcher = createImageFetcher({
     types: /^(?:text\/html|application\/xhtml\+xml)/i,
@@ -269,7 +335,7 @@ export async function checkCampaignLinks(html: string, site: string) {
     ports: ['443'],
     allowHost: (h) => h.replace(/^www\./, '') === host
   })
-  const links = emailLinks(html)
+  const links = emailLinks(html).filter((url) => !socials.includes(url))
   const checks = await Promise.all(
     links.map(async (url) => {
       const got = await fetcher.fetch(url, {

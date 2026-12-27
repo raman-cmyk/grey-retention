@@ -125,7 +125,44 @@ function sectionAnchors(root: T.ParentNode) {
       node = node.parentNode
     }
   }
+  if (!locations.size)
+    for (const block of layoutBlocks(root)) locations.add(block)
   return [...locations].slice(0, 30)
+}
+
+const layoutTags = new Set(
+  'body div center main section article table tbody tr td'.split(' ')
+)
+const holdsFooter = (node: T.Node): boolean =>
+  /\{%\s*(?:unsubscribe|manage_preferences)/.test(firstWords(node)) ||
+  ('attrs' in node &&
+    node.attrs.some(({ value }) =>
+      /\{%\s*(?:unsubscribe|manage_preferences)/.test(value)
+    )) ||
+  ('childNodes' in node && node.childNodes.some(holdsFooter))
+
+/** A design without any markers: the first level where its layout splits into
+ * several blocks, without the footer. */
+function layoutBlocks(root: T.ParentNode): T.Element[] {
+  let parent = root
+  for (let depth = 0; depth < 40; depth++) {
+    const blocks = parent.childNodes.filter(
+      (node): node is T.Element =>
+        'tagName' in node && !protectedCopy(node) && node.tagName !== 'br'
+    )
+    if (!blocks.length) return []
+    const only = blocks.length === 1 ? blocks[0]! : null
+    if (only && (only.tagName === 'html' || layoutTags.has(only.tagName))) {
+      parent = only
+      continue
+    }
+    // Side-by-side cells are one block: their row.
+    const found =
+      'tagName' in parent && parent.tagName === 'tr' ? [parent] : blocks
+    const content = found.filter((block) => !holdsFooter(block))
+    return content.length ? content : found
+  }
+  return []
 }
 
 function copyNodes(doc: T.Document) {

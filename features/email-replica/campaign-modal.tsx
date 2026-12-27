@@ -26,7 +26,7 @@ import {
   stealEmailDesignSkillName
 } from '@/features/client-design/skill'
 import { StealSteps } from '@/features/campaign-workspace/steal-flow'
-import { SectionEditor } from './section-editor'
+import { AddedSections, SectionEditor } from './section-editor'
 import { CampaignCopyEditor } from './copy-editor'
 import {
   campaignEditSchema,
@@ -231,14 +231,29 @@ export function ReferenceCampaignModal({
       )
       // A Claude draft can still be replaced until the owner accepts it, so its
       // text keeps following the saved version.
-      const settled = !!next.ready && !next.canAcceptDraft
+      const replaceable = !!next.canAcceptDraft && campaignIsActive(next.state)
+      const settled = !!next.ready && !replaceable
+      // Claude took the draft back: its next version brings its own text.
+      if (replaceable) hydrated.current = false
       if (!draftCache.current) {
         draftCache.current = `gros-reference-edits:${next.id}`
         try {
           const stored = sessionStorage.getItem(draftCache.current)
           if (!stored) setEdits(next.edits)
           if (stored) {
-            const restored = JSON.parse(stored) as CampaignEdits
+            const { draftKey, ...saved } = JSON.parse(
+              stored
+            ) as CampaignEdits & { draftKey?: string }
+            // Text typed on an earlier design does not fit this one.
+            const fits = !next.ready || !draftKey || draftKey === next.draftKey
+            const restored = fits
+              ? saved
+              : {
+                  ...next.edits,
+                  date: saved.date,
+                  time: saved.time,
+                  audience: saved.audience
+                }
             setEdits(
               next.ready
                 ? {
@@ -345,7 +360,7 @@ export function ReferenceCampaignModal({
           sessionStorage.setItem(
             draftCache.current,
             JSON.stringify(
-              data?.canAcceptDraft
+              data?.canAcceptDraft && campaignIsActive(data.state)
                 ? // Its text and links can still change before it is accepted.
                   {
                     ...updated,
@@ -355,7 +370,7 @@ export function ReferenceCampaignModal({
                     copy: undefined,
                     sections: undefined
                   }
-                : updated
+                : { ...updated, draftKey: data?.draftKey }
             )
           )
         } catch {}
@@ -365,22 +380,51 @@ export function ReferenceCampaignModal({
     setNotice('')
   }
   const active = data ? campaignIsActive(data.state) : true
-  const ready = data?.state === 'ready'
+  // A finished Claude draft with open points is the owner's to use. The first
+  // change or approval accepts it.
+  const held = !!data?.canAcceptDraft && data.state === 'failed'
+  const ready = data?.state === 'ready' || held
   const locked =
     !!data &&
     ['pushing', 'scheduling', 'scheduled', 'pulling_back', 'unknown'].includes(
       data.state
     )
-  const copyLocked = !data?.ready || !!data.canAcceptDraft || locked || busy
+  const copyLocked =
+    !data?.ready || (!!data.canAcceptDraft && !held) || locked || busy
+  async function takeDraft(): Promise<ReferenceCampaignView | string> {
+    if (!data) return 'Open the email first.'
+    if (!data.canAcceptDraft) return data
+    const r = await campaignRequest('accept', {
+      id: data.id,
+      revision: data.revision
+    })
+    if ('error' in r) return r.error
+    // What the owner already typed stays; only the saved version moved on.
+    hydrated.current = true
+    if (draftCache.current)
+      try {
+        sessionStorage.setItem(
+          draftCache.current,
+          JSON.stringify({ ...edits, draftKey: r.campaign.draftKey })
+        )
+      } catch {}
+    setData(r.campaign)
+    return r.campaign
+  }
   async function save(schedule = false, next = edits) {
     if (!data) return false
     setBusy(true)
     setError('')
     setNotice('')
     try {
+      const draft = await takeDraft()
+      if (typeof draft === 'string') {
+        setError(draft)
+        return false
+      }
       const r = await campaignRequest('save', {
-        id: data.id,
-        revision: data.revision,
+        id: draft.id,
+        revision: draft.revision,
         edits: next
       })
       if ('error' in r) {
@@ -524,9 +568,9 @@ export function ReferenceCampaignModal({
         { label: 'Designing the email', done: !!data.ready },
         {
           label: 'GROS checks and preview',
-          done: !!(data.ready && data.phone)
+          done: !!data.ready
         },
-        { label: 'Ready to approve', done: !!(data.ready && data.phone) }
+        { label: 'Ready to approve', done: !!data.ready }
       ]
     : [
         { label: 'Capture reference', done: !!data?.reference.image },
@@ -570,14 +614,16 @@ export function ReferenceCampaignModal({
             fields={data.copyFields}
             saved={edits.copy ?? []}
             busy={busy}
-            suggest={(position, instruction) =>
-              campaignRequest('suggest-copy', {
-                id: data.id,
-                revision: data.revision,
+            suggest={async (position, instruction) => {
+              const draft = await takeDraft()
+              if (typeof draft === 'string') return { error: draft }
+              return campaignRequest('suggest-copy', {
+                id: draft.id,
+                revision: draft.revision,
                 position,
                 instruction
               })
-            }
+            }}
             save={(copy) => save(false, { ...edits, copy })}
           />
         ) : null}
@@ -622,6 +668,16 @@ export function ReferenceCampaignModal({
       <Download size={16} />
       {!campaignArtboard ? downloadLabel : null}
     </button>
+  ) : null
+  const figmaLink = data?.figmaUrl ? (
+    <a
+      className="reference-back"
+      href={data.figmaUrl}
+      target="_blank"
+      rel="noreferrer"
+    >
+      Open in Figma
+    </a>
   ) : null
   const copyFields = (
     <>
@@ -837,14 +893,17 @@ export function ReferenceCampaignModal({
       building={active}
       editable={ready && !locked}
       busy={busy}
-      suggest={(instruction, history) =>
-        campaignRequest('revise-draft', {
-          id: data.id,
-          revision: data.revision,
+      suggest={async (instruction, history) => {
+        const draft = await takeDraft()
+        if (typeof draft === 'string') return { error: draft }
+        const r = await campaignRequest('revise-draft', {
+          id: draft.id,
+          revision: draft.revision,
           instruction,
           history
         })
-      }
+        return 'error' in r ? r : { ...r, revision: draft.revision }
+      }}
       apply={(revision) => save(false, applyDraftRevision(edits, revision))}
       changeProducts={
         onSwap && data.reference.id
@@ -959,97 +1018,104 @@ export function ReferenceCampaignModal({
             ) : null}
           </section>
           <section className="reference-result" aria-label="Your brand design">
-            <div className="reference-result-heading">
-              {!campaignArtboard ? <h3>Your design</h3> : null}
-              {data?.figmaUrl ? (
-                <a
-                  className="reference-back"
-                  href={data.figmaUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  Open in Figma
-                </a>
-              ) : null}
-              {!campaignArtboard ? previewControls : null}
-            </div>
-            <div
-              className="reference-design-scroll reference-brand-canvas"
-              aria-busy={active && !data?.cloneBudgetPaused}
-            >
-              {data?.html &&
-              !(data.mobileOnly && resultImage && !data.hasDesignEdits) ? (
-                <HtmlCampaignPreview html={data.html} phone={phone} />
-              ) : resultImage ? (
-                <img
-                  src={resultImage}
-                  alt={
-                    phone
-                      ? 'Your rendered phone email design'
-                      : 'Your rendered brand email design'
-                  }
-                />
-              ) : (
-                <div className="reference-render-state">
-                  {!data?.cloneBudgetPaused ? (
-                    <div className="reference-render-placeholder">
-                      <div />
-                      <div />
-                      <div />
-                    </div>
-                  ) : null}
-                  <p role="status">
-                    {data?.progress ?? 'Opening your campaign…'}
-                  </p>
-                  <ol aria-label="Design progress">
-                    {steps.map((step) => (
-                      <li key={step.label} data-done={step.done}>
-                        {step.done ? (
-                          <Check size={16} />
-                        ) : (
-                          <span className="reference-step-dot" />
-                        )}
-                        {step.label}
-                      </li>
-                    ))}
-                  </ol>
-                </div>
-              )}
-            </div>
-            {campaignArtboard ? (
-              <>
-                {data?.ready ? (
-                  <div className="reference-artboard-metadata">
-                    <dl>
-                      <dt>Subject</dt>
-                      <dd>{edits.subject}</dd>
-                      <dt>Preview</dt>
-                      <dd>{edits.preview || 'No preview text'}</dd>
-                    </dl>
-                    {ready && !locked ? (
-                      <details className="reference-artboard-copy">
-                        <summary aria-label="Edit subject, preview and links">
-                          <Pencil size={15} aria-hidden="true" />
-                        </summary>
-                        <div className="reference-artboard-copy-fields">
-                          {previewControls}
-                          {copyFields}
-                        </div>
-                      </details>
+            {!campaignArtboard ? (
+              <div className="reference-result-heading">
+                <h3>Your design</h3>
+                {figmaLink}
+                {previewControls}
+              </div>
+            ) : null}
+            <div className="reference-design-frame">
+              <div
+                className="reference-design-scroll reference-brand-canvas"
+                aria-busy={active && !data?.cloneBudgetPaused}
+              >
+                {data?.html &&
+                !(data.mobileOnly && resultImage && !data.hasDesignEdits) ? (
+                  <HtmlCampaignPreview html={data.html} phone={phone} />
+                ) : resultImage ? (
+                  <img
+                    src={resultImage}
+                    alt={
+                      phone
+                        ? 'Your rendered phone email design'
+                        : 'Your rendered brand email design'
+                    }
+                  />
+                ) : (
+                  <div className="reference-render-state">
+                    {!data?.cloneBudgetPaused ? (
+                      <div className="reference-render-placeholder">
+                        <div />
+                        <div />
+                        <div />
+                      </div>
                     ) : null}
+                    <p role="status">
+                      {data?.progress ?? 'Opening your campaign…'}
+                    </p>
+                    <ol aria-label="Design progress">
+                      {steps.map((step) => (
+                        <li key={step.label} data-done={step.done}>
+                          {step.done ? (
+                            <Check size={16} />
+                          ) : (
+                            <span className="reference-step-dot" />
+                          )}
+                          {step.label}
+                        </li>
+                      ))}
+                    </ol>
                   </div>
-                ) : null}
-                <div className="reference-artboard-edit">
+                )}
+              </div>
+              {campaignArtboard ? (
+                <div className="reference-design-actions">
                   {sectionEditor}
                   {downloadButton}
                 </div>
-              </>
-            ) : null}
-            {(resultImage || data?.html) && active && !locked ? (
-              <p className="reference-live-status" role="status">
-                {data?.progress}
-              </p>
-            ) : null}
+              ) : null}
+            </div>
+            <div className="reference-result-caption">
+              {campaignArtboard ? (
+                <>
+                  {data?.ready ? (
+                    <div className="reference-artboard-metadata">
+                      <dl>
+                        <dt>Subject</dt>
+                        <dd>{edits.subject}</dd>
+                        <dt>Preview</dt>
+                        <dd>{edits.preview || 'No preview text'}</dd>
+                      </dl>
+                      {ready && !locked ? (
+                        <details className="reference-artboard-copy">
+                          <summary aria-label="Edit subject, preview and links">
+                            <Pencil size={15} aria-hidden="true" />
+                          </summary>
+                          <div className="reference-artboard-copy-fields">
+                            {previewControls}
+                            {copyFields}
+                          </div>
+                        </details>
+                      ) : null}
+                    </div>
+                  ) : null}
+                  {figmaLink}
+                  {ready && !locked ? (
+                    <AddedSections
+                      sections={edits.sections ?? []}
+                      busy={busy}
+                      save={(sections) => save(false, { ...edits, sections })}
+                    />
+                  ) : null}
+                </>
+              ) : null}
+              {(resultImage || data?.html) && active && !locked ? (
+                <p className="reference-live-status" role="status">
+                  {data?.progress}
+                </p>
+              ) : null}
+            </div>
           </section>
           <section
             className="reference-campaign-settings"
@@ -1207,7 +1273,8 @@ export function ReferenceCampaignModal({
                 {notice}
               </p>
             ) : null}
-            {data?.clientClaudeJobId && (!data.ready || data.canAcceptDraft) ? (
+            {data?.clientClaudeJobId &&
+            (!data.ready || (data.canAcceptDraft && !held)) ? (
               <div className="reference-save-note">
                 <p>
                   Use <code>{stealEmailDesignSkillName}</code> in Claude for job{' '}
@@ -1237,7 +1304,22 @@ export function ReferenceCampaignModal({
                 <a href="/settings/claude">Claude setup</a>
               </div>
             ) : null}
-            {error || statusError || data?.error ? (
+            {data?.canAcceptDraft && data.error ? (
+              <details className="reference-save-note">
+                <summary>Notes from Claude</summary>
+                <p>{data.error}</p>
+                {held && data.clientClaudeJobId ? (
+                  <a
+                    href={stealClaudeUrl(data.clientClaudeJobId)}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Open in Claude
+                  </a>
+                ) : null}
+              </details>
+            ) : null}
+            {error || statusError || (data?.error && !data.canAcceptDraft) ? (
               <div role="alert" className="reference-error">
                 <p>{error || statusError || data?.error}</p>
                 {data?.clonePlanGates?.length ? (
@@ -1252,6 +1334,17 @@ export function ReferenceCampaignModal({
                       </li>
                     ))}
                   </ul>
+                ) : null}
+                {data?.state === 'ready' &&
+                data.unverified &&
+                data.clientClaudeJobId ? (
+                  <a
+                    href={stealClaudeUrl(data.clientClaudeJobId)}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Open in Claude
+                  </a>
                 ) : null}
                 {!data || statusError || (active && !data.canAcceptDraft) ? (
                   <button
@@ -1303,7 +1396,7 @@ export function ReferenceCampaignModal({
                 that work.
               </p>
             ) : null}
-            {data?.canAcceptDraft ? (
+            {data?.canAcceptDraft && active ? (
               <button
                 type="button"
                 className="reference-secondary"

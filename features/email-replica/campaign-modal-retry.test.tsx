@@ -5,7 +5,8 @@ import {
   fireEvent,
   render,
   screen,
-  waitFor
+  waitFor,
+  within
 } from '@testing-library/react'
 import { ReferenceCampaignModal } from './campaign-modal'
 
@@ -253,7 +254,11 @@ describe('campaign modal model recovery', () => {
     expect(operations.filter((o) => o.op === 'start')).toHaveLength(0)
   })
 
-  it('lets the owner take a held Claude draft and edits its latest text', async () => {
+  function claudeDraft(
+    state: 'failed' | 'generating',
+    refusal?: string,
+    typed?: object
+  ) {
     for (const [name, open] of [
       ['showModal', true],
       ['close', false]
@@ -264,41 +269,73 @@ describe('campaign modal model recovery', () => {
           this.open = open
         }
       })
-    const operations: { op: string; input: unknown }[] = []
+    sessionStorage.clear()
+    if (typed)
+      sessionStorage.setItem(
+        `gros-reference-edits:${id}`,
+        JSON.stringify(typed)
+      )
+    const operations: { op: string; input: Record<string, unknown> }[] = []
     let accepted = false
+    let revision = 4
+    let edits: unknown = {
+      subject: 'First subject',
+      preview: '',
+      links: [],
+      date: '2027-04-01',
+      time: '10:00',
+      audience: 'engaged'
+    }
     vi.stubGlobal(
       'fetch',
       vi.fn(async (_url: unknown, init: RequestInit) => {
         const body = JSON.parse(init.body as string)
         operations.push(body)
-        if (body.op === 'accept') accepted = true
+        if (body.op === 'accept') {
+          accepted = true
+          revision++
+        }
+        if (body.op === 'schedule' && refusal)
+          return new Response(JSON.stringify({ error: refusal }))
+        if (body.op === 'save') {
+          edits = body.input.edits
+          revision++
+        }
+        if (body.op === 'revise-draft')
+          return new Response(
+            JSON.stringify({
+              draftRevision: {
+                reply: 'Shorter now.',
+                changes: [{ target: 'subject', text: 'Short' }],
+                next: null
+              }
+            })
+          )
         return new Response(
           JSON.stringify({
             campaign: {
               id,
-              revision: accepted ? 5 : 4,
-              state: accepted ? 'ready' : 'failed',
+              revision,
+              state: accepted ? 'ready' : state,
               progress: 'Design needs your review',
               error: accepted ? null : 'Check the price.',
+              unverified: true,
+              sectionLocations: [{ position: 0, label: 'Hero' }],
+              draftKey: 'now',
               ...(accepted ? {} : { canAcceptDraft: true }),
               clientClaudeJobId: id,
+              mobileOnly: true,
+              journey: 'steal',
               html: '<p>Draft</p>',
               timezone: 'UTC',
-              edits: {
-                subject: accepted ? 'Final subject' : 'First subject',
-                preview: '',
-                links: [],
-                date: '',
-                time: '10:00',
-                audience: ''
-              },
+              edits,
               reference: { title: 'Selected design', html: null, image: null },
               image: null,
               phone: null,
               audiences: [{ id: 'engaged', label: 'Engaged 90 days' }],
               ready: true,
               sendAt: null,
-              schedulingEnabled: false,
+              schedulingEnabled: true,
               canRetryGeneration: false,
               klaviyoUrl: null
             }
@@ -306,24 +343,120 @@ describe('campaign modal model recovery', () => {
         )
       })
     )
-    render(<ReferenceCampaignModal campaignId={id} onClose={() => {}} />)
-    const use = await screen.findByRole('button', { name: 'Use this draft' })
-    expect(screen.getByRole('alert')).toHaveTextContent('Check the price.')
-    expect(screen.getByRole('link', { name: 'Open in Claude' })).toBeVisible()
-    expect(screen.getByDisplayValue('First subject')).toBeDisabled()
-    fireEvent.change(screen.getByLabelText('Audience'), {
-      target: { value: 'engaged' }
+    render(
+      <ReferenceCampaignModal
+        campaignId={id}
+        appearance="campaigns"
+        onClose={() => {}}
+      />
+    )
+    return operations
+  }
+
+  it('lets the owner approve a shown Claude draft in one step, without an alert', async () => {
+    const operations = claudeDraft('failed')
+    const approve = await screen.findByRole('button', {
+      name: 'Approve and schedule'
     })
-    expect(
-      JSON.parse(sessionStorage.getItem(`gros-reference-edits:${id}`)!)
-    ).toMatchObject({ subject: '', links: [], audience: 'engaged' })
-    fireEvent.click(use)
-    expect(await screen.findByDisplayValue('Final subject')).toBeInTheDocument()
-    expect(screen.getByLabelText('Audience')).toHaveValue('engaged')
+    expect(approve).toBeEnabled()
+    expect(screen.queryByRole('alert')).toBeNull()
     expect(screen.queryByRole('button', { name: 'Use this draft' })).toBeNull()
-    expect(operations.find((o) => o.op === 'accept')?.input).toEqual({
-      id,
-      revision: 4
+    expect(
+      screen.getByText('Check the price.').closest('details')
+    ).not.toHaveAttribute('open')
+    fireEvent.change(screen.getByDisplayValue('First subject'), {
+      target: { value: 'My subject' }
     })
+    expect(operations.map((o) => o.op)).toEqual(['read'])
+    fireEvent.click(approve)
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Schedule campaign' })
+    )
+    await waitFor(() =>
+      expect(operations.map((o) => o.op).slice(0, 4)).toEqual([
+        'read',
+        'accept',
+        'save',
+        'schedule'
+      ])
+    )
+    expect(operations[1]!.input).toEqual({ id, revision: 4 })
+    expect(operations[2]!.input).toMatchObject({
+      revision: 5,
+      edits: { subject: 'My subject' }
+    })
+    expect(operations[3]!.input).toMatchObject({ revision: 6 })
+  })
+
+  it('offers Claude again when a send check refuses the accepted draft', async () => {
+    claudeDraft('failed', 'A link in this email leaves your store.')
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Approve and schedule' })
+    )
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Schedule campaign' })
+    )
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('leaves your store')
+    expect(
+      within(alert).getByRole('link', { name: 'Open in Claude' })
+    ).toBeInTheDocument()
+  })
+
+  it('does not put text typed on an earlier design on a new one', async () => {
+    for (const [draftKey, subject] of [
+      ['old', 'First subject'],
+      ['now', 'Typed subject']
+    ] as const) {
+      claudeDraft('failed', undefined, {
+        subject: 'Typed subject',
+        date: '2027-05-02',
+        draftKey
+      })
+      expect(await screen.findByDisplayValue(subject)).toBeInTheDocument()
+      cleanup()
+    }
+  })
+
+  it('keeps Add a section and the download on the design, with the subject under it', async () => {
+    claudeDraft('failed')
+    const add = await screen.findByRole('button', { name: 'Add a section' })
+    const frame = add.closest('.reference-design-frame')!
+    expect(frame).toContainElement(screen.getByTitle('Your phone email HTML'))
+    expect(frame).toContainElement(
+      screen.getByRole('button', { name: 'Download HTML' })
+    )
+    const subject = screen.getByText('First subject')
+    expect(frame).not.toContainElement(subject)
+    expect(
+      frame.compareDocumentPosition(subject) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy()
+  })
+
+  it('keeps a chat suggestion applicable after it accepts the draft', async () => {
+    const operations = claudeDraft('failed')
+    fireEvent.change(await screen.findByLabelText('Tell GROS what to change'), {
+      target: { value: 'Shorter subject' }
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Send to GROS' }))
+    const apply = await screen.findByRole('button', { name: 'Apply changes' })
+    expect(apply).toBeEnabled()
+    expect(operations.map((o) => o.op)).toEqual([
+      'read',
+      'accept',
+      'revise-draft'
+    ])
+    expect(operations[2]!.input).toMatchObject({ revision: 5 })
+  })
+
+  it('asks before it stops a design Claude is still improving', async () => {
+    claudeDraft('generating')
+    expect(
+      await screen.findByRole('button', { name: 'Use this draft' })
+    ).toBeEnabled()
+    expect(
+      screen.getByRole('button', { name: 'Approve and schedule' })
+    ).toBeDisabled()
+    expect(screen.queryByRole('alert')).toBeNull()
   })
 })

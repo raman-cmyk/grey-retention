@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
 import { previewFooterTags } from '@/features/blocks/klaviyo-tags'
-import { checkClientDesign, type DesignQaContext } from './qa'
+import { checkClientDesign, emailAddresses, type DesignQaContext } from './qa'
 import type { DesignSubmission } from './contracts'
 
 const product = {
@@ -61,6 +61,27 @@ describe('client Claude deterministic review', () => {
       issues: [],
       links: [link]
     })
+  })
+  it('reads every address in an email, or refuses markup it cannot vouch for', () => {
+    const scenery = 'https://x.example/scenery.png'
+    expect(
+      emailAddresses(
+        make(
+          `<!--[if mso]><table width="600"><![endif]--><img alt="A > B" src="${img}"><p style="background-image:url('${scenery}')">x</p><a href="${link}">Shop</a>`
+        ).html
+      )
+    ).toEqual({
+      images: expect.arrayContaining([img, scenery]),
+      links: [link]
+    })
+    for (const bad of [
+      '<script>1</script>',
+      '<!--[if mso]><v:fill src="https://x.example/a.png"/><![endif]-->',
+      '<table><tr><td background="https://x.example/a.png">x</td></tr></table>',
+      '<p style="background:url(https://x.example/a.png)">x</p>',
+      '<p>{% include "x" %}</p>'
+    ])
+      expect(emailAddresses(make(bad).html)).toBeNull()
   })
   it('requires the featured product in both the gift hero and each linked gift card', () => {
     const scenery = 'https://gros.example/api/client-design/assets/scenery'

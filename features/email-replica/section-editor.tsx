@@ -8,6 +8,38 @@ import {
   type CampaignSection
 } from './campaign-contract'
 
+export function AddedSections({
+  sections,
+  busy,
+  save
+}: {
+  sections: CampaignSection[]
+  busy: boolean
+  save: (sections: CampaignSection[]) => Promise<boolean>
+}) {
+  return (
+    <>
+      {sections.map((section, index) => (
+        <div
+          className="reference-section-item"
+          key={`${index}:${section.heading}`}
+        >
+          <span>{section.heading}</span>
+          <button
+            className="reference-secondary"
+            type="button"
+            disabled={busy}
+            aria-label={`Remove ${section.heading}`}
+            onClick={() => void save(sections.filter((_, i) => i !== index))}
+          >
+            Remove
+          </button>
+        </div>
+      ))}
+    </>
+  )
+}
+
 export function SectionEditor({
   locations,
   sections,
@@ -166,23 +198,9 @@ export function SectionEditor({
   ] as const
   return (
     <div className="reference-section-editor">
-      {sections.map((section, index) => (
-        <div
-          className="reference-section-item"
-          key={`${index}:${section.heading}`}
-        >
-          <span>{section.heading}</span>
-          <button
-            className="reference-secondary"
-            type="button"
-            disabled={busy}
-            aria-label={`Remove ${section.heading}`}
-            onClick={() => void save(sections.filter((_, i) => i !== index))}
-          >
-            Remove
-          </button>
-        </div>
-      ))}
+      {artboard ? null : (
+        <AddedSections sections={sections} busy={busy} save={save} />
+      )}
       <button
         className="reference-secondary"
         type="button"

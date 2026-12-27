@@ -21,6 +21,54 @@ const safeAttribute =
 const safeStyles =
   /^(?:background(?:-color|-image|-size|-position|-repeat)?|box-shadow|mso-line-height-rule)$/
 const utilityLink = klaviyoUtilityTag
+const footerTag = /^\{\{\s*organization\.(?:name|full_address)\s*\}\}$/
+const unsafeCss = /(?:expression|image-set|var)\s*\(|[\\{}<>@]/i
+
+/** Every picture and link in an email, or null when it holds markup, styles
+ * or template tags that GROS designs may not use. Without those, `<img src>`,
+ * an inline `background-image` and `<a href>` are the only places an address
+ * can sit. Read from the parsed email, as a mail app reads it. */
+export function emailAddresses(html: string) {
+  const images = new Set<string>(),
+    links = new Set<string>()
+  if (
+    [...html.matchAll(/\{[%{][\s\S]*?[%}]\}/g)].some(
+      ([tag]) => !utilityLink.test(tag) && !footerTag.test(tag)
+    )
+  )
+    return null
+  const stack: T.ChildNode[] = [...parse(html).childNodes]
+  while (stack.length) {
+    const node = stack.pop()!
+    // Outlook draws what is inside its conditional comments.
+    if (
+      node.nodeName === '#comment' &&
+      /\b(?:src|href|background)\s*=|url\s*\(/i.test(
+        (node as T.CommentNode).data
+      )
+    )
+      return null
+    if (!('tagName' in node)) continue
+    if (!safeElements.has(node.tagName)) return null
+    for (const { name, value } of node.attrs) {
+      if (!safeAttribute.test(name)) return null
+      if (name === 'src') images.add(value)
+      if (name === 'href' && !utilityLink.test(value)) links.add(value)
+      if (name !== 'style') continue
+      if (unsafeCss.test(value)) return null
+      for (const part of value.split(';')) {
+        if (!/url\s*\(/i.test(part)) continue
+        const image = part.match(
+          /^\s*background-image\s*:\s*url\(\s*(["']?)(https:\/\/[^"'()\s]+)\1\s*\)\s*$/i
+        )?.[2]
+        if (!image) return null
+        images.add(image)
+      }
+    }
+    stack.push(...node.childNodes)
+  }
+  return { images: [...images], links: [...links] }
+}
 const storeHost = (host: string) => host.toLowerCase().replace(/^www\./, '')
 const url = (raw: string) => {
   try {
@@ -146,10 +194,7 @@ export function checkClientDesign(
   for (const [template, offset] of [
     ...html.matchAll(/\{[%{][\s\S]*?[%}]\}/g)
   ].map((m) => [m[0], m.index] as const))
-    if (
-      !utilityLink.test(template) &&
-      !/^\{\{\s*organization\.(?:name|full_address)\s*\}\}$/.test(template)
-    )
+    if (!utilityLink.test(template) && !footerTag.test(template))
       add('markup', 'Use only approved Klaviyo footer tags.', {
         where: sectionAt(offset),
         found: template,
@@ -189,7 +234,7 @@ export function checkClientDesign(
               : 'Use static inline styles and standard email attributes.'
         })
       if (attr.name === 'style') {
-        if (/(?:expression|image-set|var)\s*\(|[\\{}<>@]/i.test(attr.value))
+        if (unsafeCss.test(attr.value))
           add(
             'markup',
             'Use static inline CSS and registered image elements.',
