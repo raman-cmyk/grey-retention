@@ -18,6 +18,9 @@ export const journeyBuildOn = (env: NodeJS.ProcessEnv = process.env) =>
 /** FLOW-103: Save in Klaviyo is offered; the owner's switch, off by default. */
 export const journeySaveOn = (env: NodeJS.ProcessEnv = process.env) =>
   env.JOURNEY_SAVE?.trim() === 'on'
+/** FLOW-104: Turn on and Turn off are offered; the owner's switch, off by default. */
+export const journeyTurnOnOn = (env: NodeJS.ProcessEnv = process.env) =>
+  env.JOURNEY_TURN_ON?.trim() === 'on'
 
 const messageRow = z.object({
   position: z.int(),
@@ -32,6 +35,7 @@ const messageRow = z.object({
   html: z.string().nullable()
 })
 const saveStates = ['saving', 'paused', 'failed', 'saved'] as const
+const sendingStates = ['live', 'off', 'gone'] as const
 const flowRow = z.object({
   id: z.uuid(),
   kind: z.enum(flowKinds),
@@ -42,7 +46,9 @@ const flowRow = z.object({
       state: z.enum(saveStates),
       flow: z.string().nullable(),
       note: z.string(),
-      held: z.boolean().default(true)
+      held: z.boolean().default(true),
+      sending: z.enum(sendingStates).nullish(),
+      asked: z.enum(['live', 'off']).nullish()
     })
     .nullish(),
   messages: z.array(messageRow)
@@ -78,6 +84,16 @@ export type BuiltFlow = {
      * is not deleted from GROS alone.
      */
     held: boolean
+    /**
+     * What Klaviyo last confirmed to GROS (FLOW-104): on, off, or no longer
+     * there. Null: GROS never turned it on or off.
+     */
+    sending: (typeof sendingStates)[number] | null
+    /**
+     * What GROS asked Klaviyo for and has not seen confirmed or refused:
+     * the flow may or may not have changed.
+     */
+    asked: 'live' | 'off' | null
   } | null
 }
 
@@ -91,7 +107,11 @@ function emailState(m: z.infer<typeof messageRow>): EmailState {
 type Db = SupabaseClient<Database>
 const rpc = (db: Db) =>
   db.rpc.bind(db) as unknown as (
-    name: 'journey_flows_built' | 'begin_journey_flow' | 'cancel_journey_flow',
+    name:
+      | 'journey_flows_built'
+      | 'begin_journey_flow'
+      | 'cancel_journey_flow'
+      | 'set_journey_smart_sending',
     args: Record<string, unknown>
   ) => Promise<{ data: unknown; error: { code?: string } | null }>
 export const journeyRpc = rpc
@@ -120,7 +140,9 @@ function built(row: z.infer<typeof flowRow>): BuiltFlow {
           state: row.save.state,
           klaviyoFlow: row.save.flow,
           note: row.save.note,
-          held: row.save.held
+          held: row.save.held,
+          sending: row.save.sending ?? null,
+          asked: row.save.asked ?? null
         }
       : null
   }

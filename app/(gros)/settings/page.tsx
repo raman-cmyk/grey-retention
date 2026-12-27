@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import { requireRequestContext } from '@/features/auth/application/request-context'
+import { flowSendingView } from '@/features/journey/sending'
 import { settingsPageModel } from '@/features/settings/page-model'
 import { SettingsScreen } from '@/features/settings/screen'
 import { settingsSectionOf } from '@/features/settings/sections'
@@ -19,10 +20,17 @@ export default async function SettingsPage({
 }) {
   const [context, { section, support, requests, connection }] =
     await Promise.all([requireRequestContext('client'), searchParams])
+  // FLOW-104: the Smart Sending switch shows once GROS saves flows in
+  // Klaviyo (the owner's switch); before that the page is as it was.
+  const flows = await flowSendingView(
+    context.tenantId,
+    context.tenantRole === 'owner'
+  )
   // Show older (UI-SETd): ?support=all lists every support thread, and
   // ?requests=all every feature request.
   return (
     <SettingsScreen
+      flows={flows}
       initialSection={
         settingsSectionOf(section) ??
         (connection

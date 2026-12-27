@@ -5,7 +5,12 @@ import { Card } from '@/components/gros/card'
 import { NavigationLink as Link } from '@/components/gros/navigation-link'
 import { flowClaudeUrl } from '@/features/client-design/skill'
 import { cn } from '@/lib/utils'
-import { deleteBuiltFlow, saveBuiltFlow } from './actions'
+import {
+  deleteBuiltFlow,
+  removeGoneFlow,
+  saveBuiltFlow,
+  turnBuiltFlow
+} from './actions'
 import {
   builtPreview,
   type BuiltEmail,
@@ -14,9 +19,10 @@ import {
 } from './built'
 import { cartMarker } from './cart-block'
 import styles from './journey.module.css'
-import { ChannelIcon, journeyHref } from './parts'
+import { ChannelIcon, FlowStatus, journeyHref } from './parts'
 import { recipes } from './recipes'
-import { atWords } from './words'
+import type { FlowNow } from './sending'
+import { atWords, goneWords } from './words'
 
 export const builtHref = (
   id: string,
@@ -55,7 +61,15 @@ export function builtLine(
     if (inKlaviyo?.status === 'live') return `${built}. Live in Klaviyo`
     if (inKlaviyo?.status === 'manual')
       return `${built}, saved in Klaviyo. Set to manual there`
-    return `${built}, saved in Klaviyo as a draft. Not turned on`
+    if (inKlaviyo) return `${built}, saved in Klaviyo as a draft. Not turned on`
+    // Klaviyo could not be read in full: never "not turned on" on a guess.
+    if (flow.save.asked)
+      return `${built}, saved in Klaviyo. GROS asked Klaviyo to turn it ${flow.save.asked === 'live' ? 'on' : 'off'} and cannot check it right now`
+    if (flow.save.sending === 'live')
+      return `${built}, saved in Klaviyo. On when GROS last checked`
+    if (flow.save.sending === 'off')
+      return `${built}, saved in Klaviyo. Off when GROS last checked`
+    return `${built}, saved in Klaviyo. GROS cannot check it there right now`
   }
   if (flow.save?.state === 'saving') return 'GROS is saving this in Klaviyo'
   return flow.ready === n
@@ -67,12 +81,61 @@ export function builtLine(
 export const klaviyoFlowUrl = (id: string) =>
   `https://www.klaviyo.com/flow/${encodeURIComponent(id)}/edit`
 
+/**
+ * Where a saved flow stands in Klaviyo (FLOW-104). `klaviyo` is what
+ * Klaviyo says right now; without it, or with a status GROS does not know
+ * (`unknown`), the page falls back on what Klaviyo last confirmed to GROS.
+ */
+export type SavedNow =
+  'live' | 'manual' | 'off' | 'archived' | 'gone' | 'unknown'
+export function savedNow(
+  flow: BuiltFlow,
+  klaviyo?: FlowNow | 'gone' | null
+): SavedNow | null {
+  if (flow.save?.state !== 'saved') return null
+  if (klaviyo === 'gone') return 'gone'
+  if (!klaviyo) return 'unknown'
+  if (klaviyo.archived) return 'archived'
+  // A status GROS does not know is never shown as off.
+  return klaviyo.status === 'other'
+    ? 'unknown'
+    : klaviyo.status === 'draft'
+      ? 'off'
+      : klaviyo.status
+}
+
+function savedWords(flow: BuiltFlow, now: SavedNow) {
+  const starts = recipes[flow.kind].startWords
+  switch (now) {
+    case 'live':
+      return `On in Klaviyo. It sends when ${starts}.`
+    case 'manual':
+      return 'Set to manual in Klaviyo: each email waits there until you send it.'
+    case 'off':
+      return 'Saved in Klaviyo as a draft. It sends nothing until it is turned on.'
+    case 'archived':
+      return 'Archived in Klaviyo. It sends nothing. Restore it in Klaviyo to use it again, or delete it there to build it again here.'
+    case 'gone':
+      return goneWords
+    default:
+      if (flow.save?.asked)
+        return `GROS asked Klaviyo to turn this flow ${flow.save.asked === 'live' ? 'on' : 'off'}, and Klaviyo has not confirmed it. GROS cannot check Klaviyo right now: look at the flow in Klaviyo.`
+      return flow.save?.sending === 'gone'
+        ? goneWords
+        : flow.save?.sending === 'live'
+          ? 'GROS cannot check Klaviyo right now. When it last checked, this flow was on.'
+          : flow.save?.sending === 'off'
+            ? 'GROS cannot check Klaviyo right now. When it last checked, this flow was off.'
+            : 'GROS saved this in Klaviyo as a draft. It cannot check Klaviyo right now, so it cannot say if the flow is on.'
+  }
+}
+
 /** The line under the flow's name. */
-function standing(flow: BuiltFlow) {
+function standing(flow: BuiltFlow, now: SavedNow | null) {
   const n = flow.emails.length
   const save = flow.save
   if (save?.state === 'saved')
-    return `Saved in Klaviyo. GROS made it as a draft and does not turn it on.${save.note ? ` ${save.note}` : ''}`
+    return `${savedWords(flow, now ?? 'unknown')}${save.note ? ` ${save.note}` : ''}`
   if (save?.state === 'saving')
     return 'GROS is saving this flow in Klaviyo. Reload in a moment. If it stopped halfway, you can go on with it after 10 minutes'
   if (save && flow.ready === n)
@@ -97,7 +160,9 @@ export function BuiltFlowScreen({
   version,
   owner,
   store,
-  canSave = false
+  canSave = false,
+  canTurnOn = false,
+  klaviyo
 }: {
   flow: BuiltFlow
   asked: unknown
@@ -106,6 +171,10 @@ export function BuiltFlowScreen({
   store: { name: string | null; site: string | null }
   /** Save in Klaviyo is offered (FLOW-103, the owner's switch). */
   canSave?: boolean
+  /** Turn on and Turn off are offered (FLOW-104, the owner's switch). */
+  canTurnOn?: boolean
+  /** A saved flow as Klaviyo has it now; null when Klaviyo cannot say. */
+  klaviyo?: FlowNow | 'gone' | null
 }) {
   const recipe = recipes[flow.kind]
   const open =
@@ -116,6 +185,19 @@ export function BuiltFlowScreen({
   const done = flow.ready === flow.emails.length
   /** Saved, being saved or maybe made there: not deleted from GROS alone. */
   const inKlaviyo = flow.save?.held ?? false
+  const now = savedNow(flow, klaviyo)
+  /** Klaviyo says it is gone, or said so last and cannot be asked now. */
+  const gone =
+    now === 'gone' || (now === 'unknown' && flow.save?.sending === 'gone')
+  /**
+   * On, or maybe on, as far as GROS can tell: the next click turns it off.
+   * A change Klaviyo never confirmed counts as maybe on.
+   */
+  const on =
+    now === 'live' ||
+    now === 'manual' ||
+    (now === 'unknown' &&
+      (flow.save?.sending === 'live' || flow.save?.asked === 'live'))
   return (
     <>
       <section
@@ -123,9 +205,14 @@ export function BuiltFlowScreen({
         className="flex flex-wrap items-center justify-between gap-[var(--space-4)] rounded-[var(--radius-lg)] bg-[var(--white)] px-[var(--space-7)] py-[var(--space-4)]"
       >
         <div className="min-w-0">
-          <h1 className="type-page-title break-words">{recipe.name}</h1>
+          <h1 className="type-page-title flex flex-wrap items-center gap-[var(--space-3)] break-words">
+            {recipe.name}
+            {now === 'live' || now === 'manual' || now === 'off' ? (
+              <FlowStatus status={now === 'off' ? 'draft' : now} />
+            ) : null}
+          </h1>
           <p className="type-caption break-words text-[var(--stone)]">
-            {standing(flow)}
+            {standing(flow, now)}
           </p>
         </div>
         <div className="flex flex-wrap items-start gap-[var(--space-2)]">
@@ -135,7 +222,7 @@ export function BuiltFlowScreen({
             kind="outline"
             size="row"
           />
-          {owner && !inKlaviyo ? (
+          {owner && !inKlaviyo && !now ? (
             <ActionButton
               action={deleteBuiltFlow}
               label="Delete"
@@ -175,7 +262,37 @@ export function BuiltFlowScreen({
               fields={{ flow: flow.id }}
             />
           ) : null}
-          {flow.save?.state === 'saved' && flow.save.klaviyoFlow ? (
+          {owner && now && gone ? (
+            <ActionButton
+              action={removeGoneFlow}
+              label="Remove from GROS"
+              kind="outline"
+              size="row"
+              fields={{ flow: flow.id }}
+              confirm="Remove this flow from GROS? Its emails here are deleted. You can build it again."
+            />
+          ) : null}
+          {owner && canTurnOn && now && !gone && now !== 'archived' ? (
+            on ? (
+              <ActionButton
+                action={turnBuiltFlow}
+                label="Turn off"
+                kind="outline"
+                size="row"
+                fields={{ flow: flow.id, want: 'off' }}
+                confirm="Turn this flow off in Klaviyo? It stops sending."
+              />
+            ) : (
+              <ActionButton
+                action={turnBuiltFlow}
+                label="Turn on"
+                size="row"
+                fields={{ flow: flow.id, want: 'live' }}
+                confirm={`Turn this flow on in Klaviyo? It starts sending when ${recipe.startWords}.`}
+              />
+            )
+          ) : null}
+          {now && !gone && flow.save?.klaviyoFlow ? (
             <a
               href={klaviyoFlowUrl(flow.save.klaviyoFlow)}
               target="_blank"

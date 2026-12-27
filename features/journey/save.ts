@@ -136,7 +136,7 @@ const scopeNames: Record<string, string> = {
   metrics: 'Metrics',
   accounts: 'Accounts'
 }
-function scopeWords(scope: string | undefined) {
+export function scopeWords(scope: string | undefined) {
   const [what, how] = (scope ?? '').split(':')
   const name = scopeNames[what ?? '']
   return name && (how === 'read' || how === 'write')
