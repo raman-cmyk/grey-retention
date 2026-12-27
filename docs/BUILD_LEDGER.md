@@ -1,6 +1,6 @@
 # Grey Retention MVP — Build Ledger
 
-- ONB-201 · Claude Code · Review. What GROS needs: one registry of 16 needs, a daily check and Check now, one notice when something stops. Owned paths: `features/needs`, internal needs route, `needs-check.yml`, `20261229120000`.
+- ONB-201 · Claude Code · Review. What GROS needs: one registry of 16 needs, a daily check and Check now, one notice when something stops. Owned paths: `features/needs`, internal needs route, `needs-check.yml`, `20261229123000`.
 - ONB-202 · Claude Code · Review. Photos get their tries back when a reader fix makes them readable; add-ons (package protection, gift cards, tips) are never promoted; skipped reviews are reported as skipped.
 - ONB-203 · Claude Code · Review. Screens: Brand → What GROS needs, Home when something stops, Fix it right here. Removes the old `features/onboarding/readiness.ts`.
 - ONB-210 to ONB-240 · Not started. New onboarding stages 2 to 4: see "New GROS onboarding" below.
@@ -7393,7 +7393,7 @@ Owner request (21 Dec 2026): "make sure these are continuously flowing to GROS" 
 - Photos: each photo sweep gives tries back to photos that ran out on a reason the current reader version fixed, once per version, 200 at a time. Reader version 2 covers `unsupported_image` (AVIF, GIF).
 - Add-ons are kept with their sales but never ranked, featured or offered. An email or saved setup that already features one keeps it.
 - Changed contracts: see Global decisions ONB-201. `record_needs`, `claim_need_checks`, `need_popup_facts`, `revive_photo_checks` and `refuse_klaviyo_mcp` are service only. New notice kind `need_stopped`.
-- Migrations: `20261229120000_brand_needs.sql` (additive).
+- Migrations: `20261229123000_brand_needs.sql` (additive).
 - Known issues: some design lines were reworded because the design's promise is not true of the code yet (for example "plain letters only" with no product). Logo, colors and product links open pages that only show; stage 3 makes them editable. A chat sign-in is only known to have ended after chat tries to renew it. Notices go to every active member. The new e2e journey has not run.
 - Next consumer: stage 2 (ONB-210).
 
