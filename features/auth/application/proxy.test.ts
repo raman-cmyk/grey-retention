@@ -7,7 +7,9 @@ vi.mock('@/lib/supabase/proxy', () => ({
   refreshAuthSession: (request: NextRequest) => refreshAuthSession(request)
 }))
 
-import { proxy } from '@/proxy'
+import { readdirSync } from 'node:fs'
+import { join } from 'node:path'
+import { config, proxy } from '@/proxy'
 
 const open = (path: string, method = 'GET') =>
   proxy(new NextRequest(new URL(path, 'https://app.example'), { method }))
@@ -44,5 +46,20 @@ describe('a signed-out visitor', () => {
     const response = NextResponse.next()
     refreshAuthSession.mockResolvedValue({ response, authenticated: true })
     expect(await open('/plan')).toBe(response)
+  })
+})
+
+// AUD-FIX-001: every client page area gets the session refresh and the
+// return-to-page redirect, so none is left out by accident.
+describe('the proxy matcher', () => {
+  it('covers every client page area', () => {
+    const areas = readdirSync(join(process.cwd(), 'app', '(gros)'), {
+      withFileTypes: true
+    })
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => entry.name)
+    expect(areas.length).toBeGreaterThan(5)
+    for (const area of areas)
+      expect(config.matcher).toContain(`/${area}/:path*`)
   })
 })
