@@ -95,6 +95,10 @@ The **Needs check** workflow (`.github/workflows/needs-check.yml`) calls `/api/i
 - **Photos** that ran out of tries for a reason fixed since then are queued again first (`revived`; `null` means this step failed).
 - **Its log shows counts only**, for example `{"revived":0,"checked":3,"failed":0,"told":1,"unread":0}`. A workspace in `failed` is tried again by a run at least an hour later; the Vercel function logs show its code.
 
+## Email angles
+
+**Email angles** (`.github/workflows/email-angles.yml`) runs every hour at minute 34. It gives each sent email its angle (the reason to buy), offer and holiday, once. It only reads Klaviyo and needs nothing new: the same `CRON_SECRET` secret and the same `SCHEDULED_JOBS_ENABLED=true` variable switch it on and off.
+
 ## Not covered yet
 
 - The "Run fixture jobs" buttons still exist; hiding them from brand owners is STAB-002.

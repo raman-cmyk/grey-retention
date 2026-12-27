@@ -146,8 +146,7 @@ export const needDefinitions: Record<NeedKey, NeedDefinition> = {
     without: 'each email finds its own idea',
     powers: ['emails', 'claude'],
     stops: [],
-    // The angle list brings its own page (ANGLE-001).
-    fix: null
+    fix: { href: '/brand/angles' as Route, label: 'Find some' }
   },
   claims: {
     group: 'understanding',
@@ -230,7 +229,7 @@ export type NeedFacts = {
   photos: { clean: number; waiting: number; failed: number } | null
   voice: { ready: boolean; source: string | null; reading: boolean } | null
   customers: { ready: boolean; source: string | null; reading: boolean } | null
-  /** `available` false: the angle list is not part of this app yet. */
+  /** `available` false: the database has no angle list yet. */
   angles: { available: boolean; approved: number; waiting: number } | null
   claims: { proven: number } | null
   rivals: { following: number } | null
@@ -349,14 +348,10 @@ const verdicts: {
   customers: ({ customers }) => understood(customers, 'Not found yet'),
   angles: ({ angles }) => {
     if (!angles) return null
-    if (!angles.available) return standIn('Coming soon')
+    if (!angles.available) return standIn('Not ready in this version yet')
     if (angles.approved > 0) return ready('Approved by you')
     return angles.waiting > 0
-      ? needsYou(
-          `${angles.waiting} to look at`,
-          'Look',
-          '/brand/angles' as Route
-        )
+      ? needsYou(`${angles.waiting} to look at`, 'Look')
       : standIn('None found yet')
   },
   claims: ({ claims }) => {

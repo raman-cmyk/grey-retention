@@ -47,7 +47,7 @@ const need = (key: NeedKey, facts: Partial<NeedFacts>) =>
   evaluateNeeds({ ...ready, ...facts }, now).find((n) => n.key === key)!
 
 /** Nothing in GROS changes these today. */
-const unfixable: NeedKey[] = ['customers', 'angles', 'stock']
+const unfixable: NeedKey[] = ['customers', 'stock']
 
 describe('evaluateNeeds', () => {
   it('lists every need once, ready with nothing to fix', () => {
@@ -217,7 +217,7 @@ describe('evaluateNeeds', () => {
       'angles',
       'stand_in',
       { angles: { available: false, approved: 0, waiting: 0 } },
-      'Coming soon'
+      'Not ready in this version yet'
     ],
     [
       'angles',

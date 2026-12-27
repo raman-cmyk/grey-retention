@@ -7,6 +7,8 @@ import { createClient } from '@/lib/supabase/server'
 import { createServiceClient } from '@/lib/supabase/service'
 
 export const metadata: Metadata = { title: 'What GROS needs' }
+// Always this person's own workspace, never made at build time.
+export const dynamic = 'force-dynamic'
 // Check now looks at every need again.
 export const maxDuration = 60
 

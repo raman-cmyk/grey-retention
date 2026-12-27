@@ -1,9 +1,11 @@
 # Grey Retention MVP — Build Ledger
 
-- ONB-201 · Claude Code · Review. What GROS needs: one registry of 16 needs, a daily check and Check now, one notice when something stops. Owned paths: `features/needs`, internal needs route, `needs-check.yml`, `20261229100000`.
+- ONB-201 · Claude Code · Review. What GROS needs: one registry of 16 needs, a daily check and Check now, one notice when something stops. Owned paths: `features/needs`, internal needs route, `needs-check.yml`, `20261229110000`.
 - ONB-202 · Claude Code · Review. Photos get their tries back when a reader fix makes them readable; add-ons (package protection, gift cards, tips) are never promoted; skipped reviews are reported as skipped.
 - ONB-203 · Claude Code · Review. Screens: Brand → What GROS needs, Home when something stops, Fix it right here. Removes the old `features/onboarding/readiness.ts`.
 - ONB-210 to ONB-240 · Not started. New onboarding stages 2 to 4: see "New GROS onboarding" below.
+
+- ANGLE-001 · Claude Code · Review. Pull the brand's angles (the reason to buy) from its sent emails and Meta ads, and let the owner approve them. Owned paths: features/angles, `/brand/angles`, internal angles route, email-angles workflow, `20261229100000`.
 
 - ADM-EMAIL-CATALOG-010 · Claude Code · Review. Count library emails by source, niche and type, and filter by source (Milled, Really Good Emails, Email Donut, Figma). Owned paths: admin-email-catalog counts, filters, upload source, `20261226170000`.
 
@@ -57,7 +59,7 @@ Owner request, 28 December 2026. Design: Claude artifact "GROS onboarding" (18 s
 | ----- | --------------- | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 1     | ONB-201 to 203  | review      | Needs registry, daily check, photo retry, add-ons left out, the three screens.                                                                                                                  |
 | 2     | ONB-210         | not started | Claude connection as an onboarding step with a real call-back test; research tasks and results over the connector with their own scope; paste fallback; owner approval; prompt library entries. |
-| 3     | ONB-220 onwards | not started | The steps Connect to Done on saved records; angles come from ANGLE-001/002 (PR 1049), never a second store.                                                                                     |
+| 3     | ONB-220 onwards | not started | The steps Connect to Done on saved records; angles come from ANGLE-001/002, never a second store.                                                                                               |
 | 4     | ONB-240         | not started | Shopify. The owner asked for it on 28 December 2026, which reverses D2; record that in BUILD_BRIEF with the first Shopify code. Off until he supplies app credentials.                          |
 
 Global decisions (ONB-201): every screen and check that asks "is something missing" reads `features/needs/registry.ts`. A fact that cannot be read is `unread`: shown as checking, never saved, never told. A need's `without` line must be true of today's code. `StoreSource.read` takes `keep`: products an email that already exists features; new picks never include an add-on. The server role reads popup tables only through `need_popup_facts`. When a photo reader fix ships, raise `photoReader.version` and list the reason it fixed. Klaviyo chat sign-ins that Klaviyo refuses to renew are marked by `refuse_klaviyo_mcp`.
@@ -7387,6 +7389,21 @@ Owner request (21 Dec 2026): "make sure these are continuously flowing to GROS" 
 - Photos: each photo sweep gives tries back to photos that ran out on a reason the current reader version fixed, once per version, 200 at a time. Reader version 2 covers `unsupported_image` (AVIF, GIF).
 - Add-ons are kept with their sales but never ranked, featured or offered. An email or saved setup that already features one keeps it.
 - Changed contracts: see Global decisions ONB-201. `record_needs`, `claim_need_checks`, `need_popup_facts`, `revive_photo_checks` and `refuse_klaviyo_mcp` are service only. New notice kind `need_stopped`.
-- Migrations: `20261229100000_brand_needs.sql` (additive).
-- Known issues: some design lines were reworded because the design's promise is not true of the code yet (for example "plain letters only" with no product). Logo, colors and product links open pages that only show; stage 3 makes them editable. Angles say "Coming soon" until ANGLE-001 is merged. A chat sign-in is only known to have ended after chat tries to renew it. Notices go to every active member. The new e2e journey has not run.
+- Migrations: `20261229110000_brand_needs.sql` (additive).
+- Known issues: some design lines were reworded because the design's promise is not true of the code yet (for example "plain letters only" with no product). Logo, colors and product links open pages that only show; stage 3 makes them editable. A chat sign-in is only known to have ended after chat tries to renew it. Notices go to every active member. The new e2e journey has not run.
 - Next consumer: stage 2 (ONB-210).
+
+### 2026-12-28 — ANGLE-001 — Pull angles from past emails and ads
+
+- Status: review
+- Branch/worktree: `claude/trusting-newton-ed30q2`
+- An angle is the reason to buy ("One pan replaces five pots"). A discount, a holiday, low stock, a joke or a medical claim never is one (`features/angles/words.ts`).
+- Past emails: `email-angle-reader` gives each sent email in `klaviyo_campaigns` one angle or none, with its offer and holiday in their own columns. It runs hourly (`email-angles.yml`, minute 34) and after the owner opens Angles, under its own lease on the sync row. A failure waits about an hour, and an email without a usable answer is tried three times in smaller batches, then read without an angle, so it never holds up the others. One Klaviyo fails on three times is read by its subject and preview. An outage or a spent AI budget never counts as a try. With fake AI or Klaviyo off nothing is read or marked. Klaviyo is only read (GET).
+- Ads: Learn from my ads opens the owner's Claude with a read-only prompt (`learn-from-ads`). The owner pastes the answer. GROS reads only its JSON, checks the workspace code and the website each angle's ads link to, checks that the numbers add up and strips every number from an Ads Library read.
+- `/brand/angles` shows at most six angles with one line of proof, built by code from stored numbers. Approve, Edit and Not us are the owner's only, on the version he sees. A refused angle is never suggested again. The Brand overview links there.
+- Nothing uses an angle yet: planning and design follow in ANGLE-002.
+- Changed contracts: new table `brand_angles`; new nullable columns on `klaviyo_campaigns` and `klaviyo_campaign_syncs`; new RPCs `record_email_angles` and `miss_email_angles` (service role), `record_ad_angles` and `decide_brand_angle` (owner). `claudeUrl` in `features/client-design/skill.ts` is shared; the Steal link is unchanged.
+- Migrations: `20261229100000_brand_angles.sql` (additive).
+- Verification run: see the pull request.
+- Known issues: an email is read once; when its template changed after the send, the current template is what is read. The first pull reads 60 days of emails but results for 30, so an older email has an angle and no sales yet; the proof line says how many have results.
+- Next consumer: ANGLE-002.
