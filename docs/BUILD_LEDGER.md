@@ -7254,7 +7254,7 @@ Owner request (21 Dec 2026): "make sure these are continuously flowing to GROS" 
 - Branch/worktree: claude/pop-offer-202-new-visitor-offer
 - Commit(s): see the pull request
 - Changed contracts: see Global decisions POP-OFFER-202.
-- Migrations: `20261228090000_shopper_offers.sql` (+ `supabase/tests/shopper_offers.test.sql`, 55 assertions).
+- Migrations: `20261228100000_shopper_offers.sql` (+ `supabase/tests/shopper_offers.test.sql`, 55 assertions).
 - Verification run: format, lint, typecheck and unit tests locally; every screen looked at in a browser with sample data; the migration and all its assertions run on a local Postgres 16 with a stub schema. pgTAP, build and browser journeys in CI.
 - Known issues: GROS cannot check in Shopify that a code gives what the owner says it gives. An offer with no code gets no welcome email (there is nothing to send). A percent's cost per order is not shown (the average order is not read here). Changes to `offer_plans` are not in the change history yet. About to leave is not known on a phone. Bought before needs the shopper signed in to the store. Not tested on a real store or a real Klaviyo account: sample data only. Not built: these offers in campaigns, and results per group.
 - Setup pages: Store, Brand, Klaviyo, Offers, Rivals and the finish share one style, show what GROS found, and the finish starts the first popup or the plan.
