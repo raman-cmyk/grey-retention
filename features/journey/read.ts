@@ -264,7 +264,16 @@ export async function readJourney(
   }
 }
 
-const memory = new Map<string, { until: number; value: Promise<unknown> }>()
+const memory = new Map<
+  string,
+  {
+    asked: number
+    /** When its answer came; null while it is under way. */
+    done: number | null
+    until: number
+    value: Promise<unknown>
+  }
+>()
 /** For tests. */
 export const forgetJourneys = () => memory.clear()
 
@@ -277,11 +286,17 @@ function remember<T>(
   const known = memory.get(key)
   if (known && Date.now() < known.until) return known.value as Promise<T>
   if (memory.size > 2000) memory.clear()
-  const entry = { until: Infinity, value: read() }
+  const entry = {
+    asked: Date.now(),
+    done: null as number | null,
+    until: Infinity,
+    value: read()
+  }
   memory.set(key, entry)
   entry.value.then(
     (value) => {
-      entry.until = Date.now() + keepMs(value)
+      entry.done = Date.now()
+      entry.until = entry.done + keepMs(value)
     },
     () => {
       if (memory.get(key) === entry) memory.delete(key)
@@ -339,6 +354,35 @@ export async function journeyView(
   } catch (error) {
     return problem(error)
   }
+}
+
+/** A read this fresh is not asked again, however often Check now is clicked. */
+const freshMs = 20_000
+/** The owner asked to look again: the event names and events are read anew. */
+export async function checkJourney(
+  context: ClientRequestContext
+): Promise<JourneyView> {
+  const opened = await open(context)
+  if (opened.state !== 'open') return opened
+  const store = storeKey(context, opened)
+  const journey = `${store}:journey`
+  const metrics = `${store}:metrics`
+  // A read still under way is shared, not started twice.
+  await memory.get(journey)?.value.catch(() => null)
+  const read = memory.get(journey)
+  const names = memory.get(metrics)
+  const now = Date.now()
+  const fresh =
+    read &&
+    read.done !== null &&
+    now - read.done < freshMs &&
+    // The event names it was made from were fresh then too.
+    (!names || names.done === null || read.asked - names.done < freshMs)
+  if (!fresh) {
+    if (read?.done !== null) memory.delete(journey)
+    if (names?.done !== null) memory.delete(metrics)
+  }
+  return journeyView(context)
 }
 
 export type FlowView =

@@ -235,6 +235,35 @@ describe('the journey map', () => {
     expect(journey.stages.find((s) => s.key === 'leaving')?.live).toBe(0)
   })
 
+  it('tells a win back from a last try by when it first writes', () => {
+    const flow = (id: string, days: number) => ({
+      id,
+      name: id,
+      status: 'live' as const,
+      triggers: [{ type: 'metric', id: 'O', filters: [] }],
+      filters: [],
+      entry: '1',
+      actions: new Map([
+        ['1', { id: '1', kind: 'wait' as const, hours: days * 24, next: '2' }],
+        ['2', { id: '2', kind: 'message' as const, next: null }]
+      ])
+    })
+    const map = journeyMap({
+      flows: [flow('back', 90), flow('last', 180)] as never,
+      metrics: [{ id: 'O', name: 'Placed Order', from: 'Shopify' }],
+      metricsComplete: true,
+      lastEvents: new Map(),
+      now
+    })
+    const names = (key: string) =>
+      map.stages
+        .flatMap((s) => s.slots)
+        .find((s) => s.key === key)
+        ?.flows.map((f) => f.name)
+    expect(names('winBack')).toEqual(['back'])
+    expect(names('lost')).toEqual(['last'])
+  })
+
   it('leaves subscribers out for a store without subscriptions', () => {
     const map = journeyMap({
       flows: [],
@@ -291,7 +320,7 @@ describe('reading Klaviyo', () => {
     expect(screen.getByText('Not checked yet')).toBeVisible()
     // The arch does not say "0 of 5 live" either: that one may be live.
     expect(
-      screen.getByRole('link', { name: /Left without buying\s*0 live found/ })
+      screen.getByRole('link', { name: /Abandoners\s*0 live found/ })
     ).toBeVisible()
     expect(screen.queryByText('0 of 5 live')).toBeNull()
   })
@@ -481,9 +510,16 @@ describe('the screens', () => {
     // Back in stock never reached Klaviyo; Added to cart did.
     expect(screen.getByRole('link', { name: 'Connect' })).toHaveAttribute(
       'href',
-      '/journey/setup'
+      '/journey/setup?signal=backInStock'
     )
+    // A place without a flow never looks like it has one.
     expect(screen.getAllByText('No flow yet')).toHaveLength(3)
+    expect(screen.getAllByRole('link', { name: 'See template' })).toHaveLength(
+      2
+    )
+    expect(
+      screen.getByRole('link', { name: 'Browse templates' })
+    ).toHaveAttribute('href', '/journey/templates')
   })
 
   it('opens each side of a split from its own link', async () => {
@@ -519,10 +555,15 @@ describe('the screens', () => {
   it('lists signals with what to connect', async () => {
     render(<SetupScreen journey={await readJourney(client, now)} now={now} />)
     const row = (name: string) => screen.getByText(name).closest('li')!
+    // The first missing one is open, with what to do.
     expect(row('Order delivered')).toHaveTextContent(
       'Connect your shipping app'
     )
-    expect(row('Order delivered')).toHaveTextContent('Missing')
+    expect(row('Order delivered')).toHaveTextContent('Needs you')
+    expect(screen.getAllByRole('button', { name: /^Check now/ })).toHaveLength(
+      1
+    )
+    expect(row('Places an order')).toHaveTextContent('Can start 4 flows')
     expect(row('Order shipped')).toHaveTextContent('Quiet')
     expect(row('Starts checkout')).toHaveTextContent('Arriving')
   })

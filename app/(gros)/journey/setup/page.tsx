@@ -11,8 +11,13 @@ export const dynamic = 'force-dynamic'
 export const maxDuration = 60
 
 /** FLOW-101: which of the store's events reach Klaviyo. */
-export default async function JourneySetupPage() {
+export default async function JourneySetupPage({
+  searchParams
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>
+}) {
   const context = await requireRequestContext('client')
+  const { signal } = await searchParams
   const view = await journeyView(context)
   return (
     <AppPage current="flows" title="Flow setup">
@@ -21,7 +26,7 @@ export default async function JourneySetupPage() {
         <SampleNote sample={view.state === 'ready' && view.sample} />
       </div>
       {view.state === 'ready' ? (
-        <SetupScreen journey={view.journey} now={new Date()} />
+        <SetupScreen journey={view.journey} now={new Date()} asked={signal} />
       ) : (
         <Problem problem={view} here={setupHref} />
       )}

@@ -40,7 +40,13 @@ vi.mock('@/features/popups/lists', () => ({
   }
 }))
 import type { Message } from './sequence'
-import { emailDesign, flowView, forgetJourneys, journeyView } from './read'
+import {
+  checkJourney,
+  emailDesign,
+  flowView,
+  forgetJourneys,
+  journeyView
+} from './read'
 
 const store = (tenantId: string) =>
   ({ kind: 'client', tenantId, tenantRole: 'owner' }) as ClientRequestContext
@@ -117,6 +123,31 @@ describe('reading once', () => {
     await flowView(store('a'), 'FlwPost')
     await journeyView(store('a'))
     expect(calls).toHaveLength(once)
+  })
+
+  it('Check now reads again, but not on every click', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      // Names remembered from another page are not taken for new ones.
+      await flowView(store('a'), 'FlwPost')
+      vi.setSystemTime(Date.now() + 60_000)
+      await journeyView(store('a'))
+      const metricReads = () =>
+        calls.filter((url) => url.includes('/api/metrics')).length
+      expect(metricReads()).toBe(1)
+      await checkJourney(store('a'))
+      expect(metricReads()).toBe(2)
+
+      const once = calls.length
+      await checkJourney(store('a'))
+      expect(calls).toHaveLength(once)
+      vi.setSystemTime(Date.now() + 21_000)
+      await Promise.all([checkJourney(store('a')), checkJourney(store('a'))])
+      expect(calls.length).toBeGreaterThan(once)
+      expect(calls.length).toBeLessThanOrEqual(once * 2)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('a failed read is not remembered', async () => {

@@ -29,7 +29,9 @@ import {
   setFlowSending
 } from './sending'
 import { goneWords } from './words'
-import { journeyView } from './read'
+import { signalKeys, signals } from './map'
+import { packKeys, packOf } from './packs'
+import { checkJourney, journeyView } from './read'
 import { flowKinds, pickLooks, recipes } from './recipes'
 
 const ownerOnly = 'Only the workspace owner can do this.'
@@ -395,4 +397,75 @@ export async function setSmartSending(
       ? 'Smart Sending is on for flows GROS saves from now on.'
       : 'Smart Sending is off for flows GROS saves from now on.'
   }
+}
+
+const packForm = z.object({ pack: z.enum(packKeys) })
+
+/**
+ * FLOW-105: the owner's design pack. Every flow GROS builds from now on is
+ * designed in it; a flow that is already built keeps the look it has.
+ */
+export async function chooseDesignPack(
+  _state: ActionResult,
+  form: FormData
+): Promise<ActionResult> {
+  const context = await requireRequestContext('client')
+  if (context.tenantRole !== 'owner') return { error: ownerOnly }
+  const parsed = packForm.safeParse(Object.fromEntries(form))
+  if (!parsed.success) return { error: 'Reload the page and try again.' }
+  const db = await createClient()
+  if (!db || process.env.AUTH_MODE === 'demo')
+    return { error: 'Please sign in again.' }
+  const saved = await journeyRpc(db)('set_journey_design_pack', {
+    t: context.tenantId,
+    pack: parsed.data.pack
+  })
+  if (saved.error)
+    return {
+      error:
+        saved.error.code === '42501'
+          ? ownerOnly
+          : 'Your choice could not be saved. Try again.'
+    }
+  revalidatePath('/journey/design')
+  revalidatePath('/journey/templates')
+  return {
+    message: `Flows you build from now on use ${packOf(parsed.data.pack)?.name}.`
+  }
+}
+
+const signalForm = z.object({ signal: z.enum(signalKeys) })
+
+/** FLOW-105: look in Klaviyo again for one signal. Read only. */
+export async function checkSignal(
+  _state: ActionResult,
+  form: FormData
+): Promise<ActionResult> {
+  const context = await requireRequestContext('client')
+  const parsed = signalForm.safeParse(Object.fromEntries(form))
+  if (!parsed.success) return { error: 'Reload the page and try again.' }
+  const view = await checkJourney(context)
+  if (view.state === 'unavailable') return { error: view.reason }
+  if (view.state !== 'ready')
+    return {
+      error: 'Klaviyo is not connected any more. Connect it again in Settings.'
+    }
+  revalidatePath('/journey/setup')
+  const { name } = signals[parsed.data.signal]
+  const found = view.journey.signals.find((s) => s.key === parsed.data.signal)
+  const state = found?.state
+  if (state === 'arriving') return { message: `“${name}” reaches Klaviyo now.` }
+  // Klaviyo knows the event, but none came in the last 30 days.
+  if (state === 'quiet')
+    return {
+      message: found?.last
+        ? `“${name}” is in Klaviyo, but none arrived in the last 30 days.`
+        : `“${name}” is in Klaviyo, but none has arrived yet.`
+    }
+  return state === 'missing'
+    ? {
+        error:
+          'Not in Klaviyo yet. A new connection can take a few minutes to send its first one.'
+      }
+    : { error: 'Klaviyo did not give a clear answer. Try again soon.' }
 }

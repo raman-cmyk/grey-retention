@@ -1,13 +1,28 @@
 /* FLOW-101: the journey arch, and one flow as sequence and message. */
 .arch {
   position: relative;
-  height: 250px;
+  height: 420px;
 }
 .curve {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
+}
+.part {
+  position: absolute;
+  top: var(--space-6);
+}
+.part[data-part='bought'] {
+  top: 0;
+  transform: translateX(-50%);
+}
+.part[data-part='leaving'] {
+  right: 0;
+}
+.stages {
+  position: absolute;
+  inset: 0;
 }
 .stage {
   position: absolute;
@@ -19,13 +34,13 @@
   text-align: center;
 }
 .dot {
-  width: 60px;
-  height: 60px;
-  margin-bottom: var(--space-2);
-  border: 2px solid var(--forest);
+  width: 68px;
+  height: 68px;
+  margin-bottom: 6px;
+  border: 3px solid var(--forest);
   border-radius: var(--radius-pill);
   background: var(--white);
-  color: var(--forest);
+  color: var(--ink);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -33,6 +48,161 @@
 .stage[aria-current] .dot {
   background: var(--forest);
   color: var(--white);
+}
+/* What the open stage has, under the arch. */
+.now {
+  position: absolute;
+  left: 50%;
+  top: 252px;
+  width: 460px;
+  transform: translateX(-50%);
+  text-align: center;
+}
+/* One flow in a list: words, what it sends, the button. */
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(110px, auto);
+  align-items: center;
+  gap: var(--space-3) var(--space-5);
+  min-height: 76px;
+  padding: 14px 18px 14px 22px;
+  border-radius: var(--radius-md);
+}
+.signal {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 0.45fr) 130px 110px;
+  align-items: center;
+  gap: var(--space-3) var(--space-5);
+  min-height: 76px;
+  padding: 14px 18px 14px 22px;
+}
+.rowEnd {
+  display: flex;
+  justify-content: flex-end;
+}
+.mark {
+  width: 32px;
+  height: 32px;
+  background: var(--white);
+  color: var(--forest);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+/* FLOW-105: templates and design packs, three cards in a row. */
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr));
+  gap: var(--space-5);
+}
+.template,
+.pack {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  border-radius: var(--radius-lg);
+  background: var(--white);
+}
+.template {
+  padding: var(--space-5);
+}
+.pack {
+  padding: 17px;
+  border: 3px solid transparent;
+}
+.pack[data-mine='true'] {
+  border-color: var(--forest);
+}
+.strip {
+  height: 176px;
+  padding: 18px 14px;
+  border-radius: var(--radius-md);
+  background: var(--mist);
+  display: flex;
+  justify-content: center;
+  gap: var(--space-3);
+}
+.strip > li {
+  width: 72px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+}
+.stripPicture {
+  height: 108px;
+  display: flex;
+  align-items: center;
+}
+.thumb {
+  width: 72px;
+  height: 108px;
+  padding: var(--space-2);
+  border-radius: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  overflow: hidden;
+}
+.thumbLine {
+  height: 4px;
+  flex: none;
+  border-radius: var(--radius-pill);
+  background: var(--line);
+}
+.bubble {
+  width: 72px;
+  padding: 11px 10px;
+  border-radius: 14px 14px 14px 4px;
+  background: var(--lime);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.bubble > span {
+  height: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--forest);
+}
+.sample {
+  height: 372px;
+  padding: 14px;
+  border-radius: var(--radius-md);
+  background: var(--mist);
+  display: flex;
+  gap: var(--space-3);
+}
+.sheet,
+.mini {
+  min-width: 0;
+  min-height: 0;
+  border-radius: 10px;
+  display: flex;
+  flex-direction: column;
+}
+.sheet {
+  flex: 2.1;
+  padding: var(--space-4);
+  gap: var(--space-3);
+}
+.minis {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.mini {
+  flex: 1;
+  padding: var(--space-3);
+  gap: var(--space-2);
+}
+.photo {
+  width: 100%;
+  flex: 1;
+  min-height: 0;
+  align-items: center;
+  justify-content: center;
 }
 .flow {
   display: grid;
@@ -121,16 +291,33 @@
 @media (max-width: 899px) {
   .arch {
     height: auto;
+  }
+  .curve,
+  .part {
+    display: none;
+  }
+  .stages {
+    position: static;
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
     gap: var(--space-5) var(--space-2);
-  }
-  .curve {
-    display: none;
   }
   .stage {
     position: static;
     width: auto;
     transform: none;
+  }
+  .now {
+    position: static;
+    width: auto;
+    margin-top: var(--space-7);
+    transform: none;
+  }
+  .row,
+  .signal {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .rowEnd {
+    justify-content: flex-start;
   }
 }

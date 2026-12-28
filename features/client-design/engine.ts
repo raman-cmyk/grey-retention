@@ -134,7 +134,8 @@ import {
   flowStepDirection,
   flowStepInstructions,
   flowStepPromptKey,
-  flowStepPromptVersion
+  flowStepPromptVersion,
+  keepsLeadArtwork
 } from '@/features/journey/step'
 import {
   checkLease,
@@ -1167,7 +1168,10 @@ export function clientDesignTools(
               html_url: signedHtml.data.signedUrl,
               scale: captureSize.width / 375,
               subject: referenceSubject,
-              lead_artwork: visual.leadArtwork,
+              lead_artwork: keepsLeadArtwork(
+                flowStepOf(campaign.checkpoint),
+                visual
+              ),
               untrusted: true
             }
           },
@@ -1594,7 +1598,7 @@ export function clientDesignTools(
           campaign,
           store.brand.name,
           issues,
-          reference?.leadArtwork,
+          keepsLeadArtwork(flowStepOf(campaign.checkpoint), reference),
           true
         )
         await keepDraft(preview?.phone ?? null)

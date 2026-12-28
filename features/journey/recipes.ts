@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import type { SignalKey, SlotKey } from './map'
+import { packKeys } from './packs'
 
 /**
  * FLOW-102: the flows GROS can build, as plain data. A recipe says when the
@@ -68,7 +69,9 @@ export const flowStepSchema = z.object({
   kind: z.enum(flowKinds),
   position: z.int().min(1).max(6),
   of: z.int().min(1).max(6),
-  waitHours: z.int().min(0).max(2160)
+  waitHours: z.int().min(0).max(2160),
+  /** The look the flow was built with (FLOW-105); none for older flows. */
+  pack: z.enum(packKeys).nullish().catch(null)
 })
 export type FlowStep = z.infer<typeof flowStepSchema>
 

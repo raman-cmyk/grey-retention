@@ -36,9 +36,11 @@ test('FLOW-101 Flows asks for Klaviyo, then shows the journey and both sides of 
 
   await page
     .getByRole('navigation', { name: 'Customer journey' })
-    .getByRole('link', { name: /^Bought/ })
+    .getByRole('link', { name: /^Buyers/ })
     .click()
-  await expect(page.getByRole('heading', { name: 'Bought' })).toBeVisible()
+  await expect(
+    page.getByRole('heading', { name: 'Flows for buyers' })
+  ).toBeVisible()
   await page.getByRole('link', { name: 'See flow' }).first().click()
   await expect(
     page.getByRole('heading', { name: 'Post purchase v3', level: 1 })
@@ -64,9 +66,57 @@ test('FLOW-101 Flows asks for Klaviyo, then shows the journey and both sides of 
   await page.getByRole('link', { name: 'Back', exact: true }).click()
   await page.getByRole('link', { name: 'Setup', exact: true }).click()
   await expect(
-    page.getByRole('heading', { name: 'Signals from your store' })
+    page.getByRole('heading', { name: '4 signals are missing' })
   ).toBeVisible()
   await expect(page.getByText('Connect your shipping app')).toBeVisible()
+  await page.getByRole('button', { name: /^Check now/ }).click()
+  await expect(page.getByText(/^Not in Klaviyo yet/)).toBeVisible()
+})
+
+test('FLOW-105 the owner browses templates and chooses a design pack', async ({
+  page
+}) => {
+  const owner = await newOwner(page, { prefix: 'packs', name: 'Pack studio' })
+  await page.goto('/journey/templates')
+  await expect(page.getByRole('heading', { level: 2 })).toHaveCount(12)
+  // Without Klaviyo there is nothing to build into.
+  await expect(
+    page.getByRole('link', { name: 'Connect Klaviyo' })
+  ).toBeVisible()
+  await page
+    .getByRole('navigation', { name: 'Kind of flow' })
+    .getByRole('link', { name: 'Welcome' })
+    .click()
+  await expect(page).toHaveURL(/kind=welcome/)
+  await expect(page.getByRole('heading', { level: 2 })).toHaveCount(2)
+  await expect(page.getByText('Not ready yet')).toHaveCount(2)
+
+  await page.getByRole('link', { name: 'Design pack', exact: true }).click()
+  await expect(
+    page.getByRole('heading', { name: 'Which one feels like your brand?' })
+  ).toBeVisible()
+  await page.getByRole('button', { name: 'Choose: Bold' }).click()
+  await expect(
+    page.getByRole('heading', { name: 'Your style is Bold' })
+  ).toBeVisible()
+  await expect(page.getByText('Your pack')).toHaveCount(1)
+  const saved = await owner
+    .from('journey_settings' as never)
+    .select('design_pack')
+    .single()
+  expect(saved.data).toEqual({ design_pack: 'bold' })
+  // Another choice takes its place, and the page keeps it.
+  await page.getByRole('button', { name: 'Choose: Clean' }).click()
+  await expect(
+    page.getByRole('heading', { name: 'Your style is Clean' })
+  ).toBeVisible()
+  await page.reload()
+  await expect(
+    page.getByRole('heading', { name: 'Your style is Clean' })
+  ).toBeVisible()
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)
+  ).toBe(false)
 })
 
 test('FLOW-102 the owner builds Left a cart, sees each email, and deletes it', async ({
