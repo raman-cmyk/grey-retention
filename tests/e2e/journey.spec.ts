@@ -34,6 +34,13 @@ test('FLOW-101 Flows asks for Klaviyo, then shows the journey and both sides of 
     page.getByText('Yours in Klaviyo: “Checkout reminder (Jan)”')
   ).toBeVisible()
 
+  // FLOW-110: the popup that is live on the website.
+  await page
+    .getByRole('navigation', { name: 'Customer journey' })
+    .getByRole('link', { name: /^Visitors.*1 popup live/ })
+    .click()
+  await expect(page.getByText('Get 10% off your first mat')).toBeVisible()
+
   await page
     .getByRole('navigation', { name: 'Customer journey' })
     .getByRole('link', { name: /^Buyers/ })
