@@ -41,7 +41,6 @@ export const anchorPart: Record<string, BrandPart> = {
   voice: 'voice',
   tone: 'voice',
   identity: 'about',
-  claims: 'about',
   facts: 'about',
   knows: 'about',
   look: 'look',
