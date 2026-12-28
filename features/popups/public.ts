@@ -1,11 +1,12 @@
 import 'server-only'
 import { createHash, createHmac } from 'node:crypto'
 import { z } from 'zod'
-import { shopperGroups, type ShopperGroup } from '@/features/offers/plan'
+import type { ShopperGroup } from '@/features/offers/plan'
 import { logger } from '@/lib/logger'
 import type { PopupList, Question } from './content'
 import { popupDocument } from './render'
 import type { PopupSubscriber } from './subscribe'
+import { visitors, type Greeted, type Visitor } from './visitors'
 
 /**
  * POP-001: the storefront side of a published popup (the embed's three
@@ -42,6 +43,8 @@ type GroupVersion = {
   over?: number
 }
 
+type Versions = Partial<Record<Greeted, { markup: string; styles: string }>>
+
 type Payload = {
   markup: string
   styles: string
@@ -51,6 +54,8 @@ type Payload = {
   success?: { showCode: boolean }
   /** What other shoppers see and get instead (POP-OFFER-202). */
   groups?: Partial<Record<ShopperGroup, GroupVersion>>
+  /** The same popup and offer in another visitor's words (POP-VISIT-301). */
+  versions?: Versions
   list: PopupList | null
   sms: { enabled: boolean }
   privacyUrl: string
@@ -71,6 +76,7 @@ type Challenger = {
   primary?: string
   onPrimary?: string
   groups?: Payload['groups']
+  versions?: Versions
 }
 type RunningTest = { id: string; challenger: Challenger } | null
 
@@ -115,20 +121,47 @@ export function testForStorefront(p: Payload, test: RunningTest | undefined) {
 }
 
 /** Any group the embed may name; another word is no group. */
-export const groupParam = (value: string | null): ShopperGroup | null =>
-  shopperGroups.find((g) => g.key === value)?.key ?? null
+export const groupParam = (value: string | null): Visitor | null =>
+  visitors.find((v) => v.key === value)?.key ?? null
 
 /**
- * Which groups get something else, and from which cart amount. Never the
- * offer itself: the embed asks for a group's popup once a shopper fits it.
+ * The other visitors' words, for a visitor in this test arm. A test that
+ * changes the look or the headline needs its own versions: without them
+ * (a headline test) every visitor sees what is being tested.
  */
-function groupsForStorefront(p: Payload) {
-  const names = Object.entries(p.groups ?? {})
-  return names.length
-    ? Object.fromEntries(
-        names.map(([key, g]) => [key, g.over ? { over: g.over } : {}])
-      )
-    : null
+function versionsFor(
+  p: Payload,
+  test: RunningTest | undefined,
+  arm: 'a' | 'b'
+): Versions {
+  const c = test?.challenger
+  if (!c || (c.markup === p.markup && c.styles === p.styles))
+    return p.versions ?? {}
+  if (!c.versions) return {}
+  return (arm === 'b' ? c.versions : p.versions) ?? {}
+}
+
+/**
+ * Which visitors see something else, and from which cart amount. Never the
+ * offer itself: the embed asks for a version once a visitor fits it.
+ * `words`: only the greeting differs, so it never changes when it opens.
+ */
+function groupsForStorefront(p: Payload, test: RunningTest | undefined) {
+  const found = {
+    ...Object.fromEntries(
+      Object.keys(versionsFor(p, test, 'a')).map((key) => [
+        key,
+        { words: true }
+      ])
+    ),
+    ...Object.fromEntries(
+      Object.entries(p.groups ?? {}).map(([key, g]) => [
+        key,
+        g.over ? { over: g.over } : {}
+      ])
+    )
+  }
+  return Object.keys(found).length ? found : null
 }
 
 const allowed = (payload: Payload, origin: string | null): origin is string =>
@@ -146,7 +179,7 @@ export async function popupConfig(
   id: string,
   origin: string | null,
   /** One group's own popup (POP-OFFER-202), in the visitor's test arm. */
-  version: { group: ShopperGroup | null; arm: 'a' | 'b' } = {
+  version: { group: Visitor | null; arm: 'a' | 'b' } = {
     group: null,
     arm: 'a'
   }
@@ -159,16 +192,32 @@ export async function popupConfig(
     if (version.group) {
       const tested =
         version.arm === 'b' ? found.test?.challenger.groups : undefined
-      const g = (tested ?? p.groups)?.[version.group]
+      const offered =
+        version.group === 'returning'
+          ? undefined
+          : (tested ?? p.groups)?.[version.group]
+      const worded =
+        version.group === 'big_cart'
+          ? undefined
+          : versionsFor(p, found.test, version.arm)[version.group]
+      const g:
+        Pick<GroupVersion, 'markup' | 'styles' | 'teaserLabel'> | undefined =
+        offered ?? worded
       if (!g) return notFound
-      const c = tested ? found.test!.challenger : p
+      const c =
+        version.arm === 'b' && (tested || !offered)
+          ? (found.test?.challenger ?? p)
+          : p
       return {
         status: 200,
         origin,
         body: {
           document: popupDocument(g.markup, g.styles),
           teaser: {
-            label: g.teaserLabel ?? p.teaserLabel,
+            label:
+              g.teaserLabel ??
+              (offered ? undefined : c.teaserLabel) ??
+              p.teaserLabel,
             primary: c.primary ?? p.primary,
             onPrimary: c.onPrimary ?? p.onPrimary
           }
@@ -188,7 +237,7 @@ export async function popupConfig(
           primary: p.primary,
           onPrimary: p.onPrimary
         },
-        groups: groupsForStorefront(p),
+        groups: groupsForStorefront(p, found.test),
         test: testForStorefront(p, found.test)
       }
     }
@@ -247,7 +296,7 @@ export async function popupStoreConfig(
           primary: p.primary,
           onPrimary: p.onPrimary
         },
-        groups: groupsForStorefront(p),
+        groups: groupsForStorefront(p, found.test),
         test: testForStorefront(p, found.test)
       }
     }

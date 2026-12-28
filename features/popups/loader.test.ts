@@ -501,4 +501,70 @@ describe('the offer for each shopper', () => {
     )
     expect(posts.at(-1)).toMatchObject({ email: 'a@b.co', group: 'leaving' })
   })
+
+  // POP-VISIT-301: the same offer in other words.
+  const words = {
+    returning: { words: true },
+    bought: { words: true },
+    leaving: { words: true }
+  }
+  const later = async (ms: number) => {
+    again()
+    await vi.advanceTimersByTimeAsync(ms)
+  }
+
+  it('knows a visitor who came back on another visit', async () => {
+    expect(await open({ groups: words })).toBe('for new')
+    // The next page, or a new tab of the same visit, is not coming back.
+    await later(20 * 60_000)
+    expect(await open({ groups: words })).toBe('for new')
+    await later(20 * 60_000)
+    expect(await open({ groups: words })).toBe('for new')
+    // Also within the days an offer is kept: only words change.
+    await later(2 * 86_400_000)
+    expect(await open({ groups: words })).toBe('for returning')
+    expect(asked).toEqual(['returning'])
+  })
+
+  it('says “before you go” only at that moment', async () => {
+    expect(await open({ groups: words, leave: true })).toBe('for leaving')
+    await later(60_000)
+    expect(await open({ groups: words })).toBe('for new')
+  })
+
+  it('a customer or someone leaving comes before came back', async () => {
+    localStorage.setItem('gros-visit', String(Date.now() - 86_400_000))
+    w.__st = { cid: 123 }
+    expect(await open({ groups: words })).toBe('for bought')
+    again()
+    delete w.__st
+    localStorage.removeItem(`gros-popup:${id}`)
+    expect(await open({ groups: words, leave: true })).toBe('for leaving')
+  })
+
+  it('words never stand before an offer', async () => {
+    w.__st = { cid: 123 }
+    const big = { ...words, big_cart: { over: 80 } }
+    expect(await open({ groups: big, cart: cart(20000) })).toBe('for big_cart')
+    again()
+    localStorage.clear()
+    const leaving = { ...words, leaving: {} }
+    expect(await open({ groups: leaving, leave: true })).toBe('for leaving')
+    // That offer is kept, whatever words would fit later.
+    await later(2 * 86_400_000)
+    expect(await open({ groups: leaving })).toBe('for leaving')
+  })
+
+  it('other words never open a popup on leaving against his own delay', async () => {
+    const manual = { ...defaultDisplay, mode: 'manual', delaySeconds: 60 }
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => body('for new', { groups: words, display: manual }))
+    )
+    new Function(popupLoader)()
+    await vi.advanceTimersByTimeAsync(0)
+    document.dispatchEvent(new MouseEvent('mouseout', { clientY: -1 }))
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(document.querySelector('iframe')).toBeNull()
+  })
 })
