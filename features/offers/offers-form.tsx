@@ -542,7 +542,7 @@ export function OffersForm({
         <div className={styles.buttons}>
           {from === 'brand' ? (
             <ButtonLink
-              href={'/brand?tab=offers' as Route}
+              href={'/brand#offers' as Route}
               label="Cancel"
               kind="outline"
             />

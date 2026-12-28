@@ -93,7 +93,7 @@ describe('what stopped, and what goes on', () => {
     expect(screen.getByRole('link', { name: 'Reconnect' })).toBeVisible()
     expect(
       screen.getByRole('link', { name: '1 more thing stopped' })
-    ).toHaveAttribute('href', '/brand/needs')
+    ).toHaveAttribute('href', '/brand#needs')
     const working = screen.getByRole('region', { name: 'Still working' })
     expect(within(working).getAllByRole('listitem')).toHaveLength(1)
     expect(screen.queryByRole('region', { name: 'Waiting' })).toBeNull()

@@ -15,6 +15,8 @@ import { HomeOverview } from '@/features/home/screen'
 import { Stopped } from '@/features/home/stopped'
 import { readStopped } from '@/features/home/stopped-read'
 import { mayFix } from '@/features/needs/registry'
+import { needsPage } from '@/features/needs/page-read'
+import { NeedsHomeCard } from '@/features/needs/screen'
 import { createClient } from '@/lib/supabase/server'
 export const metadata: Metadata = { title: 'Home' }
 export const maxDuration = 120
@@ -30,6 +32,9 @@ export default function HomePage({
       <AppPage current="home" title="Home">
         <Suspense fallback={null}>
           <WhatStopped />
+        </Suspense>
+        <Suspense fallback={null}>
+          <NeedsBlock />
         </Suspense>
         <Suspense
           fallback={
@@ -73,6 +78,18 @@ async function WhatStopped() {
     <Stopped view={view} canFix={mayFix(view, context.tenantRole ?? 'staff')} />
   ) : null
 }
+/** UI-BRAND-7, the owner: "what GROS needs to be in home too". */
+async function NeedsBlock() {
+  const context = await requireRequestContext('client')
+  const role = context.tenantRole
+  return (
+    <NeedsHomeCard
+      needs={await needsPage(context.tenantId).catch(() => null)}
+      role={role === 'owner' || role === 'admin' ? role : 'staff'}
+    />
+  )
+}
+
 async function HomeChat({ searchParams }: { searchParams: Promise<Params> }) {
   const [context, params] = await Promise.all([
     requireRequestContext('client'),

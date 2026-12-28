@@ -90,7 +90,7 @@ export const needDefinitions: Record<NeedKey, NeedDefinition> = {
     without: 'emails go out with no offer',
     powers: all,
     stops: [],
-    fix: { href: '/brand?tab=offers' as Route, label: 'Set it' }
+    fix: { href: '/brand#offers' as Route, label: 'Set it' }
   },
   product: {
     group: 'basics',
@@ -98,7 +98,7 @@ export const needDefinitions: Record<NeedKey, NeedDefinition> = {
     without: 'no new emails',
     powers: all,
     stops: ['emails', 'claude'],
-    fix: { href: '/brand?tab=products' as Route, label: 'See products' }
+    fix: { href: '/brand#products' as Route, label: 'See products' }
   },
   logo: {
     group: 'brand',
@@ -106,7 +106,7 @@ export const needDefinitions: Record<NeedKey, NeedDefinition> = {
     without: 'your name in your own font',
     powers: all,
     stops: [],
-    fix: { href: '/brand?tab=look' as Route, label: 'Add it' },
+    fix: { href: '/brand#look' as Route, label: 'Add it' },
     ownerOnly: true
   },
   colors: {
@@ -115,7 +115,7 @@ export const needDefinitions: Record<NeedKey, NeedDefinition> = {
     without: 'black on white',
     powers: all,
     stops: [],
-    fix: { href: '/brand?tab=look#colors' as Route, label: 'Add them' },
+    fix: { href: '/brand#colors' as Route, label: 'Add them' },
     ownerOnly: true
   },
   photos: {
@@ -124,7 +124,7 @@ export const needDefinitions: Record<NeedKey, NeedDefinition> = {
     without: 'your store’s own photo, for you to check',
     powers: all,
     stops: [],
-    fix: { href: '/brand?tab=images' as Route, label: 'See photos' }
+    fix: { href: '/brand#images' as Route, label: 'See photos' }
   },
   voice: {
     group: 'brand',
@@ -133,7 +133,7 @@ export const needDefinitions: Record<NeedKey, NeedDefinition> = {
     powers: all,
     stops: [],
     fix: {
-      href: '/brand?tab=profile&edit=tone#tone' as Route,
+      href: '/brand?edit=tone#tone' as Route,
       label: 'Write it'
     },
     ownerOnly: true
@@ -160,7 +160,7 @@ export const needDefinitions: Record<NeedKey, NeedDefinition> = {
     without: 'GROS leaves them out',
     powers: all,
     stops: [],
-    fix: { href: '/brand?tab=profile#claims' as Route, label: 'Add proof' },
+    fix: { href: '/brand#claims' as Route, label: 'Add proof' },
     ownerOnly: true
   },
   rivals: {
@@ -193,7 +193,7 @@ export const needDefinitions: Record<NeedKey, NeedDefinition> = {
     without: 'new plans have no offer',
     powers: all,
     stops: [],
-    fix: { href: '/brand?tab=offers' as Route, label: 'Add a code' }
+    fix: { href: '/brand#offers' as Route, label: 'Add a code' }
   },
   claude: {
     group: 'store',

@@ -53,7 +53,7 @@ describe('checkNeedsNow', () => {
     expect(m.context).toHaveBeenCalledWith('client')
     expect(m.eq).toHaveBeenCalledWith('tenant_id', 't1')
     expect(m.check).toHaveBeenCalledWith(db, 't1')
-    expect(m.revalidate.mock.calls).toEqual([['/brand/needs'], ['/home']])
+    expect(m.revalidate.mock.calls).toEqual([['/brand'], ['/home']])
   })
   it('says what is left, and what could not be read', async () => {
     m.check.mockResolvedValue({

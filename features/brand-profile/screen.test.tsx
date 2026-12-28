@@ -30,6 +30,7 @@ vi.mock('./book-actions', () => ({
 vi.mock('@/features/brand/actions', () => ({
   brandAction: vi.fn(async () => ({}))
 }))
+vi.mock('@/features/needs/actions', () => ({ checkNeedsNow: vi.fn() }))
 vi.mock('@/features/onboarding/actions', () => ({
   onboardingAction: vi.fn(async () => ({}))
 }))
@@ -200,7 +201,7 @@ describe('BrandScreen', () => {
     expect(brand).toHaveTextContent('Cedar Lanecedarlane.example')
     expect(
       within(brand).getByRole('link', { name: 'Edit: Your brand' })
-    ).toHaveAttribute('href', '/brand?tab=profile&edit=identity#identity')
+    ).toHaveAttribute('href', '/brand?edit=identity#identity')
     expect(within(brand).getByAltText('Logo')).toHaveAttribute(
       'src',
       'https://cedarlane.example/logo.png'
@@ -230,10 +231,10 @@ describe('BrandScreen', () => {
     expect(best).not.toHaveTextContent('Quiet tote')
     expect(
       within(best).getByRole('link', { name: 'All products' })
-    ).toHaveAttribute('href', '/brand?tab=products')
+    ).toHaveAttribute('href', '/brand#products')
     expect(
       within(card('Images')).getByRole('link', { name: 'All 2 images' })
-    ).toHaveAttribute('href', '/brand?tab=images')
+    ).toHaveAttribute('href', '/brand#images')
   })
 
   it('says which parts could not be read, never that nothing was found', () => {
@@ -297,13 +298,9 @@ describe('BrandScreen', () => {
       'Klaviyo is Juniper Supply. Ask the workspace owner to check.'
     )
     expect(within(card('Needs you')).queryByRole('link')).toBeNull()
-    cleanup()
-    // The other parts show only what stops emails.
-    render(<BrandScreen view={view({ mismatches })} tab="profile" />)
-    expect(card('Needs you')).not.toHaveTextContent('Juniper')
   })
 
-  it('puts what GROS needs in the same card, one main button, on Overview only', () => {
+  it('puts what GROS needs in the same card, one main button', () => {
     const approved = view({ brand: { revision: 7, approvedRevision: 7 } })
     const needs = needsOf({
       claude: { state: 'none' },
@@ -315,13 +312,12 @@ describe('BrandScreen', () => {
     expect(links.map((l) => l.getAttribute('href'))).toEqual([
       '/settings/claude'
     ])
-    cleanup()
-    render(<BrandScreen view={approved} needs={needs} tab="look" />)
-    expect(screen.queryByRole('region', { name: 'Needs you' })).toBeNull()
+    // And the whole list is on this same page (UI-BRAND-7).
+    expect(card('Ready now')).toHaveTextContent('14 of 16 ready')
   })
 
   it('shows every section with its fields, locks and update time', () => {
-    render(<BrandScreen view={view()} tab="profile" />)
+    render(<BrandScreen view={view()} />)
     for (const title of [
       'Brand identity',
       'Products',
@@ -363,22 +359,22 @@ describe('BrandScreen', () => {
   })
 
   it('lists the catalog on the Products section, or says it comes from Klaviyo', () => {
-    render(<BrandScreen view={view()} tab="profile" />)
+    render(<BrandScreen view={view()} />)
     expect(
       within(card('Products')).getByText('Field overshirt')
     ).toBeInTheDocument()
     cleanup()
-    render(<BrandScreen view={view({ products: [] })} tab="profile" />)
+    render(<BrandScreen view={view({ products: [] })} />)
     const products = card('Products')
     expect(within(products).getByText('No products yet')).toBeInTheDocument()
     expect(
       within(products).getByRole('link', { name: 'Products', hidden: true })
-    ).toHaveAttribute('href', '/brand?tab=products')
+    ).toHaveAttribute('href', '/brand#products')
     expect(products).not.toHaveTextContent(/Shopify/)
   })
 
   it('edits a section inline: facts with the brand revision, locks for notes', async () => {
-    render(<BrandScreen view={view()} tab="profile" />)
+    render(<BrandScreen view={view()} />)
     const identity = card('Brand identity')
     await userEvent.click(
       within(identity).getByRole('button', { name: 'Edit Brand identity' })
@@ -413,7 +409,7 @@ describe('BrandScreen', () => {
 
   it('closes the editor after a save and shows the answer in the card', async () => {
     vi.mocked(saveBrandSection).mockResolvedValueOnce({ message: 'Saved.' })
-    render(<BrandScreen view={view()} tab="profile" />)
+    render(<BrandScreen view={view()} />)
     await userEvent.click(
       screen.getByText('Notes for your team', { selector: 'summary' })
     )
@@ -432,7 +428,7 @@ describe('BrandScreen', () => {
     vi.mocked(saveBrandSection).mockResolvedValueOnce({
       error: 'Brand name: at least 2 characters.'
     })
-    render(<BrandScreen view={view()} tab="profile" />)
+    render(<BrandScreen view={view()} />)
     const identity = card('Brand identity')
     await userEvent.click(
       within(identity).getByRole('button', { name: 'Edit Brand identity' })
@@ -449,7 +445,7 @@ describe('BrandScreen', () => {
   })
 
   it('opens the card he came to edit', () => {
-    render(<BrandScreen view={view()} tab="profile" editSection="tone" />)
+    render(<BrandScreen view={view()} editSection="tone" />)
     expect(within(card('Tone of voice')).getByLabelText('Do')).toBeVisible()
     expect(
       within(card('Brand identity')).queryByLabelText('Brand name')
@@ -458,7 +454,7 @@ describe('BrandScreen', () => {
     render(
       <BrandScreen
         view={view({ owner: false })}
-        tab="profile"
+
         editSection="tone"
       />
     )
@@ -466,12 +462,12 @@ describe('BrandScreen', () => {
   })
 
   it('offers Redo with AI and locks only where the writer is on', async () => {
-    render(<BrandScreen view={view()} tab="profile" />)
+    render(<BrandScreen view={view()} />)
     expect(screen.queryByRole('button', { name: /Redo with AI/ })).toBeNull()
     expect(card('Changes')).toHaveTextContent('Approved')
     expect(card('Changes')).not.toHaveTextContent(/version/i)
     cleanup()
-    render(<BrandScreen view={view({ canRedo: true })} tab="profile" />)
+    render(<BrandScreen view={view({ canRedo: true })} />)
     const redo = within(card('Tone of voice')).getByRole('button', {
       name: 'Redo with AI: Tone of voice'
     })
@@ -493,15 +489,15 @@ describe('BrandScreen', () => {
       view({
         known: { ...known, catalog: { ...known.catalog!, live, store: true } }
       })
-    render(<BrandScreen view={synced(true)} tab="products" />)
+    render(<BrandScreen view={synced(true)} />)
     expect(card('Winning products')).toHaveTextContent('Synced from Shopify')
     cleanup()
-    render(<BrandScreen view={synced(false)} tab="products" />)
+    render(<BrandScreen view={synced(false)} />)
     expect(card('Winning products')).toHaveTextContent('Sample catalog')
   })
 
   it('shows the Klaviyo catalog with units sold, winners first, and no form', () => {
-    render(<BrandScreen view={view()} tab="products" />)
+    render(<BrandScreen view={view()} />)
     const winners = card('Winning products')
     expect(winners).toHaveTextContent('Synced from Klaviyo')
     const rows = within(
@@ -515,13 +511,14 @@ describe('BrandScreen', () => {
     expect(card('No sales in 90 days')).toHaveTextContent(
       /Quiet tote.\$89\.0000Unknown/
     )
-    expect(screen.queryByRole('button', { name: /stock|product/i })).toBeNull()
-    expect(screen.queryByRole('textbox')).toBeNull()
+    for (const part of [winners, card('No sales in 90 days')]) {
+      expect(within(part).queryByRole('button')).toBeNull()
+      expect(within(part).queryByRole('textbox')).toBeNull()
+    }
     cleanup()
     render(
       <BrandScreen
         view={view({ known: { ...known, catalog: null, products: [] } })}
-        tab="products"
       />
     )
     expect(card('Winning products')).toHaveTextContent(
@@ -555,7 +552,6 @@ describe('BrandScreen', () => {
             }
           }
         })}
-        tab="images"
       />
     )
     const check = card('Photo check')
@@ -579,7 +575,6 @@ describe('BrandScreen', () => {
             }
           }
         })}
-        tab="images"
       />
     )
     expect(card('Photo check')).toHaveTextContent(
@@ -588,7 +583,7 @@ describe('BrandScreen', () => {
   })
 
   it('shows every image by kind, and says cut-outs are not made yet', () => {
-    render(<BrandScreen view={view()} tab="images" />)
+    render(<BrandScreen view={view()} />)
     expect(
       within(card('Product photos')).getByAltText('Field jacket')
     ).toHaveAttribute('src', 'https://cedarlane.example/p1.jpg')
@@ -618,7 +613,6 @@ describe('BrandScreen', () => {
             }
           }
         })}
-        tab="images"
       />
     )
     const cut = card('Cut-outs')
@@ -635,7 +629,6 @@ describe('BrandScreen', () => {
         view={view({
           known: { ...known, cutouts: { images: [], waiting: 2, failed: 0 } }
         })}
-        tab="images"
       />
     )
     expect(card('Cut-outs')).toHaveTextContent(
@@ -663,7 +656,6 @@ describe('BrandScreen', () => {
             }
           }
         })}
-        tab="images"
       />
     )
     expect(
@@ -681,8 +673,8 @@ describe('BrandScreen', () => {
     render(
       <BrandScreen
         view={view({ known: { ...known, colorsRevision: 3, fontChoice } })}
-        tab="look"
-        extra={<p>Footer here</p>}
+
+        extraLook={<p>Footer here</p>}
       />
     )
     const look = card('Logo, colors and fonts')
@@ -709,8 +701,8 @@ describe('BrandScreen', () => {
   })
 
   it('shows the offers GROS knows, with the add form closed', () => {
-    render(<BrandScreen view={view()} tab="offers" />)
-    const offers = card('Offers')
+    render(<BrandScreen view={view()} />)
+    const offers = card('Offers GROS found')
     expect(offers).toHaveTextContent('Biggest discount20% off.')
     expect(offers).toHaveTextContent('WELCOME2020% offNo end date')
     const inventory = within(offers).getByRole('table')
@@ -733,8 +725,8 @@ describe('BrandScreen', () => {
     })
   })
 
-  it('shows one part at a time, with links to the others', () => {
-    render(<BrandScreen view={view()} tab="look" />)
+  it('is one page: every part is on it, with links that scroll to each', () => {
+    render(<BrandScreen view={view()} />)
     const tabs = within(
       screen.getByRole('navigation', { name: 'Brand sections' })
     )
@@ -743,50 +735,34 @@ describe('BrandScreen', () => {
         .getAllByRole('link')
         .map((l) => [l.textContent, l.getAttribute('href')])
     ).toEqual([
-      ['Overview', '/brand'],
-      ['Voice', '/brand?tab=profile'],
-      ['Look', '/brand?tab=look'],
-      ['Products', '/brand?tab=products'],
-      ['Images', '/brand?tab=images'],
-      ['Offers', '/brand?tab=offers'],
-      ['What GROS needs', '/brand/needs']
+      ['Overview', '#overview'],
+      ['Voice', '#voice'],
+      ['Look', '#look'],
+      ['Products', '#products'],
+      ['Images', '#images'],
+      ['Offers', '#offers'],
+      ['What GROS needs', '#needs']
     ])
-    expect(tabs.getByRole('link', { name: 'Look' })).toHaveAttribute(
-      'aria-current',
-      'page'
-    )
-    for (const name of ['Your brand', 'Winning products', 'Offers'])
-      expect(screen.queryByRole('region', { name })).toBeNull()
+    // Everything is really here: no part is a page of its own.
+    for (const name of ['Your brand', 'Winning products', 'Offers GROS found'])
+      expect(screen.getByRole('region', { name })).toBeInTheDocument()
   })
 
   it('keeps owner corrections restricted while members can add images', () => {
     const staff = view({ owner: false, mismatches: [] })
-    for (const tab of [
-      'overview',
-      'profile',
-      'look',
-      'products',
-      'images',
-      'offers'
-    ] as const) {
-      render(<BrandScreen view={staff} tab={tab} />)
-      if (tab === 'images')
-        expect(
-          screen.getByRole('button', { name: 'Add images' })
-        ).toBeInTheDocument()
-      else expect(screen.queryByRole('button', { hidden: true })).toBeNull()
-      expect(screen.queryByText('Add an offer')).toBeNull()
-      expect(screen.queryByRole('link', { name: /^(Edit|Change)/ })).toBeNull()
-      expect(
-        document.querySelector('input[type=file]:not([multiple])')
-      ).toBeNull()
-      expect(card('Needs you')).toHaveTextContent(
-        'Only the workspace owner can approve the brand.'
-      )
-      if (tab === 'profile')
-        expect(card('Brand identity')).toHaveTextContent('Cedar Lane')
-      cleanup()
-    }
+    render(<BrandScreen view={staff} />)
+    expect(
+      screen.getByRole('button', { name: 'Add images' })
+    ).toBeInTheDocument()
+    expect(screen.queryByText('Add an offer')).toBeNull()
+    expect(screen.queryByRole('link', { name: /^(Edit|Change)/ })).toBeNull()
+    expect(
+      document.querySelector('input[type=file]:not([multiple])')
+    ).toBeNull()
+    expect(card('Needs you')).toHaveTextContent(
+      'Only the workspace owner can approve the brand.'
+    )
+    expect(card('Brand identity')).toHaveTextContent('Cedar Lane')
   })
 
   it('says plainly when the brand cannot be read', () => {

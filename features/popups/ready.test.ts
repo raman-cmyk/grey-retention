@@ -126,7 +126,7 @@ describe('Ready to go live: what GROS set up (POP-AUTO-101)', () => {
     expect(fixes).toHaveLength(1)
     expect(fixes[0]).toMatchObject({
       id: 'offer',
-      fix: { label: 'Choose the offer', href: '/brand?tab=offers' }
+      fix: { label: 'Choose the offer', href: '/brand#offers' }
     })
     expect(canGoLive(items)).toBe(false)
   })
@@ -294,7 +294,7 @@ describe('preflight and welcome email lines (POP-AUTO-102)', () => {
     })
     expect(items.logo).toMatchObject({
       state: 'fix',
-      fix: { label: 'Add your logo', href: '/brand?tab=look' }
+      fix: { label: 'Add your logo', href: '/brand#look' }
     })
     expect(items.privacy).toMatchObject({ state: 'fix' })
     expect(items.privacy!.value).toMatch(/does not open/)
