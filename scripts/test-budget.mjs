@@ -22,7 +22,7 @@ const tenant = context.data[0].tenant_id
 const original = await admin
   .from('packages')
   .select('id')
-  .eq('name', 'Synthetic fixture starter')
+  .eq('is_default', true)
   .single()
 assert.equal(original.error, null)
 const proof = await admin.rpc('define_fixture_package', {

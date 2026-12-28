@@ -119,9 +119,13 @@ reset role;
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000001","role":"authenticated"}',true);
 set local role authenticated;
 select ok((select v.origin='ai_rewrite' and v.generation_id=current_setting('test.gen')::uuid and v.subject='Meet the field overshirt' and cardinality(v.subject_options)=3 from public.email_result_revisions v where v.result_id=current_setting('test.rewrite')::uuid and v.revision=1),'rewrite version carries generation provenance');
+reset role;
 select ok((select g.state='succeeded' and g.output_revision=1 and g.cost_micro=4200 and g.input_tokens=1200 and g.response_id='resp_fixture' and j.status='succeeded' from public.email_generations g join public.job_runs j on j.id=g.job_id where g.id=current_setting('test.gen')::uuid),'generation and job complete once with actual usage');
-select ok((select used_micro-current_setting('test.used_before')::bigint=4200 and reserved_micro=0 from public.package_cycles where tenant_id='00000000-0000-4000-8000-000000000101' and state='active'),'reservation reconciled to the actual cost');
+set local role authenticated;
+select ok((select used_micro-current_setting('test.used_before')::bigint=8400 and reserved_micro=0 from public.package_cycles where tenant_id='00000000-0000-4000-8000-000000000101' and state='active'),'reservation reconciled to twice the actual cost, in credits');
+reset role;
 select ok((select provider='openai' and status='succeeded' and cost_micro_usd=4200 and prompt_version='email-rewrite-v1' from public.ai_calls where job_id=(current_setting('test.claim')::jsonb->>'job_id')::uuid),'AI call audited with provider, prompt version and cost');
+set local role authenticated;
 select is((select count(*) from public.email_result_revisions where result_id=current_setting('test.rewrite')::uuid),1::bigint,'no duplicate saved output');
 
 -- Stale target: the owner edits while a rewrite is in flight; the late output is discarded but still billed.
@@ -143,7 +147,9 @@ select is(public.finish_email_generation((current_setting('test.claim2')::jsonb-
 reset role;
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000001","role":"authenticated"}',true);
 set local role authenticated;
+reset role;
 select ok((select g.state='stale' and g.failure_code='stale_inputs' and g.cost_micro=300 and r.current_revision=2 from public.email_generations g join public.email_results r on r.id=g.result_id where g.id=current_setting('test.gen2')::uuid),'stale generation is recorded and billed, owner version kept');
+set local role authenticated;
 
 -- Known-unbilled rejection retries; an unknown outcome is charged in full and never retried automatically.
 select set_config('test.gen3',public.request_email_rewrite('00000000-0000-4000-8000-000000000101',current_setting('test.rewrite')::uuid,gen_random_uuid(),2,'{}')::text,true);
@@ -173,7 +179,7 @@ select is(public.fail_email_generation((current_setting('test.claim3')::jsonb->>
 reset role;
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000001","role":"authenticated"}',true);
 set local role authenticated;
-select ok((select used_micro-current_setting('test.used_before')::bigint=50000 and reserved_micro=0 from public.package_cycles where tenant_id='00000000-0000-4000-8000-000000000101' and state='active'),'unknown outcome is charged at the full reservation');
+select ok((select used_micro-current_setting('test.used_before')::bigint=100000 and reserved_micro=0 from public.package_cycles where tenant_id='00000000-0000-4000-8000-000000000101' and state='active'),'unknown outcome is charged at the full reservation, in credits');
 select ok((select g.state='failed' and g.failure_code='timeout' and g.dispatches=2 from public.email_generations g where g.id=current_setting('test.gen3')::uuid),'unknown outcome stops for an owner decision');
 select set_config('test.gen3b',public.request_email_rewrite('00000000-0000-4000-8000-000000000101',current_setting('test.rewrite')::uuid,gen_random_uuid(),2,'{}')::text,true);
 reset role;
@@ -204,8 +210,12 @@ select is(public.fail_email_generation((current_setting('test.claim3c')::jsonb->
 reset role;
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000001","role":"authenticated"}',true);
 set local role authenticated;
+reset role;
 select ok((select g.cost_micro=1800 and g.input_tokens=100 and g.output_tokens=50 from public.email_generations g where g.id=current_setting('test.gen3c')::uuid),'known usage of failed outputs is preserved');
+set local role authenticated;
+reset role;
 select ok((select status='failed' and cost_micro_usd=1800 from public.ai_calls where job_id=(current_setting('test.claim3c')::jsonb->>'job_id')::uuid),'failed billable rewrite is audited with its cost');
+set local role authenticated;
 -- A worker that disappears mid-request: settled as unknown at its reservation and not re-run.
 select set_config('test.gen3d',public.request_email_rewrite('00000000-0000-4000-8000-000000000101',current_setting('test.rewrite')::uuid,gen_random_uuid(),2,'{}')::text,true);
 reset role;
@@ -237,9 +247,13 @@ select is(public.finish_email_generation((current_setting('test.claim3e')::jsonb
 reset role;
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000001","role":"authenticated"}',true);
 set local role authenticated;
-select ok((select used_micro-current_setting('test.used_before')::bigint=5500 and reserved_micro=0 from public.package_cycles where tenant_id='00000000-0000-4000-8000-000000000101' and state='active'),'actual cost above the reservation is recorded in full');
+select ok((select used_micro-current_setting('test.used_before')::bigint=11000 and reserved_micro=0 from public.package_cycles where tenant_id='00000000-0000-4000-8000-000000000101' and state='active'),'actual cost above the reservation is recorded in full, in credits');
+reset role;
 select ok((select diagnostic='actual cost exceeded reservation' and cost_micro=5500 from public.email_generations where id=current_setting('test.gen3e')::uuid),'overspend is flagged on the rewrite');
+set local role authenticated;
+reset role;
 select ok((select cost_micro_usd=5500 from public.ai_calls where job_id=(current_setting('test.claim3e')::jsonb->>'job_id')::uuid),'audit keeps the true cost');
+set local role authenticated;
 -- Setup errors fail at once without a provider request.
 select set_config('test.gen4',public.request_email_rewrite('00000000-0000-4000-8000-000000000101',current_setting('test.rewrite')::uuid,gen_random_uuid(),3,'{}')::text,true);
 reset role;
@@ -251,7 +265,9 @@ select throws_ok($$select public.fail_email_generation((current_setting('test.cl
 reset role;
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000001","role":"authenticated"}',true);
 set local role authenticated;
+reset role;
 select ok((select state='failed' and failure_code='setup_required' and dispatches=0 and cost_micro=0 from public.email_generations where id=current_setting('test.gen4')::uuid),'setup failure has no provider request or cost');
+set local role authenticated;
 select ok(not exists(select 1 from public.ai_calls where job_id=(current_setting('test.claim4')::jsonb->>'job_id')::uuid),'no AI call is recorded when nothing was sent');
 -- Budget ceiling is enforced before any provider request.
 select set_config('test.gen5',public.request_email_rewrite('00000000-0000-4000-8000-000000000101',current_setting('test.rewrite')::uuid,gen_random_uuid(),3,'{}')::text,true);
@@ -270,9 +286,14 @@ reset role;
 select set_config('request.jwt.claims','{"role":"service_role"}',true);
 set local role service_role;
 select set_config('test.claim5b',(select row_to_json(c)::text from public.claim_email_generation('00000000-0000-4000-8000-000000000101',current_setting('test.gen5b')::uuid) c),true);
-select isnt(public.begin_email_dispatch((current_setting('test.claim5b')::jsonb->>'job_id')::uuid,(current_setting('test.claim5b')::jsonb->>'lease_token')::uuid,1700000,'openai','gpt-6.1-terra','email-rewrite-v1'),null,'large real reservation crosses the daily alert line');
+-- (The daily limit is lifted: this is about the month's free credits.)
 reset role;
-select ok(exists(select 1 from public.notifications where tenant_id='00000000-0000-4000-8000-000000000101' and kind='budget_soft_alert' and message like 'AI usage reached 80%real AI rewriting%') and not exists(select 1 from public.notifications where tenant_id='00000000-0000-4000-8000-000000000101' and kind='budget_soft_alert' and message like '%No paid provider%'),'live budget alert is truthful');
+update public.package_cycles set daily_micro=allocation_micro where tenant_id='00000000-0000-4000-8000-000000000101' and state='active';
+select set_config('request.jwt.claims','{"role":"service_role"}',true);
+set local role service_role;
+select isnt(public.begin_email_dispatch((current_setting('test.claim5b')::jsonb->>'job_id')::uuid,(current_setting('test.claim5b')::jsonb->>'lease_token')::uuid,14000000,'openai','gpt-6.1-terra','email-rewrite-v1'),null,'large real reservation crosses 80% of the free credits');
+reset role;
+select ok(exists(select 1 from public.notifications where tenant_id='00000000-0000-4000-8000-000000000101' and kind='credits' and message like 'You used 80%free GROS credits. Open Credits%') and not exists(select 1 from public.notifications where tenant_id='00000000-0000-4000-8000-000000000101' and kind='budget_soft_alert' and message like '%No paid provider%'),'live credit notice is truthful');
 reset role;
 select set_config('request.jwt.claims','{"role":"service_role"}',true);
 set local role service_role;

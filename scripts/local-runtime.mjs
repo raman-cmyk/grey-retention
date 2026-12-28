@@ -92,6 +92,9 @@ export function localEnvironment(status) {
     // Local runs and browser journeys never call a live AI model (the sweep
     // would tag competitor emails with it), whatever a local env file says.
     AI_DEFAULT_PROVIDER: 'fake',
+    // Local runs and browser journeys buy credits with a sample payment and
+    // never open Stripe, whatever a local env file says (GROS-CREDITS-001).
+    PAYMENTS_MODE: 'fake',
     NEXT_PUBLIC_APP_URL: 'http://127.0.0.1:3100',
     NEXT_PUBLIC_SUPABASE_URL: status.url,
     NEXT_PUBLIC_SUPABASE_ANON_KEY: status.anon,
@@ -112,6 +115,7 @@ export function localEnvironment(status) {
     // FLOW-103: the Save in Klaviyo button shows locally; with fake
     // providers and the write lock on it only ever answers in words.
     JOURNEY_SAVE: 'on',
+    JOURNEY_TURN_ON: 'on',
     CRON_SECRET: status.cronSecret
   }
 }

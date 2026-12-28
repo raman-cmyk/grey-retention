@@ -51,7 +51,7 @@ describe('the fallback log in the owner’s words (REL-084b)', () => {
       'agent_failed'
     ])
       expect(line('design-critic', code).what).toBe(
-        'The AI could not answer this time (it may have been unavailable, or the AI allowance is used up).'
+        'The AI could not answer this time (it may have been unavailable, or your GROS credits ran out).'
       )
     for (const code of [
       'storyboard_answer_invalid',

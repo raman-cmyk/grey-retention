@@ -29,6 +29,8 @@ const serverEnvironmentSchema = z.object({
   JOURNEY_BUILD: z.string().optional(),
   /** `on` shows Save in Klaviyo on a built flow (FLOW-103); the owner's switch, off by default. The write lock still decides whether anything is written. */
   JOURNEY_SAVE: z.string().optional(),
+  /** `on` shows Turn on and Turn off on a flow GROS saved in Klaviyo (FLOW-104); the owner's switch, off by default. The write lock still decides whether anything is written. */
+  JOURNEY_TURN_ON: z.string().optional(),
   /** `on` enables metered planning from the owner's action; off by default. */
   STRATEGY_AGENTS: z.string().optional(),
   /** `on` lets "Create email" design its heroes as pictures (DST-006, D25), with the agents on; the owner's switch, off by default. */
@@ -55,6 +57,14 @@ const serverEnvironmentSchema = z.object({
   /** Optional: a Facebook Login for Business configuration id (else `scope=ads_read`). */
   META_LOGIN_CONFIG_ID: z.string().optional(),
   META_GRAPH_VERSION: z.string().optional(),
+  /**
+   * GROS-CREDITS-001: buying credits by card (lib/providers/payments.ts).
+   * Off until both Stripe values are set; the key says test or live mode.
+   */
+  STRIPE_SECRET_KEY: z.string().optional(),
+  STRIPE_WEBHOOK_SECRET: z.string().optional(),
+  /** `fake`: sample payments for local runs; refused on a deployed app. */
+  PAYMENTS_MODE: z.string().optional(),
   AI_DEFAULT_PROVIDER: z.string().default('fake'),
   ANTHROPIC_API_KEY: z.string().optional(),
   OPENAI_API_KEY: z.string().optional(),

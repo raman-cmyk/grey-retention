@@ -112,14 +112,18 @@ const revisions = await owner
 assert.equal(revisions.data.length, 1)
 const gen = await owner
   .from('email_generations')
-  .select('state,dispatches,cost_micro')
+  .select('state,dispatches')
   .eq('id', generation)
   .single()
-assert.deepEqual(gen.data, {
-  state: 'succeeded',
-  dispatches: 1,
-  cost_micro: 150
-})
+assert.deepEqual(gen.data, { state: 'succeeded', dispatches: 1 })
+// The real AI cost is recorded once, and is not the store's to read.
+const spent = await service
+  .from('usage_reservations')
+  .select('state,actual_micro')
+  .like('operation_id', `email-rewrite:${generation}%`)
+assert.deepEqual(spent.data, [{ state: 'reconciled', actual_micro: 150 }])
+const hidden = await owner.from('email_generations').select('cost_micro')
+assert.equal(hidden.error?.code, '42501')
 // The signed-in owner cannot drive the paid worker directly.
 const direct = await owner.rpc('claim_email_generation', { t, generation })
 assert.ok(direct.error)

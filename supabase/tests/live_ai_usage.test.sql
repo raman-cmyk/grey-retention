@@ -60,7 +60,8 @@ select lives_ok($$select public.settle_ai_usage('00000000-0000-4000-8000-0000000
 select throws_ok($$select public.settle_ai_usage('00000000-0000-4000-8000-000000000101',current_setting('test.live')::uuid,60)$$,
   'PT409',null,'a different second settle is PT409, never a 40001 retry loop');
 
--- A live reservation left unsettled is charged at its estimate by the sweep.
+-- The sweep records a lost call's full estimate as real cost, and charges the
+-- store nothing for it.
 select set_config('test.stale',public.reserve_ai_usage('00000000-0000-4000-8000-000000000101','ai:copy:email-1:'||gen_random_uuid(),'copy',700)::text,true);
 select is(public.settle_stale_ai_usage('00000000-0000-4000-8000-000000000101'),0,'a fresh live reservation is not stale yet');
 select throws_ok($$select public.settle_stale_ai_usage('00000000-0000-4000-8000-000000000101',interval '1 minute')$$,
@@ -70,13 +71,18 @@ update public.usage_reservations set created_at=now()-interval '2 hours' where i
 select set_config('request.jwt.claims','{"role":"service_role"}',true);
 set local role service_role;
 select is(public.settle_stale_ai_usage('00000000-0000-4000-8000-000000000101'),1,'the sweep settles the stale live reservation');
-select ok((select u.state='reconciled' and u.actual_micro=700 from public.usage_reservations u where u.id=current_setting('test.stale')::uuid),'stale live usage is charged at its full estimate');
+select ok((select u.state='reconciled' and u.actual_micro=700 and u.credit_free_micro=0 and u.credit_bought_micro=0 from public.usage_reservations u where u.id=current_setting('test.stale')::uuid),'stale live usage counts as real cost, not as credits');
 
--- Crossing 80% of the daily allowance with live usage alerts owners truthfully.
-select set_config('test.big',public.reserve_ai_usage('00000000-0000-4000-8000-000000000101','ai:copy:email-2:'||gen_random_uuid(),'copy',1700000)::text,true);
+-- Crossing 80% of the free credits with live usage tells owners truthfully.
+-- (The daily limit is lifted: this test is about the month.)
 reset role;
-select ok(exists(select 1 from public.notifications where tenant_id='00000000-0000-4000-8000-000000000101' and kind='budget_soft_alert' and message like 'AI usage reached 80%real AI requests.')
-  and not exists(select 1 from public.notifications where tenant_id='00000000-0000-4000-8000-000000000101' and kind='budget_soft_alert' and message like '%No paid provider%'),'live AI usage alert says real AI requests, never "no paid provider"');
+update public.package_cycles set daily_micro=allocation_micro where tenant_id='00000000-0000-4000-8000-000000000101' and state='active';
+select set_config('request.jwt.claims','{"role":"service_role"}',true);
+set local role service_role;
+select set_config('test.big',public.reserve_ai_usage('00000000-0000-4000-8000-000000000101','ai:copy:email-2:'||gen_random_uuid(),'copy',12500000)::text,true);
+reset role;
+select ok(exists(select 1 from public.notifications where tenant_id='00000000-0000-4000-8000-000000000101' and kind='credits' and href='/settings/credits' and message like 'You used 80%free GROS credits. Open Credits%')
+  and not exists(select 1 from public.notifications where tenant_id='00000000-0000-4000-8000-000000000101' and kind='budget_soft_alert' and message like '%No paid provider%'),'live AI usage tells owners about their credits, never "no paid provider"');
 select set_config('request.jwt.claims','{"role":"service_role"}',true);
 set local role service_role;
 

@@ -11,6 +11,7 @@ import { libraryScratchOn } from '@/features/email-build/scratch-switch'
 import { inboxConfig } from '@/features/inbox/config'
 import { klaviyoWritesUnlocked } from '@/lib/env/server'
 import { strategyAgentsOn } from '@/features/strategy/agents'
+import { paymentsSetup, type PaymentsSetup } from '@/lib/providers/payments'
 
 type Env = Record<string, string | undefined>
 
@@ -21,6 +22,25 @@ export type LiveSwitch = {
   state: 'on' | 'off' | 'attention'
   /** What it does now and, when off, what turns it on. Never a value. */
   detail: string
+}
+
+/** GROS-CREDITS-001: buying GROS credits by card. */
+const buying: Record<PaymentsSetup['mode'], Omit<LiveSwitch, 'label'>> = {
+  live: {
+    state: 'on',
+    detail: 'On: stores buy GROS credits by card on Stripe.'
+  },
+  test: {
+    state: 'attention',
+    detail:
+      'Stripe is in test mode: only a super admin who owns a store can try buying, with a test card. Use the live key and its webhook secret to open it to stores.'
+  },
+  fake: { state: 'off', detail: 'Off: sample payments, no card is charged.' },
+  off: {
+    state: 'off',
+    detail:
+      'Off: stores cannot buy GROS credits. Set STRIPE_SECRET_KEY and STRIPE_WEBHOOK_SECRET.'
+  }
 }
 
 /**
@@ -40,7 +60,7 @@ export function liveSwitches(env: Env = process.env): LiveSwitch[] {
     ? {
         label: 'Real AI',
         state: 'on',
-        detail: `On: ${copy.provider === 'gemini' ? 'Gemini' : 'OpenAI'} (writing ${model(copy)}, planning ${model(plan)}). Paid, within each brand’s AI allowance.`
+        detail: `On: ${copy.provider === 'gemini' ? 'Gemini' : 'OpenAI'} (writing ${model(copy)}, planning ${model(plan)}). Paid, within each brand’s GROS credits.`
       }
     : !copy.ready
       ? {
@@ -250,6 +270,7 @@ export function liveSwitches(env: Env = process.env): LiveSwitch[] {
             state: 'attention',
             detail: `Not working: ${inbox.reason}`
           },
+    { label: 'Buying credits', ...buying[paymentsSetup(env).mode] },
     {
       label: 'Background jobs',
       state: 'off',

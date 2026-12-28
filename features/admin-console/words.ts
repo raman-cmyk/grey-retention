@@ -75,7 +75,7 @@ export function auditWords(
     case 'store_note_added':
       return `Added an internal note for ${who}`
     case 'store_limits_changed':
-      return `Changed ${who}’s cycle limits: ${money(detail.allocationMicro)} AI, ${money(detail.dailyMicro)} daily${typeof detail.reason === 'string' ? ` · ${detail.reason}` : ''}`
+      return `Changed ${who}’s cycle limits: ${money(detail.allocationMicro)} of free credits, ${money(detail.dailyMicro)} daily${typeof detail.reason === 'string' ? ` · ${detail.reason}` : ''}`
     case 'admin_invited':
       return `Invited ${who} to the admin team as ${teamRole(detail.role)}`
     case 'admin_invite_cancelled':
@@ -134,6 +134,12 @@ export function auditWords(
       return detail.active === false && detail.wasActive !== false
         ? `Retired the plan ${who}`
         : `Changed the plan ${who}`
+    case 'credits_adjusted': {
+      const micro = Number(detail.amountMicro)
+      return `${micro < 0 ? 'Removed' : 'Added'} ${money(Math.abs(micro))} of credits ${micro < 0 ? 'from' : 'for'} ${who}${detail.reason ? `: ${String(detail.reason)}` : ''}`
+    }
+    case 'credit_markup_changed':
+      return `Changed what $1.00 of real AI uses from ${money(Number(detail.from) * 10_000)} to ${money(Number(detail.to) * 10_000)} of credits`
     case 'store_plan_set':
       return `Put ${who} on ${String(detail.plan)}${detail.fromPlan ? ` (was ${String(detail.fromPlan)})` : ''}, ${billingName(detail.billing, detail.trialDays)}`
     case 'billing_set':
@@ -166,6 +172,10 @@ export function refusal(e: DbError): string {
     return 'You are not allowed to do this. Sign in again.'
   }
   if (e.code === 'PT409') {
+    if (says(e, 'Not enough bought credits to remove'))
+      return 'The store has fewer extra credits than that. Remove less.'
+    if (says(e, 'Credits changed elsewhere') || says(e, 'Credit settings'))
+      return 'The credits changed since you opened this page. Reload it and look again.'
     if (says(e, 'Already an admin')) return 'This person is already an admin.'
     if (says(e, 'Already invited'))
       return 'This person already has an open invite.'

@@ -10,6 +10,8 @@ const mocks = vi.hoisted(() => ({
   looks: vi.fn(),
   live: vi.fn(),
   save: vi.fn(),
+  turn: vi.fn(),
+  flowNow: vi.fn(),
   redirect: vi.fn((to: string): never => {
     throw new Error(`redirect:${to}`)
   })
@@ -31,6 +33,11 @@ vi.mock('./save', async (original) => ({
   ...(await original<typeof import('./save')>()),
   saveFlowToKlaviyo: mocks.save
 }))
+vi.mock('./sending', async (original) => ({
+  ...(await original<typeof import('./sending')>()),
+  setFlowSending: mocks.turn,
+  readFlowNow: mocks.flowNow
+}))
 vi.mock('./read', async (original) => ({
   ...(await original<typeof import('./read')>()),
   journeyView: mocks.journey
@@ -38,9 +45,17 @@ vi.mock('./read', async (original) => ({
 
 import { klaviyoClient } from '@/lib/providers/klaviyo/client'
 import { recordedFlowsTransport } from '@/lib/providers/klaviyo/recorded-flows'
-import { buildFlow, deleteBuiltFlow, saveBuiltFlow } from './actions'
+import {
+  buildFlow,
+  deleteBuiltFlow,
+  removeGoneFlow,
+  saveBuiltFlow,
+  setSmartSending,
+  turnBuiltFlow
+} from './actions'
 import { builtFlow, builtFlows, builtPreview, builtStore } from './built'
-import { BuiltFlowScreen, builtLine, nextEmail } from './built-screen'
+import { BuiltFlowScreen, builtLine, nextEmail, savedNow } from './built-screen'
+import { FlowSendingCard } from './sending-card'
 import { JourneyScreen } from './journey-screen'
 import { readJourney } from './read'
 import { pickLooks } from './recipes'
@@ -481,12 +496,16 @@ describe('saving a built flow in Klaviyo (FLOW-103)', () => {
     expect(save()).toBeNull()
   })
   it('shows a saved flow as a draft in Klaviyo, with nothing left to save or delete', async () => {
-    await show(saved({ state: 'saved', flow: 'FlwNew1', note: '' }))
+    await show(saved({ state: 'saved', flow: 'FlwNew1', note: '' }), {
+      klaviyo: { status: 'draft', archived: false }
+    })
     expect(
       screen.getByText(
-        'Saved in Klaviyo. GROS made it as a draft and does not turn it on.'
+        'Saved in Klaviyo as a draft. It sends nothing until it is turned on.'
       )
     ).toBeVisible()
+    // Turn on is the owner's own switch (FLOW-104), off by default.
+    expect(screen.queryByRole('button', { name: /^Turn/ })).toBeNull()
     expect(
       screen.getByRole('link', { name: 'Open in Klaviyo' })
     ).toHaveAttribute('href', 'https://www.klaviyo.com/flow/FlwNew1/edit')
@@ -581,7 +600,37 @@ describe('saving a built flow in Klaviyo (FLOW-103)', () => {
     )
     expect(builtLine(flow, { status: 'manual' })).toContain('manual')
     expect(builtLine(flow, null)).toContain('does not see it there right now')
-    expect(builtLine(flow)).toContain('as a draft')
+    expect(builtLine(flow, { status: 'draft' })).toContain('Not turned on')
+  })
+  it('never says "not turned on" in the list when Klaviyo could not be read', () => {
+    const line = (save: object) =>
+      builtLine({
+        emails: [{}, {}],
+        ready: 2,
+        save: {
+          state: 'saved',
+          klaviyoFlow: 'FlwNew1',
+          note: '',
+          held: true,
+          sending: null,
+          asked: null,
+          ...save
+        }
+      } as never)
+    for (const save of [
+      {},
+      { sending: 'live' },
+      { sending: 'off' },
+      { sending: 'off', asked: 'live' }
+    ])
+      expect(line(save)).not.toMatch(/Not turned on|Live in/)
+    expect(line({})).toContain('cannot check it')
+    expect(line({ sending: 'live' })).toContain('On when GROS last checked')
+    expect(line({ sending: 'off' })).toContain('Off when GROS last checked')
+    // Asked and never confirmed wins over the older record.
+    expect(line({ sending: 'off', asked: 'live' })).toContain(
+      'asked Klaviyo to turn it on'
+    )
   })
 
   describe('the Save click', () => {
@@ -685,5 +734,381 @@ describe('saving a built flow in Klaviyo (FLOW-103)', () => {
       mocks.save.mockResolvedValue({ state: 'busy' })
       expect((await click()).message).toContain('already saving')
     })
+  })
+})
+
+describe('turning a saved flow on and off (FLOW-104)', () => {
+  const both = [done, { ...done, subject: 'Questions before you order?' }]
+  const savedRow = (save: object = {}) => ({
+    ...row(...(both as [object?, object?])),
+    save: { state: 'saved', flow: 'FlwNew1', note: '', held: true, ...save }
+  })
+  const show = async (save: object, props: object = {}) => {
+    const flow = (await builtFlow(
+      db([savedRow(save)]) as never,
+      tenant,
+      flowId
+    ))!
+    render(
+      <BuiltFlowScreen
+        flow={flow}
+        asked={undefined}
+        version={undefined}
+        owner
+        canSave
+        canTurnOn
+        store={{ name: 'Store', site: 'https://store.example' }}
+        {...props}
+      />
+    )
+    return flow
+  }
+  const button = (name: string | RegExp) =>
+    screen.queryByRole('button', { name })
+  const header = () => screen.getByRole('region', { name: 'Flow' })
+
+  it('offers Turn on for a draft and shows it as off', async () => {
+    await show({}, { klaviyo: { status: 'draft', archived: false } })
+    expect(button('Turn on')).toBeVisible()
+    expect(button('Turn off')).toBeNull()
+    expect(within(header()).getByText('Off')).toBeVisible()
+    expect(button('Delete')).toBeNull()
+  })
+
+  it('shows a flow that is on as Live, with Turn off', async () => {
+    await show({}, { klaviyo: { status: 'live', archived: false } })
+    expect(within(header()).getByText('Live')).toBeVisible()
+    expect(
+      screen.getByText('On in Klaviyo. It sends when someone adds to cart.')
+    ).toBeVisible()
+    expect(button('Turn off')).toBeVisible()
+    expect(button('Turn on')).toBeNull()
+  })
+
+  it('goes by what Klaviyo says now, not by what GROS last recorded', async () => {
+    // Turned off in Klaviyo since GROS turned it on.
+    await show(
+      { sending: 'live' },
+      { klaviyo: { status: 'draft', archived: false } }
+    )
+    expect(button('Turn on')).toBeVisible()
+    expect(within(header()).queryByText('Live')).toBeNull()
+  })
+
+  it('lets a flow set to manual in Klaviyo be turned off', async () => {
+    await show({}, { klaviyo: { status: 'manual', archived: false } })
+    expect(within(header()).getByText('Manual')).toBeVisible()
+    expect(button('Turn off')).toBeVisible()
+  })
+
+  it('says so when Klaviyo cannot be asked, and falls back on its last answer', async () => {
+    await show({ sending: 'live' }, { klaviyo: null })
+    expect(
+      screen.getByText(
+        'GROS cannot check Klaviyo right now. When it last checked, this flow was on.'
+      )
+    ).toBeVisible()
+    // Never shown as Live on a guess.
+    expect(within(header()).queryByText('Live')).toBeNull()
+    expect(button('Turn off')).toBeVisible()
+    cleanup()
+    await show({}, { klaviyo: null })
+    expect(button('Turn on')).toBeVisible()
+    cleanup()
+    // Asked and never confirmed: maybe on, so the way out is Turn off.
+    await show({ sending: 'off', asked: 'live' }, { klaviyo: null })
+    expect(screen.getByText(/has not confirmed it/)).toBeVisible()
+    expect(screen.queryByText(/was off/)).toBeNull()
+    expect(button('Turn off')).toBeVisible()
+    expect(button('Turn on')).toBeNull()
+  })
+
+  it('offers only to remove a flow Klaviyo no longer has', async () => {
+    await show({}, { klaviyo: 'gone' })
+    expect(
+      screen.getByText(
+        'GROS cannot find this flow in the Klaviyo account that is connected now. It may have been deleted there.'
+      )
+    ).toBeVisible()
+    expect(button('Remove from GROS')).toBeVisible()
+    expect(button(/^Turn/)).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Open in Klaviyo' })).toBeNull()
+    cleanup()
+    // Recorded as gone, and Klaviyo cannot be asked now.
+    await show({ sending: 'gone', held: false }, { klaviyo: null })
+    expect(button('Remove from GROS')).toBeVisible()
+    expect(button('Delete')).toBeNull()
+  })
+
+  it('offers nothing for an archived flow', async () => {
+    await show({}, { klaviyo: { status: 'live', archived: true } })
+    expect(screen.getByText(/Archived in Klaviyo/)).toBeVisible()
+    expect(button(/^Turn/)).toBeNull()
+  })
+
+  it.each([
+    ['staff', { owner: false }],
+    ['an owner whose switch is off', { canTurnOn: false }]
+  ])('shows the status to %s without the buttons', async (_who, props) => {
+    await show({}, { klaviyo: { status: 'live', archived: false }, ...props })
+    expect(within(header()).getByText('Live')).toBeVisible()
+    expect(button(/^Turn/)).toBeNull()
+  })
+
+  it('reads where a saved flow stands', () => {
+    const flow = { save: { state: 'saved' } } as never
+    expect(savedNow({ save: null } as never, 'gone')).toBeNull()
+    expect(savedNow({ save: { state: 'paused' } } as never)).toBeNull()
+    expect(savedNow(flow)).toBe('unknown')
+    expect(savedNow(flow, { status: 'draft', archived: false })).toBe('off')
+    // A status GROS does not know is never shown as off.
+    expect(savedNow(flow, { status: 'other', archived: false })).toBe('unknown')
+    expect(savedNow(flow, { status: 'live', archived: true })).toBe('archived')
+  })
+
+  describe('the Turn on and Turn off clicks', () => {
+    beforeEach(() => {
+      vi.stubEnv('JOURNEY_TURN_ON', 'on')
+      mocks.live.mockResolvedValue({ client: {} })
+      mocks.db.mockResolvedValue(db([savedRow()]))
+      mocks.turn.mockResolvedValue({ state: 'live', changed: true })
+    })
+    const click = (want = 'live') =>
+      turnBuiltFlow({}, form({ flow: flowId, want }))
+
+    it('turns on the flow GROS recorded, never an id from the page', async () => {
+      expect(
+        await turnBuiltFlow(
+          {},
+          form({ flow: flowId, want: 'live', klaviyoFlow: 'FlwTheirs' })
+        )
+      ).toEqual({ message: 'This flow is on. Klaviyo confirmed it.' })
+      const input = mocks.turn.mock.calls[0]![0]
+      expect(input.want).toBe('live')
+      expect(input.flow.save).toMatchObject({
+        state: 'saved',
+        klaviyoFlow: 'FlwNew1'
+      })
+    })
+    it('says what happened in plain words', async () => {
+      mocks.turn.mockResolvedValue({ state: 'off', changed: true })
+      expect((await click('off')).message).toBe(
+        'This flow is off. Klaviyo confirmed it.'
+      )
+      mocks.turn.mockResolvedValue({ state: 'live', changed: false })
+      expect((await click()).message).toContain('already on')
+      mocks.turn.mockResolvedValue({ state: 'gone' })
+      expect((await click()).error).toContain('cannot find this flow')
+      mocks.turn.mockResolvedValue({ state: 'unsure', note: 'Not confirmed.' })
+      expect((await click()).error).toBe('Not confirmed.')
+      mocks.turn.mockResolvedValue({ state: 'refused', note: 'Another flow.' })
+      expect((await click()).error).toBe('Another flow.')
+    })
+    it.each([
+      [
+        'the switch is off',
+        () => vi.stubEnv('JOURNEY_TURN_ON', ''),
+        'Turning flows on from GROS is not switched on yet.'
+      ],
+      [
+        'staff click',
+        () =>
+          mocks.context.mockResolvedValueOnce({
+            ...owner,
+            tenantRole: 'staff'
+          }),
+        'Only the workspace owner can do this.'
+      ],
+      [
+        'the demo is open',
+        () => vi.stubEnv('AUTH_MODE', 'demo'),
+        'Please sign in again.'
+      ],
+      [
+        'the flow is not there',
+        () => mocks.db.mockResolvedValue(db([])),
+        'Reload the page and try again.'
+      ],
+      [
+        'the store is a sample',
+        () =>
+          mocks.live.mockResolvedValue({
+            error: 'Klaviyo is not connected live.'
+          }),
+        'Connect your own Klaviyo account first.'
+      ]
+    ])('changes nothing when %s', async (_why, arrange, words) => {
+      arrange()
+      expect((await click()).error).toBe(words)
+      expect(mocks.turn).not.toHaveBeenCalled()
+    })
+    it('refuses anything but on or off', async () => {
+      expect((await click('manual')).error).toBe(
+        'Reload the page and try again.'
+      )
+      expect(mocks.turn).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('removing a flow Klaviyo no longer has', () => {
+    const click = () => removeGoneFlow({}, form({ flow: flowId }))
+    const stores = () => {
+      const mine = db([savedRow()])
+      const service = { rpc: vi.fn(async () => ({ data: true, error: null })) }
+      mocks.db.mockResolvedValue(mine)
+      mocks.service.mockReturnValue(service)
+      mocks.live.mockResolvedValue({ client: {} })
+      return { mine, service }
+    }
+
+    it('asks Klaviyo first, records it as gone, then deletes it in GROS', async () => {
+      const { mine, service } = stores()
+      mocks.flowNow.mockResolvedValue('gone')
+      await expect(click()).rejects.toThrow('redirect:/journey')
+      expect(mocks.flowNow).toHaveBeenCalledWith({}, 'FlwNew1')
+      expect(service.rpc).toHaveBeenCalledWith('mark_journey_flow_sending', {
+        t: tenant,
+        flow: flowId,
+        klaviyo_flow: 'FlwNew1',
+        sending: 'gone',
+        actor: owner.userId
+      })
+      expect(mine.rpc).toHaveBeenCalledWith('cancel_journey_flow', {
+        t: tenant,
+        flow: flowId
+      })
+    })
+    it('keeps a flow that is still in Klaviyo, or that Klaviyo cannot be asked about', async () => {
+      const { mine, service } = stores()
+      mocks.flowNow.mockResolvedValue({ status: 'draft', archived: false })
+      expect((await click()).error).toContain('still in your Klaviyo')
+      mocks.flowNow.mockRejectedValue(new Error('down'))
+      expect((await click()).error).toContain('Nothing was removed')
+      expect(service.rpc).not.toHaveBeenCalled()
+      expect(mine.rpc).not.toHaveBeenCalledWith(
+        'cancel_journey_flow',
+        expect.anything()
+      )
+    })
+    it('deletes nothing when it cannot record that the flow is gone', async () => {
+      const { mine, service } = stores()
+      service.rpc.mockResolvedValue({ data: false, error: null })
+      mocks.flowNow.mockResolvedValue('gone')
+      expect((await click()).error).toContain('could not be removed')
+      expect(mine.rpc).not.toHaveBeenCalledWith(
+        'cancel_journey_flow',
+        expect.anything()
+      )
+    })
+    it('is the owner’s only, and only for a saved flow', async () => {
+      stores()
+      mocks.context.mockResolvedValueOnce({ ...owner, tenantRole: 'staff' })
+      expect((await click()).error).toBe(
+        'Only the workspace owner can do this.'
+      )
+      mocks.db.mockResolvedValue(
+        db([{ ...row(...(both as [object?, object?])), save: null }])
+      )
+      expect((await click()).error).toBe('Reload the page and try again.')
+      expect(mocks.flowNow).not.toHaveBeenCalled()
+    })
+  })
+})
+
+describe('the Smart Sending switch (FLOW-104)', () => {
+  it('says what it does and that a saved flow keeps its setting', () => {
+    render(<FlowSendingCard view={{ smartSending: true, owner: true }} />)
+    const card = screen.getByRole('region', { name: 'Flow emails' })
+    expect(within(card).getByText('Smart Sending is on')).toBeVisible()
+    expect(
+      within(card).getByText(/already\s+there keeps the setting/)
+    ).toBeVisible()
+    expect(
+      within(card).getByRole('button', { name: 'Turn Smart Sending off' })
+    ).toBeVisible()
+  })
+  it('offers to turn it back on, to the owner only', () => {
+    render(<FlowSendingCard view={{ smartSending: false, owner: true }} />)
+    expect(screen.getByText('Smart Sending is off')).toBeVisible()
+    expect(
+      screen.getByRole('button', { name: 'Turn Smart Sending on' })
+    ).toBeVisible()
+    cleanup()
+    render(<FlowSendingCard view={{ smartSending: false, owner: false }} />)
+    expect(screen.queryByRole('button')).toBeNull()
+  })
+  it('never shows a guess when the setting could not be read', () => {
+    render(<FlowSendingCard view={{ smartSending: null, owner: true }} />)
+    expect(screen.getByText(/could not read this setting/)).toBeVisible()
+    expect(screen.queryByRole('button')).toBeNull()
+  })
+
+  describe('the click', () => {
+    const click = (enabled: string) => setSmartSending({}, form({ enabled }))
+    it('saves the owner’s choice through the owner-only command', async () => {
+      const mine = db()
+      mocks.db.mockResolvedValue(mine)
+      expect((await click('off')).message).toBe(
+        'Smart Sending is off for flows GROS saves from now on.'
+      )
+      expect(mine.rpc).toHaveBeenCalledWith('set_journey_smart_sending', {
+        t: tenant,
+        enabled: false
+      })
+      expect((await click('on')).message).toContain('is on')
+    })
+    it('refuses staff, a made-up value and a failed save in plain words', async () => {
+      const mine = db()
+      mocks.db.mockResolvedValue(mine)
+      mocks.context.mockResolvedValueOnce({ ...owner, tenantRole: 'staff' })
+      expect((await click('off')).error).toBe(
+        'Only the workspace owner can do this.'
+      )
+      expect((await click('maybe')).error).toBe(
+        'Reload the page and try again.'
+      )
+      expect(mine.rpc).not.toHaveBeenCalled()
+      mine.rpc.mockResolvedValueOnce({
+        data: null,
+        error: { code: '42501' }
+      } as never)
+      expect((await click('off')).error).toBe(
+        'Only the workspace owner can do this.'
+      )
+    })
+  })
+
+  it('is used when a flow is saved, and a save waits when it cannot be read', async () => {
+    vi.stubEnv('JOURNEY_SAVE', 'on')
+    mocks.live.mockResolvedValue({ client: {} })
+    mocks.save.mockResolvedValue({ state: 'saved', flowId: 'Flw1', note: '' })
+    const both = [done, { ...done, subject: 'Questions before you order?' }]
+    const settings = (answer: object) => {
+      const q: Record<string, unknown> = {
+        select: () => q,
+        eq: () => q,
+        maybeSingle: async () => answer
+      }
+      const brand: Record<string, unknown> = {
+        select: () => brand,
+        eq: () => brand,
+        maybeSingle: async () => ({
+          data: { domain: 'store.example', brand_name: 'Store' }
+        })
+      }
+      mocks.db.mockResolvedValue({
+        ...db([{ ...row(...(both as [object?, object?])), save: null }]),
+        from: (table: string) => (table === 'journey_settings' ? q : brand)
+      })
+    }
+    settings({ data: { smart_sending: false }, error: null })
+    await saveBuiltFlow({}, form({ flow: flowId }))
+    expect(mocks.save.mock.calls[0]![0].smartSending).toBe(false)
+    mocks.save.mockClear()
+    settings({ data: null, error: { code: 'x' } })
+    expect((await saveBuiltFlow({}, form({ flow: flowId }))).error).toBe(
+      'GROS could not read your settings. Try again.'
+    )
+    expect(mocks.save).not.toHaveBeenCalled()
   })
 })
