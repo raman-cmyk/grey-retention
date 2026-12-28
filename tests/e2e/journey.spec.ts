@@ -92,10 +92,10 @@ test('FLOW-105 the owner browses templates and chooses a design pack', async ({
   const owner = await newOwner(page, { prefix: 'packs', name: 'Pack studio' })
   await page.goto('/journey/templates')
   await expect(page.getByRole('heading', { level: 2 })).toHaveCount(13)
-  // Without Klaviyo there is nothing to build into: the four flows GROS can
+  // Without Klaviyo there is nothing to build into: the five flows GROS can
   // make ask for it.
   await expect(page.getByRole('link', { name: 'Connect Klaviyo' })).toHaveCount(
-    4
+    5
   )
   await page
     .getByRole('navigation', { name: 'Kind of flow' })
@@ -392,5 +392,43 @@ test('FLOW-109 a Welcome flow starts from a list and has three emails', async ({
   ).toBeVisible()
   await expect(
     page.getByRole('link', { name: /Day 4: What to try first/ }).first()
+  ).toBeVisible()
+})
+
+test('FLOW-110 a Thank you flow starts with an order and has three emails', async ({
+  page
+}) => {
+  const owner = await newOwner(page, {
+    prefix: 'flow-thanks',
+    name: 'Thanks studio'
+  })
+  const tenant = (await owner.from('tenants').select('id').single()).data!
+  const thanks = await owner.rpc(
+    'begin_journey_flow' as never,
+    {
+      t: tenant.id,
+      request: randomUUID(),
+      flow_kind: 'order',
+      steps: [
+        { reference: randomUUID(), waitHours: 0 },
+        { reference: randomUUID(), waitHours: 96 },
+        { reference: randomUUID(), waitHours: 336 }
+      ]
+    } as never
+  )
+  expect(thanks.error).toBeNull()
+  await page.goto(`/journey/built/${thanks.data as unknown as string}`)
+  await expect(
+    page.getByRole('heading', { name: 'Thank you', level: 1 })
+  ).toBeVisible()
+  await expect(page.getByText('Someone places an order')).toBeVisible()
+  await expect(
+    page.getByText('Stops when they cancel the order or get a refund')
+  ).toBeVisible()
+  await expect(
+    page.getByRole('link', { name: /Now: Thank you for the order/ }).first()
+  ).toBeVisible()
+  await expect(
+    page.getByRole('link', { name: /Day 14: How is it going/ }).first()
   ).toBeVisible()
 })

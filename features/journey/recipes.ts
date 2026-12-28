@@ -9,8 +9,15 @@ import { packKeys } from './packs'
  * FLOW-108: most of them show the reader's own product, taken from the event
  * that starts the flow (cart-block.ts, cart-fields.ts). FLOW-109: one that
  * starts from a list knows no product, so its emails are about the brand.
+ * FLOW-110: one that starts with an order shows what the reader bought.
  */
-export const flowKinds = ['cart', 'checkout', 'browse', 'welcome'] as const
+export const flowKinds = [
+  'cart',
+  'checkout',
+  'browse',
+  'welcome',
+  'order'
+] as const
 export type FlowKind = (typeof flowKinds)[number]
 
 type Step = {
@@ -35,12 +42,15 @@ export const recipes: Record<
     startWords: string
     /** What takes a person out once they do it after coming in. */
     stops: SignalKey[]
+    /** More events that take a person out, which no place on the journey has. */
+    stopEvents?: { names: RegExp; missing: string }[]
     /**
      * Stops that also count when they came shortly before: the person is in
      * the next flow along then, and nobody gets both. An order is not one of
-     * them: someone who bought yesterday and leaves a cart today is a new
-     * cart. Only Welcome counts one, because people also join the list while
-     * they order. The days reach past this flow's last email.
+     * them, but most orders come with a checkout, so someone who just bought
+     * is left alone for these days too. Only Welcome counts an order itself,
+     * because people also join the list while they order. The days reach past
+     * this flow's last email.
      */
     recentStops: { signals: SignalKey[]; days: number }
     stopWords: string
@@ -58,6 +68,8 @@ export const recipes: Record<
       avoid: string | null
       /** What is never true for this reader, as GROS can check it. */
       untrue: RegExp | null
+      /** Why no price or amount may be in the email; not set: it may. */
+      noPrice?: string
     }
     steps: Step[]
   }
@@ -114,7 +126,10 @@ export const recipes: Record<
       say: ['your checkout', 'what you picked', 'your order'],
       avoid:
         'Never say the product shown is the only one, how many products there are, or that anything was ordered or paid.',
-      untrue: null
+      untrue: null,
+      // The event has a number in the shopper's own currency, and the sign
+      // beside it would be the store's.
+      noPrice: 'The reader’s checkout can be in another currency.'
     },
     steps: [
       {
@@ -220,6 +235,66 @@ export const recipes: Record<
           'Show the few products given for this email and say plainly who or what each one is for, using approved facts and customer words. Make choosing easy and leave prices out.',
         look: { role: ['final_touch', 'follow_up', 'single'] },
         products: 3
+      }
+    ]
+  },
+  order: {
+    slot: 'order',
+    name: 'Thank you',
+    starts: 'order',
+    startWords: 'someone places an order',
+    stops: [],
+    stopEvents: [
+      {
+        names: /^(?:cancell?ed order|order cancell?ed)$/i,
+        missing:
+          'Your store sends no cancelled orders to Klaviyo, so people who cancel get these emails too.'
+      },
+      {
+        names: /^(?:refunded order|order refunded)$/i,
+        missing:
+          'Your store sends no refunds to Klaviyo, so people who get their money back get these emails too.'
+      }
+    ],
+    recentStops: { signals: [], days: 1 },
+    stopWords: 'they cancel the order or get a refund',
+    emailTypes: ['post_purchase', 'education', 'review_request', 'story'],
+    reader: {
+      product: 'ordered',
+      did: 'They placed an order. It can hold more than one product, and the email shows the first one. GROS does not know when it ships or arrives.',
+      link: 'the page of the product they ordered when the store sends that link, or the store',
+      say: ['your order', 'what you ordered', 'when it arrives'],
+      avoid:
+        'Never say the order has shipped, is on its way or has arrived, or how long it takes: GROS does not know. Never say the product shown is the only one they ordered or that this is their first order. Leave out prices, order numbers and anything that looks like a receipt: the store sends its own.',
+      // "Once it has arrived" is fine; "it has arrived" is not.
+      untrue:
+        /(?<!\b(?:once|when|whenever|if|until|after|before|as soon as)\b[^.!?,;:\n]{0,60})\b(?:(?:has|have) (?:already |just |now )?(?:been )?(?:shipped|delivered|arrived)|(?:was|were) (?:already |just )?(?:shipped|delivered)|(?:order|package|parcel|it)(?:[’']s)? (?:already |just |now )?(?:shipped|arrived)|(?:is|are|\w+[’'](?:s|re)) (?:already |now |just )?on (?:its|the|their) way|your first (?:order|purchase))\b/i,
+      noPrice: 'The reader has paid for this already.'
+    },
+    steps: [
+      {
+        waitHours: 0,
+        title: 'Thank you for the order',
+        goal: 'Thank the reader and make them glad they chose this store.',
+        angle:
+          'Say thank you in the brand’s own voice, show what they ordered and give one true reason it was a good choice, using only facts approved for this brand. Short and warm. It sells nothing and does not repeat the store’s order confirmation.',
+        look: { role: ['first_touch', 'single'] }
+      },
+      {
+        waitHours: 96,
+        title: 'How to get the most from it',
+        goal: 'Help the reader use and look after what they ordered.',
+        angle:
+          'Give a few simple tips for using, storing or looking after what this brand sells. Use only approved facts that are true for every product of the store, because the product can be any of them. When there are too few, say what the brand stands for and how to get help. The order may not have arrived yet, so write for when it does. Do not sell.',
+        look: { role: ['follow_up', 'single'] }
+      },
+      {
+        waitHours: 336,
+        title: 'How is it going',
+        goal: 'Find out whether the reader is happy and keep the door open.',
+        angle:
+          'Ask how they like what they ordered and say plainly how to get help if something is not right, using only approved facts. Then offer one easy way back to the store. No discount, no pressure and no promise of a reward for answering.',
+        look: { role: ['final_touch', 'follow_up', 'single'] }
       }
     ]
   }

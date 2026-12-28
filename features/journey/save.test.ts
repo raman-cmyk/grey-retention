@@ -116,7 +116,18 @@ type Sent = { method: string; path: string; body: unknown }
 /** A made-up Klaviyo account that keeps what is made in it. */
 function account(
   over: {
-    flows?: { id: string; name: string; metric: string; archived?: boolean }[]
+    flows?: {
+      id: string
+      name: string
+      metric: string
+      archived?: boolean
+      /** What it does; none: only its trigger is known. */
+      actions?: Record<string, unknown>[]
+    }[]
+    /** Events the store does not send. */
+    without?: string[]
+    /** More events the store sends. */
+    more?: [string, string, string][]
     events?: Record<string, unknown>[]
     /** Answers before the account's own, by "METHOD /path". */
     first?: (sent: Sent) => KlaviyoResponse | 'lost' | 'odd' | null
@@ -151,12 +162,15 @@ function account(
             ['MtrCart', 'Added to Cart', 'API'],
             ['MtrChk', 'Checkout Started', 'Shopify'],
             ['MtrOrd', 'Placed Order', 'Shopify'],
-            ['MtrRcv', 'Received Email', 'Klaviyo']
-          ].map(([id, metric, from]) => ({
-            type: 'metric',
-            id,
-            attributes: { name: metric, integration: { name: from } }
-          })),
+            ['MtrRcv', 'Received Email', 'Klaviyo'],
+            ...(over.more ?? [])
+          ]
+            .filter(([id]) => !over.without?.includes(id!))
+            .map(([id, metric, from]) => ({
+              type: 'metric',
+              id,
+              attributes: { name: metric, integration: { name: from } }
+            })),
           links: { next: null }
         })
       const one = /^\/api\/flows\/(\w+)$/.exec(url.pathname)
@@ -169,7 +183,16 @@ function account(
             attributes: {
               name: flow.name,
               status: 'draft',
-              definition: { triggers: [{ type: 'list', id: flow.metric }] }
+              definition: {
+                triggers: [
+                  {
+                    type: flow.metric.startsWith('Lst') ? 'list' : 'metric',
+                    id: flow.metric
+                  }
+                ],
+                entry_action_id: flow.actions?.[0]?.id ?? null,
+                actions: flow.actions ?? []
+              }
             }
           }
         })
@@ -370,10 +393,10 @@ describe('the product fields of a store’s own cart event', () => {
   const checkoutFields = {
     name: 'extra.line_items.0.title',
     image: 'extra.line_items.0.product.images.0.src',
-    price: 'extra.line_items.0.price',
     link: 'extra.checkout_url'
   }
 
+  // No price: it is a number in the shopper's own currency (FLOW-110).
   it('finds the first product and the way back inside a checkout', () => {
     expect(
       cartEventFields([{ props: { extra: checkout } }], 'checkout')
@@ -404,7 +427,6 @@ describe('the product fields of a store’s own cart event', () => {
     ).toEqual({
       name: 'Items.0.ProductName',
       image: 'Items.0.ImageURL',
-      price: 'Items.0.ItemPrice',
       link: 'CheckoutURL'
     })
     // A cart event is never read as a checkout, nor the other way around.
@@ -412,6 +434,31 @@ describe('the product fields of a store’s own cart event', () => {
       {}
     )
     expect(cartEventFields([{ props: cartEvent }], 'checkout')).toEqual({})
+  })
+
+  it('finds the first product of an order, with no price and no way back to a checkout', () => {
+    expect(cartEventFields([{ props: { extra: checkout } }], 'order')).toEqual({
+      name: checkoutFields.name,
+      image: checkoutFields.image
+    })
+    expect(
+      cartEventFields(
+        [
+          {
+            props: {
+              Items: [
+                {
+                  ProductName: 'Trail bottle',
+                  ProductURL: 'https://store.example/p/b',
+                  ItemPrice: 24
+                }
+              ]
+            }
+          }
+        ],
+        'order'
+      )
+    ).toEqual({ name: 'Items.0.ProductName', link: 'Items.0.ProductURL' })
   })
 
   it('never puts two products of a checkout together', () => {
@@ -465,8 +512,9 @@ describe('the product fields of a store’s own cart event', () => {
   })
 
   it('writes and knows a tag for a place inside the event', () => {
+    const placed = { ...checkoutFields, price: 'extra.line_items.0.price' }
     const html = tagCartBlock(email, {
-      fields: checkoutFields,
+      fields: placed,
       name: 'your item',
       link: site
     })!
@@ -480,7 +528,7 @@ describe('the product fields of a store’s own cart event', () => {
       `\${{ event.extra.line_items.0.price|floatformat:2 }}`
     )
     expect(html).not.toMatch(/Bench mat|bench-mat|48\.00|assets\/a1/)
-    expect(strangeTags(html, checkoutFields)).toEqual([])
+    expect(strangeTags(html, placed)).toEqual([])
     // The dots are dots, not "any character".
     expect(
       strangeTags('{{ eventXextra.checkout_url }}', checkoutFields)
@@ -1518,5 +1566,234 @@ describe('a flow that starts from a list (FLOW-109)', () => {
     const r = row()
     expect(await go(a, r)).toMatchObject({ state: 'saved' })
     expect(r.state.note).toContain('sends no orders to Klaviyo')
+  })
+})
+
+describe('a flow that starts with an order (FLOW-110)', () => {
+  const orderName = 'GROS · Thank you (1a2b3c4d)'
+  const line = {
+    title: 'Trail bottle',
+    price: '24.00',
+    product: { images: [{ src: 'https://cdn.store.example/b.jpg' }] }
+  }
+  const cancelled: [string, string, string] = [
+    'MtrCan',
+    'Cancelled Order',
+    'Shopify'
+  ]
+  const refunded: [string, string, string] = ['MtrRef', 'Order Refunded', 'API']
+  const thanks = () =>
+    built({
+      kind: 'order',
+      name: 'Thank you',
+      ready: 3,
+      emails: [0, 96, 336].map((waitHours, i) => ({
+        ...built().emails[0]!,
+        position: i + 1,
+        waitHours,
+        job: `00000000-0000-4000-8000-00000000093${i}`,
+        html: email.replace('<p data-gros-cart="price">$48.00</p>', '')
+      }))
+    })
+  const go = (a: ReturnType<typeof account>, r: ReturnType<typeof row>) =>
+    save(a, r, { flow: thanks() })
+  const orders = {
+    events: [{ extra: { line_items: [line] } }],
+    more: [cancelled, refunded]
+  }
+  /** Another flow of the store: its first email after so many days. */
+  const after = (days: number, over: object = {}) => ({
+    id: `Flw${days}`,
+    name: `Day ${days} flow`,
+    metric: 'MtrOrd',
+    actions: [
+      {
+        id: 'w',
+        type: 'time-delay',
+        data: { unit: 'days', value: days },
+        links: { next: 'm' }
+      },
+      {
+        id: 'm',
+        type: 'send-email',
+        data: { status: 'draft', message: { name: 'Email 1' } },
+        links: { next: null }
+      }
+    ],
+    ...over
+  })
+
+  it('starts with the order, stops on a cancelled one, and shows what was bought', async () => {
+    const a = account(orders)
+    const r = row()
+    expect(await go(a, r)).toEqual({
+      state: 'saved',
+      flowId: 'Flw1',
+      note: ''
+    })
+    const { definition, name: called } = (
+      a.sent.find((s) => s.method === 'POST' && s.path === '/api/flows')!
+        .body as {
+        data: {
+          attributes: { name: string; definition: Record<string, unknown> }
+        }
+      }
+    ).data.attributes
+    expect(called).toBe(orderName)
+    expect(definition.triggers).toEqual([{ type: 'metric', id: 'MtrOrd' }])
+    expect(definition.profile_filter).toEqual({
+      condition_groups: [
+        {
+          conditions: [
+            expect.objectContaining({
+              metric_id: 'MtrCan',
+              timeframe_filter: { type: 'date', operator: 'flow-start' }
+            })
+          ]
+        },
+        { conditions: [expect.objectContaining({ metric_id: 'MtrRef' })] }
+      ]
+    })
+    expect(a.made.templates[0]!.html).toContain(
+      "event.extra.line_items.0.title|default:'your item'"
+    )
+    // Shopify sends no product page: the links lead to the store.
+    expect(a.made.templates[0]!.html).toContain(`href="${site}"`)
+  })
+
+  it('says so when the store sends no cancelled orders', async () => {
+    const r = row()
+    expect(await go(account({ ...orders, more: [] }), r)).toMatchObject({
+      state: 'saved'
+    })
+    expect(r.state.note).toContain('people who cancel get these emails too')
+    expect(r.state.note).toContain('no refunds')
+  })
+
+  it('stands beside the store’s next order and win back flows', async () => {
+    const a = account({
+      ...orders,
+      flows: [
+        after(10),
+        after(90),
+        // It only adds a tag: nobody gets an email from it.
+        after(0, {
+          actions: [{ id: 'p', type: 'update-profile', links: { next: null } }]
+        })
+      ]
+    })
+    expect(await go(a, row())).toMatchObject({ state: 'saved' })
+    expect(a.made.flows.at(-1)!.name).toBe(orderName)
+  })
+
+  /** A split: Yes gets an email after some days, No right away. */
+  const split = after(14, {
+    name: 'Split flow',
+    actions: [
+      {
+        id: 's',
+        type: 'conditional-split',
+        data: {},
+        links: { next_if_true: 'w', next_if_false: 'n' }
+      },
+      {
+        id: 'w',
+        type: 'time-delay',
+        data: { unit: 'days', value: 14 },
+        links: { next: 'm' }
+      },
+      ...['m', 'n'].map((id) => ({
+        id,
+        type: 'send-email',
+        data: { status: 'draft', message: { name: id } },
+        links: { next: null }
+      }))
+    ]
+  })
+  it.each([
+    ['a thank you of its own', after(2)],
+    ['one that says it on one path of a split', split]
+  ])('does not make a second one beside %s', async (_w, there) => {
+    const a = account({ ...orders, flows: [after(90), there] })
+    const r = row()
+    expect(await go(a, r)).toMatchObject({ state: 'failed' })
+    expect(r.state.note).toContain(`“${there.name}”`)
+    expect(a.writes()).toEqual([])
+  })
+
+  const step = (id: string, type: string, next: string | null, data = {}) => ({
+    id,
+    type,
+    data,
+    links: { next }
+  })
+  it.each([
+    ['has no steps GROS can read', []],
+    ['has a step GROS does not know', [step('x', 'new-thing', null)]],
+    [
+      'tests two messages GROS cannot read, before a later one',
+      [
+        step('x', 'ab-test', 'w'),
+        step('w', 'time-delay', 'm', { unit: 'days', value: 14 }),
+        step('m', 'send-email', null)
+      ]
+    ],
+    ['goes on to a step that is not there', [step('x', 'code', 'gone')]]
+  ])('waits, and names the flow, when it %s', async (_w, actions) => {
+    const a = account({
+      ...orders,
+      flows: [after(90), after(3, { name: 'Odd flow', actions })]
+    })
+    const r = row()
+    expect(await go(a, r)).toMatchObject({ state: 'paused' })
+    expect(r.state.note).toContain('“Odd flow”')
+    expect(a.writes()).toEqual([])
+  })
+
+  it('passes over a flow that was deleted a moment ago', async () => {
+    const a = account({
+      ...orders,
+      flows: [after(2)],
+      first: (s) =>
+        s.path.startsWith('/api/flows/Flw2')
+          ? { status: 404, headers: {}, body: '{"errors":[{}]}' }
+          : null
+    })
+    expect(await go(a, row())).toMatchObject({ state: 'saved' })
+  })
+
+  it('names the flow whose answer it cannot read', async () => {
+    const a = account({
+      ...orders,
+      flows: [after(90)],
+      first: (s) =>
+        s.path.startsWith('/api/flows/Flw90')
+          ? { status: 200, headers: {}, body: '{"data":{}}' }
+          : null
+    })
+    const r = row()
+    expect(await go(a, r)).toMatchObject({ state: 'paused' })
+    expect(r.state.note).toContain('“Day 90 flow”')
+  })
+
+  it('waits when another flow cannot be read', async () => {
+    const a = account({
+      ...orders,
+      flows: [after(90)],
+      first: (s) =>
+        s.path.startsWith('/api/flows/Flw90')
+          ? { status: 503, headers: {}, body: '{"errors":[{}]}' }
+          : null
+    })
+    expect(await go(a, row())).toMatchObject({ state: 'paused' })
+    expect(a.writes()).toEqual([])
+  })
+
+  it('makes no reminder flow that would not stop for people who buy', async () => {
+    const a = account({ without: ['MtrOrd'] })
+    const r = row()
+    expect(await save(a, r)).toMatchObject({ state: 'failed' })
+    expect(r.state.note).toContain('does not send orders')
+    expect(a.writes()).toEqual([])
   })
 })

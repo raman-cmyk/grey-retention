@@ -305,6 +305,15 @@ export function signalOf(metric: NamedMetric): SignalKey | null {
 }
 
 const week = 7 * 24
+/** Many flows start with an order: the first message's day tells them apart. */
+export const slotAfterOrder = (firstHours: number): SlotKey =>
+  firstHours < week
+    ? 'order'
+    : firstHours < 45 * 24
+      ? 'again'
+      : firstHours < 180 * 24
+        ? 'winBack'
+        : 'lost'
 /** Where a flow belongs, from what starts it and when it first writes. */
 export function slotOf(
   flow: FlowDefinition,
@@ -316,12 +325,8 @@ export function slotOf(
   if (trigger?.type !== 'metric' || !metric) return null
   const signal = signalOf(metric)
   if (signal !== 'order') return signal
-  // Many flows start with an order: the first message's day tells them apart.
   const first = firstMessageHours(flow)
-  if (first === null) return null
-  if (first < week) return 'order'
-  if (first < 45 * 24) return 'again'
-  return first < 180 * 24 ? 'winBack' : 'lost'
+  return first === null ? null : slotAfterOrder(first)
 }
 
 export type SignalState = 'arriving' | 'quiet' | 'missing' | 'unknown'

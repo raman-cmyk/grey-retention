@@ -44,6 +44,10 @@ type Flow = {
   status: Status
   archived?: boolean
   triggers?: { type: string; id?: string }[]
+  /** What stops it; GROS's own flows stop on an order. */
+  stop?: string | null
+  /** Days until its first email; none: only its trigger is known. */
+  firstDay?: number
 }
 type Sent = { method: string; path: string; body: unknown }
 /** A made-up Klaviyo account that keeps each flow's status. */
@@ -78,7 +82,38 @@ function account(
       definition: {
         triggers: f.triggers ?? [
           { type: f.metric.startsWith('Lst') ? 'list' : 'metric', id: f.metric }
-        ]
+        ],
+        profile_filter: {
+          condition_groups:
+            f.stop === null
+              ? []
+              : [
+                  {
+                    conditions: [
+                      { type: 'profile-metric', metric_id: f.stop ?? 'MtrOrd' }
+                    ]
+                  }
+                ]
+        },
+        ...(f.firstDay === undefined
+          ? {}
+          : {
+              entry_action_id: 'w',
+              actions: [
+                {
+                  id: 'w',
+                  type: 'time-delay',
+                  data: { unit: 'days', value: f.firstDay },
+                  links: { next: 'm' }
+                },
+                {
+                  id: 'm',
+                  type: 'send-email',
+                  data: { status: 'live', message: { name: 'Email 1' } },
+                  links: { next: null }
+                }
+              ]
+            })
       }
     }
   })
@@ -791,5 +826,54 @@ describe('a flow that starts from a list (FLOW-109)', () => {
       state: 'refused',
       note: expect.stringMatching(/read permission for Lists/)
     })
+  })
+})
+
+describe('a flow that starts with an order (FLOW-110)', () => {
+  const thanks: Flow = {
+    ...mine(),
+    name: 'GROS · Thank you (1a2b3c4d)',
+    metric: 'MtrOrd'
+  }
+  const go = (there: Partial<Flow>) => {
+    const a = account({
+      flows: [{ ...thanks }, other({ metric: 'MtrOrd', ...there })]
+    })
+    return turn(a, record(), 'live', {
+      flow: { ...built(), kind: 'order', name: 'Thank you' }
+    })
+  }
+
+  it('is turned on beside a live win back, and not beside a live thank you', async () => {
+    expect(await go({ status: 'live', firstDay: 90 })).toEqual({
+      state: 'live',
+      changed: true
+    })
+    expect(await go({ status: 'live', firstDay: 1 })).toMatchObject({
+      state: 'refused',
+      note: expect.stringContaining('people would get both')
+    })
+    // Its steps cannot be read: never taken as harmless.
+    expect(await go({ status: 'live' })).toMatchObject({
+      state: 'refused',
+      note: expect.stringContaining('“Abandoned cart (old)”')
+    })
+    expect(await go({ status: 'draft', firstDay: 1 })).toMatchObject({
+      state: 'live'
+    })
+  })
+})
+
+describe('a flow that would not stop for people who buy (FLOW-110)', () => {
+  it.each([
+    ['no filter at all', null],
+    ['a filter on something else', 'MtrChk']
+  ])('is not turned on: %s', async (_w, stop) => {
+    const a = account({ flows: [{ ...mine(), stop }] })
+    expect(await turn(a, record(), 'live')).toMatchObject({
+      state: 'refused',
+      note: expect.stringContaining('does not stop when someone places')
+    })
+    expect(a.writes()).toEqual([])
   })
 })

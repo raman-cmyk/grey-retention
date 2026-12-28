@@ -25,6 +25,7 @@ import {
 import type { Database } from '@/lib/supabase/database.types'
 import { createClient } from '@/lib/supabase/server'
 import { journeySaveOn, type BuiltFlow } from './built'
+import { inTheWay } from './same-place'
 import { signalOf } from './map'
 import { recipes } from './recipes'
 import { scopeWords } from './save'
@@ -249,6 +250,7 @@ export async function setFlowSending(input: {
       // full. An answer GROS cannot read in full is never "there is none".
       fits()
       let starts: string[]
+      let orders: string[] = []
       if (recipe.starts === null) {
         // FLOW-109: the list this flow starts from is in the flow itself.
         const { triggers } = await readFlowDefinition(client, id)
@@ -273,6 +275,9 @@ export async function setFlowSending(input: {
           throw new Stop(
             'GROS could not read all of your store’s events from Klaviyo. Nothing was changed. Try again in a minute.'
           )
+        orders = metrics.records
+          .filter((m) => signalOf(m) === 'order')
+          .map((m) => m.id)
         starts = metrics.records
           .filter((m) => signalOf(m) === recipe.starts)
           .map((m) => flowsStartedByPath(m.id))
@@ -298,15 +303,26 @@ export async function setFlowSending(input: {
           )
         mine ||= read.records.some((f) => f.id === id)
         const others = read.records.filter((f) => f.id !== id && !f.archived)
-        const other = others.find(
+        // An order starts several flows that belong together: only one with
+        // the same job is in the way (FLOW-110). A draft sends nothing.
+        const on = others.filter((o) => o.status !== 'draft')
+        const known = on.filter(
           (f) => f.status === 'live' || f.status === 'manual'
         )
+        const there = await inTheWay(client, flow.kind, known, fits)
+        const other = there.same
         if (other)
           return refused(
             `Your Klaviyo already has a flow that is on and starts when ${recipe.startWords}: “${other.name.slice(0, 80)}”. Turn that one off first, or people would get both. Nothing was changed.`
           )
+        if (there.unread)
+          throw new Stop(
+            `GROS could not read everything your Klaviyo flow “${there.unread.name.slice(0, 80)}” does. It is on and starts when ${recipe.startWords} too, so people could get both. Nothing was changed. Check it in Klaviyo.`
+          )
         // A status GROS does not know is never read as "off".
-        const unread = others.find((f) => f.status !== 'draft')
+        const unclear = on.filter((f) => !known.includes(f))
+        const also = await inTheWay(client, flow.kind, unclear, fits)
+        const unread = also.same ?? also.unread
         if (unread)
           throw new Stop(
             `GROS could not read whether your Klaviyo flow “${unread.name.slice(0, 80)}” is on. It starts when ${recipe.startWords} too. Nothing was changed. Check it in Klaviyo.`
@@ -317,6 +333,16 @@ export async function setFlowSending(input: {
         return refused(
           `In Klaviyo this flow no longer starts when ${recipe.startWords}, so GROS did not turn it on. Turn it on in Klaviyo if you changed it on purpose.`
         )
+      // Nor a flow that would go on writing to people who bought: one made
+      // when the store sent no orders, or whose filter was taken out since.
+      if (recipe.stops.includes('order')) {
+        fits()
+        const { filters } = await readFlowDefinition(client, id)
+        if (!filters.flat().some((c) => orders.includes(String(c.metric_id))))
+          return refused(
+            'In Klaviyo this flow does not stop when someone places an order, so GROS did not turn it on. People who bought would get it too. Nothing was changed.'
+          )
+      }
     }
 
     fits()
