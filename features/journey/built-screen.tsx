@@ -4,6 +4,7 @@ import { buttonClasses, ButtonLink } from '@/components/gros/button'
 import { Card } from '@/components/gros/card'
 import { NavigationLink as Link } from '@/components/gros/navigation-link'
 import { flowClaudeUrl } from '@/features/client-design/skill'
+import { SelectField } from '@/features/admin/fields'
 import { cn } from '@/lib/utils'
 import {
   deleteBuiltFlow,
@@ -23,6 +24,7 @@ import type { FlowChange } from './changes'
 import styles from './journey.module.css'
 import { ChannelIcon, FlowStatus, journeyHref } from './parts'
 import { recipes } from './recipes'
+import type { StartLists } from './start-lists'
 import type { FlowNow } from './sending'
 import { atWords, goneWords } from './words'
 
@@ -172,6 +174,7 @@ export function BuiltFlowScreen({
   owner,
   store,
   canSave = false,
+  lists = null,
   canTurnOn = false,
   klaviyo,
   changes,
@@ -184,6 +187,8 @@ export function BuiltFlowScreen({
   store: { name: string | null; site: string | null }
   /** Save in Klaviyo is offered (FLOW-103, the owner's switch). */
   canSave?: boolean
+  /** The lists that can start this flow (FLOW-109); null: it starts from an event. */
+  lists?: StartLists | null
   /** Turn on and Turn off are offered (FLOW-104, the owner's switch). */
   canTurnOn?: boolean
   /** A saved flow as Klaviyo has it now; null when Klaviyo cannot say. */
@@ -202,6 +207,24 @@ export function BuiltFlowScreen({
   const done = flow.ready === flow.emails.length
   /** Saved, being saved or maybe made there: not deleted from GROS alone. */
   const inKlaviyo = flow.save?.held ?? false
+  const saving =
+    owner &&
+    canSave &&
+    done &&
+    flow.save?.state !== 'saving' &&
+    flow.save?.state !== 'saved'
+  /** Without a list to choose, Save cannot do anything: say what is needed. */
+  const noLists = !saving
+    ? null
+    : (lists?.error ??
+      (lists && !lists.lists.length
+        ? 'This flow starts when someone joins a list. Make a list in Klaviyo first, then reload this page.'
+        : null))
+  /** The store has more lists than GROS read. */
+  const someLists =
+    saving && lists?.more
+      ? `These are your first ${lists.lists.length} lists. If yours is not there, tell us.`
+      : null
   const now = savedNow(flow, klaviyo)
   /** Klaviyo says it is gone, or said so last and cannot be asked now. */
   const gone =
@@ -231,8 +254,17 @@ export function BuiltFlowScreen({
           <p className="type-caption break-words text-[var(--stone)]">
             {standing(flow, now)}
           </p>
+          {noLists || someLists ? (
+            <p className="type-caption mt-1">{noLists ?? someLists}</p>
+          ) : null}
         </div>
-        <div className="flex flex-wrap items-start gap-[var(--space-2)]">
+        <div
+          className={cn(
+            'flex flex-wrap gap-[var(--space-2)]',
+            // The list to choose stands above Save: keep the buttons in line.
+            saving && lists ? 'items-end' : 'items-start'
+          )}
+        >
           <ButtonLink
             href={journeyHref}
             label="Back"
@@ -261,11 +293,7 @@ export function BuiltFlowScreen({
                 : 'Open in Claude'}
             </a>
           ) : null}
-          {owner &&
-          canSave &&
-          done &&
-          flow.save?.state !== 'saving' &&
-          flow.save?.state !== 'saved' ? (
+          {saving && !noLists ? (
             <ActionButton
               action={saveBuiltFlow}
               label={
@@ -277,7 +305,22 @@ export function BuiltFlowScreen({
               }
               size="row"
               fields={{ flow: flow.id }}
-            />
+            >
+              {lists ? (
+                <SelectField
+                  label="Starts when someone joins"
+                  name="list"
+                  required
+                  defaultValue={lists.preferred ?? ''}
+                  options={[
+                    ...(lists.preferred
+                      ? []
+                      : [{ value: '', label: 'Choose a list' }]),
+                    ...lists.lists.map((l) => ({ value: l.id, label: l.name }))
+                  ]}
+                />
+              ) : null}
+            </ActionButton>
           ) : null}
           {owner && now && gone ? (
             <ActionButton

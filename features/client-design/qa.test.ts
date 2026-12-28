@@ -62,6 +62,24 @@ describe('client Claude deterministic review', () => {
       links: [link]
     })
   })
+  it('lets a flow email about the brand do without products (FLOW-109)', () => {
+    const bare = {
+      ...make(
+        '<div style="color:#222222;background-color:#ffffff"><h1>Good to have you here</h1><p><a href="https://store.example/?utm_source=gros&utm_medium=email&utm_campaign=welcome">Visit the store</a></p></div>'
+      ),
+      asset_ids: []
+    }
+    const second = { ...product, id: 'second', title: 'Night Balm' }
+    const two = { ...context, products: [product, second], omitPrices: true }
+    const found = (draft: DesignSubmission, over: object) =>
+      checkClientDesign(draft, { ...two, ...over }).issues.map((i) => i.check)
+    expect(found(bare, { showProducts: 'none' })).toEqual([])
+    expect(found(bare, { showProducts: 'some' })).toEqual(['products'])
+    // One of the two is enough for a flow, never for an ordinary campaign.
+    const one = make(fragment.replace('<p>$24.00</p>', ''))
+    expect(found(one, { showProducts: 'some' })).toEqual([])
+    expect(found(one, {})).toEqual(['products'])
+  })
   it('refuses a link that only Outlook would draw', () => {
     const outlook = make(
       `${fragment}<!--[if mso]><v:roundrect href="https://x.example/a"></v:roundrect><![endif]-->`

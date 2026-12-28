@@ -154,7 +154,14 @@ export async function deleteBuiltFlow(
   redirect('/journey' as Route)
 }
 
-const saveForm = z.object({ flow: z.uuid() })
+const saveForm = z.object({
+  flow: z.uuid(),
+  /** Only for a flow that starts from a list (FLOW-109). */
+  list: z
+    .string()
+    .regex(/^[A-Za-z0-9_-]{0,64}$/)
+    .optional()
+})
 
 /**
  * FLOW-103: the owner's "Save in Klaviyo". One draft flow in the store's
@@ -204,6 +211,7 @@ export async function saveBuiltFlow(
     store,
     client: live.client,
     ports: savePorts(db, service, context.tenantId, flow.id),
+    list: parsed.data.list || null,
     smartSending: settings.smartSending
   })
   revalidatePath('/journey')

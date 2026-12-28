@@ -364,7 +364,9 @@ export async function popupEditorPage(
   // check (POP-FIX-105), read once.
   const [inputs, codes, fonts, origin, answers, stats, tests, alerts] =
     await Promise.all([
-      readBrandInputs(client, context.tenantId, context),
+      readBrandInputs(client, context.tenantId, context, {
+        listId: found.popup.content.list?.id
+      }),
       approvedCodes(client, context.tenantId),
       brandFonts(client, context.tenantId).catch(() => []),
       appOrigin(),
@@ -423,6 +425,7 @@ export async function popupEditorPage(
     lists: inputs.lists,
     listsAreSample: inputs.listsAreSample,
     listsError: inputs.listsError,
+    listsPartial: inputs.listsPartial,
     // Only checked photos with no words on them (POP-FIX-105).
     photos: cleanPhotos(inputs.photos)
       .slice(0, 24)

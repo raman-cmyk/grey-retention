@@ -48,7 +48,8 @@ const flowRow = z.object({
       note: z.string(),
       held: z.boolean().default(true),
       sending: z.enum(sendingStates).nullish(),
-      asked: z.enum(['live', 'off']).nullish()
+      asked: z.enum(['live', 'off']).nullish(),
+      list: z.string().nullish()
     })
     .nullish(),
   messages: z.array(messageRow)
@@ -94,6 +95,8 @@ export type BuiltFlow = {
      * the flow may or may not have changed.
      */
     asked: 'live' | 'off' | null
+    /** The Klaviyo list that starts it, for a flow that has one (FLOW-109). */
+    list?: string | null
   } | null
 }
 
@@ -148,7 +151,8 @@ function built(row: z.infer<typeof flowRow>): BuiltFlow {
           note: row.save.note,
           held: row.save.held,
           sending: row.save.sending ?? null,
-          asked: row.save.asked ?? null
+          asked: row.save.asked ?? null,
+          list: row.save.list ?? null
         }
       : null
   }

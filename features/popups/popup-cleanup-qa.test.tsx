@@ -48,10 +48,12 @@ const view = {
 
 function Settings({
   content: start,
-  step = 'success'
+  step = 'success',
+  over = {}
 }: {
   content: PopupContent
   step?: string
+  over?: Partial<PopupEditorView>
 }) {
   const [content, setContent] = useState(start)
   return (
@@ -68,7 +70,7 @@ function Settings({
         }))
       }
       step={step}
-      view={view}
+      view={{ ...view, ...over }}
       name="Welcome popup"
       setName={() => {}}
     />
@@ -201,5 +203,33 @@ describe('popup cleanup regression review', () => {
     expect(
       screen.queryByLabelText('How visitors get the code')
     ).not.toBeInTheDocument()
+  })
+})
+
+describe('the sign-up list when GROS could not read every list', () => {
+  const lists = [
+    { id: 'LstNews', name: 'Newsletter', optIn: 'double' as const }
+  ]
+  const shown = (listsPartial: boolean) =>
+    render(
+      <Settings
+        content={initial()}
+        step="signup"
+        over={{ lists, listsAreSample: false, listsPartial }}
+      />
+    )
+  it('lets the owner enter a list that is not shown', () => {
+    shown(true)
+    const field = () => screen.getByLabelText(/Enter its list ID/)
+    fireEvent.change(field(), { target: { value: ' LstFar ' } })
+    expect(field()).toHaveValue('LstFar')
+    // One that is shown is simply chosen.
+    fireEvent.change(field(), { target: { value: 'LstNews' } })
+    expect(field()).toHaveValue('')
+    expect(screen.getByLabelText('Klaviyo list')).toHaveValue('LstNews')
+  })
+  it('asks for no ID when every list is there', () => {
+    shown(false)
+    expect(screen.queryByLabelText(/Enter its list ID/)).toBeNull()
   })
 })

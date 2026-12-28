@@ -535,7 +535,9 @@ export async function publishBrandPopup(input: {
   )
   if (blockers.length)
     return { error: blockers.map((b) => b.message).join(' ') }
-  const inputs = await readBrandInputs(db, context.tenantId, context)
+  const inputs = await readBrandInputs(db, context.tenantId, context, {
+    listId: popup.content.list?.id
+  })
   if (inputs.listsAreSample || inputs.listsError)
     return {
       error:
@@ -684,7 +686,9 @@ export async function goLivePopup(input: {
     return { error: 'Restore this popup before it goes live.' }
   if (popup.revision !== opened)
     return { error: 'This popup changed since you opened it. Reload the page.' }
-  const inputs = await readBrandInputs(db, context.tenantId, context)
+  const inputs = await readBrandInputs(db, context.tenantId, context, {
+    listId: listId ?? popup.content.list?.id
+  })
   if (inputs.listsAreSample || inputs.listsError)
     return {
       error:
@@ -700,6 +704,7 @@ export async function goLivePopup(input: {
     lists: inputs.lists,
     listsAreSample: inputs.listsAreSample,
     listsError: inputs.listsError,
+    listsPartial: inputs.listsPartial,
     domain: inputs.domain,
     privacyUrl: inputs.privacyUrl,
     photos: inputs.photos

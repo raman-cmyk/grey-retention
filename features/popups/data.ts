@@ -34,7 +34,7 @@ import {
 } from './photo-check'
 import type { PhotoCandidate, PhotoLookDetails } from './photo-pick'
 import type { Issue } from './issues'
-import { readLists } from './lists'
+import { readLists, type ListsRead } from './lists'
 import type { PopupGroup } from './content'
 import { newVisitorFrom, planGroups, type NewVisitor } from './offer-pick'
 import { brandPrivacyUrl } from './privacy'
@@ -457,9 +457,19 @@ export async function readBrandInputs(
   tenantId: string,
   context: { tenantName: string; timezone: string },
   /** Library previews need neither Klaviyo lists nor the privacy lookup. */
-  options: { lists?: boolean; privacy?: boolean } = {}
+  options: {
+    lists?: boolean
+    privacy?: boolean
+    /** The popup's saved list: always looked up when not every list is read. */
+    listId?: string | null
+  } = {}
 ): Promise<
-  BrandInputs & { listsAreSample: boolean; listsError: string | null }
+  BrandInputs & {
+    listsAreSample: boolean
+    listsError: string | null
+    /** The account has more lists than these. */
+    listsPartial: boolean
+  }
 > {
   const withLists = options.lists ?? true
   const withPrivacy = options.privacy ?? true
@@ -529,12 +539,23 @@ export async function readBrandInputs(
     soft('photos', () => readPhotoLibrary(db, tenantId), []),
     soft('offers', () => approvedCodes(db, tenantId), noOffers),
     withLists
-      ? soft('lists', () => readLists(db, tenantId, context.timezone), {
-          lists: [],
-          sample: false,
-          error: 'Your Klaviyo lists could not be read.'
-        })
-      : { lists: [], sample: false, error: null },
+      ? soft<ListsRead>(
+          'lists',
+          () =>
+            readLists(
+              db,
+              tenantId,
+              context.timezone,
+              process.env,
+              options.listId
+            ),
+          {
+            lists: [],
+            sample: false,
+            error: 'Your Klaviyo lists could not be read.'
+          }
+        )
+      : ({ lists: [], sample: false } as ListsRead),
     soft('design', () => brandTokens(db, tenantId), null),
     soft('design corrections', () => listCorrections(db, tenantId), [])
   ])
@@ -601,7 +622,8 @@ export async function readBrandInputs(
     ),
     lists: lists.lists,
     listsAreSample: lists.sample,
-    listsError: lists.error ?? null
+    listsError: lists.error ?? null,
+    listsPartial: lists.more ?? false
   }
 }
 
