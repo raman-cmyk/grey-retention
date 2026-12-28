@@ -8,6 +8,7 @@
 
 - ANGLE-001 · Claude Code · Review. Pull the brand's angles (the reason to buy) from its sent emails and Meta ads, and let the owner approve them. Owned paths: features/angles, `/brand/angles`, internal angles route, email-angles workflow, `20261229100000`.
 - ANGLE-003 · Claude Code · Review. The past email reader gives each email its own reason to buy: after the first live run it had put most emails under one angle that joined two reasons. Owned paths: `features/angles/email-reader.ts`, `email-worker.ts`, `view.ts`. No migration.
+- ANGLE-004 · Claude Code · Review. The past email reader no longer sees the angles found before, because it copied one onto every email; a short second question brings the same reasons together. Owned paths: `features/angles/email-reader.ts`, `email-worker.ts`, `live.ts`. No migration.
 
 - ADM-EMAIL-CATALOG-010 · Claude Code · Review. Count library emails by source, niche and type, and filter by source (Milled, Really Good Emails, Email Donut, Figma). Owned paths: admin-email-catalog counts, filters, upload source, `20261226170000`.
 
@@ -7473,6 +7474,20 @@ Owner request (21 Dec 2026): "make sure these are continuously flowing to GROS" 
 - A suggestion that no email or ad uses any more is not shown, not counted and not given to the reader again. The row stays.
 - Changed contracts: none. Migrations: none.
 - After the deploy: the tags the first version wrote are cleared once in production (only GROS's own angle, offer and holiday tags), so those emails are read again.
+- Next consumer: ANGLE-002.
+
+### 2026-12-28 — ANGLE-004 — The reader cannot copy an angle found before
+
+- Status: review
+- Branch/worktree: `claude/angle-004-match`
+- Found on the second live run: shown the angles found before, the reader gave one of them, word for word, to six of seven emails that were about other things.
+- `email-angle-reader` is now `email-angles-v3`: it sees only the emails, and copies the line each reason rests on (kept in the run log only).
+- New agent `email-angle-matcher` (`angle-match-v1`), in the prompt library: for each new angle it says which known angle is the same reason, or none. It never sees an email. Code finds the same words first and never joins two angles that rest on different things. It is only asked when the brand has angles and a new one was found, and has 5 seconds.
+- When the matcher fails the emails count as not read, under the same rules as a failed read.
+- An email marked to be read again no longer keeps its old angle in the list of known ones.
+- Changed contracts: none. Migrations: none.
+- After the deploy: the emails read by the first two versions are marked once in production to be read again (only `angle_read_at`); no tag is erased, the new read writes over it.
+- Known issues: the wording was not tried on a real AI before the deploy.
 - Next consumer: ANGLE-002.
 
 ### 2026-12-28 — FLOW-102 — Build for Left a cart (design job)

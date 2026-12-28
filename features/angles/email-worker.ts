@@ -31,18 +31,21 @@ export const angleTiming = {
   retryMs: 55 * 60_000,
   /**
    * No new batch starts with less than this left: Klaviyo's time, the
-   * emails still open then, one check that it is up, the AI's answer and
-   * saving it.
+   * emails still open then, one check that it is up, the AI's two answers
+   * and saving them.
    */
-  batchMs: 44_000,
+  batchMs: 49_000,
   /** No more emails are asked from Klaviyo later than this into a batch. */
   klaviyoMs: 6_000
 }
 
 export type AngleReadDeps = {
   sourceFor: (tenantId: string) => Promise<ResultsSource>
-  /** Null while no real AI is set up: nothing is read or marked. */
-  askFor: (tenantId: string) => Ask | null
+  /**
+   * Null while no real AI is set up: nothing is read or marked. `match`: the
+   * short second question, on its own shorter time.
+   */
+  askFor: (tenantId: string, match?: boolean) => Ask | null
   now?: () => number
   deadline: number
 }
@@ -98,15 +101,16 @@ async function unread(db: Db, tenantId: string, limit: number) {
 }
 
 /**
- * The angles the reader may use again: what the owner decided on, what his
- * ads use, and the suggestions an email uses. One that nothing uses any more
- * would only pull new emails to it.
+ * The angles a newly found one may turn out to be: what the owner decided
+ * on, what his ads use, and the suggestions an email uses. One that nothing
+ * uses any more would only pull new emails to it, and an email that is to be
+ * read again does not count for the angle it had.
  */
 async function knownAngles(db: Db, tenantId: string): Promise<KnownAngle[]> {
   const m = angleDb(db)
   const found = await m
     .from('brand_angles')
-    .select('id,words,state,ad_source')
+    .select('id,words,kind,state,ad_source')
     .eq('tenant_id', tenantId)
     .order('created_at')
     .order('id')
@@ -119,6 +123,7 @@ async function knownAngles(db: Db, tenantId: string): Promise<KnownAngle[]> {
     .select('angle_id')
     .eq('tenant_id', tenantId)
     .eq('status', 'sent')
+    .not('angle_read_at', 'is', null)
     .in(
       'angle_id',
       open.map((a) => a.id)
@@ -327,7 +332,8 @@ export async function readTenantAngles(
         known,
         batch,
         ask,
-        `email-angles:${tenantId}`
+        `email-angles:${tenantId}`,
+        deps.askFor(tenantId, true) ?? ask
       )
       if (!read.answered) {
         // Only a bad answer counts: an outage or a spent budget never does.
