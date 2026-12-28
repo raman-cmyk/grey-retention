@@ -1,3 +1,4 @@
+import type { JourneyPeople } from '@/features/journey/people'
 import type { BillCheck } from './bill-check'
 import type { CustomerInsights, RawList, RawSegment } from './insights'
 
@@ -16,6 +17,8 @@ export type EmptyInsights = {
  */
 export type StoredInsights = (CustomerInsights | EmptyInsights) & {
   bill?: BillCheck
+  /** FLOW-112: the group sizes of the Customer journey; older reads have none. */
+  people?: JourneyPeople
 }
 
 /** The stored value, when it has the shape this version writes. */

@@ -1,9 +1,10 @@
 import type { Route } from 'next'
-import { MessageCircle } from 'lucide-react'
+import { MessageCircle, Users } from 'lucide-react'
 import { ActionButton } from '@/components/gros/action'
 import { ButtonLink } from '@/components/gros/button'
 import { Card } from '@/components/gros/card'
 import { NavigationLink as Link } from '@/components/gros/navigation-link'
+import { count } from '@/features/audiences/insights'
 import { cn } from '@/lib/utils'
 import { buildFlow } from './actions'
 import type { BuiltFlow } from './built'
@@ -24,6 +25,12 @@ import {
   setupHref,
   templatesHref
 } from './parts'
+import {
+  countedWho,
+  shortCount,
+  type CountedStage,
+  type JourneyPeople
+} from './people'
 import type { JourneyRead } from './read'
 import { recipes, type FlowKind } from './recipes'
 import { templateFor } from './templates'
@@ -55,17 +62,28 @@ const kindOf = (slot: SlotView) =>
 export function JourneyScreen({
   journey,
   stage,
-  building = { flows: [], request: null }
+  building = { flows: [], request: null },
+  people = null,
+  counting = false
 }: {
   journey: JourneyRead
   stage: unknown
   building?: Building
+  /** FLOW-112: how many people are in each group; null: not counted. */
+  people?: JourneyPeople | null
+  /** The first count is under way. */
+  counting?: boolean
 }) {
   const { stages } = journey
+  const peopleIn = (key: StageView['key']) =>
+    key === 'visitors' ? null : (people?.[key] ?? null)
+  // Without any number of people the circles count the live flows.
+  const counted = stages.some((s) => peopleIn(s.key) !== null)
   const open =
     stages.find((s) => s.key === stage) ??
     stages.find((s) => s.key === 'left') ??
     stages[0]!
+  const openPeople = peopleIn(open.key)
   const at = (i: number) =>
     stages.length === 1 ? 0.5 : i / (stages.length - 1)
   const parted = (Object.keys(parts) as PartKey[]).map((key) => {
@@ -103,7 +121,10 @@ export function JourneyScreen({
             <p
               key={part.key}
               aria-hidden
-              className={cn(styles.part, 'type-heading')}
+              className={cn(
+                styles.part,
+                'type-label font-semibold text-[var(--stone)]'
+              )}
               data-part={part.key}
               style={
                 part.key === 'bought'
@@ -128,11 +149,11 @@ export function JourneyScreen({
                 }}
               >
                 <span className={cn(styles.dot, 'type-heading')}>
-                  {s.slots.length ? (
-                    <span aria-hidden>{s.live}</span>
-                  ) : (
-                    <MessageCircle aria-hidden size={24} strokeWidth={2} />
-                  )}
+                  <InCircle
+                    stage={s}
+                    people={peopleIn(s.key)}
+                    counted={counted}
+                  />
                 </span>
                 <span className="type-body-strong">{s.name}</span>
                 <span className="type-caption text-[var(--stone)]">
@@ -146,25 +167,42 @@ export function JourneyScreen({
             ))}
           </nav>
           <div className={styles.now}>
-            {open.slots.length ? (
+            {openPeople !== null ? (
+              <p className="type-number-xl">{count(openPeople)}</p>
+            ) : open.slots.length ? (
               <p className="type-number-xl">
                 {journey.complete
                   ? `${open.live} of ${open.slots.length}`
                   : open.live}
               </p>
             ) : null}
-            <p className="type-heading mt-[var(--space-3)]">
-              {!open.slots.length
+            <p className="type-heading mt-[var(--space-3)] text-[20px]">
+              {!open.slots.length || openPeople !== null
                 ? open.name
                 : journey.complete
                   ? `flows live for ${open.people}`
                   : `live found for ${open.people}`}
             </p>
-            <p className="type-body text-[var(--stone)]">{open.who}</p>
+            <p className="type-body text-[var(--stone)]">
+              {openPeople !== null
+                ? (countedWho[open.key as CountedStage] ?? open.who)
+                : open.who}
+            </p>
           </div>
         </div>
       </Card>
-      <Stage stage={open} complete={journey.complete} building={building} />
+      {counting ? (
+        <p className="type-caption text-[var(--stone)]">
+          Counting your customers. Open this page again in a minute
+        </p>
+      ) : null}
+      <Stage
+        stage={open}
+        complete={journey.complete}
+        // A flow GROS could not place may be the one that seems missing.
+        placedAll={!journey.other.length}
+        building={building}
+      />
       {journey.other.length || journey.unread.length ? (
         <Card>
           <h2 className="type-number-md">Other flows in Klaviyo</h2>
@@ -194,13 +232,43 @@ export function JourneyScreen({
   )
 }
 
+/** A group's people; a mark where nobody can count them. */
+function InCircle({
+  stage,
+  people,
+  counted
+}: {
+  stage: StageView
+  people: number | null
+  counted: boolean
+}) {
+  if (people !== null)
+    return (
+      <>
+        <span aria-hidden>{shortCount(people)}</span>
+        <span className="sr-only">
+          {people === 1 ? '1 person' : `${count(people)} people`},{' '}
+        </span>
+      </>
+    )
+  if (!stage.slots.length)
+    return <MessageCircle aria-hidden size={24} strokeWidth={2} />
+  return counted ? (
+    <Users aria-hidden size={24} strokeWidth={2} />
+  ) : (
+    <span aria-hidden>{stage.live}</span>
+  )
+}
+
 function Stage({
   stage,
   complete,
+  placedAll,
   building
 }: {
   stage: StageView
   complete: boolean
+  placedAll: boolean
   building: Building
 }) {
   // One kind of template fits the whole stage: open the page on it.
@@ -223,6 +291,7 @@ function Stage({
             }
             label="Browse templates"
             kind="outline"
+            size="row"
           />
         ) : null}
       </div>
@@ -271,8 +340,12 @@ function Stage({
                       key={slot.key}
                       slot={slot}
                       complete={complete}
+                      placedAll={placedAll}
                       build={
-                        kind && complete && building.request
+                        kind &&
+                        complete &&
+                        building.request &&
+                        !slot.beside.length
                           ? { kind, request: building.request }
                           : null
                       }
@@ -403,18 +476,39 @@ function FlowRow({
   )
 }
 
+/** Stores often start these from a segment, which GROS cannot place. */
+const oftenElsewhere: SlotView['key'][] = ['firstProduct', 'second', 'best']
+
 /** A place on the journey with no flow yet. */
 function EmptySlot({
   slot,
   complete,
+  placedAll,
   build
 }: {
   slot: SlotView
   complete: boolean
+  placedAll: boolean
   build: { kind: FlowKind; request: string } | null
 }) {
   const missing = slot.state === 'missing'
   const plan = templateFor(slot.key)
+  const [beside] = slot.beside
+  if (beside)
+    return (
+      <Row
+        title={slot.name}
+        line={slot.when}
+        sends={`Your flow “${beside.name}” starts the same way`}
+      >
+        <ButtonLink
+          href={flowHref(beside.id)}
+          label="See flow"
+          kind="outline"
+          size="row"
+        />
+      </Row>
+    )
   return (
     <Row
       title={slot.name}
@@ -424,7 +518,7 @@ function EmptySlot({
           'No signal yet'
         ) : slot.state === 'quiet' ? (
           'No recent signal'
-        ) : !complete ? (
+        ) : !complete || (!placedAll && oftenElsewhere.includes(slot.key)) ? (
           'None found'
         ) : build ? (
           // What Build makes. Without Build nothing looks like a flow.

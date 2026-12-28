@@ -154,6 +154,48 @@
     letter-spacing: 0;
   }
 
+  /*
+   * FLOW-112 (owner, 28 Dec 2026): the Flows pages step down clearly: 56, 28,
+   * 22, 20, 16, 14, 13. The other pages keep their sizes.
+   */
+  .gros .gros-flows .type-number-xl {
+    font-size: 56px;
+    line-height: 1;
+    font-weight: 600;
+    letter-spacing: -0.03em;
+  }
+  .gros .gros-flows .type-title,
+  .gros .gros-flows .type-number-md {
+    font-size: 28px;
+    line-height: 1.15;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+  }
+  .gros .gros-flows .type-page-title {
+    font-size: 22px;
+    font-weight: 600;
+    letter-spacing: 0;
+  }
+  .gros .gros-flows .type-body,
+  .gros .gros-flows .type-body-strong {
+    font-size: 16px;
+  }
+  .gros .gros-flows .type-label,
+  .gros .gros-flows .gros-button {
+    font-size: 14px;
+  }
+  .gros .gros-flows .type-caption,
+  .gros .gros-flows .gros-status {
+    font-size: 13px;
+  }
+  /* A page's own tabs: smaller than the main menu above them. */
+  .gros .gros-tab {
+    min-height: var(--control-sm);
+    padding: 0 var(--space-4);
+    font-size: 14px;
+    font-weight: 600;
+  }
+
   /* Button sizes and the outline kind. */
   .gros .gros-button-row {
     font-size: 15px;

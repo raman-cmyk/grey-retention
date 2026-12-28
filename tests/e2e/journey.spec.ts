@@ -36,10 +36,10 @@ test('FLOW-101 Flows asks for Klaviyo, then shows the journey and both sides of 
 
   await page
     .getByRole('navigation', { name: 'Customer journey' })
-    .getByRole('link', { name: /^Buyers/ })
+    .getByRole('link', { name: /First-time buyers/ })
     .click()
   await expect(
-    page.getByRole('heading', { name: 'Flows for buyers' })
+    page.getByRole('heading', { name: 'Flows for first-time buyers' })
   ).toBeVisible()
   await page.getByRole('link', { name: 'See flow' }).first().click()
   await expect(
@@ -79,7 +79,7 @@ test('FLOW-101 Flows asks for Klaviyo, then shows the journey and both sides of 
 
   await page.getByRole('link', { name: 'Setup', exact: true }).click()
   await expect(
-    page.getByRole('heading', { name: '4 signals are missing' })
+    page.getByRole('heading', { name: '5 signals are missing' })
   ).toBeVisible()
   await expect(page.getByText('Connect your shipping app')).toBeVisible()
   await page.getByRole('button', { name: /^Check now/ }).click()

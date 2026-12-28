@@ -1,5 +1,7 @@
 import type { Metadata } from 'next'
 import { AppPage } from '@/components/gros/nav'
+import { keepInsightsFresh } from '@/features/audiences/fresh'
+import { audiencesReadModel } from '@/features/audiences/read-model'
 import { requireRequestContext } from '@/features/auth/application/request-context'
 import { JourneyScreen } from '@/features/journey/journey-screen'
 import {
@@ -15,7 +17,9 @@ import { createClient } from '@/lib/supabase/server'
 export const metadata: Metadata = { title: 'Flows' }
 /** One store's own data: never made at build time. */
 export const dynamic = 'force-dynamic'
-export const maxDuration = 60
+// The flows are read first; the customers may be counted after the page is
+// sent (`after`), which takes up to 45 seconds more.
+export const maxDuration = 120
 
 /** FLOW-101: the customer journey with the store's own Klaviyo flows on it. */
 export default async function JourneyPage({
@@ -25,7 +29,13 @@ export default async function JourneyPage({
 }) {
   const context = await requireRequestContext('client')
   const { stage } = await searchParams
-  const [view, db] = await Promise.all([journeyView(context), createClient()])
+  const [view, db, audiences] = await Promise.all([
+    journeyView(context),
+    createClient(),
+    // FLOW-112: the newest count of the store's customers.
+    audiencesReadModel(context)
+  ])
+  if (view.state === 'ready') keepInsightsFresh(audiences, context.tenantId)
   // FLOW-102: the flows GROS is building, and Build for the owner.
   const flows = db ? await builtFlows(db, context.tenantId) : []
   const request =
@@ -43,6 +53,13 @@ export default async function JourneyPage({
           journey={view.journey}
           stage={stage}
           building={{ flows, request }}
+          // Real numbers never stand beside sample flows, nor the reverse.
+          people={
+            audiences.state === 'ready' && audiences.sample === view.sample
+              ? audiences.insights.people
+              : null
+          }
+          counting={audiences.state === 'reading'}
         />
       ) : (
         <Problem problem={view} here={journeyHref} />

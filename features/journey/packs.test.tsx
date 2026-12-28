@@ -273,6 +273,12 @@ describe('flow templates (FLOW-105)', () => {
       label: 'Connect',
       href: '/journey/setup?signal=cart'
     })
+    // One shown elsewhere that starts the same way counts too (FLOW-112).
+    slot.beside = [{ id: 'Flw8' } as never]
+    expect(templateNext(cart, context(view))).toMatchObject({
+      label: 'See flow',
+      href: '/journey/Flw8'
+    })
     slot.flows = [{ id: 'Flw9' } as never]
     expect(templateNext(cart, context(view))).toMatchObject({
       label: 'See flow',

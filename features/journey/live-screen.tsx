@@ -80,7 +80,7 @@ export function LiveScreen({
               scroll={false}
               aria-current={days === range ? 'true' : undefined}
               className={cn(
-                'inline-flex min-h-11 items-center rounded-[var(--radius-pill)] px-[18px] text-[16px] font-semibold',
+                'gros-tab inline-flex items-center rounded-[var(--radius-pill)]',
                 days === range
                   ? 'bg-[var(--forest)] text-[var(--white)]'
                   : 'bg-[var(--lime-soft)] text-[var(--ink)]'
