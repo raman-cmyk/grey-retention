@@ -8,7 +8,7 @@ vi.mock('@/lib/env/server', () => ({
   })
 }))
 const rows = vi.hoisted(() => ({
-  value: null as null | { provider: string; status: string }[],
+  value: null as null | { provider: string; status: string; mode?: string }[],
   error: null as null | Error
 }))
 vi.mock('@/lib/supabase/server', () => ({
@@ -42,6 +42,16 @@ describe('Klaviyo reader', () => {
     ]
     const data = await klaviyoData('t1', 'UTC', now)
     expect(data).toMatchObject({ state: 'sample', shopify: 'disconnected' })
+  })
+
+  it('never gives a live workspace sample data, whatever the adapter mode', async () => {
+    for (const mode of ['fake', 'real']) {
+      vi.stubEnv('ADAPTER_MODE', mode)
+      rows.value = [{ provider: 'klaviyo', status: 'connected', mode: 'live' }]
+      expect(await klaviyoData(`live-${mode}`, 'UTC', now)).toEqual({
+        state: 'unavailable'
+      })
+    }
   })
 
   it('says not connected, with the reason, instead of showing numbers', async () => {
