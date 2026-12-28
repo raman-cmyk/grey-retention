@@ -577,6 +577,7 @@ export async function campaignPageData(
         existing.date = local.slice(0, 10)
         existing.time = local.slice(11, 16)
         existing.results ??= results
+        existing.klaviyoMessageId = email.id
         // Sent campaigns use the read-only campaign preview, never the editable reference modal.
         existing.referenceCampaign = undefined
         existing.removal = undefined
@@ -592,7 +593,9 @@ export async function campaignPageData(
         time: local.slice(11, 16),
         subject: email.subject,
         html: null,
-        text: email.preview,
+        text: null,
+        previewText: email.preview ?? undefined,
+        klaviyoMessageId: email.id,
         href: email.campaignId
           ? `/results/campaigns/${encodeURIComponent(email.campaignId)}`
           : '/results',
@@ -639,6 +642,7 @@ export async function campaignPageData(
         html: null,
         text: null,
         klaviyoCampaignId: email.campaignId ?? undefined,
+        klaviyoMessageId: email.id,
         removal: email.campaignId
           ? { kind: 'provider', message: email.id }
           : undefined,
