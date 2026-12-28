@@ -43,6 +43,7 @@ type Flow = {
   metric: string
   status: Status
   archived?: boolean
+  triggers?: { type: string; id?: string }[]
 }
 type Sent = { method: string; path: string; body: unknown }
 /** A made-up Klaviyo account that keeps each flow's status. */
@@ -70,7 +71,16 @@ function account(
   const record = (f: Flow) => ({
     type: 'flow',
     id: f.id,
-    attributes: { name: f.name, status: f.status, archived: !!f.archived }
+    attributes: {
+      name: f.name,
+      status: f.status,
+      archived: !!f.archived,
+      definition: {
+        triggers: f.triggers ?? [
+          { type: f.metric.startsWith('Lst') ? 'list' : 'metric', id: f.metric }
+        ]
+      }
+    }
   })
   const transport: KlaviyoTransport = async (request) => {
     const url = new URL(request.url)
@@ -92,7 +102,9 @@ function account(
         })),
         links: { next: null }
       })
-    const started = /^\/api\/metrics\/(\w+)\/flow-triggers$/.exec(url.pathname)
+    const started = /^\/api\/(?:metrics|lists)\/(\w+)\/flow-triggers$/.exec(
+      url.pathname
+    )
     if (request.method === 'GET' && started)
       return json(200, {
         data: flows.filter((f) => f.metric === started[1]).map(record)
@@ -692,5 +704,92 @@ describe('the record and the setting in the database', () => {
     expect(
       await journeySettings(db({ data: null, error: { code: 'x' } }), tenant)
     ).toBeNull()
+  })
+})
+
+describe('a flow that starts from a list (FLOW-109)', () => {
+  const welcome = (over: Partial<Flow> = {}): Flow => ({
+    ...mine(),
+    name: 'GROS · Welcome (1a2b3c4d)',
+    metric: 'LstNews',
+    ...over
+  })
+  const go = (a: ReturnType<typeof account>, list: string | null = 'LstNews') =>
+    turn(a, record(), 'live', {
+      flow: { ...built({ list }), kind: 'welcome', name: 'Welcome' }
+    })
+
+  it('is turned on when nothing else starts from its list', async () => {
+    const a = account({
+      flows: [welcome(), other({ metric: 'LstVip' })]
+    })
+    expect(await go(a)).toEqual({ state: 'live', changed: true })
+    expect(
+      a.sent.some((s) => s.path === '/api/lists/LstNews/flow-triggers')
+    ).toBe(true)
+  })
+
+  it.each(['live', 'manual'] as const)(
+    'stops when the same list starts a %s flow',
+    async (status) => {
+      const a = account({
+        flows: [welcome(), other({ metric: 'LstNews', status })]
+      })
+      const result = await go(a)
+      expect(result).toMatchObject({ state: 'refused' })
+      expect((result as { note: string }).note).toContain(
+        '“Abandoned cart (old)”'
+      )
+      expect(a.writes()).toEqual([])
+    }
+  )
+
+  it.each([
+    ['an event', [{ type: 'metric', id: 'MtrOrd' }]],
+    [
+      'two lists',
+      [
+        { type: 'list', id: 'LstNews' },
+        { type: 'list', id: 'LstVip' }
+      ]
+    ]
+  ])('is not turned on when it now starts from %s', async (_w, triggers) => {
+    const a = account({ flows: [welcome({ triggers })] })
+    const result = await go(a)
+    expect(result).toMatchObject({ state: 'refused' })
+    expect((result as { note: string }).note).toContain('no longer starts')
+    expect(a.writes()).toEqual([])
+  })
+  it('is not turned on under another list than the owner chose', async () => {
+    const a = account({ flows: [welcome({ metric: 'LstVip' })] })
+    const result = await go(a)
+    expect(result).toMatchObject({ state: 'refused' })
+    expect((result as { note: string }).note).toContain('another list')
+    expect(a.writes()).toEqual([])
+  })
+
+  it.each([
+    ['no trigger at all', []],
+    ['a trigger without its list', [{ type: 'list' }]]
+  ])('says it could not read what starts it: %s', async (_w, triggers) => {
+    const a = account({ flows: [welcome({ triggers })] })
+    const result = await go(a)
+    expect(result).toMatchObject({ state: 'refused' })
+    expect((result as { note: string }).note).toContain('could not read')
+    expect(a.writes()).toEqual([])
+  })
+
+  it('names Lists when the key may not read them', async () => {
+    const a = account({
+      flows: [welcome()],
+      first: (s) =>
+        s.path.startsWith('/api/lists/')
+          ? { status: 403, headers: {}, body: '{"errors":[{}]}' }
+          : null
+    })
+    expect((await go(a)) as { note: string }).toMatchObject({
+      state: 'refused',
+      note: expect.stringMatching(/read permission for Lists/)
+    })
   })
 })

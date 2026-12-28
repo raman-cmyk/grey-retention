@@ -12,6 +12,7 @@ import {
 import { BuiltFlowScreen, nextEmail } from '@/features/journey/built-screen'
 import { readFlowChanges } from '@/features/journey/changes'
 import { savedFlowNow } from '@/features/journey/sending'
+import { startLists } from '@/features/journey/start-lists'
 import { createClient } from '@/lib/supabase/server'
 
 export const metadata: Metadata = { title: 'Flow' }
@@ -53,16 +54,21 @@ export default async function BuiltFlowPage({
     redirect(`/journey/built/${flow.id}?email=${first.position}`)
   // A saved flow shows what Klaviyo says about it now (FLOW-104): one short
   // read. Null when Klaviyo cannot say; the page then says so.
-  const klaviyo = await savedFlowNow(db, context.tenantId, flow)
+  const owner = context.tenantRole === 'owner'
+  const [klaviyo, lists] = await Promise.all([
+    savedFlowNow(db, context.tenantId, flow),
+    owner && journeySaveOn() ? startLists(db, context.tenantId, flow) : null
+  ])
   return (
     <PageFrame bar={<TopBar current="flows" title="Flow" />}>
       <BuiltFlowScreen
         flow={flow}
         asked={email}
         version={version}
-        owner={context.tenantRole === 'owner'}
+        owner={owner}
         store={store}
         canSave={journeySaveOn()}
+        lists={lists}
         canTurnOn={journeyTurnOnOn()}
         klaviyo={klaviyo}
         changes={changes}

@@ -432,7 +432,7 @@ describe('the Build click', () => {
     vi.stubEnv('JOURNEY_BUILD', 'on')
     mocks.context.mockResolvedValueOnce({ ...owner, tenantRole: 'staff' })
     expect(await refusal()).toBe('Only the workspace owner can do this.')
-    expect((await click({ kind: 'welcome', request })).error).toBe(
+    expect((await click({ kind: 'winback', request })).error).toBe(
       'Reload the page and try again.'
     )
     mocks.journey.mockResolvedValueOnce({ ...(await ready()), sample: true })
@@ -529,6 +529,43 @@ describe('saving a built flow in Klaviyo (FLOW-103)', () => {
   ])('is not offered while %s', async (_why, flowRow, props) => {
     await show(flowRow, props)
     expect(save()).toBeNull()
+  })
+  describe('for a flow that starts from a list (FLOW-109)', () => {
+    const welcome = { ...saved(null), kind: 'welcome' }
+    const lists = [
+      { id: 'LstNews', name: 'Newsletter' },
+      { id: 'LstVip', name: 'VIP' }
+    ]
+    const field = () =>
+      document.querySelector<HTMLInputElement>('[name="list"]')
+
+    it('asks which list, with the popup’s list chosen already', async () => {
+      await show(welcome, { lists: { lists, preferred: 'LstVip' } })
+      expect(save()).toBeVisible()
+      expect(screen.getByText('Starts when someone joins')).toBeVisible()
+      expect(field()!.value).toBe('LstVip')
+    })
+    it('chooses nothing for the owner when GROS cannot know', async () => {
+      await show(welcome, { lists: { lists, preferred: null } })
+      expect(field()!.value).toBe('')
+      expect(screen.getAllByText('Choose a list')[0]).toBeVisible()
+    })
+    it.each([
+      ['there is no list', { lists: [], preferred: null }, /Make a list/],
+      [
+        'the lists cannot be read',
+        { lists: [], preferred: null, error: 'Klaviyo did not answer.' },
+        'Klaviyo did not answer.'
+      ]
+    ])('says what is needed instead when %s', async (_why, given, words) => {
+      await show(welcome, { lists: given })
+      expect(save()).toBeNull()
+      expect(screen.getByText(words)).toBeVisible()
+    })
+    it('asks for no list when an event starts the flow', async () => {
+      await show(saved(null))
+      expect(field()).toBeNull()
+    })
   })
   it('shows a saved flow as a draft in Klaviyo, with nothing left to save or delete', async () => {
     await show(saved({ state: 'saved', flow: 'FlwNew1', note: '' }), {
@@ -704,6 +741,19 @@ describe('saving a built flow in Klaviyo (FLOW-103)', () => {
       expect(input.flow).toMatchObject({ id: flowId, ready: 2 })
       expect(input.flow.emails[0].html).toBe(email)
       expect(input.store.site).toBe('https://store.example')
+      expect(input.list).toBeNull()
+    })
+    it('passes on the list the owner chose, and nothing that is not one', async () => {
+      store()
+      await saveBuiltFlow({}, form({ flow: flowId, list: 'LstVip' }))
+      expect(mocks.save.mock.calls[0]![0].list).toBe('LstVip')
+      await saveBuiltFlow({}, form({ flow: flowId, list: '' }))
+      expect(mocks.save.mock.calls[1]![0].list).toBeNull()
+      expect(
+        (await saveBuiltFlow({}, form({ flow: flowId, list: '../flows' })))
+          .error
+      ).toBeTruthy()
+      expect(mocks.save).toHaveBeenCalledTimes(2)
     })
     it.each([
       [

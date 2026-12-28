@@ -10,6 +10,7 @@ import {
   klaviyoClient,
   type KlaviyoClient
 } from '@/lib/providers/klaviyo/client'
+import { readPages } from '@/lib/providers/klaviyo/catalog'
 import type { Database } from '@/lib/supabase/database.types'
 import type { PopupList } from './content'
 
@@ -29,11 +30,27 @@ export type ListsRead = {
   sample: boolean
   /** Why the real lists could not be read, in the owner's words. */
   error?: string
+  /** The account has more lists than the ones read here. */
+  more?: true
 }
 
-/** One page of up to 50 lists with their names and opt-in setting. */
+/** One page of lists with their names and opt-in setting; Klaviyo gives 10 at most. */
 export const popupListsPath =
-  '/api/lists?fields[list]=name,opt_in_process&page[size]=50'
+  '/api/lists?fields[list]=name,opt_in_process&page[size]=10'
+/** The lists shown to choose from: this many pages, while the time allows. */
+const listPages = 20
+/** After this no next page is asked for: the page is waiting. */
+const listsTotalMs = 6_000
+
+/** One list by its id: an answer without it means the account has it not. */
+export const listByIdPath = (id: string) => {
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(id))
+    throw new KlaviyoError('rejected', { endpoint: '/api/lists' })
+  return `/api/lists?${new URLSearchParams({
+    'fields[list]': 'name,opt_in_process',
+    filter: `equals(id,"${id}")`
+  })}`
+}
 
 /** One GET at most this long: the editor page should not wait on Klaviyo. */
 const listsCallMs = 8_000
@@ -90,13 +107,25 @@ export function listsErrorWords(error: unknown): string {
   }
 }
 
-/** The account's lists through an existing client: one GET, `lists:read`. */
+/** The account's lists through an existing client: `lists:read`, page by page. */
 export async function readKlaviyoLists(
   client: KlaviyoClient
 ): Promise<ListsRead> {
   try {
-    const lists = parseLists(await client.get(popupListsPath, 'lists:read'))
-    return { lists, sample: false }
+    const until = Date.now() + listsTotalMs
+    const read = await readPages(
+      client,
+      popupListsPath,
+      'lists:read',
+      listPages,
+      () => Date.now() < until,
+      (body) => ({ records: parseLists(body), skipped: 0 })
+    )
+    return {
+      lists: read.records,
+      sample: false,
+      ...(read.complete ? {} : { more: true as const })
+    }
   } catch (error) {
     const e = error instanceof KlaviyoError ? error : null
     logger.warn('popups.lists_unavailable', {

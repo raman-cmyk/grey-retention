@@ -356,3 +356,40 @@ test('FLOW-102 the owner builds Left a cart, sees each email, and deletes it', a
     steps.getByRole('link', { name: /Day 2: Why people choose this store/ })
   ).toBeVisible()
 })
+
+test('FLOW-109 a Welcome flow starts from a list and has three emails', async ({
+  page
+}) => {
+  const owner = await newOwner(page, {
+    prefix: 'flow-welcome',
+    name: 'Welcome studio'
+  })
+  const tenant = (await owner.from('tenants').select('id').single()).data!
+  const welcome = await owner.rpc(
+    'begin_journey_flow' as never,
+    {
+      t: tenant.id,
+      request: randomUUID(),
+      flow_kind: 'welcome',
+      steps: [
+        { reference: randomUUID(), waitHours: 0 },
+        { reference: randomUUID(), waitHours: 48 },
+        { reference: randomUUID(), waitHours: 96 }
+      ]
+    } as never
+  )
+  expect(welcome.error).toBeNull()
+  await page.goto(`/journey/built/${welcome.data as unknown as string}`)
+  await expect(
+    page.getByRole('heading', { name: 'Welcome', level: 1 })
+  ).toBeVisible()
+  await expect(page.getByText('Someone joins your list')).toBeVisible()
+  await expect(
+    page
+      .getByRole('link', { name: /Right away: Hello, and what this store/ })
+      .first()
+  ).toBeVisible()
+  await expect(
+    page.getByRole('link', { name: /Day 4: What to try first/ }).first()
+  ).toBeVisible()
+})

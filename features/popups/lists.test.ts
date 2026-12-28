@@ -143,7 +143,7 @@ describe('readLists', () => {
       ]
     })
     expect(calls).toEqual([`lists:read ${popupListsPath}`])
-    expect(popupListsPath).toContain('page[size]=50')
+    expect(popupListsPath).toContain('page[size]=10')
     expect(popupListsPath).toContain('fields[list]=name,opt_in_process')
     // The key reaches the client, never the result.
     expect(mocks.client).toHaveBeenCalledWith(
@@ -151,6 +151,29 @@ describe('readLists', () => {
       expect.objectContaining({ maxWaits: 0 })
     )
     expect(JSON.stringify(read)).not.toContain('pk_live_key')
+  })
+
+  it('reads every page, ten lists at a time', async () => {
+    mocks.data.mockResolvedValue({ state: 'unavailable' })
+    const page = (id: string, next: string | null) => ({
+      data: [
+        {
+          type: 'list',
+          id,
+          attributes: { name: id, opt_in_process: 'single_opt_in' }
+        }
+      ],
+      links: { next }
+    })
+    const next = vi.fn(async () => page('Lst011', null))
+    mocks.client.mockReturnValue({
+      ...client(page('Lst001', 'https://a.klaviyo.com/api/lists?page=2'), []),
+      next
+    })
+    const read = await readLists(connected, tenant, 'Europe/London', live)
+    expect(read.lists.map((l) => l.id)).toEqual(['Lst001', 'Lst011'])
+    expect(read.more).toBeUndefined()
+    expect(next).toHaveBeenCalledTimes(1)
   })
 
   it('explains a failed real read in plain words and gives no lists', async () => {

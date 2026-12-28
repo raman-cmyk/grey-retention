@@ -129,12 +129,15 @@ import {
 } from './reusable-product-artwork'
 import { grosImageGeneration, grosImageToolPolicy } from './image-tool-policy'
 import { readFlowChanges } from '@/features/journey/changes'
+import { isNonProduct } from '@/features/onboarding/catalog/non-product'
 import { flowStepOf } from '@/features/journey/recipes'
 import {
+  brandProducts,
   changedByOwner,
   checkFlowStep,
   flowStepBrief,
   flowStepDirection,
+  productsToShow,
   flowStepInstructions,
   flowStepPromptKey,
   flowStepPromptVersion,
@@ -323,7 +326,8 @@ async function campaignInputs(
   // A product the owner already chose for this campaign stays in it.
   const store = await ownStoreSource(db).read(actor.tenant_id, {
     keep: row.success
-      ? setupReference(row.data.checkpoint)?.products.map((p) => p.id)
+      ? (setupReference(row.data.checkpoint)?.products.map((p) => p.id) ??
+        job.playbook?.campaign_direction?.product_ids)
       : undefined
   })
   if (saved.error || !row.success || store.sample)
@@ -366,7 +370,23 @@ async function campaignInputs(
     (product) =>
       product.id === job.playbook?.campaign_direction?.lead_product_id
   )
-  const products = step ? [pinned ?? chosen[0]].flatMap((p) => p ?? []) : chosen
+  const lead = [pinned ?? chosen[0]].flatMap((p) => p ?? [])
+  // FLOW-109: an email about the brand may show a few products as they are.
+  // They stay the same for the job, so a change by chat meets the same ones.
+  const shown = step ? brandProducts(step) : null
+  const products = !step
+    ? chosen
+    : shown === null
+      ? lead
+      : [
+          ...new Set([
+            ...lead,
+            ...(job.playbook?.campaign_direction?.product_ids ?? []).flatMap(
+              (id) => featured.find((p) => p.id === id) ?? []
+            ),
+            ...featured.filter((p) => !isNonProduct(p))
+          ])
+        ].slice(0, shown)
   if (!products.length)
     throw new Error('No current catalog product is available for the draft.')
 
@@ -397,7 +417,10 @@ async function campaignInputs(
     eligibleOffers,
     sendAt,
     planningAt,
-    referenceSubject
+    referenceSubject,
+    // A flow email keeps sending, and only the reader's own product has a
+    // price GROS can keep right.
+    omitPrices: setup?.omitPrices === true || shown !== null
   }
 }
 
@@ -461,7 +484,7 @@ async function prepareCampaignDirection(
 ) {
   const input = await campaignInputs(db, actor, job)
   const { setup, campaign, store, products, offer, eligibleOffers } = input
-  if (input.step) return flowStepDirection(input.step, products[0]!)
+  if (input.step) return flowStepDirection(input.step, products)
   const [reference, saved] = await Promise.all([
     readReferenceOriginal(db, actor.tenant_id, campaign.reference_id),
     setup
@@ -577,7 +600,6 @@ export function clientDesignTools(
     const input = { ...draft, html: withGrosFooter(draft.html) }
     const {
       campaign,
-      setup,
       step,
       store,
       products,
@@ -586,6 +608,7 @@ export function clientDesignTools(
       direction,
       planningAt,
       referenceSubject,
+      omitPrices,
       productPhotos,
       socials
     } = await campaignAndBrand(db, actor, job)
@@ -640,7 +663,8 @@ export function clientDesignTools(
       products,
       offer: usedOffer,
       sendAt: planningAt,
-      omitPrices: setup?.omitPrices,
+      omitPrices,
+      showProducts: step ? productsToShow(step) : undefined,
       assets: registered,
       socialLinks: socials.map(({ url }) => url),
       requireProductPlacements: job.playbook?.product_placements === 1,
@@ -657,6 +681,7 @@ export function clientDesignTools(
           step,
           lead,
           brand: store.brand.name,
+          products: products.map((product) => product.title),
           leadImages: registered
             .filter(
               (asset) => asset.verified_product && asset.product_id === lead.id
@@ -682,7 +707,7 @@ export function clientDesignTools(
             offer: usedOffer,
             sendAt: planningAt,
             referenceSubject,
-            omitPrices: setup?.omitPrices === true
+            omitPrices
           }),
           ...(direction
             ? campaignDirectionIssues(
@@ -993,6 +1018,7 @@ export function clientDesignTools(
           direction,
           sendAt,
           referenceSubject,
+          omitPrices,
           facts,
           productPhotos,
           socials
@@ -1143,7 +1169,7 @@ export function clientDesignTools(
             send_at: sendAt,
             offer,
             eligible_offers: offer ? [offer] : eligibleOffers,
-            omit_prices: setup?.omitPrices === true,
+            omit_prices: omitPrices,
             brand: {
               ...store.brand,
               hosted_logos: logos,
@@ -1183,7 +1209,7 @@ export function clientDesignTools(
                         'This product has no verified source photo. Continue with other usable imagery and save for review if needed.'
                     }
                   : {}),
-                ...(setup?.omitPrices
+                ...(omitPrices
                   ? {}
                   : { price: p.price, compare_at: p.compareAt ?? null })
               }
@@ -1324,14 +1350,14 @@ export function clientDesignTools(
         const context = await campaignAndBrand(db, actor, job)
         const {
           campaign,
-          setup,
           store,
           products,
           offer,
           eligibleOffers,
           direction,
           planningAt,
-          referenceSubject
+          referenceSubject,
+          omitPrices
         } = context
         const issues = checkCampaignCopy(copy, {
           store,
@@ -1339,7 +1365,7 @@ export function clientDesignTools(
           offer: campaignOffer(offer, eligibleOffers, copy.offer_code),
           sendAt: planningAt,
           referenceSubject,
-          omitPrices: setup?.omitPrices === true
+          omitPrices
         })
         if (direction)
           issues.push(

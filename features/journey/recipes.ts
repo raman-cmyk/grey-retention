@@ -6,10 +6,11 @@ import { packKeys } from './packs'
  * FLOW-102: the flows GROS can build, as plain data. A recipe says when the
  * flow starts and stops and what each email is for; the client's own Claude
  * designs each email as its own job (docs/FLOW_LEFT_A_CART_PLAN.md).
- * FLOW-108: every one of them shows the reader's own product, taken from the
- * event that starts the flow (cart-block.ts, cart-fields.ts).
+ * FLOW-108: most of them show the reader's own product, taken from the event
+ * that starts the flow (cart-block.ts, cart-fields.ts). FLOW-109: one that
+ * starts from a list knows no product, so its emails are about the brand.
  */
-export const flowKinds = ['cart', 'checkout', 'browse'] as const
+export const flowKinds = ['cart', 'checkout', 'browse', 'welcome'] as const
 export type FlowKind = (typeof flowKinds)[number]
 
 type Step = {
@@ -20,6 +21,8 @@ type Step = {
   angle: string
   /** Words for the email library: the kind of email whose look fits. */
   look: { role: string[] }
+  /** How many of the store's products it may show; one when not said. */
+  products?: number
 }
 
 export const recipes: Record<
@@ -27,7 +30,8 @@ export const recipes: Record<
   {
     slot: SlotKey
     name: string
-    starts: SignalKey
+    /** The store's event that starts it; null: joining the list the owner picks. */
+    starts: SignalKey | null
     startWords: string
     /** What takes a person out once they do it after coming in. */
     stops: SignalKey[]
@@ -35,7 +39,8 @@ export const recipes: Record<
      * Stops that also count when they came shortly before: the person is in
      * the next flow along then, and nobody gets both. An order is not one of
      * them: someone who bought yesterday and leaves a cart today is a new
-     * cart. The days reach past this flow's last email.
+     * cart. Only Welcome counts one, because people also join the list while
+     * they order. The days reach past this flow's last email.
      */
     recentStops: { signals: SignalKey[]; days: number }
     stopWords: string
@@ -43,8 +48,8 @@ export const recipes: Record<
     emailTypes: string[]
     /** What Claude is told about the reader of this flow's emails. */
     reader: {
-      /** "the product the reader ...". */
-      product: string
+      /** "the product the reader ..."; null: the flow knows no product. */
+      product: string | null
       did: string
       /** Where the marked links lead once the email is sent. */
       link: string
@@ -166,6 +171,55 @@ export const recipes: Record<
         angle:
           'Say what makes this brand worth choosing, using only facts and customer words approved for this brand. Then show the product they looked at again and offer the way back to it.',
         look: { role: ['follow_up', 'final_touch', 'reminder'] }
+      }
+    ]
+  },
+  welcome: {
+    slot: 'welcome',
+    name: 'Welcome',
+    starts: null,
+    startWords: 'someone joins your list',
+    // Not since the flow started but in these days: someone who joins while
+    // ordering is a customer already, and their order came first.
+    stops: [],
+    recentStops: { signals: ['order'], days: 5 },
+    stopWords: 'they place an order',
+    emailTypes: ['welcome', 'story', 'education', 'social_proof'],
+    reader: {
+      product: null,
+      did: 'They joined the store’s email list. GROS does not know what they looked at or whether they ordered long ago.',
+      link: 'the store',
+      say: ['welcome', 'good to have you here', 'glad you joined'],
+      avoid:
+        'Never mention a code, a discount or a welcome gift: GROS does not know what the sign-up promised. Never say this would be their first order.',
+      untrue:
+        /\b(?:your first (?:order|purchase)|your (?:(?:welcome|exclusive|special|new customer) )?(?:code|discount|coupon)|use code|welcome (?:offer|code|discount)|your welcome gift|welcome gift (?:is |for you|from us|inside|waiting)|(?:claim|open|unwrap|here[’']s) your gift|your gift is (?:inside|here|waiting|ready))/i
+    },
+    steps: [
+      {
+        waitHours: 0,
+        title: 'Hello, and what this store is about',
+        goal: 'Greet the reader and make clear what this store is and who it is for.',
+        angle:
+          'Say hello, then say in one plain idea what this brand makes and why it exists, using only facts approved for this brand. Offer one way into the store. Warm and short, no discount.',
+        look: { role: ['first_touch', 'single'] }
+      },
+      {
+        waitHours: 48,
+        title: 'The story behind the brand',
+        goal: 'Give the reader a reason to trust and remember this brand.',
+        angle:
+          'Tell one true part of the brand’s story, such as who makes it, how or why, using only facts approved for this brand. If the approved facts hold no story, show how the product is made or chosen instead. Do not invent people, places or numbers.',
+        look: { role: ['follow_up', 'single'] }
+      },
+      {
+        waitHours: 96,
+        title: 'What to try first',
+        goal: 'Help the reader choose where to start.',
+        angle:
+          'Show the few products given for this email and say plainly who or what each one is for, using approved facts and customer words. Make choosing easy and leave prices out.',
+        look: { role: ['final_touch', 'follow_up', 'single'] },
+        products: 3
       }
     ]
   }

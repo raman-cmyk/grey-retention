@@ -73,7 +73,7 @@ select is((select sending_by::text||' '||(sending_at is not null)::text from pub
 
 set local role authenticated;
 select pg_temp.as_user('00000000-0000-4000-8000-000000000001');
-select is(public.journey_flows_built('00000000-0000-4000-8000-000000000101')#>'{0,save}','{"state":"saved","flow":"Flw1","note":"","held":true,"sending":"live","asked":null}'::jsonb,'the screens get what Klaviyo last confirmed');
+select is(public.journey_flows_built('00000000-0000-4000-8000-000000000101')#>'{0,save}','{"state":"saved","flow":"Flw1","note":"","held":true,"sending":"live","asked":null,"list":null}'::jsonb,'the screens get what Klaviyo last confirmed');
 select throws_ok(format($$select public.cancel_journey_flow('00000000-0000-4000-8000-000000000101',%L)$$,(select v from js where k='flow')),'PT409','This flow is in Klaviyo','a live flow is not deleted from GROS');
 select pg_temp.as_user('00000000-0000-4000-8000-000000000005');
 select is(public.journey_flows_built('00000000-0000-4000-8000-000000000101')#>>'{0,save,sending}','live','staff see that it is on');

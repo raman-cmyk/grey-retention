@@ -2,7 +2,12 @@ import { describe, expect, it } from 'vitest'
 import { cartParts, fillCartBlock, scanCart } from './cart-block'
 import { flowKinds, flowStepOf, recipes } from './recipes'
 import { campaignDirectionIssues } from '@/features/client-design/campaign-direction'
-import { checkFlowStep, flowStepBrief, flowStepDirection } from './step'
+import {
+  brandProducts,
+  checkFlowStep,
+  flowStepBrief,
+  flowStepDirection
+} from './step'
 
 const lead = {
   id: '00000000-0000-4000-8000-000000000301',
@@ -56,7 +61,7 @@ describe('a flow email’s place in its flow', () => {
       required: true,
       stand_in_product: { title: 'Bench mat' }
     })
-    expect(flowStepDirection(step, lead)).toMatchObject({
+    expect(flowStepDirection(step, [lead])).toMatchObject({
       source: 'journey_flow',
       lead_product_id: lead.id,
       offer: { kind: 'none' }
@@ -100,9 +105,14 @@ describe('the other flows about the reader’s own product (FLOW-108)', () => {
     for (const kind of flowKinds) {
       const { stops, recentStops, starts } = recipes[kind]
       expect([...stops, ...recentStops.signals]).not.toContain(starts)
-      expect(stops).toContain('order')
+      // Welcome looks a few days back instead: people join while ordering.
+      expect(kind === 'welcome' ? recentStops.signals : stops).toContain(
+        'order'
+      )
       // Long enough for this flow's own last email and the other flow's.
-      for (const other of [kind, ...recentStops.signals] as (typeof kind)[])
+      for (const other of flowKinds.filter(
+        (k) => k === kind || recentStops.signals.some((s) => s === k)
+      ))
         expect(recentStops.days * 24).toBeGreaterThan(last(other))
       const waits = recipes[kind].steps.map((s) => s.waitHours)
       expect(waits).toEqual([...new Set(waits)].sort((a, b) => a - b))
@@ -157,7 +167,7 @@ describe('a browse email', () => {
 })
 
 describe('the copy of a flow email', () => {
-  const direction = flowStepDirection(step, lead)
+  const direction = flowStepDirection(step, [lead])
   const copy = (text: string) => ({
     lead_product_id: lead.id,
     angle: 'Answer the doubts',
@@ -394,5 +404,84 @@ describe('filling the reader’s product', () => {
     expect(
       fillCartBlock('<p>Hello</p>', { name: 'x', link: 'https://a.example' })
     ).toBe('<p>Hello</p>')
+  })
+})
+
+describe('Welcome, which knows no product of the reader (FLOW-109)', () => {
+  const hello = (position = 1) => ({
+    ...step,
+    kind: 'welcome' as const,
+    position,
+    of: 3,
+    waitHours: recipes.welcome.steps[position - 1]!.waitHours
+  })
+  const plainEmail = `<table><tr><td><p>Good to have you here.</p><img src="${picture}" alt="Bench mat on a bench"><p>Bench mat</p><a href="${lead.url}">See the Bench mat</a><a href="https://store.example">Visit the store</a></td></tr></table>`
+  const issues = (html = plainEmail, subject = 'Welcome to the store') =>
+    checkFlowStep(
+      { html, subject, preview_text: 'What we make and why' },
+      { step: hello(), lead, leadImages: [picture] }
+    ).map((issue) => issue.message)
+
+  it('tells Claude there is no product to swap', () => {
+    expect(flowStepBrief(hello(), lead)).toMatchObject({
+      flow: 'Welcome',
+      sent: 'Right away after someone joins your list, unless they place an order first',
+      cart_block: null,
+      offer: 'none',
+      reader: { avoid: expect.stringContaining('welcome gift') }
+    })
+    expect([1, 2, 3].map((n) => brandProducts(hello(n)))).toEqual([1, 1, 3])
+    expect(brandProducts(step)).toBeNull()
+  })
+
+  it('may name and show the store’s products as themselves', () => {
+    expect(issues()).toEqual([])
+    expect(issues('<p>Good to have you here.</p>')).toEqual([])
+    expect(issues(plainEmail, 'Meet the Bench mat')).toEqual([])
+  })
+
+  it('keeps the products it may show with the claim, and asks for one only where it needs one', () => {
+    const more = { id: '00000000-0000-4000-8000-000000000302' }
+    expect(flowStepDirection(hello(3), [lead, more])).toMatchObject({
+      lead_product_id: lead.id,
+      product_ids: [lead.id, more.id]
+    })
+    expect(flowStepDirection(step, [lead])).not.toHaveProperty('product_ids')
+    expect(
+      [1, 3].map((n) => flowStepBrief(hello(n), lead).show_products)
+    ).toEqual(['optional', 'at least one'])
+    expect(flowStepBrief(step, lead).show_products).toBeNull()
+  })
+
+  it('refuses a mark, because nothing would be swapped', () => {
+    expect(issues(email)).toEqual([
+      expect.stringContaining('Remove every data-gros-cart mark')
+    ])
+  })
+
+  it('never promises a code GROS does not know about', () => {
+    for (const subject of [
+      'Your welcome code is inside',
+      'A welcome gift for you',
+      'Ready for your first order?'
+    ])
+      expect(issues(plainEmail, subject)).toHaveLength(1)
+  })
+  it('leaves ordinary words about gifts and a product’s own name alone', () => {
+    for (const subject of [
+      'Pick your gift and we wrap it',
+      'A welcome gift for new parents'
+    ])
+      expect(issues(plainEmail, subject)).toEqual([])
+    const named = {
+      html: '<p>Meet the Welcome Offer Box</p>',
+      subject: 'Meet the Welcome Offer Box',
+      preview_text: 'What we make and why'
+    }
+    const context = { step: hello(), lead, leadImages: [] }
+    expect(checkFlowStep(named, context)).not.toEqual([])
+    expect(
+      checkFlowStep(named, { ...context, products: ['Welcome Offer Box'] })
+    ).toEqual([])
   })
 })
