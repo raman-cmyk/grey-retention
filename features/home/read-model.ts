@@ -3,7 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import type { ClientRequestContext } from '@/features/auth/domain/types'
 import { learnedRows } from '@/features/learned/read-model'
 import { offersPage } from '@/features/offers/data'
-import type { ManagedOffers } from '@/features/offers/source'
+import { usableNow, type ManagedOffers } from '@/features/offers/source'
 import {
   resultsReadModel,
   type ResultLine
@@ -297,7 +297,7 @@ export function homeView(input: HomeInput): HomeView {
     offers: input.offers
       ? {
           maxDiscountPercent: input.offers.maxDiscountPercent,
-          activeCodes: input.offers.codes.filter((c) => !c.ended).length
+          activeCodes: input.offers.codes.filter(usableNow).length
         }
       : null,
     learned: input.learned ?? [],

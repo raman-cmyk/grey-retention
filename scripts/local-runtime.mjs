@@ -86,6 +86,9 @@ export function localEnvironment(status) {
     // env file says (KLV-001).
     KLAVIYO_MODE: 'fake',
     SITE_READER_MODE: 'sample',
+    // SHOPIFY-ACCESS: a made-up store; no real Shopify store is called.
+    SHOPIFY_MODE: 'sample',
+    SHOPIFY_SIGN_IN: 'off',
     // Local runs and browser journeys never call a live AI model (the sweep
     // would tag competitor emails with it), whatever a local env file says.
     AI_DEFAULT_PROVIDER: 'fake',

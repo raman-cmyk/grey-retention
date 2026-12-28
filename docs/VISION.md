@@ -24,7 +24,7 @@ A small store owner sets their max discount, enters their discount codes, and ap
 
 ## 3. Hard rules (decided, don't revisit)
 
-1. **Klaviyo only. No Shopify connection.** Products, images, prices, orders, bestsellers come from the Klaviyo API.
+1. **Klaviyo first. Shopify, read only and optional** (owner, 27 December 2026; before: "No Shopify connection"). Orders and bestsellers come from the Klaviyo API, and so do products, images and prices unless the owner connects Shopify: then products, stock, prices and discount codes are read from the store. GROS never changes the store.
 2. **No own sending infrastructure.** Campaigns are created in the client's Klaviyo account.
 3. **Use an explicit approved audience for every campaign.** Engaged-90/180 remains the safe initial default. Strategic segments may target eligible subsets using supported Klaviyo data. Never silently expand to all subscribers. Preview segment rules, exclusions, overlap and cumulative per-customer exposure; revalidate before scheduling.
 4. **Read existing scheduled Klaviyo campaigns before scheduling.** Account for overlapping audiences and cumulative exposure across app-created and external sends. Until audience-aware collision checks are implemented and verified, retain the conservative occupied-date block. More segment campaigns do not authorize bypassing it.
@@ -176,7 +176,7 @@ Track one number: **% of emails approved without edits.** ≥ 70% = product. Bel
 - Own sending infrastructure
 - Freeform AI design editor
 - Custom image model training (until proven necessary)
-- Shopify connection
+- Changing anything in a Shopify store (reading one is optional, §3 rule 1)
 - Large-brand features
 
 ## 10. Operating flow and rules (how the product behaves day to day)

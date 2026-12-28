@@ -96,7 +96,9 @@ const full = {
   brand_offers: ok({ max_discount_percent: 20 }),
   discount_codes: ok([
     { code: 'OLD', percent: 30, expires_at: '2020-01-01T00:00:00Z' },
-    { code: 'WELCOME20', percent: 20, expires_at: null }
+    { code: 'WELCOME20', percent: 20, expires_at: null },
+    // Shopify has no such code (SHOPIFY-ACCESS).
+    { code: 'GONE', percent: 20, expires_at: null, store_state: 'missing' }
   ])
 }
 
@@ -150,6 +152,7 @@ describe('readKnown', () => {
     expect(known.fonts).toEqual([{ family: 'Canela', use: 'Headings' }])
     expect(known.catalog).toEqual({
       live: true,
+      store: false,
       syncedAt: '2026-12-07T09:00:00Z'
     })
     expect(known.products).toEqual([

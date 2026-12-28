@@ -19,6 +19,7 @@ describe('the go-live switches (OPS-LIVE)', () => {
       'Scratch from the library',
       'Klaviyo reading',
       'Klaviyo drafts',
+      'Shopify reading',
       'Website reading',
       'Competitor inbox',
       'Buying credits',
@@ -34,6 +35,7 @@ describe('the go-live switches (OPS-LIVE)', () => {
       'Scratch from the library',
       'Klaviyo reading',
       'Klaviyo drafts',
+      'Shopify reading',
       'Website reading',
       'Competitor inbox',
       'Buying credits'
@@ -48,6 +50,7 @@ describe('the go-live switches (OPS-LIVE)', () => {
     )
     expect(s['Real AI']!.detail).toContain('GEMINI_API_KEY')
     expect(s['Klaviyo reading']!.detail).toContain('KLAVIYO_MODE=live')
+    expect(s['Shopify reading']!.detail).toContain('SHOPIFY_MODE=live')
     expect(s['Background jobs']!.detail).toContain('SCHEDULED_JOBS_ENABLED')
   })
 
@@ -62,6 +65,20 @@ describe('the go-live switches (OPS-LIVE)', () => {
     expect(test.detail).toContain('test mode')
     expect(buying(`sk_${'live'}_${'a'.repeat(24)}`).state).toBe('on')
     expect(test.detail).not.toContain('a'.repeat(24))
+  })
+
+  it('says which ways of connecting Shopify are on', () => {
+    const key = byLabel({ SHOPIFY_MODE: 'live' })['Shopify reading']!
+    expect(key).toMatchObject({ state: 'on' })
+    expect(key.detail).toContain('SHOPIFY_SIGN_IN=on')
+    expect(
+      byLabel({ SHOPIFY_MODE: 'live', SHOPIFY_SIGN_IN: 'on' })[
+        'Shopify reading'
+      ]!.detail
+    ).toContain('or by signing in, read only')
+    expect(byLabel({ SHOPIFY_SIGN_IN: 'on' })['Shopify reading']!.state).toBe(
+      'off'
+    )
   })
 
   it('says what is live, with the models in use, never a key', () => {

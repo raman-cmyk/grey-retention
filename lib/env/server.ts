@@ -41,6 +41,14 @@ const serverEnvironmentSchema = z.object({
   DESIGN_LIBRARY_SCRATCH: z.string().optional(),
   /** `live` reads real brand websites (ONB-101); the owner's switch, off by default. */
   SITE_READER_MODE: z.string().optional(),
+  /** The owner's switch for connecting Shopify stores, read only (SHOPIFY-ACCESS): `live`. */
+  SHOPIFY_MODE: z.string().optional(),
+  /** `on` once Shopify gives GROS early access to its sign-in (its MCP server). */
+  SHOPIFY_SIGN_IN: z.string().optional(),
+  SHOPIFY_MCP_URL: z.string().optional(),
+  /** The app Shopify gives GROS for signing in, when it gives one. */
+  SHOPIFY_MCP_CLIENT_ID: z.string().optional(),
+  SHOPIFY_MCP_CLIENT_SECRET: z.string().optional(),
   /** META-ADS-001: the Meta app owners connect their ad accounts through (read only); unset, Meta is off. */
   META_APP_ID: z.string().optional(),
   META_APP_SECRET: z.string().optional(),

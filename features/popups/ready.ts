@@ -220,7 +220,7 @@ export function readyChecklist(
       id: 'offer',
       label: 'Offer',
       value: lostNewVisitorOffer(offer, input)
-        ? 'What you chose for new visitors has ended or is above your limit. Choose again.'
+        ? 'What you chose for new visitors has ended, is above your limit, or does not work in your store. Choose again.'
         : 'This popup shows an offer. Choose what new visitors get.',
       state: 'fix',
       fix: { label: 'Choose the offer', href: offersHref }

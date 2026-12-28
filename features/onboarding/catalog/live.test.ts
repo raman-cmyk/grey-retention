@@ -18,9 +18,12 @@ vi.mock('@/lib/providers/klaviyo/client', async (actual) => {
     }
   }
 })
+const shopify = vi.hoisted(() => ({ openStore: vi.fn(), storeFailed: vi.fn() }))
+vi.mock('@/features/shopify/connection', () => shopify)
 import { ProviderFault } from '@/features/integrations/failures'
 import { sampleAsk } from '@/features/intelligence/passes'
 import { KlaviyoError } from '@/lib/providers/klaviyo/client'
+import { ShopifyError } from '@/lib/providers/shopify/errors'
 import {
   catalogSourceFor,
   runCatalogReadingJob,
@@ -42,6 +45,8 @@ function database(state: {
   connection?: { mode: string; status: string } | null
   synthetic?: boolean
   key?: string | null
+  /** Where the saved catalog came from. */
+  source?: string
 }) {
   const rpc = vi.fn(async (name: string, args?: unknown) => {
     void args
@@ -55,7 +60,11 @@ function database(state: {
       eq: () => chain,
       maybeSingle: async () => ({
         data:
-          table === 'workspace_connections' ? (state.connection ?? null) : null,
+          table === 'workspace_connections'
+            ? (state.connection ?? null)
+            : table === 'catalog_status' && state.source
+              ? { source: state.source }
+              : null,
         error: null
       }),
       single: async () => ({
@@ -76,6 +85,8 @@ const off = {} as NodeJS.ProcessEnv
 beforeEach(() => {
   vi.spyOn(console, 'warn').mockImplementation(() => {})
   worker.readBrandCatalog.mockReset()
+  shopify.openStore.mockReset().mockResolvedValue(null)
+  shopify.storeFailed.mockReset()
 })
 
 describe('catalogSourceFor', () => {
@@ -250,6 +261,65 @@ describe('runCatalogReadingJob', () => {
     ).rejects.toMatchObject({
       failure: 'validation'
     })
+  })
+
+  it('reads the connected store, only one of the same kind as Klaviyo', async () => {
+    worker.readBrandCatalog.mockResolvedValue({ state: 'ready', products: 3 })
+    const ask = { ask: vi.fn() }
+    const opened = { store: ask, currency: 'USD', revision: 2, live: false }
+    shopify.openStore.mockResolvedValue(opened)
+    const { db } = database({
+      connection: { mode: 'fixture', status: 'connected' },
+      source: 'shopify'
+    })
+    await runCatalogReadingJob(db, jobOf('fixture'), off)
+    const { store } = worker.readBrandCatalog.mock.calls[0]![2]
+    expect(store).toMatchObject({ ask, currency: 'USD', keepStore: true })
+    const refused = new ShopifyError('rejected')
+    await store.failed(refused)
+    expect(shopify.storeFailed).toHaveBeenCalledWith(
+      db,
+      'tenant-1',
+      2,
+      refused,
+      'Catalog read'
+    )
+    // A real store never fills a sample catalog.
+    shopify.openStore.mockResolvedValue({ ...opened, live: true })
+    await runCatalogReadingJob(db, jobOf('fixture'), off)
+    expect(worker.readBrandCatalog.mock.calls[1]![2].store).toBeNull()
+  })
+
+  it('waits for a store out of reach only when the catalog came from it', async () => {
+    worker.readBrandCatalog.mockResolvedValue({ state: 'ready', products: 3 })
+    shopify.openStore.mockRejectedValue(new ShopifyError('unavailable'))
+    const connection = { mode: 'fixture', status: 'connected' }
+    await expect(
+      runCatalogReadingJob(
+        database({ connection, source: 'shopify' }).db,
+        jobOf('fixture'),
+        off
+      )
+    ).rejects.toMatchObject({ failure: 'transient' })
+    expect(worker.readBrandCatalog).not.toHaveBeenCalled()
+    await runCatalogReadingJob(
+      database({ connection, source: 'events' }).db,
+      jobOf('fixture'),
+      off
+    )
+    expect(worker.readBrandCatalog.mock.calls[0]![2].store).toBeNull()
+    // The store went away while it was read: the job is tried again.
+    worker.readBrandCatalog.mockRejectedValue(new ShopifyError('unavailable'))
+    await expect(
+      runCatalogReadingJob(sample().db, jobOf('fixture'), off)
+    ).rejects.toMatchObject({ failure: 'transient' })
+  })
+
+  it('reads again when the store was disconnected or changed meanwhile', async () => {
+    worker.readBrandCatalog.mockRejectedValue({ code: 'PT409' })
+    await expect(
+      runCatalogReadingJob(sample().db, jobOf('fixture'), off)
+    ).rejects.toMatchObject({ failure: 'transient' })
   })
 
   it('starts no read, and calls no one, when the connection is not the one asked for', async () => {
