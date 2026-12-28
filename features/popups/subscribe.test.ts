@@ -5,7 +5,6 @@ vi.mock('server-only', () => ({}))
 vi.mock('@/lib/logger', () => ({
   logger: { warn: vi.fn(), info: vi.fn(), error: vi.fn() }
 }))
-import { getServerEnvironment } from '@/lib/env/server'
 import {
   KlaviyoError,
   klaviyoClient,
@@ -235,8 +234,18 @@ describe('the real adapter', () => {
     expect(outcome.detail).toContain('not connected live')
   })
 
-  it('is the fake one unless the adapters are real', async () => {
-    expect(getServerEnvironment().ADAPTER_MODE).toBe('fake')
+  it('is the real one with live Klaviyo, even with ADAPTER_MODE=fake', async () => {
+    vi.stubEnv('KLAVIYO_MODE', 'live')
+    vi.stubEnv('ADAPTER_MODE', 'fake')
+    const outcome = await popupSubscriber(
+      db({ mode: 'live', status: 'connected' })
+    ).subscribe(signup)
+    expect(outcome.detail).toContain('write lock')
+    expect(outcome.detail).not.toContain('sample mode')
+  })
+
+  it('is the fake one unless Klaviyo is live', async () => {
+    vi.stubEnv('KLAVIYO_MODE', 'fake')
     const outcome = await popupSubscriber(db(null)).subscribe(signup)
     expect(outcome).toMatchObject({ state: 'held' })
     expect(outcome.detail).toContain('sample mode')
