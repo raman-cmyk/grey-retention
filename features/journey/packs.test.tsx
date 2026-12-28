@@ -103,26 +103,57 @@ describe('design packs (FLOW-105)', () => {
   })
 
   it('asks for a choice, then shows it as the owner’s own', () => {
-    render(<PackScreen chosen={null} failed={false} owner store="Acme" />)
+    render(
+      <PackScreen chosen={null} failed={false} owner store="Acme" buildOn />
+    )
     expect(screen.getAllByRole('button')).toHaveLength(packs.length)
     cleanup()
     render(
-      <PackScreen chosen={packOf('bold')} failed={false} owner store="Acme" />
+      <PackScreen
+        chosen={packOf('bold')}
+        failed={false}
+        owner
+        store="Acme"
+        buildOn
+      />
     )
     expect(
       screen.getByRole('heading', { name: 'Your style is Bold' })
     ).toBeVisible()
     expect(screen.getAllByText('Your pack')).toHaveLength(1)
     expect(screen.getAllByRole('button')).toHaveLength(packs.length - 1)
+    // A flow keeps the look it was built with.
+    expect(screen.getByText('Flows you build from now on get')).toBeVisible()
+    expect(screen.getByRole('link', { name: 'Build flows' })).toBeVisible()
+  })
+
+  it('does not say "Build flows" while GROS cannot build', () => {
+    render(
+      <PackScreen
+        chosen={packOf('bold')}
+        failed={false}
+        owner
+        store="Acme"
+        buildOn={false}
+      />
+    )
+    expect(screen.queryByRole('link', { name: 'Build flows' })).toBeNull()
+    expect(screen.getByRole('link', { name: 'See your flows' })).toBeVisible()
   })
 
   it('offers no choice to staff, or when the choice could not be read', () => {
     render(
-      <PackScreen chosen={null} failed={false} owner={false} store="Acme" />
+      <PackScreen
+        chosen={null}
+        failed={false}
+        owner={false}
+        store="Acme"
+        buildOn
+      />
     )
     expect(screen.queryByRole('button')).toBeNull()
     cleanup()
-    render(<PackScreen chosen={null} failed owner store="Acme" />)
+    render(<PackScreen chosen={null} failed owner store="Acme" buildOn />)
     expect(screen.queryByRole('button')).toBeNull()
     expect(screen.getByText(/could not read your choice/)).toBeVisible()
   })

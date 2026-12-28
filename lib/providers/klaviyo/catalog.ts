@@ -310,6 +310,23 @@ const storePlatforms = [
 ]
 
 /**
+ * A store platform's own metric first (0), then another integration's, then
+ * one sent through the API.
+ */
+export function metricSourceRank(source: string | null | undefined) {
+  const from = (source ?? '').toLowerCase()
+  const platform = storePlatforms.indexOf(from)
+  if (platform >= 0) return platform
+  return from && from !== 'api'
+    ? storePlatforms.length
+    : storePlatforms.length + 1
+}
+
+/** Sent by the store's own platform (Shopify, WooCommerce…). */
+export const fromStorePlatform = (source: string | null | undefined) =>
+  metricSourceRank(source) < storePlatforms.length
+
+/**
  * The store's Placed Order and Viewed Product metrics; a store's own
  * integration (Shopify, WooCommerce…) is preferred over one sent by hand.
  */
@@ -334,17 +351,8 @@ export async function findStoreMetrics(
       return { records, skipped }
     }
   )
-  // A store platform's own metric first, then another integration's, then
-  // one sent through the API.
-  const rank = (m: (typeof read.records)[number]) => {
-    const source = (m.attributes.integration?.name ?? '').toLowerCase()
-    const platform = storePlatforms.indexOf(source)
-    return platform >= 0
-      ? platform
-      : source && source !== 'api'
-        ? storePlatforms.length
-        : storePlatforms.length + 1
-  }
+  const rank = (m: (typeof read.records)[number]) =>
+    metricSourceRank(m.attributes.integration?.name)
   const klaviyoMetric = (name: string) =>
     read.records.find(
       (m) =>

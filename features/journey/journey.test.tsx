@@ -311,7 +311,7 @@ describe('reading Klaviyo', () => {
       now
     )
     expect(journey.unread).toEqual([
-      { id: 'FlwChk', name: 'Checkout reminder (Jan)' }
+      { id: 'FlwChk', name: 'Checkout reminder (Jan)', status: 'live' }
     ])
     expect(journey.other).toHaveLength(1)
     // One flow was not read, so an empty place may not be empty.
