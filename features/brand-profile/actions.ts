@@ -21,6 +21,7 @@ import {
   type BrandProfileWriter,
   type WriterFacts
 } from './writer'
+import { isNonProduct } from '@/features/onboarding/catalog/non-product'
 
 const revision = z.string().regex(/^\d+$/).transform(Number)
 const target = z.object({
@@ -149,11 +150,12 @@ async function writerFacts(
       .select('title,url')
       .eq('tenant_id', tenantId)
       .order('created_at')
-      .limit(20)
+      .limit(60)
   ])
   return {
     brandName: brand.data?.brand_name ?? fallbackName,
-    products: products.data ?? []
+    // The writer names these as what the brand sells: no add-ons (ONB-202).
+    products: (products.data ?? []).filter((p) => !isNonProduct(p)).slice(0, 20)
   }
 }
 

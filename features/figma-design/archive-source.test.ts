@@ -18,12 +18,13 @@ describe('complete authenticated archive source', () => {
   it('reads beyond the first page and includes non-featured products plus every finished cutout', async () => {
     const products = Array.from({ length: 501 }, (_, i) => ({
       id: 'product-' + i,
-      title: 'Item ' + i,
+      // ONB-202: the second one is an add-on.
+      title: i === 1 ? 'Package Protection' : 'Item ' + i,
       image_url: 'https://brand.example/p' + i + '.jpg',
       url: 'https://brand.example/item/' + i,
       price_minor: 1000,
       currency: 'USD',
-      featurable: false,
+      featurable: i < 2,
       retired_at: null
     }))
     const photos = Array.from({ length: 501 }, (_, i) => ({
@@ -87,6 +88,18 @@ describe('complete authenticated archive source', () => {
     expect(result.assets.find((a) => a.id === 'product-500')?.active).toBe(true)
     expect(result.assets.find((a) => a.id === 'photo-500')).toBeDefined()
     expect(result.assets.filter((a) => a.kind === 'cutout')).toHaveLength(2)
+    // The add-on stays in the archive, and no design may use it.
+    const active = (id: string) =>
+      result.assets.find((a) => a.id === id)?.active
+    expect(active('product-0')).toBe(true)
+    expect(active('cutout-0')).toBe(true)
+    expect(active('product-1')).toBe(false)
+    expect(active('cutout-1')).toBe(false)
+    expect(
+      (result.knowledge.catalog as { id: string; featurable: boolean }[])
+        .slice(0, 2)
+        .map((p) => p.featurable)
+    ).toEqual([true, false])
     expect(ranges).toContain('products:500')
     expect(ranges).toContain('brand_photos:500')
     expect(sign).toHaveBeenCalledTimes(1)

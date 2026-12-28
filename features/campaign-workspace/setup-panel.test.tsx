@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('./design-search', () => ({
   searchCampaignDesigns: vi.fn().mockResolvedValue({ items: [], error: null })
 }))
+import { installDialogPolyfill } from '@/tests/helpers/dialog-polyfill'
 import { CampaignSetupPanel } from './setup-panel'
 import { setupFixture } from '@/tests/fixtures/campaign-setup'
 const call = vi.hoisted(() => vi.fn())
@@ -37,6 +38,7 @@ const preview = {
   warnings: ['Emails are created as drafts.']
 }
 beforeEach(() => {
+  installDialogPolyfill()
   call.mockReset()
   call.mockImplementation(async (x: { op: string }) => {
     if (x.op === 'options')
@@ -296,5 +298,109 @@ describe('Steal check and build', () => {
     await screen.findByRole('alert')
     expect(call.mock.calls.some(([x]) => x.op === 'build')).toBe(false)
     expect(keep).toBeInTheDocument()
+  })
+})
+
+describe('Fix it right here (ONB-203)', () => {
+  const refusal = (message: string, need: string) =>
+    Object.assign(new Error(message), { need })
+  const refuse = (op: string, error: Error, options?: object) => {
+    const basic = call.getMockImplementation()!
+    let refused = false
+    call.mockImplementation(async (x: { op: string }) => {
+      if (x.op === op && !refused) {
+        refused = true
+        throw error
+      }
+      if (x.op === 'options' && options && refused) return { options }
+      return basic(x)
+    })
+  }
+  const open = (resume?: string) =>
+    render(
+      <CampaignSetupPanel
+        opening={{ mode: 'single', date: '2027-02-01' }}
+        today="2026-12-15"
+        references={[]}
+        resume={resume}
+        onDone={vi.fn()}
+      />
+    )
+
+  it('swaps a product that is gone and keeps every other choice', async () => {
+    refuse('preview', refusal('No longer available.', 'product'), {
+      timezone: 'UTC',
+      products: [{ id: 'two', title: 'Second product' }],
+      audiences: [{ id: 'Engaged90', label: 'Engaged 90 days' }],
+      offers: []
+    })
+    open(id)
+    const brief = await screen.findByDisplayValue('Introduce our new product.')
+    fireEvent.click(screen.getByRole('button', { name: 'Set it up' }))
+    const dialog = await screen.findByRole('dialog', {
+      name: 'This email needs another product'
+    })
+    expect(dialog).toHaveTextContent('Second product')
+    // The draft was stored before the refusal, so it says so.
+    expect(dialog).toHaveTextContent('Your campaign is saved')
+    expect(screen.queryByRole('alert')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Use it' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(brief).toHaveValue('Introduce our new product.')
+    fireEvent.click(screen.getByRole('button', { name: 'Set it up' }))
+    await screen.findByRole('button', { name: 'Create drafts' })
+    expect(call).toHaveBeenCalledWith(
+      expect.objectContaining({
+        op: 'save',
+        input: { ...setupFixture, productIds: ['two'] }
+      })
+    )
+  })
+
+  it('leaves out a code that ended only when the owner says so', async () => {
+    refuse('preview', refusal('The selected offer expires.', 'codes'))
+    open(id)
+    await screen.findByDisplayValue('Introduce our new product.')
+    fireEvent.click(screen.getByRole('button', { name: 'Set it up' }))
+    expect(
+      await screen.findByRole('dialog', { name: 'This code can’t be used' })
+    ).toHaveTextContent('The selected offer expires.')
+    fireEvent.click(screen.getByRole('button', { name: 'Leave it out' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(call.mock.calls.some(([x]) => x.op === 'build')).toBe(false)
+  })
+
+  it('says to connect Klaviyo, and never claims a draft that is not stored', async () => {
+    refuse('options', refusal('Klaviyo is not connected yet', 'klaviyo'))
+    open()
+    const dialog = await screen.findByRole('dialog', {
+      name: 'This needs your Klaviyo'
+    })
+    expect(dialog).not.toHaveTextContent('is saved')
+    const link = screen.getByRole('link', { name: /^Connect/ })
+    expect(link).toHaveAttribute('href', '/settings?section=connections')
+    // Nothing is stored, so the link leaves this tab as it is.
+    expect(link).toHaveAttribute('target', '_blank')
+  })
+
+  it('with no product at all, offers the products or an SMS', async () => {
+    call.mockImplementation(async (x: { op: string }) => {
+      if (x.op === 'options')
+        return {
+          options: { timezone: 'UTC', products: [], audiences: [], offers: [] }
+        }
+      throw new Error('Unexpected request')
+    })
+    open()
+    const button = await screen.findByRole('button', { name: 'Set it up' })
+    fireEvent.click(button)
+    expect(
+      await screen.findByRole('dialog', { name: 'This email needs a product' })
+    ).not.toHaveTextContent('is saved')
+    fireEvent.click(screen.getByRole('button', { name: 'Switch' }))
+    expect(
+      await screen.findByRole('button', { name: 'SMS', pressed: true })
+    ).toBeVisible()
+    expect(call.mock.calls.every(([x]) => x.op === 'options')).toBe(true)
   })
 })

@@ -84,17 +84,7 @@ const setup: SetupInput = {
       attempt: 1,
       error_code: null
     }
-  ],
-  readiness: {
-    ready: false,
-    gates: [
-      {
-        name: 'Classified usable assets',
-        met: true,
-        detail: '2/2; fixture classifications are synthetic'
-      }
-    ]
-  }
+  ]
 }
 const ready = (
   over: { owner?: boolean; filter?: string; live?: boolean } = {}
@@ -269,10 +259,6 @@ describe('AssetsScreen', () => {
         })
       )
     ).toEqual({ kind: 'run' })
-    expect(
-      within(card('Readiness')).getByText('Classified usable assets')
-    ).toBeVisible()
-    expect(card('Readiness')).toHaveTextContent('Done')
     // Setup jobs and connections in the owner's words, never raw states.
     const jobs = card('Setup jobs')
     expect(jobs).toHaveTextContent('Sort the sample filesDone · Try 1 of 4')
@@ -316,7 +302,6 @@ describe('AssetsScreen', () => {
     render(<AssetsScreen view={ready({ owner: false })} />)
     for (const name of [
       'Setup jobs',
-      'Readiness',
       'Sample kit reader',
       'Sample Drive folder'
     ])

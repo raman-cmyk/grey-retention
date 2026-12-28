@@ -9,9 +9,11 @@ const worker = vi.hoisted(() => ({
     failed: 1,
     mode: 'model'
   })),
-  photoChecker: vi.fn(() => null)
+  photoChecker: vi.fn((): { mode: string } | null => null)
 }))
 vi.mock('@/features/popups/photo-check-worker', () => worker)
+const reader = vi.hoisted(() => ({ revivePhotoChecks: vi.fn(async () => 0) }))
+vi.mock('@/features/popups/photo-reader', () => reader)
 const galleries = vi.hoisted(() => ({ queueGalleries: vi.fn(async () => 2) }))
 vi.mock('@/features/photo-tags/galleries', () => galleries)
 
@@ -32,6 +34,7 @@ describe('GET /api/internal/photo-checks', () => {
     vi.stubEnv('CRON_SECRET', secret)
     service.createServiceClient.mockReturnValue({})
     worker.runPhotoChecks.mockClear()
+    reader.revivePhotoChecks.mockClear()
   })
   afterEach(() => vi.unstubAllEnvs())
 
@@ -57,6 +60,21 @@ describe('GET /api/internal/photo-checks', () => {
     expect(options.details).toBe(true)
     expect(options.deadline - before).toBeGreaterThanOrEqual(99_000)
     expect(options.deadline - Date.now()).toBeLessThanOrEqual(100_000)
+  })
+
+  it('queues fixed photos again once, before the checks, only when a model looks (ONB-202)', async () => {
+    await call(`Bearer ${secret}`)
+    worker.photoChecker.mockReturnValueOnce({ mode: 'sample' })
+    await call(`Bearer ${secret}`)
+    expect(reader.revivePhotoChecks).not.toHaveBeenCalled()
+    worker.runPhotoChecks.mockClear()
+    worker.photoChecker.mockReturnValueOnce({ mode: 'model' })
+    await call(`Bearer ${secret}`)
+    expect(reader.revivePhotoChecks).toHaveBeenCalledTimes(1)
+    expect(worker.runPhotoChecks).toHaveBeenCalledTimes(1)
+    expect(reader.revivePhotoChecks.mock.invocationCallOrder[0]!).toBeLessThan(
+      worker.runPhotoChecks.mock.invocationCallOrder[0]!
+    )
   })
 
   it('says when the photo queue could not be read', async () => {

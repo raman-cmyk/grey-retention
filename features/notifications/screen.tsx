@@ -3,7 +3,8 @@ import {
   ChartColumn,
   CircleAlert,
   Coins,
-  Mail
+  Mail,
+  Unplug
 } from 'lucide-react'
 import { ActionAnswers, ActionButton } from '@/components/gros/action'
 import { ButtonLink, buttonClasses } from '@/components/gros/button'
@@ -113,6 +114,7 @@ const kindIcons: Record<NoticeKind, typeof Mail> = {
   drafts_ready: Mail,
   results_in: ChartColumn,
   popup_alert: CircleAlert,
+  need_stopped: Unplug,
   credits: Coins
 }
 

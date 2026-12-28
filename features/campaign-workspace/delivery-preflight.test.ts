@@ -129,6 +129,8 @@ describe('fresh generated-email delivery checks', () => {
       'M01'
     )
     expect(m.links).toHaveBeenCalledWith(email.html, 'https://example.test')
+    // An add-on the email already features stays in it (ONB-202).
+    expect(m.store).toHaveBeenCalledWith(id, { keep: ['one'] })
   })
   it('blocks sample content before reading sources', async () => {
     const s = fixture()

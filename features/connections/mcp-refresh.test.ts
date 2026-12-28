@@ -75,3 +75,59 @@ describe('MCP refresh authorization binding', () => {
     expect(m.client).not.toHaveBeenCalled()
   })
 })
+
+describe('a sign-in that cannot renew (ONB-201)', () => {
+  const database = (refresh_token?: string) =>
+    vi.fn(async (fn: string) => ({
+      data:
+        fn === 'read_klaviyo_mcp_connection'
+          ? {
+              payload: {
+                client_id: 'fixture-client',
+                access_token: 'fixture-old',
+                refresh_token,
+                generation
+              },
+              account: 'CdrG01',
+              revision: 3,
+              refresh: true
+            }
+          : null,
+      error: null
+    }))
+  const refusals = (rpc: ReturnType<typeof database>) =>
+    (rpc.mock.calls as unknown[][]).filter((c) => c[0] === 'refuse_klaviyo_mcp')
+
+  it('is recorded when there is nothing to renew it with', async () => {
+    const rpc = database()
+    expect(await connectedMcp({ rpc } as never, 'tenant')).toBeNull()
+    expect(m.exchange).not.toHaveBeenCalled()
+    expect(refusals(rpc)).toEqual([
+      ['refuse_klaviyo_mcp', { t: 'tenant', expected: 3 }]
+    ])
+  })
+  it('is recorded when Klaviyo refuses it, and still fails', async () => {
+    m.exchange.mockRejectedValue(new Error('mcp_grant_refused'))
+    const rpc = database('fixture-refresh')
+    await expect(connectedMcp({ rpc } as never, 'tenant')).rejects.toThrow(
+      'mcp_grant_refused'
+    )
+    expect(refusals(rpc)).toEqual([
+      ['refuse_klaviyo_mcp', { t: 'tenant', expected: 3 }]
+    ])
+  })
+  it.each([
+    new Error('mcp_authorization_failed'),
+    new DOMException('slow', 'TimeoutError')
+  ])('is not recorded after %s', async (error) => {
+    m.exchange.mockRejectedValue(error)
+    const rpc = database('fixture-refresh')
+    await expect(connectedMcp({ rpc } as never, 'tenant')).rejects.toBe(error)
+    expect(refusals(rpc)).toEqual([])
+  })
+  it('is not recorded when it renews', async () => {
+    const rpc = database('fixture-refresh')
+    expect(await connectedMcp({ rpc } as never, 'tenant')).not.toBeNull()
+    expect(refusals(rpc)).toEqual([])
+  })
+})

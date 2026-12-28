@@ -1,4 +1,5 @@
 import type { CatalogItem, StoreEvent } from '@/lib/providers/klaviyo/catalog'
+import { isNonProduct } from './non-product'
 import type { StoreProduct } from '@/lib/providers/shopify/reads'
 import type { Undo } from './returns'
 
@@ -681,6 +682,11 @@ export function minorUnits(currency: string) {
  * small store (20 or fewer, or no sales yet), otherwise the top 20
  * bestsellers and the new arrivals (VISION §10); the rest wait for the
  * owner to pick them.
+ *
+ * ONB-202: an add-on (package protection, a gift card, a tip) is kept with
+ * its sales but is never ranked, new or featured. It is stored as
+ * `not_picked`, the reason the database already has for a sound product no
+ * email features, so nothing that points at it is retired or lost.
  */
 export function finishCatalog(
   listed: Listed[],
@@ -739,8 +745,13 @@ export function finishCatalog(
       }
     ]
   })
+  const addOns = new Set(
+    usable.filter((p) => isNonProduct(p)).map((p) => p.externalId)
+  )
+  // Add-ons last, so they never push a product out of the ones kept.
   usable.sort(
     (a, b) =>
+      Number(addOns.has(a.externalId)) - Number(addOns.has(b.externalId)) ||
       b.units30d - a.units30d ||
       b.units90d - a.units90d ||
       a.title.localeCompare(b.title) ||
@@ -758,7 +769,7 @@ export function finishCatalog(
           : !p.image
             ? ('no_image' as const)
             : null
-  const clean = kept.filter((p) => !hidden(p))
+  const clean = kept.filter((p) => !hidden(p) && !addOns.has(p.externalId))
   let rank = 0
   const ranks = new Map<string, number>()
   for (const p of clean)
@@ -767,13 +778,16 @@ export function finishCatalog(
   const everyone = clean.length <= topBestsellers || !anySales
   const records = kept.map((p): CatalogRecord => {
     const reason = hidden(p)
+    const addOn = addOns.has(p.externalId)
     const newArrival =
+      !addOn &&
       p.launchedAt !== null &&
       options.now - Date.parse(p.launchedAt) <= newArrivalDays * day &&
       Date.parse(p.launchedAt) <= options.now
     const bestsellerRank = ranks.get(p.externalId) ?? null
     // A product at no price (a free gift) is never featured by default.
     const picked =
+      !addOn &&
       p.price! > 0 &&
       (everyone ||
         newArrival ||
@@ -809,10 +823,13 @@ export function finishCatalog(
   return { records, leftOut, truncated }
 }
 
-/** The usual price range: from the 10th to the 90th percentile, to the cent. */
+/**
+ * The usual price range: from the 10th to the 90th percentile, to the cent.
+ * Add-ons (ONB-202) say nothing about what the products cost.
+ */
 export function priceBand(records: CatalogRecord[]) {
   const prices = records
-    .filter((r) => r.hiddenReason !== 'duplicate')
+    .filter((r) => r.hiddenReason !== 'duplicate' && !isNonProduct(r))
     .map((r) => r.priceMinor)
     .sort((a, b) => a - b)
   if (!prices.length) return null
