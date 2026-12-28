@@ -46,26 +46,36 @@ test('UIR-005 owner edits, approves, locks and redoes the Brand profile', async 
   await identity
     .getByLabel('Positioning', { exact: true })
     .fill('Quiet layers for long weekends.')
+  // The notes the agents do not read sit closed under the brand facts.
+  await identity.getByText('More notes', { exact: true }).click()
   await identity.getByLabel('Niche', { exact: true }).fill(niche)
   await identity
     .getByRole('checkbox', { name: /AI won’t change niche/ })
     .check()
   await identity.getByRole('button', { name: 'Save brand identity' }).click()
-  await expect(
-    identity.getByText(/^Saved\. Your brand details changed/)
-  ).toBeVisible()
+  await expect(identity.getByText(/^Saved\. Approve your brand/)).toBeVisible()
   await expect(
     identity.getByRole('button', { name: 'Edit Brand identity' })
   ).toBeFocused()
 
   // A new or changed brand always waits for the owner's approval of
   // exactly the version shown.
-  // UI-BRAND-4: one line under the tabs, only while something waits.
-  const version = card(page, 'Approve your brand')
-  await version.getByRole('button', { name: 'Approve brand v1' }).click()
+  // UI-BRAND-6: one card under the tabs holds what waits for him. From
+  // the Brand book he approves there too, where he sees what he approves.
+  await page.goto('/brand/book')
+  await card(page, 'Your brand')
+    .getByRole('link', { name: 'Review and approve' })
+    .click()
+  await expect(page).toHaveURL(/\/brand#version$/)
+  const approve = page.getByRole('button', {
+    name: 'Approve brand',
+    exact: true
+  })
+  await approve.click()
   await expect(async () => {
     await page.reload()
-    await expect(version).toHaveCount(0)
+    await expect(card(page, 'Your brand')).toBeVisible()
+    await expect(approve).toHaveCount(0)
   }).toPass({ timeout: 20_000 })
 
   // The Brand book review opens from Brand; it shows where the brand
@@ -91,11 +101,13 @@ test('UIR-005 owner edits, approves, locks and redoes the Brand profile', async 
 
   // Notes the agents do not read keep the approval.
   await identity.getByRole('button', { name: 'Edit Brand identity' }).click()
+  await identity.getByText('More notes', { exact: true }).click()
   await identity.getByLabel('Target audience', { exact: true }).fill('')
   await identity.getByRole('button', { name: 'Save brand identity' }).click()
   await expect(identity.getByText('Saved.', { exact: true })).toBeVisible()
   await page.reload()
-  await expect(card(page, 'Approve your brand')).toHaveCount(0)
+  await expect(identity).toBeVisible()
+  await expect(approve).toHaveCount(0)
 
   // Redo with AI only fills empty fields, keeps the owner's words, and
   // labels the sample honestly.
@@ -119,9 +131,10 @@ test('UIR-005 owner edits, approves, locks and redoes the Brand profile', async 
   await expect(
     redone.getByText(/Has sample text \(not real AI\)/)
   ).toBeVisible()
-  await expect(card(page, 'Approve your brand')).toHaveCount(0)
+  await expect(approve).toHaveCount(0)
 
-  // Tone rules are stored as written and need approval again.
+  // Tone rules are stored as written. His own edit of a brand he approved
+  // needs no second yes (UI-BRAND-6).
   const tone = card(page, 'Tone of voice')
   await tone.getByRole('button', { name: 'Edit Tone of voice' }).click()
   await tone
@@ -130,27 +143,29 @@ test('UIR-005 owner edits, approves, locks and redoes the Brand profile', async 
       'Use U.S. spelling. Write like Mr. Pemberly’s field notes.\nBe brief.'
     )
   await tone.getByRole('button', { name: 'Save tone of voice' }).click()
-  await expect(
-    tone.getByText(/^Saved\. Your brand details changed/)
-  ).toBeVisible()
+  await expect(tone.getByText(/^Saved\. New emails use it\./)).toBeVisible()
   await expect(
     tone.getByText('Use U.S. spelling. Write like Mr. Pemberly’s field notes.')
   ).toBeVisible()
-  await expect(
-    page.getByRole('button', { name: 'Approve brand v2' })
-  ).toBeVisible()
-  // From the Brand book, the owner approves on Brand, where he sees what
-  // he approves.
+  await page.reload()
+  await expect(tone).toBeVisible()
+  await expect(approve).toHaveCount(0)
   await page.goto('/brand/book')
-  await card(page, 'Your brand')
-    .getByRole('link', { name: 'Review and approve' })
-    .click()
-  await expect(page).toHaveURL(/\/brand#version$/)
   await expect(
-    card(page, 'Approve your brand').getByRole('button', {
-      name: 'Approve brand v2'
-    })
+    card(page, 'Your brand').getByText('Approved for AI use · version 2')
   ).toBeVisible()
+
+  // His colors: changed in place, kept after a reload.
+  await page.goto('/brand?tab=look')
+  const look = card(page, 'Logo, colors and fonts')
+  await look.getByRole('button', { name: 'Add colors' }).click()
+  await look
+    .getByRole('textbox', { name: 'Color 1', exact: true })
+    .fill('#aa3300')
+  await look.getByRole('button', { name: 'Save colors' }).click()
+  await expect(look.getByText(/^Colors saved\./)).toBeVisible()
+  await page.reload()
+  await expect(look.getByText('#AA3300', { exact: true })).toBeVisible()
 
   // The old addresses open the new pages: the old Copy & Voice address
   // (the Tone of voice card), the old Store tab, and the pages' short stay
@@ -190,9 +205,7 @@ test('UI-BRAND-2 approving rewrites the Brand book, and the owner corrects it', 
     .getByLabel('Positioning', { exact: true })
     .fill('Quiet layers for long weekends.')
   await identity.getByRole('button', { name: 'Save brand identity' }).click()
-  await expect(
-    identity.getByText(/^Saved\. Your brand details changed/)
-  ).toBeVisible()
+  await expect(identity.getByText(/^Saved\. Approve your brand/)).toBeVisible()
   // This journey's store has no readers' findings: a sample store, as the
   // sample setup makes one (test-only, on the disposable local stack), so
   // the code-written book may be saved.
@@ -211,12 +224,15 @@ test('UI-BRAND-2 approving rewrites the Brand book, and the owner corrects it', 
   ).toBeNull()
 
   // Approving queues the rewrite and runs it right after the click.
-  await card(page, 'Approve your brand')
-    .getByRole('button', { name: 'Approve brand v1' })
-    .click()
+  const approve = page.getByRole('button', {
+    name: 'Approve brand',
+    exact: true
+  })
+  await approve.click()
   await expect(async () => {
     await page.reload()
-    await expect(card(page, 'Approve your brand')).toHaveCount(0)
+    await expect(identity).toBeVisible()
+    await expect(approve).toHaveCount(0)
   }).toPass({ timeout: 20_000 })
   await page.goto('/brand/book')
   await expect(card(page, 'Rewriting the Brand book')).toHaveCount(0, {
@@ -310,6 +326,7 @@ test('UIR-005 Brand profile fits 375px and edits by keyboard', async ({
   const fits = () =>
     page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)
   expect(await fits()).toBe(true)
+  await page.locator('summary', { hasText: 'Notes for your team' }).click()
   const edit = card(page, 'Audience').getByRole('button', {
     name: 'Edit Audience'
   })

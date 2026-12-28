@@ -11,6 +11,9 @@ vi.mock('@/features/auth/application/request-context', () => auth)
 vi.mock('@/lib/supabase/server', () => supabase)
 vi.mock('@/lib/env/server', () => ({ getServerEnvironment: () => env.values }))
 
+const book = vi.hoisted(() => ({ rewriteBrandBookSoon: vi.fn() }))
+vi.mock('@/features/onboarding/brand-book-writes', () => book)
+
 import {
   redoAllBrandSections,
   redoBrandSection,
@@ -27,6 +30,7 @@ function form(values: Record<string, string | string[]>) {
 }
 
 let rpc: ReturnType<typeof vi.fn>
+let approvedRevision: number | null
 let sectionRows: { section: string; content: object; locked: string[] }[]
 beforeEach(() => {
   env.values = { AUTH_MODE: 'supabase', AI_DEFAULT_PROVIDER: 'fake' }
@@ -40,10 +44,13 @@ beforeEach(() => {
     error: null
   }))
   sectionRows = []
+  approvedRevision = null
   const query = (table: string) => {
     const chain: Record<string, unknown> = {}
     for (const op of ['select', 'eq', 'order', 'limit']) chain[op] = () => chain
-    chain.maybeSingle = async () => ({ data: { brand_name: 'Cedar Lane' } })
+    chain.maybeSingle = async () => ({
+      data: { brand_name: 'Cedar Lane', approved_revision: approvedRevision }
+    })
     chain.then = (resolve: (v: unknown) => unknown) =>
       resolve(
         table === 'products'
@@ -94,24 +101,50 @@ describe('saveBrandSection', () => {
     })
   })
 
-  it('says approval is needed only when brand facts really changed', async () => {
-    rpc.mockResolvedValue({
-      data: { revision: 2, brand_changed: true },
-      error: null
+  const tone = () =>
+    form({
+      section: 'tone',
+      revision: '1',
+      brand_revision: '7',
+      do: 'Be brief',
+      dont: ''
     })
-    const result = await saveBrandSection(
-      {},
-      form({
-        section: 'tone',
-        revision: '1',
-        brand_revision: '7',
-        do: 'Be brief',
-        dont: ''
-      })
+  const changed = { data: { revision: 2, brand_changed: true }, error: null }
+  const askApproval =
+    'Saved. Approve your brand at the top of this page so new emails use it. Emails not sent yet went back to draft.'
+
+  it('approves his own edit of a brand he had approved, exactly that version', async () => {
+    approvedRevision = 7
+    rpc.mockResolvedValue(changed)
+    expect((await saveBrandSection({}, tone())).message).toMatch(
+      /^Saved\. New emails use it\./
     )
-    expect(result.message).toBe(
-      'Saved. Your brand details changed: approve the brand again before the AI uses them. Campaigns not sent yet went back to draft.'
-    )
+    expect(rpc).toHaveBeenLastCalledWith('approve_brand', {
+      t: tenant,
+      expected_revision: 8
+    })
+    expect(book.rewriteBrandBookSoon).toHaveBeenCalledWith(tenant)
+  })
+
+  it.each([
+    ['never approved', null],
+    ['another change still waiting', 6]
+  ])('leaves the approval to him: %s', async (_why, revision) => {
+    approvedRevision = revision
+    rpc.mockResolvedValue(changed)
+    expect((await saveBrandSection({}, tone())).message).toBe(askApproval)
+    expect(rpc).toHaveBeenCalledTimes(1)
+    expect(book.rewriteBrandBookSoon).not.toHaveBeenCalled()
+  })
+
+  it('asks for his approval when someone changed the brand in between', async () => {
+    approvedRevision = 7
+    rpc.mockResolvedValueOnce(changed).mockResolvedValueOnce({
+      data: null,
+      error: { code: 'PT409', message: 'Brand changed' }
+    })
+    expect((await saveBrandSection({}, tone())).message).toBe(askApproval)
+    expect(book.rewriteBrandBookSoon).not.toHaveBeenCalled()
   })
 
   it('sends no brand facts for sections without them', async () => {

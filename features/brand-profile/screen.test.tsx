@@ -11,6 +11,22 @@ vi.mock('./actions', () => ({
 vi.mock('./check-now-action', () => ({
   checkBrandNowAction: vi.fn(async () => ({ message: 'Checking.' }))
 }))
+vi.mock('@/features/brand-look/actions', () => ({
+  saveBrandLogo: vi.fn(async () => ({})),
+  saveBrandColors: vi.fn(async () => ({})),
+  saveBrandFonts: vi.fn(async () => ({}))
+}))
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ refresh: vi.fn() }),
+  usePathname: () => '/brand'
+}))
+vi.mock('./book-actions', () => ({
+  correctBrandBookLine: vi.fn(async () => ({ message: 'Saved.' })),
+  correctBrandBookFacts: vi.fn(async () => ({ message: 'Facts saved.' })),
+  correctBrandBookDesign: vi.fn(async () => ({})),
+  withdrawBrandBookCorrection: vi.fn(async () => ({})),
+  retryBrandBookRewrite: vi.fn(async () => ({}))
+}))
 vi.mock('@/features/brand/actions', () => ({
   brandAction: vi.fn(async () => ({}))
 }))
@@ -21,7 +37,9 @@ vi.mock('@/features/onboarding/actions', () => ({
 import { brandAction } from '@/features/brand/actions'
 import { saveBrandSection } from './actions'
 import type { BrandPageView } from './page-model'
-import { BrandScreen, FreshnessCard } from './screen'
+import { needsOf } from '@/tests/fixtures/needs'
+import { FreshnessCard } from './overview'
+import { BrandScreen } from './screen'
 import { emptyKnown, type Known } from './known'
 import { profileViews } from './view'
 
@@ -152,6 +170,9 @@ function view(
     ],
     known,
     freshness: null,
+    book: null,
+    rewrite: null,
+    canRedo: false,
     name: 'Cedar Lane',
     domain: 'cedarlane.example',
     ...over
@@ -177,7 +198,9 @@ describe('BrandScreen', () => {
     )
     const brand = card('Your brand')
     expect(brand).toHaveTextContent('Cedar Lanecedarlane.example')
-    expect(brand).toHaveTextContent('Products3Sold in 90 days2Images2')
+    expect(
+      within(brand).getByRole('link', { name: 'Edit: Your brand' })
+    ).toHaveAttribute('href', '/brand?tab=profile&edit=identity#identity')
     expect(within(brand).getByAltText('Logo')).toHaveAttribute(
       'src',
       'https://cedarlane.example/logo.png'
@@ -200,7 +223,8 @@ describe('BrandScreen', () => {
     const knows = card('What GROS knows')
     expect(knows).toHaveTextContent('What you sellOutdoor layers. · Website')
     expect(knows).toHaveTextContent('Offers seen20% off first order. · Ads')
-    expect(knows).toHaveTextContent('FounderNothing found yet.')
+    // A group with nothing in it is left out.
+    expect(knows).not.toHaveTextContent('Founder')
     const best = card('Best sellers')
     expect(best).toHaveTextContent('Field jacket420 soldTrail cap90 sold')
     expect(best).not.toHaveTextContent('Quiet tote')
@@ -228,12 +252,12 @@ describe('BrandScreen', () => {
       message: 'Brand version approved.'
     })
     render(<BrandScreen view={view()} />)
-    const version = card('Approve your brand')
+    const version = card('Needs you')
     expect(version).toHaveTextContent(
-      'Your brand details changed. Drafts and planning wait until you approve version 7.'
+      'Approve your brandGROS writes only from a brand you approved. New emails wait until then.'
     )
     const approve = within(version).getByRole('button', {
-      name: 'Approve brand v7'
+      name: 'Approve brand'
     })
     expect(formOf(approve)).toEqual({ kind: 'approve', revision: '7' })
     await userEvent.click(approve)
@@ -242,7 +266,7 @@ describe('BrandScreen', () => {
       await within(version).findByText('Brand version approved.')
     ).toBeVisible()
     // The Brand book's link lands on it.
-    expect(document.getElementById('version')).toContainElement(version)
+    expect(version).toContainElement(document.getElementById('version'))
   })
 
   it('shows nothing about approval once the version is approved, or before a brand', () => {
@@ -251,14 +275,10 @@ describe('BrandScreen', () => {
         view={view({ brand: { revision: 7, approvedRevision: 7 } })}
       />
     )
-    expect(
-      screen.queryByRole('region', { name: 'Approve your brand' })
-    ).toBeNull()
+    expect(screen.queryByRole('region', { name: 'Needs you' })).toBeNull()
     cleanup()
     render(<BrandScreen view={view({ brand: null })} />)
-    expect(
-      screen.queryByRole('region', { name: 'Approve your brand' })
-    ).toBeNull()
+    expect(screen.queryByRole('region', { name: 'Needs you' })).toBeNull()
   })
 
   it('warns when the profile looks like another brand', () => {
@@ -266,21 +286,38 @@ describe('BrandScreen', () => {
       { source: 'klaviyo' as const, message: 'Klaviyo is Juniper Supply.' }
     ]
     render(<BrandScreen view={view({ mismatches })} />)
-    const check = card('Check your brand')
+    const check = card('Needs you')
     expect(check).toHaveTextContent('Klaviyo is Juniper Supply.')
     expect(
       within(check).getByRole('link', { name: 'Check Klaviyo' })
     ).toHaveAttribute('href', '/settings#klaviyo')
     cleanup()
     render(<BrandScreen view={view({ mismatches, owner: false })} />)
-    expect(card('Check your brand')).toHaveTextContent(
-      'Ask the workspace owner to check the brand identity.'
+    expect(card('Needs you')).toHaveTextContent(
+      'Klaviyo is Juniper Supply. Ask the workspace owner to check.'
     )
+    expect(within(card('Needs you')).queryByRole('link')).toBeNull()
     cleanup()
-    render(<BrandScreen view={view()} tab="profile" />)
-    expect(
-      screen.queryByRole('region', { name: 'Check your brand' })
-    ).toBeNull()
+    // The other parts show only what stops emails.
+    render(<BrandScreen view={view({ mismatches })} tab="profile" />)
+    expect(card('Needs you')).not.toHaveTextContent('Juniper')
+  })
+
+  it('puts what GROS needs in the same card, one main button, on Overview only', () => {
+    const approved = view({ brand: { revision: 7, approvedRevision: 7 } })
+    const needs = needsOf({
+      claude: { state: 'none' },
+      rivals: { following: 0 }
+    })
+    render(<BrandScreen view={approved} needs={needs} />)
+    const links = within(card('Needs you')).getAllByRole('link')
+    // Rivals have a stand-in: they wait on What GROS needs, not here.
+    expect(links.map((l) => l.getAttribute('href'))).toEqual([
+      '/settings/claude'
+    ])
+    cleanup()
+    render(<BrandScreen view={approved} needs={needs} tab="look" />)
+    expect(screen.queryByRole('region', { name: 'Needs you' })).toBeNull()
   })
 
   it('shows every section with its fields, locks and update time', () => {
@@ -295,15 +332,15 @@ describe('BrandScreen', () => {
     ])
       expect(card(title)).toBeInTheDocument()
     const identity = card('Brand identity')
-    expect(identity).toHaveTextContent('Updated 96 days ago')
     expect(within(identity).getByText('Outdoor layers')).toBeVisible()
-    // Brand facts come from the saved brand, marked as what GROS reads.
     expect(within(identity).getByText('Quiet layers.')).toBeVisible()
-    expect(within(identity).getAllByText(/GROS reads this/)).toHaveLength(3)
-    expect(within(identity).getByText(/Kept when redone/)).toBeVisible()
-    expect(within(identity).getAllByText('Not set yet').length).toBeGreaterThan(
-      0
-    )
+    // An empty note is left out; how AI works is not explained here.
+    expect(identity).not.toHaveTextContent(/Origin story|Not set yet|reads/)
+    // What the agents read comes first; the notes are closed below.
+    const notes = card('Vocabulary').closest('details')!
+    expect(notes).not.toHaveAttribute('open')
+    expect(notes).toContainElement(card('Audience'))
+    expect(card('Tone of voice').closest('details')).toBeNull()
     // Rules line by line, exactly as written.
     expect(
       within(card('Tone of voice')).getByText(
@@ -313,10 +350,12 @@ describe('BrandScreen', () => {
     const vocabulary = card('Vocabulary')
     expect(vocabulary).toHaveTextContent('Has sample text (not real AI)')
     expect(within(vocabulary).getAllByText('layers')).toHaveLength(2)
-    expect(within(vocabulary).getByText('“Hi {{ first_name }},”')).toBeVisible()
+    expect(
+      within(vocabulary).getByText('“Hi {{ first_name }},”')
+    ).toBeInTheDocument()
     expect(
       within(vocabulary).getByText('Field cut — relaxed fit')
-    ).toBeVisible()
+    ).toBeInTheDocument()
     // The Tone card is the old Copy & Voice address's anchor.
     expect(document.getElementById('tone')).toContainElement(
       card('Tone of voice')
@@ -325,13 +364,15 @@ describe('BrandScreen', () => {
 
   it('lists the catalog on the Products section, or says it comes from Klaviyo', () => {
     render(<BrandScreen view={view()} tab="profile" />)
-    expect(within(card('Products')).getByText('Field overshirt')).toBeVisible()
+    expect(
+      within(card('Products')).getByText('Field overshirt')
+    ).toBeInTheDocument()
     cleanup()
     render(<BrandScreen view={view({ products: [] })} tab="profile" />)
     const products = card('Products')
-    expect(within(products).getByText('No products yet')).toBeVisible()
+    expect(within(products).getByText('No products yet')).toBeInTheDocument()
     expect(
-      within(products).getByRole('link', { name: 'Products' })
+      within(products).getByRole('link', { name: 'Products', hidden: true })
     ).toHaveAttribute('href', '/brand?tab=products')
     expect(products).not.toHaveTextContent(/Shopify/)
   })
@@ -348,21 +389,19 @@ describe('BrandScreen', () => {
     expect(within(identity).getByLabelText('Positioning')).toHaveValue(
       'Quiet layers.'
     )
-    expect(
-      within(identity).getByRole('checkbox', { name: /AI won’t change niche/ })
-    ).toBeChecked()
-    expect(
-      within(identity).queryByRole('checkbox', {
-        name: /AI won’t change brand name/
-      })
-    ).toBeNull()
-    expect(identity).toHaveTextContent(
-      /campaigns not sent yet go back to draft/
-    )
+    // The writer is off: nothing to lock, and what was locked stays so.
+    expect(within(identity).queryByRole('checkbox')).toBeNull()
+    expect(new FormData(name.closest('form')!).getAll('lock')).toEqual([
+      'niche'
+    ])
+    // The notes are closed, and still saved with the form.
+    const niche = within(identity).getByLabelText('Niche')
+    expect(niche.closest('details')).not.toHaveAttribute('open')
     const form = formOf(name)
     expect(form.brand_revision).toBe('7')
     expect(form.revision).toBe('2')
     expect(form.section).toBe('identity')
+    expect(form.niche).toBe('Outdoor layers')
     await userEvent.click(
       within(identity).getByRole('button', { name: 'Cancel' })
     )
@@ -375,6 +414,9 @@ describe('BrandScreen', () => {
   it('closes the editor after a save and shows the answer in the card', async () => {
     vi.mocked(saveBrandSection).mockResolvedValueOnce({ message: 'Saved.' })
     render(<BrandScreen view={view()} tab="profile" />)
+    await userEvent.click(
+      screen.getByText('Notes for your team', { selector: 'summary' })
+    )
     const audience = card('Audience')
     await userEvent.click(
       within(audience).getByRole('button', { name: 'Edit Audience' })
@@ -406,13 +448,44 @@ describe('BrandScreen', () => {
     expect(within(identity).getByLabelText('Brand name')).toHaveValue('C')
   })
 
-  it('offers Redo with AI per section', () => {
+  it('opens the card he came to edit', () => {
+    render(<BrandScreen view={view()} tab="profile" editSection="tone" />)
+    expect(within(card('Tone of voice')).getByLabelText('Do')).toBeVisible()
+    expect(
+      within(card('Brand identity')).queryByLabelText('Brand name')
+    ).toBeNull()
+    cleanup()
+    render(
+      <BrandScreen
+        view={view({ owner: false })}
+        tab="profile"
+        editSection="tone"
+      />
+    )
+    expect(within(card('Tone of voice')).queryByLabelText('Do')).toBeNull()
+  })
+
+  it('offers Redo with AI and locks only where the writer is on', async () => {
     render(<BrandScreen view={view()} tab="profile" />)
+    expect(screen.queryByRole('button', { name: /Redo with AI/ })).toBeNull()
+    expect(card('Changes')).toHaveTextContent('Approved')
+    expect(card('Changes')).not.toHaveTextContent(/version/i)
+    cleanup()
+    render(<BrandScreen view={view({ canRedo: true })} tab="profile" />)
     const redo = within(card('Tone of voice')).getByRole('button', {
       name: 'Redo with AI: Tone of voice'
     })
     expect(formOf(redo)).toEqual({ section: 'tone', revision: '1' })
-    expect(card('Changes')).toHaveTextContent('Version 6Approved by the owner')
+    const identity = card('Brand identity')
+    await userEvent.click(
+      within(identity).getByRole('button', { name: 'Edit Brand identity' })
+    )
+    expect(
+      within(identity).getByLabelText(/AI won’t change niche/)
+    ).toBeChecked()
+    expect(
+      within(identity).queryByLabelText(/AI won’t change brand name/)
+    ).toBeNull()
   })
 
   it('says when the products came from the connected Shopify store', () => {
@@ -599,14 +672,40 @@ describe('BrandScreen', () => {
     expect(screen.getByRole('button', { name: 'Add images' })).toBeVisible()
   })
 
-  it('shows the look read from the website, with nothing to upload', () => {
-    render(<BrandScreen view={view()} tab="look" />)
-    const look = card('Look')
+  it('shows the look, each part with its own way to change it', async () => {
+    const fontChoice = {
+      families: ['Canela', 'Inter'],
+      heading: null,
+      body: null
+    }
+    render(
+      <BrandScreen
+        view={view({ known: { ...known, colorsRevision: 3, fontChoice } })}
+        tab="look"
+        extra={<p>Footer here</p>}
+      />
+    )
+    const look = card('Logo, colors and fonts')
     expect(look).toHaveTextContent('#1D3B2F')
     expect(look).toHaveTextContent('Canela · Headings')
-    expect(look).toHaveTextContent('No logo found')
-    expect(within(look).queryByRole('button')).toBeNull()
-    expect(document.querySelector('input[type=file]')).toBeNull()
+    expect(look).toHaveTextContent('No logo yet')
+    expect(screen.getByText('Footer here')).toBeVisible()
+    expect(
+      within(look).getByLabelText('Change logo for light backgrounds')
+    ).toBeEnabled()
+    expect(
+      within(look).getByLabelText('Add logo for dark backgrounds')
+    ).toBeEnabled()
+    // Nothing to fill in is open until he asks.
+    expect(within(look).queryByRole('textbox')).toBeNull()
+    await userEvent.click(
+      within(look).getByRole('button', { name: 'Edit colors' })
+    )
+    const color = within(look).getByRole('textbox', { name: 'Color 1' })
+    expect(formOf(color)).toEqual({ color: '#1D3B2F', revision: '3' })
+    expect(
+      within(look).getByRole('button', { name: 'Edit fonts' })
+    ).toBeVisible()
   })
 
   it('shows the offers GROS knows, with the add form closed', () => {
@@ -645,10 +744,10 @@ describe('BrandScreen', () => {
         .map((l) => [l.textContent, l.getAttribute('href')])
     ).toEqual([
       ['Overview', '/brand'],
+      ['Voice', '/brand?tab=profile'],
+      ['Look', '/brand?tab=look'],
       ['Products', '/brand?tab=products'],
       ['Images', '/brand?tab=images'],
-      ['Look', '/brand?tab=look'],
-      ['Voice', '/brand?tab=profile'],
       ['Offers', '/brand?tab=offers'],
       ['What GROS needs', '/brand/needs']
     ])
@@ -677,10 +776,11 @@ describe('BrandScreen', () => {
         ).toBeInTheDocument()
       else expect(screen.queryByRole('button', { hidden: true })).toBeNull()
       expect(screen.queryByText('Add an offer')).toBeNull()
+      expect(screen.queryByRole('link', { name: /^(Edit|Change)/ })).toBeNull()
       expect(
-        screen.queryByRole('link', { name: 'Change in Settings' })
+        document.querySelector('input[type=file]:not([multiple])')
       ).toBeNull()
-      expect(card('Approve your brand')).toHaveTextContent(
+      expect(card('Needs you')).toHaveTextContent(
         'Only the workspace owner can approve the brand.'
       )
       if (tab === 'profile')
@@ -746,17 +846,9 @@ describe('FreshnessCard (BRAND-FRESH-001)', () => {
   it('says when each source was read and what changed, with Refresh brand for the owner', async () => {
     const { checkBrandNowAction } = await import('./check-now-action')
     render(
-      <FreshnessCard
-        freshness={freshness}
-        owner
-        timezone="UTC"
-        assistant="GROS"
-        now={now}
-      />
+      <FreshnessCard freshness={freshness} owner timezone="UTC" now={now} />
     )
-    expect(
-      screen.getByText('GROS reads your brand weekly. Refresh anytime below.')
-    ).toBeInTheDocument()
+    expect(screen.getByText('Read again every week')).toBeInTheDocument()
     expect(screen.queryByText(/products every day/)).toBeNull()
     expect(screen.getByText('Checked 3 hours ago')).toBeInTheDocument()
     expect(
@@ -784,24 +876,13 @@ describe('FreshnessCard (BRAND-FRESH-001)', () => {
         freshness={{ ...freshness, change: null }}
         owner={false}
         timezone="UTC"
-        assistant="GROS"
         now={now}
       />
     )
     expect(screen.queryByRole('button', { name: 'Refresh brand' })).toBeNull()
     expect(screen.queryByRole('link')).toBeNull()
-    expect(
-      screen.getByText('No changes found since the first read.')
-    ).toBeInTheDocument()
-    rerender(
-      <FreshnessCard
-        freshness={null}
-        owner
-        timezone="UTC"
-        assistant="GROS"
-        now={now}
-      />
-    )
+    expect(screen.queryByText(/Latest change/)).toBeNull()
+    rerender(<FreshnessCard freshness={null} owner timezone="UTC" now={now} />)
     expect(
       screen.getByText(/could not read when your brand/)
     ).toBeInTheDocument()

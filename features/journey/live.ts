@@ -16,7 +16,7 @@ export type LiveRow = FlowCard & {
 }
 export type LiveFlows = {
   rows: LiveRow[]
-  /** All live flows together; null without numbers. */
+  /** All live flows together; null when one's numbers are not known. */
   total: FlowTotal | null
 }
 
@@ -27,7 +27,9 @@ export function liveFlows(
     /** Flows whose steps could not be read; their status is known. */
     unread?: Pick<FlowCard, 'id' | 'name' | 'status'>[]
   },
-  totals: Map<string, FlowTotal> | null
+  totals: Map<string, FlowTotal> | null,
+  /** Flows whose numbers Klaviyo gave only in part. */
+  unknown: ReadonlySet<string> = new Set()
 ): LiveFlows {
   const placed = journey.stages.flatMap((stage) =>
     stage.slots.flatMap((slot) =>
@@ -47,7 +49,8 @@ export function liveFlows(
     // Klaviyo leaves out a flow that sent nothing in the range.
     .map((flow) => ({
       ...flow,
-      total: totals ? (totals.get(flow.id) ?? none) : null
+      total:
+        totals && !unknown.has(flow.id) ? (totals.get(flow.id) ?? none) : null
     }))
     .sort(
       (a, b) =>
@@ -57,7 +60,7 @@ export function liveFlows(
     )
   return {
     rows,
-    total: totals
+    total: rows.every((row) => row.total)
       ? rows.reduce(
           (sum, { total }) => ({
             sent: sum.sent + (total?.sent ?? 0),

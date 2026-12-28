@@ -111,6 +111,47 @@ describe('brandAction', () => {
     expect(rpc).not.toHaveBeenCalled()
   })
 
+  it.each([
+    ['UTC', '2027-01-10T00:00:00.000Z', '2027-01-31T23:59:59.000Z'],
+    [
+      'Australia/Sydney',
+      '2027-01-09T13:00:00.000Z',
+      '2027-01-31T12:59:59.000Z'
+    ],
+    [
+      'America/Los_Angeles',
+      '2027-01-10T08:00:00.000Z',
+      '2027-02-01T07:59:59.000Z'
+    ]
+  ])(
+    'keeps an offer’s whole days where the store is: %s',
+    async (timezone, starts_at, ends_at) => {
+      const link: Record<string, unknown> = {}
+      for (const step of ['select', 'eq']) link[step] = () => link
+      link.maybeSingle = async () => ({ data: { timezone }, error: null })
+      supabase.createClient.mockResolvedValue({ rpc, from: () => link })
+      const offer = {
+        kind: 'offer',
+        label: 'New year',
+        offer_kind: 'discount',
+        depth_percent: '10',
+        conditions: 'All products',
+        starts_at: '2027-01-10',
+        ends_at: '2027-01-31'
+      }
+      await brandAction({}, form(offer))
+      expect(rpc).toHaveBeenCalledWith(
+        'create_offer',
+        expect.objectContaining({ starts_at, ends_at })
+      )
+      rpc.mockClear()
+      expect(
+        (await brandAction({}, form({ ...offer, ends_at: '2027-01-09' }))).error
+      ).toMatch(/^The end must be/)
+      expect(rpc).not.toHaveBeenCalled()
+    }
+  )
+
   it('lets only the owner approve, add a product or save an offer', async () => {
     for (const role of ['staff', 'manager', 'admin']) {
       auth.requireRequestContext.mockResolvedValue({

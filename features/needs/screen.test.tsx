@@ -51,20 +51,41 @@ describe('What GROS needs (ONB-203)', () => {
     expect(left[1]).toHaveTextContent('Logo, light and dark')
   })
 
-  it('lists all 16 in their groups, each with its state in words and its backup', () => {
-    const { container } = show({
+  it('lists all 16 once: what is left with its backup, the rest below', () => {
+    show({
       storeLine: { installed: false, lastSeenAt: null, popupId: 'pop1' },
       photos: { clean: 0, waiting: 2, failed: 0 },
       rivals: { following: 0 }
     })
-    expect(container.querySelectorAll('details')).toHaveLength(needKeys.length)
+    expect(within(screen.getByRole('main')).getAllByRole('img')).toHaveLength(
+      needKeys.length
+    )
     expect(screen.getAllByRole('img', { name: 'Ready' })).toHaveLength(13)
-    expect(within(card('Store')).getByText('Needs you')).toBeInTheDocument()
-    expect(within(card('Brand')).getByText('Checking')).toBeInTheDocument()
-    expect(
-      within(card('Understanding')).getByText('Stand-in')
-    ).toBeInTheDocument()
-    expect(card('Store')).toHaveTextContent('Without it: popups wait')
+    const left = within(card('Left for you'))
+    expect(left.getAllByRole('listitem').map((l) => l.textContent)).toEqual([
+      expect.stringContaining('Until then: popups wait'),
+      expect.stringMatching(/^Rivals/)
+    ])
+    const rest = within(card('Taken care of'))
+    expect(rest.getAllByRole('listitem')).toHaveLength(14)
+    expect(rest.getByRole('img', { name: 'Checking' })).toBeInTheDocument()
+    // A ready one can still be changed.
+    expect(rest.getByRole('link', { name: 'Brand colors' })).toHaveAttribute(
+      'href',
+      '/brand?tab=look#colors'
+    )
+  })
+
+  it('stays a part of Brand', () => {
+    show()
+    const tabs = within(
+      screen.getByRole('navigation', { name: 'Brand sections' })
+    )
+    expect(tabs.getByRole('link', { name: 'What GROS needs' })).toHaveAttribute(
+      'aria-current',
+      'page'
+    )
+    expect(tabs.getByRole('link', { name: 'Look' })).toBeVisible()
   })
 
   it('says in one line that nothing is left', () => {
@@ -123,6 +144,7 @@ describe('What GROS needs (ONB-203)', () => {
     show({ claude: { state: 'none' } }, 'staff')
     expect(screen.queryByRole('button', { name: 'Check now' })).toBeNull()
     expect(within(card('Left for you')).queryByRole('link')).toBeNull()
+    expect(within(card('Taken care of')).queryByRole('link')).toBeNull()
     expect(card('Left for you')).toHaveTextContent(
       'The workspace owner can fix this'
     )
@@ -145,7 +167,9 @@ describe('What GROS needs (ONB-203)', () => {
     })
     expect(card('Left for you')).toHaveTextContent('Nothing left for you')
     expect(within(card('Left for you')).queryByRole('link')).toBeNull()
-    // Never hidden: each still shows as a stand-in in the full list.
-    expect(screen.getAllByText('Stand-in')).toHaveLength(2)
+    // Never hidden: each still shows below, as missing.
+    expect(
+      within(card('Taken care of')).getAllByRole('img', { name: 'Missing' })
+    ).toHaveLength(2)
   })
 })

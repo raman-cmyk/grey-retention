@@ -64,12 +64,23 @@ const memoryMs = 10 * 60_000
 const holesMs = 2 * 60_000
 /** Klaviyo allows few of these a second; more flows than this wait. */
 export const maxFlows = 40
+/** 50 flows a page: only a store with more than 500 has a cut list. */
+const maxListPages = 10
 const together = 3
 const budgetMs = 25_000
 
 function problem(error: unknown): ReadProblem {
   const kind = error instanceof KlaviyoError ? error.kind : 'unknown'
-  logger.warn('journey.read_failed', { kind })
+  logger.warn('journey.read_failed', {
+    kind,
+    ...(error instanceof KlaviyoError
+      ? {
+          endpoint: error.details.endpoint,
+          status: error.details.status,
+          code: error.details.code
+        }
+      : {})
+  })
   switch (kind) {
     case 'bad_key':
       return { state: 'reconnect' }
@@ -215,7 +226,7 @@ export async function readJourney(
   const until = Date.now() + budgetMs
   const more = () => Date.now() < until
   const [listed, metrics] = await Promise.all([
-    patient(() => readFlows(client, more), until),
+    patient(() => readFlows(client, more, maxListPages), until),
     patient(() => source.metrics(more), until)
   ])
   const ordered = [...listed.records].sort(
@@ -296,6 +307,16 @@ const memory = new Map<
 >()
 /** For tests. */
 export const forgetJourneys = () => memory.clear()
+
+/**
+ * GROS just turned a flow of this store on or off: what was read before is
+ * no longer true. The numbers and event names did not change.
+ */
+export function forgetFlows(tenantId: string) {
+  for (const key of memory.keys())
+    if (key.startsWith(`${tenantId}:`) && /:(journey|flow:[^:]+)$/.test(key))
+      memory.delete(key)
+}
 
 /** One read per key at a time; its answer is kept for `keepMs`, a failure never. */
 function remember<T>(
@@ -483,11 +504,20 @@ export async function liveView(
       `${store}:totals:${orders.id}:${range}`,
       () =>
         patient(() => readFlowTotals(opened.client, orders.id, range), until),
-      (read) => (read.complete ? totalsMs : memoryMs)
+      (read) => (read.complete && !read.unknown.size ? totalsMs : memoryMs)
     )
-    return totals.complete
-      ? ready(liveFlows(journey, totals.flows))
-      : ready(bare, 'No numbers right now. Klaviyo did not give all of them.')
+    if (!totals.complete)
+      return ready(
+        bare,
+        'No numbers right now. Klaviyo did not give all of them.'
+      )
+    const live = liveFlows(journey, totals.flows, totals.unknown)
+    return ready(
+      live,
+      live.total
+        ? null
+        : 'Klaviyo did not give every number, so there is no total right now.'
+    )
   } catch (error) {
     const why = problem(error)
     if (why.state !== 'unavailable') return why

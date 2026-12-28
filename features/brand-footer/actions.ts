@@ -69,7 +69,7 @@ export async function saveBrandFooter(
   })
   if (saved.error) return { error: failed }
   revalidatePath('/setup')
-  revalidatePath('/brand/assets')
+  revalidatePath('/brand')
   if (form.get('from') === 'setup') redirect('/setup' as Route)
   return { message: 'Saved. New emails use this footer.' }
 }

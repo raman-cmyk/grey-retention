@@ -16,7 +16,8 @@ import { logger } from '@/lib/logger'
 import {
   emailsPerRead,
   readEmailAngles,
-  type EmailToRead
+  type EmailToRead,
+  type KnownAngle
 } from './email-reader'
 import { emailWords } from './email-words'
 import { angleDb, type SentRow } from './store'
@@ -94,6 +95,37 @@ async function unread(db: Db, tenantId: string, limit: number) {
     | 'channel'
     | 'angle_tries'
   >[]
+}
+
+/**
+ * The angles the reader may use again: what the owner decided on, what his
+ * ads use, and the suggestions an email uses. One that nothing uses any more
+ * would only pull new emails to it.
+ */
+async function knownAngles(db: Db, tenantId: string): Promise<KnownAngle[]> {
+  const m = angleDb(db)
+  const found = await m
+    .from('brand_angles')
+    .select('id,words,state,ad_source')
+    .eq('tenant_id', tenantId)
+    .order('created_at')
+    .order('id')
+    .limit(100)
+  if (found.error) throw found.error
+  const open = found.data.filter((a) => a.state === 'suggested' && !a.ad_source)
+  if (!open.length) return found.data
+  const used = await m
+    .from('klaviyo_campaigns')
+    .select('angle_id')
+    .eq('tenant_id', tenantId)
+    .eq('status', 'sent')
+    .in(
+      'angle_id',
+      open.map((a) => a.id)
+    )
+  if (used.error) throw used.error
+  const inUse = new Set(used.data.map((e) => e.angle_id))
+  return found.data.filter((a) => !open.includes(a) || inUse.has(a.id))
 }
 
 /** Whether Klaviyo answers at all: tells an outage from one bad email. */
@@ -281,14 +313,7 @@ export async function readTenantAngles(
       const rows = open
         .filter((r) => r.angle_tries === tries)
         .slice(0, batchFor(tries))
-      const known = await m
-        .from('brand_angles')
-        .select('id,words')
-        .eq('tenant_id', tenantId)
-        .order('created_at')
-        .order('id')
-        .limit(100)
-      if (known.error) throw known.error
+      const known = await knownAngles(db, tenantId)
       const { emails: batch, broken } = await withWords(
         source.client,
         rows,
@@ -299,7 +324,7 @@ export async function readTenantAngles(
       if (!batch.length) continue
       const read = await readEmailAngles(
         brand.data?.brand_name ?? '',
-        known.data,
+        known,
         batch,
         ask,
         `email-angles:${tenantId}`

@@ -13,7 +13,7 @@ import {
 } from './words'
 
 /** The past email reader's prompt version (ANGLE-001). */
-export const emailAngleReaderVersion = 'email-angles-v1'
+export const emailAngleReaderVersion = 'email-angles-v2'
 
 /** The most emails one call reads. */
 export const emailsPerRead = 20
@@ -56,6 +56,16 @@ const line = z
   .transform((value) => value ?? null)
 
 export const emailReaderOutput = z.object({
+  /**
+   * Each email's own reason, written before any angle is made, so emails
+   * are not pressed into the first angle that comes up. Only for the log.
+   */
+  reasons: rows(
+    z.object({ ref: z.string().min(1).max(20), reason: line }),
+    emailsPerRead
+  )
+    .optional()
+    .catch(undefined),
   newAngles: rows(
     z.object({
       ref: z.string().min(1).max(20),
@@ -91,9 +101,10 @@ export const emailAngleReader: AgentDefinition<
   purpose: 'review',
   instructions: [
     "You read a store's sent emails and give each email its one angle.",
-    'An angle is the reason to buy, as one short plain sentence of 3 to 12 words, for example "One pan replaces five pots".',
-    'A discount, a holiday, low stock, a launch by itself or a joke is not an angle. Put the discount or gift in offer and the holiday or season in holiday, in a few words, and still look for the reason to buy behind it. When an email gives no reason to buy, its angle is null. Never guess one.',
-    'Use an angle from knownAngles by its ref when the reason is the same, even in other words. Only when none fits, add one to newAngles with a new ref (N1, N2) and use that ref. A brand has few angles, about six in all: group the emails, do not write one per email.',
+    'An angle is the reason to buy, as one short plain sentence of 3 to 12 words, for example "One pan replaces five pots". It holds one reason, never two joined: what a product is made of and what it replaces are two angles.',
+    'A discount, a holiday, low stock, a launch by itself or a joke is not an angle. Put the discount or gift in offer and the holiday in holiday, in a few words, and still look for the reason to buy behind it. A holiday is a named day such as Christmas or Black Friday, never a season or the weather. When an email gives no reason to buy, its angle is null. Never guess one.',
+    'Work in this order. First reasons: read each email by itself and write the one reason to buy it is built on, from its subject and what it says first, or null. A store repeats the same product lines in many emails: such a line is the reason only of an email that is about it. An email built on what customers say rests on their reviews, one told by the founder about why or how it is made on that story.',
+    'Then newAngles: bring together only the emails whose reason is the same. Use an angle from knownAngles by its ref when it is that same one reason, even in other words. When none is, add one to newAngles with a new ref (N1, N2) and use that ref. Most brands use three to eight angles, so do not write one per email, and never put an email under an angle that is not its reason.',
     'restsOn: ingredients (what it is made of), replaces (it does the job of other products), reviews (what customers say), founder (the story behind it), other.',
     'onlyFor: who the angle is for when it only fits some customers, for example "runners"; null when it fits everyone.',
     'Make no medical claims: never write that a product treats, heals or cures anything and never name a disease or a skin condition, even when the email does.',
@@ -106,6 +117,19 @@ export const emailAngleReader: AgentDefinition<
     definition: {
       type: 'object',
       properties: {
+        reasons: {
+          type: 'array',
+          maxItems: emailsPerRead,
+          items: {
+            type: 'object',
+            properties: {
+              ref: { type: 'string' },
+              reason: { type: ['string', 'null'] }
+            },
+            required: ['ref', 'reason'],
+            additionalProperties: false
+          }
+        },
         newAngles: {
           type: 'array',
           maxItems: emailsPerRead,
@@ -137,7 +161,7 @@ export const emailAngleReader: AgentDefinition<
           }
         }
       },
-      required: ['newAngles', 'emails'],
+      required: ['reasons', 'newAngles', 'emails'],
       additionalProperties: false
     }
   },
