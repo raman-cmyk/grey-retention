@@ -133,15 +133,15 @@ describe('coverage', () => {
       label: 'Connect Klaviyo'
     })
     expect(i.positioning!.fix).toEqual({
-      href: '/brand#identity',
+      href: '/brand/about#identity',
       label: 'Edit'
     })
     expect(i.voice!.fix).toEqual({
-      href: '/brand#tone',
+      href: '/brand/voice#tone',
       label: 'Edit'
     })
     expect(i.site!.fix).toEqual({
-      href: '/brand#identity',
+      href: '/brand/about#identity',
       label: 'Edit'
     })
   })
@@ -275,7 +275,7 @@ describe('design preferences (BDI-003)', () => {
       }).design_preferences
     ).toMatchObject({
       state: 'missing',
-      fix: { href: '/brand#look', label: 'Choose' }
+      fix: { href: '/brand/look', label: 'Choose' }
     })
     expect(items({ ...empty, design: null }).design_preferences).toMatchObject({
       state: 'missing',
@@ -291,7 +291,7 @@ describe('brand guidelines file (BDI-004)', () => {
       label: 'Brand guidelines file',
       state: 'partial',
       detail: '1 file uploaded: GROS does not read it yet',
-      fix: { href: '/brand#look', label: 'Upload' }
+      fix: { href: '/brand/look', label: 'Upload' }
     })
     expect(
       items({ ...empty, guidelines: { files: 2 } }).guidelines?.detail
@@ -302,7 +302,7 @@ describe('brand guidelines file (BDI-004)', () => {
       state: 'missing',
       detail:
         'Not uploaded yet: add the PDF your designer made, if you have one',
-      fix: { href: '/brand#look', label: 'Upload' }
+      fix: { href: '/brand/look', label: 'Upload' }
     })
     expect(items({ ...empty, guidelines: null }).guidelines).toMatchObject({
       state: 'missing',
