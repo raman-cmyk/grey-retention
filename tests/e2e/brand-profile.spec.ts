@@ -11,6 +11,8 @@ const card = (page: Page, title: string) =>
 test('UIR-005 owner edits, approves, locks and redoes the Brand profile', async ({
   page
 }) => {
+  // About twenty pages in one go: longer than 30 seconds on a slow machine.
+  test.setTimeout(90_000)
   // A fresh workspace: brand changes reset campaigns, so never touch the
   // shared accounts here.
   await newOwner(page, { prefix: 'brand', name: 'Brand profile studio' })

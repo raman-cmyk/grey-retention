@@ -8,6 +8,8 @@ const mocks = vi.hoisted(() => ({
   service: vi.fn(),
   journey: vi.fn(),
   looks: vi.fn(),
+  open: vi.fn(),
+  pack: vi.fn(),
   live: vi.fn(),
   save: vi.fn(),
   turn: vi.fn(),
@@ -29,8 +31,10 @@ vi.mock('next/navigation', () => ({
 }))
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }))
 vi.mock('@/features/admin-email-catalog/references', () => ({
-  readCatalogLooks: mocks.looks
+  readCatalogLooks: mocks.looks,
+  catalogOpen: mocks.open
 }))
+vi.mock('./pack-store', () => ({ chosenPack: mocks.pack }))
 vi.mock('@/features/popups/lists', () => ({ liveKlaviyoClient: mocks.live }))
 vi.mock('./save', async (original) => ({
   ...(await original<typeof import('./save')>()),
@@ -134,6 +138,8 @@ beforeEach(() => {
   vi.stubEnv('AUTH_MODE', 'supabase')
   mocks.context.mockResolvedValue(owner)
   mocks.service.mockReturnValue({})
+  mocks.open.mockResolvedValue(true)
+  mocks.pack.mockResolvedValue({ pack: null, designs: null, failed: false })
   mocks.looks.mockResolvedValue([
     {
       id: 'look-a',
@@ -393,6 +399,59 @@ describe('the Build click', () => {
       'browse_abandonment'
     ])
   })
+  it('lays the flow out from the store’s own design pack (PACK-001)', async () => {
+    const store = db([])
+    mocks.db.mockResolvedValue(store)
+    mocks.journey.mockResolvedValue(await ready())
+    const email = (id: string, emailType: string) => ({
+      id,
+      emailType,
+      role: 'single',
+      quality: 3
+    })
+    mocks.pack.mockResolvedValue({
+      pack: null,
+      designs: {
+        emails: [email('sale', 'sale'), email('cart', 'abandoned_cart')]
+      },
+      failed: false
+    })
+    await expect(click({ kind: 'cart', request })).rejects.toThrow('redirect:')
+    expect(mocks.looks).not.toHaveBeenCalled()
+    expect(store.rpc).toHaveBeenCalledWith(
+      'begin_journey_flow',
+      expect.objectContaining({
+        steps: [
+          { reference: 'cart', waitHours: 1 },
+          { reference: 'sale', waitHours: 24 }
+        ]
+      })
+    )
+    // Without a real brand every design job would fail later.
+    store.rpc.mockClear()
+    mocks.open.mockResolvedValue(false)
+    expect((await click({ kind: 'cart', request })).error).toMatch(
+      /does not know your brand yet/
+    )
+    expect(store.rpc).not.toHaveBeenCalledWith(
+      'begin_journey_flow',
+      expect.anything()
+    )
+    mocks.open.mockResolvedValue(true)
+    // Never another look than the one the owner chose.
+    mocks.pack.mockResolvedValue({ pack: null, designs: null, failed: true })
+    expect((await click({ kind: 'cart', request })).error).toMatch(
+      /could not read your design pack/
+    )
+    mocks.pack.mockResolvedValue({
+      pack: null,
+      designs: { emails: [] },
+      failed: false
+    })
+    expect((await click({ kind: 'cart', request })).error).toMatch(
+      /has no emails right now/
+    )
+  })
   it('makes a flow of another kind beside the one there is (FLOW-108)', async () => {
     const store = db([row()])
     mocks.db.mockResolvedValue(store)
@@ -415,6 +474,23 @@ describe('the Build click', () => {
       'You already have this flow in Klaviyo.'
     )
     expect((await click({ kind: 'welcome', request }))?.error).toBeTruthy()
+  })
+  it('builds no reminder that would not stop for people who buy (FLOW-110)', async () => {
+    const store = db()
+    mocks.db.mockResolvedValue(store)
+    const view = await ready()
+    mocks.journey.mockResolvedValue({
+      ...view,
+      journey: {
+        ...view.journey,
+        signals: [{ key: 'order', state: 'missing', last: null }]
+      }
+    })
+    expect((await click()).error).toContain('does not send orders to Klaviyo')
+    expect(store.rpc).not.toHaveBeenCalledWith(
+      'begin_journey_flow',
+      expect.anything()
+    )
   })
   it('opens the flow that is already being built, without making another', async () => {
     const store = db([row()])

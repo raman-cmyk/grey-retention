@@ -4,12 +4,14 @@ import {
   Building2,
   Coins,
   CreditCard,
+  GalleryHorizontalEnd,
   Inbox,
   LayoutDashboard,
   LayoutGrid,
   LayoutTemplate,
   Mail,
   LogOut,
+  Palette,
   MessageSquareCode,
   PanelTop,
   PlugZap,
@@ -89,6 +91,12 @@ export const adminNavGroups = [
         icon: Mail
       },
       {
+        key: 'design-packs',
+        label: 'Design packs',
+        href: '/admin/design-packs',
+        icon: Palette
+      },
+      {
         key: 'templates',
         label: 'Templates',
         href: '/admin/templates',
@@ -99,6 +107,12 @@ export const adminNavGroups = [
         label: 'Popups',
         href: '/admin/popups',
         icon: PanelTop
+      },
+      {
+        key: 'sequences',
+        label: 'Sequence cards',
+        href: '/admin/sequences',
+        icon: GalleryHorizontalEnd
       },
       {
         key: 'prompts',

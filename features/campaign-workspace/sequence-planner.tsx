@@ -1,6 +1,6 @@
 'use client'
 import { useContext, useState } from 'react'
-import { ArrowRight, Check, Search, X } from 'lucide-react'
+import { Check, Search, X } from 'lucide-react'
 import type { AudienceIntent } from '@/features/audiences/campaign-intent'
 import { campaignIcon } from './chat-ui'
 import { formatLabel } from './contracts'
@@ -17,7 +17,6 @@ import {
   mix,
   playbookCategories,
   playbooks,
-  searchPlaybooks,
   touchpointsFor,
   type DatedTouchpoint,
   type Intensity,
@@ -25,12 +24,20 @@ import {
   type PlaybookCategory
 } from './playbooks'
 import { sequenceBrief } from './sequence-brief'
+import { SequenceCardFace } from './sequence-card'
+import {
+  sampleBrand,
+  searchCards,
+  sequenceShelf,
+  type CardBrand,
+  type SequenceShelf
+} from './sequence-cards'
 
 type Filter = PlaybookCategory | 'popular' | 'all'
 const filters: { id: Filter; name: string }[] = [
+  { id: 'all', name: 'All' },
   { id: 'popular', name: 'Popular' },
-  ...playbookCategories,
-  { id: 'all', name: 'All' }
+  ...playbookCategories
 ]
 
 const dayLabel = (day: string, options: Intl.DateTimeFormatOptions) =>
@@ -42,89 +49,39 @@ const shortDate = (day: string) =>
   dayLabel(day, { weekday: 'short', day: 'numeric' })
 const relative = (d: number) =>
   d === 0 ? 'Day 0' : d < 0 ? `Day −${-d}` : `Day +${d}`
-const touchRange = (p: Playbook) => {
-  const low = touchpointsFor(p, 'light').length
-  const high = touchpointsFor(p, 'aggressive').length
-  return low === high ? `${low} touchpoints` : `${low} to ${high} touchpoints`
-}
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 
-/** Search, category tabs and the grid of sequences. Scales to any length. */
+/**
+ * The sequence cards: the first four with a search and See all, or every one
+ * with its category tabs (SEQ-CARDS: the same cards as on Campaigns).
+ */
 export function PlaybookPicker({
   onPick,
   selected,
   label = 'Sequences',
-  compact = false
+  compact = false,
+  cards,
+  brand
 }: {
   onPick: (playbook: Playbook) => void
   selected?: string
   label?: string
   compact?: boolean
+  cards: SequenceShelf
+  brand: CardBrand
 }) {
   const [query, setQuery] = useState('')
-  const [filter, setFilter] = useState<Filter>('popular')
+  const [filter, setFilter] = useState<Filter>('all')
   const [browse, setBrowse] = useState(!compact)
-  const featured = [
-    ['product-drop', 'Product drop'],
-    ['restock', 'Restock'],
-    ['sale-event', 'Sale'],
-    ['win-back', 'We miss you']
-  ] as const
-  const results = searchPlaybooks(query, filter)
-  if (!browse) {
-    return (
-      <div className="sequence-featured">
-        <div className="sequence-featured-controls">
-          <label className="sequence-search">
-            <Search size={18} aria-hidden="true" />
-            <input
-              type="search"
-              aria-label="Search sequences"
-              placeholder="Search sequences"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-            />
-          </label>
-          <button
-            className="campaign-shelf-link"
-            type="button"
-            onClick={() => setBrowse(true)}
-          >
-            See all <ArrowRight size={16} />
-          </button>
-        </div>
-        {query.trim() && results.length === 0 ? (
-          <p className="sequence-empty">No matching sequences.</p>
-        ) : null}
-        <div className="sequence-featured-grid" aria-label={label}>
-          {(query.trim()
-            ? results.map(({ id, name }) => [id, name] as const)
-            : featured
-          ).map(([id, title]) => {
-            const playbook = findPlaybook(id)
-            if (!playbook) return null
-            return (
-              <button
-                key={id}
-                type="button"
-                className="campaign-sequence-tile"
-                aria-pressed={id === selected}
-                onClick={() => onPick(playbook)}
-              >
-                <strong>{title}</strong>
-                <span className="campaign-sequence-track" aria-hidden="true">
-                  {touchpointsFor(playbook, 'balanced').map((entry, index) => {
-                    const Icon = campaignIcon[entry.channel]
-                    return <Icon size={14} key={index} />
-                  })}
-                </span>
-              </button>
-            )
-          })}
-        </div>
-      </div>
-    )
-  }
+  // A sequence opened from a search stands first, so its card is in view.
+  const [opened] = useState(() =>
+    cards.first.some((c) => c.id === selected)
+      ? undefined
+      : cards.cards.find((c) => c.id === selected)
+  )
+  const first = opened ? [opened, ...cards.first.slice(0, -1)] : cards.first
+  const results =
+    query.trim() || browse ? searchCards(cards.cards, query, filter) : first
   return (
     <div className="sequence-picker">
       <div className="sequence-picker-controls">
@@ -133,42 +90,64 @@ export function PlaybookPicker({
           <input
             type="search"
             value={query}
-            placeholder={`Search ${playbooks.length} sequences`}
+            placeholder="Search sequences"
             aria-label="Search sequences"
             onChange={(e) => setQuery(e.target.value)}
           />
         </label>
-        <div className="sequence-tabs" role="group" aria-label="Sequence type">
-          {filters.map((f) => (
-            <button
-              type="button"
-              key={f.id}
-              aria-pressed={!query && filter === f.id}
-              onClick={() => {
-                setQuery('')
-                setFilter(f.id)
-              }}
-            >
-              {f.name}
-            </button>
-          ))}
-        </div>
-      </div>
-      {results.length ? (
-        <ul className="sequence-grid" aria-label={label}>
-          {results.map((p) => (
-            <li key={p.id}>
+        {browse ? (
+          <div
+            className="sequence-tabs"
+            role="group"
+            aria-label="Sequence type"
+          >
+            {filters.map((f) => (
               <button
                 type="button"
-                aria-pressed={selected ? selected === p.id : undefined}
-                onClick={() => onPick(p)}
+                key={f.id}
+                aria-pressed={!query && filter === f.id}
+                onClick={() => {
+                  setQuery('')
+                  setFilter(f.id)
+                }}
               >
-                <span className="sequence-card-title">
-                  {p.name}
-                  <ArrowRight size={18} aria-hidden="true" />
-                </span>
-                <span className="sequence-card-summary">{p.summary}</span>
-                <span className="sequence-card-meta">{touchRange(p)}</span>
+                {f.name}
+              </button>
+            ))}
+          </div>
+        ) : (
+          <button
+            className="campaign-shelf-link"
+            type="button"
+            onClick={() => setBrowse(true)}
+          >
+            See all {cards.cards.length}
+          </button>
+        )}
+      </div>
+      {results.length ? (
+        <ul className="sequence-cards" aria-label={label}>
+          {results.map((card, index) => (
+            <li key={card.id}>
+              <button
+                type="button"
+                className="sequence-card"
+                data-theme={card.theme}
+                aria-label={card.name}
+                aria-describedby={`sequence-size-${card.id}`}
+                aria-pressed={selected ? selected === card.id : undefined}
+                onClick={() => {
+                  const playbook = findPlaybook(card.id)
+                  if (playbook) onPick(playbook)
+                }}
+              >
+                <SequenceCardFace
+                  card={card}
+                  brand={brand}
+                  start={index}
+                  metaId={`sequence-size-${card.id}`}
+                  chosen={selected === card.id}
+                />
               </button>
             </li>
           ))}
@@ -211,8 +190,15 @@ export function SequencePlanner({
   holidays,
   audience,
   onSetup,
-  onClose
+  onClose,
+  cards = sequenceShelf(),
+  brand = sampleBrand,
+  showAll = false
 }: {
+  cards?: SequenceShelf
+  brand?: CardBrand
+  /** Opened from See all: every card at once, not the first four. */
+  showAll?: boolean
   purpose?: string
   date: string
   today: string
@@ -223,7 +209,10 @@ export function SequencePlanner({
   onClose?: () => void
 }) {
   const reply = useContext(CampaignReplyContext)
-  const initial = findPlaybook(purpose)
+  const visible = (id?: string) => cards.cards.some((c) => c.id === id)
+  const asked = findPlaybook(purpose)
+  // A sequence hidden by the admin is never picked for the owner.
+  const initial = visible(asked?.id) ? asked : findPlaybook(cards.first[0]?.id)
   const [playbook, setPlaybook] = useState<Playbook>(initial ?? playbooks[0])
   const [step, setStep] = useState<Step>('sequence')
   const [intensity, setIntensity] = useState<Intensity>('balanced')
@@ -375,7 +364,9 @@ export function SequencePlanner({
             <>
               <h3 className="sequence-title">Pick a sequence</h3>
               <PlaybookPicker
-                compact
+                compact={!showAll}
+                cards={cards}
+                brand={brand}
                 selected={playbook.id}
                 onPick={choosePlaybook}
                 label="Choose a sequence"
@@ -632,7 +623,8 @@ export function SequencePlanner({
           <p>
             <strong>
               {product ? `${product} · ` : ''}
-              {playbook.name}
+              {cards.cards.find((c) => c.id === playbook.id)?.name ??
+                playbook.name}
             </strong>
           </p>
           <p>
