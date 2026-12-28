@@ -565,7 +565,8 @@ export async function saveFlowToKlaviyo(input: {
       }
       await note({ event: { metric: start.id } })
     }
-    if (start && !progress.fields) {
+    // An email about the brand has no part to fill in from the event.
+    if (start && recipe.reader.product !== null && !progress.fields) {
       fits()
       const events = await readEvents(
         client,
@@ -695,7 +696,7 @@ export async function saveFlowToKlaviyo(input: {
           stopMetricIds: stops,
           recentStops: { metricIds: recent, days: recipe.recentStops.days },
           // A welcome is sent to a person once.
-          reentryDays: list ? null : reentryDays,
+          reentryDays: list ? null : recipe.everyTime ? 0 : reentryDays,
           smartSending: input.smartSending ?? true,
           emails: flow.emails.map((e, i) => ({
             afterHours: e.waitHours,
@@ -733,10 +734,15 @@ export async function saveFlowToKlaviyo(input: {
       words: list
         ? `${startsFrom(list)}${recent.length ? '' : ' Your store sends no orders to Klaviyo, so people who order get it too.'}`
         : [
-            product
+            product || recipe.reader.product === null
               ? ''
               : 'The event your store sends does not carry every product detail GROS knows, so some parts use the version without them.',
-            ...extra.flatMap((e) => (e.ids.length ? [] : [e.missing]))
+            ...extra.flatMap((e) => (e.ids.length ? [] : [e.missing])),
+            // It stops on an order from any place, so one order that comes in
+            // twice takes the reader out at once.
+            recipe.everyTime && starts.length > 1
+              ? `Your Klaviyo gets orders from ${starts.length} places. This flow starts with an order from one of them and stops on an order from any. If the same order comes in from two of them, nobody gets these emails.`
+              : ''
           ]
             .filter(Boolean)
             .join(' ')

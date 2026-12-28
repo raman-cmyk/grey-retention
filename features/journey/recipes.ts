@@ -10,13 +10,19 @@ import { packKeys } from './packs'
  * that starts the flow (cart-block.ts, cart-fields.ts). FLOW-109: one that
  * starts from a list knows no product, so its emails are about the brand.
  * FLOW-110: one that starts with an order shows what the reader bought.
+ * FLOW-111: Win back and Last try start with an order too, and write only
+ * when no other order came: about the brand, months later.
  */
+/** A wait GROS may use, in hours: 210 days. */
+export const longestWait = 5040
 export const flowKinds = [
   'cart',
   'checkout',
   'browse',
   'welcome',
-  'order'
+  'order',
+  'winback',
+  'lasttry'
 ] as const
 export type FlowKind = (typeof flowKinds)[number]
 
@@ -31,6 +37,37 @@ type Step = {
   /** How many of the store's products it may show; one when not said. */
   products?: number
 }
+
+/** For a customer who stayed away: what GROS cannot promise or know. */
+const awayAvoid =
+  'Never mention a code, a discount or a gift. Never name or guess what they bought, or say this was their first order. Never say this is the last email or that they will be taken off the list: the store keeps writing. Never call a product new or back in stock unless an approved fact says so.'
+const awayUntrue = new RegExp(
+  [
+    // A question about it says nothing: "Not sure about your first order?"
+    'your first (?:order|purchase)\\b(?![^.!?\\n]*\\?)',
+    // A code or a gift GROS does not know of; a gift guide is fine.
+    'your (?:(?:exclusive|special|welcome back|comeback|promo|discount|coupon) )*(?:code|discount|coupon)\\b',
+    '(?:a|an) (?:(?:exclusive|special|little|promo|discount|coupon) )*(?:code|discount|coupon) (?:for you|inside)\\b',
+    'use (?:the |this |my )?code\\b',
+    'welcome back (?:offer|code|discount|gift)\\b',
+    "(?:claim|open|unwrap|here(?:[’']s| is)) your (?:free )?gift\\b(?! (?:guide|list|card|box|set|wrap|bag|idea|finder)s?\\b)",
+    'your (?:free )?gift (?:is|awaits|inside)\\b',
+    // A goodbye: the store keeps writing.
+    "(?:(?:this|it) (?:is|will be)|(?:it|here|this)[’']s|this[’']ll be) the (?:very )?(?:last|final) (?:e-?mail|message|note)\\b(?! (?:bag|book|board|card|pad)s?\\b)",
+    '(?:our|my|one) (?:very )?(?:last|final) (?:e-?mail|message)\\b(?! (?:bag|book|board|card|pad)s?\\b)',
+    'good-?bye\\b(?! to\\b)',
+    '(?:remove|removing|take|taking|drop|dropping) (?:you|your (?:name|address|e-?mail)) (?:from|off) (?:our|the|this|my) (?:(?:e-?mail|mailing) )?(?:list|e-?mails)\\b',
+    '(?:be|being|been|get) (?:removed|taken|dropped) (?:from|off) (?:our|the|this|my) (?:(?:e-?mail|mailing) )?(?:list|e-?mails)\\b',
+    'stop (?:e-?mailing|writing to|sending) you\\b',
+    'stop sending e-?mails\\b',
+    "(?:we|i)(?: will|[’']ll) (?:stop (?:e-?mailing|writing)|(?:no longer|not|never) (?:e-?mail|write to) you)\\b",
+    'no longer hear from us\\b',
+    "(?:won[’']t|will not|will never) (?:e-?mail|write to|hear from) (?:you|us) (?:again|any ?more)\\b"
+  ]
+    .map((words) => `\\b(?:${words})`)
+    .join('|'),
+  'i'
+)
 
 export const recipes: Record<
   FlowKind,
@@ -54,6 +91,12 @@ export const recipes: Record<
      */
     recentStops: { signals: SignalKey[]; days: number }
     stopWords: string
+    /**
+     * Every start counts, also right after the one before. Only for a flow
+     * that stops on the event that starts it: a second order takes the
+     * reader out, so it has to begin the wait again. Not set: after 30 days.
+     */
+    everyTime?: true
     /** Library email types whose layout suits this flow, best first. */
     emailTypes: string[]
     /** What Claude is told about the reader of this flow's emails. */
@@ -297,6 +340,82 @@ export const recipes: Record<
         look: { role: ['final_touch', 'follow_up', 'single'] }
       }
     ]
+  },
+  winback: {
+    slot: 'winBack',
+    name: 'Win back',
+    starts: 'order',
+    startWords: 'someone places an order',
+    stops: ['order'],
+    recentStops: { signals: [], days: 1 },
+    stopWords: 'they order again',
+    everyTime: true,
+    emailTypes: ['winback', 'story', 'social_proof', 'education'],
+    reader: {
+      product: null,
+      did: 'They ordered from this store about three months ago and have not ordered since. GROS does not know here what they bought or how many times they ordered before.',
+      link: 'the store',
+      say: ['good to see you again', 'since your last order', 'welcome back'],
+      avoid: awayAvoid,
+      untrue: awayUntrue
+    },
+    steps: [
+      {
+        waitHours: 90 * 24,
+        title: 'Good to see you again',
+        goal: 'Bring back a customer who has not ordered for a while.',
+        angle:
+          'Say in one warm line that it has been a while. Then show the few products given for this email and say plainly who or what each one is for, using approved facts and customer words. Make it easy to look around again. No discount, no pressure and no guilt.',
+        look: { role: ['first_touch', 'single'] },
+        products: 3
+      },
+      {
+        waitHours: 97 * 24,
+        title: 'Why people come back',
+        goal: 'Remind the reader why they chose this store.',
+        angle:
+          'Say what makes this brand worth coming back to, using only facts and customer words approved for this brand. One reason, told well, and one way back to the store. Do not repeat the email before it and offer no discount.',
+        look: { role: ['final_touch', 'follow_up', 'single'] }
+      }
+    ]
+  },
+  lasttry: {
+    slot: 'lost',
+    name: 'Last try',
+    starts: 'order',
+    startWords: 'someone places an order',
+    stops: ['order'],
+    recentStops: { signals: [], days: 1 },
+    stopWords: 'they order again',
+    everyTime: true,
+    emailTypes: ['winback', 'story', 'social_proof', 'education'],
+    reader: {
+      product: null,
+      did: 'They ordered from this store about six months ago and have not ordered since. GROS does not know here what they bought, how many times they ordered before or why they stayed away.',
+      link: 'the store',
+      say: ['it has been a while', 'since your last order', 'welcome back'],
+      avoid: awayAvoid,
+      untrue: awayUntrue
+    },
+    steps: [
+      {
+        waitHours: 180 * 24,
+        title: 'It has been a while',
+        goal: 'Open the door again for a customer who stayed away for months.',
+        angle:
+          'Short and personal, like a note from the store. Say it has been a while, say plainly how to get help if something was not right, using only approved facts, and offer one way back. Do not ask for an answer the store cannot handle, and do not blame the reader.',
+        look: { role: ['first_touch', 'single'] }
+      },
+      {
+        waitHours: 194 * 24,
+        title: 'One good reason to come back',
+        goal: 'Give the reader one strong reason to look again.',
+        angle:
+          'Show the few products given for this email with the strongest approved fact or customer words for each. Make choosing easy and leave prices out. No discount, no deadline and no goodbye.',
+        look: { role: ['final_touch', 'follow_up', 'single'] },
+        products: 3
+      }
+    ]
   }
 }
 
@@ -306,7 +425,7 @@ export const flowStepSchema = z.object({
   kind: z.enum(flowKinds),
   position: z.int().min(1).max(6),
   of: z.int().min(1).max(6),
-  waitHours: z.int().min(0).max(2160),
+  waitHours: z.int().min(0).max(longestWait),
   /** The look the flow was built with (FLOW-105); none for older flows. */
   pack: z.enum(packKeys).nullish().catch(null)
 })

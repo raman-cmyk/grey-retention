@@ -166,6 +166,35 @@ describe('the journey flow GROS makes in Klaviyo (FLOW-103)', () => {
     })
   })
 
+  it('waits after an order and stops on the next one (FLOW-111)', () => {
+    const away = {
+      ...input,
+      start: { type: 'metric' as const, id: 'MtrOrd' },
+      stopMetricIds: ['MtrOrd'],
+      reentryDays: 0,
+      emails: [
+        { ...input.emails[0]!, afterHours: 4320 },
+        { ...input.emails[1]!, afterHours: 4656 }
+      ]
+    }
+    const { definition } = journeyFlowBody(away).data.attributes
+    expect(definition.reentry_criteria).toEqual({ duration: 0, unit: 'day' })
+    expect(definition.actions[0]!.data).toEqual({ unit: 'days', value: 180 })
+    expect(definition.actions[2]!.data).toEqual({ unit: 'days', value: 14 })
+    for (const over of [
+      // A second order would end the wait and start no other.
+      { reentryDays: 30 },
+      { reentryDays: null },
+      // The first email would go to the order that starts the flow.
+      { emails: [{ ...input.emails[0]!, afterHours: 0 }] },
+      { emails: [{ ...input.emails[0]!, afterHours: 5041 }] },
+      { stopMetricIds: [], recentStops: { metricIds: ['MtrOrd'], days: 30 } }
+    ])
+      expect(() => journeyFlowBody({ ...away, ...over })).toThrow(
+        'Not a journey flow'
+      )
+  })
+
   it.each([
     ['another name', { name: 'My flow' }],
     [
@@ -186,7 +215,7 @@ describe('the journey flow GROS makes in Klaviyo (FLOW-103)', () => {
       { recentStops: { metricIds: ['MtrNew'], days: 1 } }
     ],
     ['a stop named twice', { stopMetricIds: ['MtrOrd', 'MtrOrd'] }],
-    ['no way back in', { reentryDays: 0 }],
+    ['fewer than no days', { reentryDays: -1 }],
     ['no emails', { emails: [] }],
     ['emails out of order', { emails: [input.emails[1]!, input.emails[0]!] }],
     [
