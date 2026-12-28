@@ -7650,7 +7650,7 @@ Owner request (21 Dec 2026): "make sure these are continuously flowing to GROS" 
 - Branch/worktree: `claude/project-thread-p204w2`
 - Delivered: Admin, Design packs. A super admin makes a pack, uploads emails to it (pictures or HTML) or adds them from the Email library, sets the order, and shows or hides it. An owner sees the shown packs under Flows, Design pack, opens one to see every email in full, and chooses one. Templates shows the pack's real emails instead of grey drawings (before a choice, those of the first pack), and Build lays each new flow email out from the pack's own emails. A hidden pack stays with the stores that chose it.
 - Changed contracts: see Global decisions PACK-001. The email library's upload takes an optional `pack`.
-- Migrations: `20261230160000_design_packs.sql` (renumber at merge if main has moved).
+- Migrations: `20261230180000_design_packs.sql` (renumber at merge if main has moved).
 - Tests: `supabase/tests/design_packs.test.sql`; `features/design-packs/packs.test.ts`; `packs` and `built` tests in `features/journey`; `references` tests in `features/admin-email-catalog`; browser test `tests/e2e/design-packs.spec.ts`.
 - Known issues: an uploaded email counts only once GROS has read and labelled it, which needs live AI. Flows already built keep their designs when the pack changes. No emails ship with this change; until a pack is shown, owners see the simple styles as before.
 - Next consumer: the owner uploads the first pack of 10 to 15 emails.
