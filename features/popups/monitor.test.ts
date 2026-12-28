@@ -173,7 +173,7 @@ describe('live monitoring rules (POP-AUTO-104)', () => {
       })
     ])
     expect(plan.raise[0]!.done.message).toMatch(
-      /WELCOME20 has ended or is above your limit/
+      /WELCOME20 has ended, is above your limit, or does not work in your store/
     )
     expect(plan.raise[0]!.notDone.message).toMatch(/could not pause/)
   })

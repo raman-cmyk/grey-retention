@@ -4,6 +4,9 @@ import { requireRequestContext } from '@/features/auth/application/request-conte
 import type { FormResult } from '@/components/ui/action-form'
 import { getServerEnvironment } from '@/lib/env/server'
 import { createClient } from '@/lib/supabase/server'
+import { createServiceClient } from '@/lib/supabase/service'
+import { checkCode } from '@/features/shopify/check'
+import { shopifyMode } from '@/features/shopify/mode'
 import { z } from 'zod'
 import { marginCap } from './cap'
 import { parseCode, parseExpiry, parsePercent } from './fields'
@@ -187,8 +190,43 @@ export async function addDiscountCode(
     if (error.code === '42501') return { error: editorsOnly }
     return { error: 'We could not add the code. Nothing was changed.' }
   }
+  const said = await storeSays(session.context.tenantId, code, percent)
   refresh()
-  return { message: `Added ${code}. Agents can use it in new emails.` }
+  return {
+    message: said.problem
+      ? `Added ${code}, but emails will not use it yet: ${said.problem}`
+      : `Added ${code}. Agents can use it in new emails.${
+          said.unchecked
+            ? ' Shopify did not answer about it just now. GROS asks again within the hour.'
+            : ''
+        }`
+  }
+}
+
+/**
+ * With Shopify connected, a new code is checked there at once: what is
+ * wrong with it, or that the store could not be asked.
+ */
+async function storeSays(
+  tenantId: string,
+  code: string,
+  percent: number
+): Promise<{ problem?: string; unchecked?: true }> {
+  if (shopifyMode() === 'off') return {}
+  const db = createServiceClient()
+  const said = db ? await checkCode(db, tenantId, code) : 'none'
+  if (said === 'none') return {}
+  if (said === 'failed') return { unchecked: true }
+  if (said.state === 'missing')
+    return { problem: 'Shopify has no such code. Create it there first.' }
+  if (said.state === 'ended') return { problem: 'it has ended in Shopify.' }
+  if (said.state === 'other')
+    return { problem: 'in Shopify it is not a plain percent off.' }
+  if (said.percent !== null && said.percent !== percent)
+    return { problem: `Shopify gives ${said.percent}% off, not ${percent}%.` }
+  return said.state === 'scheduled'
+    ? { problem: 'it starts later in Shopify.' }
+    : {}
 }
 
 /**

@@ -54,7 +54,7 @@ export function publishBlockers(
     out.push({
       field: 'offer',
       message:
-        'The chosen offer has ended or is above your limit. Choose another offer.'
+        'The chosen offer has ended, is above your limit, or does not work in your store. Choose another offer.'
     })
   if (content.origins.length === 0)
     out.push({

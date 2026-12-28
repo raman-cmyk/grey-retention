@@ -2,7 +2,7 @@ import { localTimeCandidates } from '@/lib/local-time'
 import 'server-only'
 import { listCatalog } from '@/features/onboarding/catalog/read'
 import { ownStoreSource } from '@/features/onboarding/store-source'
-import { SupabaseOfferSource } from '@/features/offers/source'
+import { SupabaseOfferSource, usableNow } from '@/features/offers/source'
 import { klaviyoReader } from '@/features/connections/klaviyo-reader'
 import { readAudiences } from '@/lib/providers/klaviyo/history'
 import { readKlaviyoHistory } from '@/features/onboarding/history/read'
@@ -112,7 +112,7 @@ export async function setupOptions(
     offers: (offers?.codes ?? [])
       .filter(
         (c) =>
-          !c.ended &&
+          usableNow(c) &&
           offers?.maxDiscountPercent != null &&
           c.percent <= offers.maxDiscountPercent
       )

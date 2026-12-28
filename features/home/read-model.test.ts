@@ -145,7 +145,9 @@ const offers = {
   revision: 1,
   codes: [
     { id: 'c1', code: 'FALL20', percent: 20, ended: false } as never,
-    { id: 'c2', code: 'OLD10', percent: 10, ended: true } as never
+    { id: 'c2', code: 'OLD10', percent: 10, ended: true } as never,
+    // In the store it gives another percent (SHOPIFY-ACCESS).
+    { id: 'c3', percent: 15, ended: false, problem: 'percent' } as never
   ]
 }
 

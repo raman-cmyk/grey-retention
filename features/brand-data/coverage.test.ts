@@ -115,9 +115,9 @@ describe('coverage', () => {
     )
     expect(i.who_buys!.detail).toBe('From your website and reviews')
     expect(i.photos!.detail).toBe(
-      '12 product photos and 5 lifestyle photos from your website, 40 product pictures from your Klaviyo catalog'
+      '12 product photos and 5 lifestyle photos from your website, 40 product pictures from your product catalog'
     )
-    expect(i.products!.detail).toBe('40 products from your Klaviyo catalog')
+    expect(i.products!.detail).toBe('40 products from your product catalog')
     expect(i.max_discount!.detail).toBe('25% (your limit)')
     expect(i.codes!.detail).toBe('2 active codes')
   })

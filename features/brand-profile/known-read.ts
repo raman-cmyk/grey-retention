@@ -8,6 +8,11 @@ import { readPhotoTags } from '@/features/photo-tags/store'
 import { photoCheck } from '@/features/photo-tags/tags'
 import { listCatalog } from '@/features/onboarding/catalog/read'
 import { readKlaviyoHistory } from '@/features/onboarding/history/read'
+import {
+  codeStanding,
+  standingColumns,
+  usableNow
+} from '@/features/offers/source'
 import { brandOfferInventory } from './offers'
 import { photoLibrary } from '@/features/onboarding/photo-library'
 import { emailPhotoUrl } from '@/features/onboarding/site/photos'
@@ -88,7 +93,7 @@ export async function readKnown(db: Db, tenantId: string): Promise<Known> {
       one(
         db
           .from('catalog_status')
-          .select('live,updated_at')
+          .select('live,source,updated_at')
           .eq('tenant_id', tenantId)
           .maybeSingle()
       )
@@ -216,20 +221,25 @@ export async function readKnown(db: Db, tenantId: string): Promise<Known> {
         (await one(
           db
             .from('discount_codes')
-            .select('code,percent,expires_at')
+            // The generated types do not know the store's columns yet.
+            .select(`code,${standingColumns}` as 'code,percent,expires_at')
             .eq('tenant_id', tenantId)
             .eq('status', 'active')
             .order('percent', { ascending: false })
             .limit(maxCodes)
         )) ?? []
-      const now = Date.now()
-      return rows
-        .filter((c) => !c.expires_at || Date.parse(c.expires_at) > now)
-        .map((c) => ({
-          code: c.code,
-          percent: c.percent,
-          expiresAt: c.expires_at
-        }))
+      return rows.flatMap((c) => {
+        const standing = codeStanding(c)
+        return usableNow(standing)
+          ? [
+              {
+                code: c.code,
+                percent: c.percent,
+                expiresAt: standing.expiresAt
+              }
+            ]
+          : []
+      })
     }),
     part('cut-outs', emptyCutouts, () => readCutouts(db, tenantId)),
     part('offer results', null, () => readKlaviyoHistory(db, tenantId)),
@@ -287,7 +297,13 @@ export async function readKnown(db: Db, tenantId: string): Promise<Known> {
     fonts: fonts.length
       ? fonts
       : kit.fonts.map((family) => ({ family, use: 'From your brand kit' })),
-    catalog: base.status ? { live, syncedAt: base.status.updated_at } : null,
+    catalog: base.status
+      ? {
+          live,
+          store: base.status.source === 'shopify',
+          syncedAt: base.status.updated_at
+        }
+      : null,
     products: catalog.map((p) => ({
       id: p.id,
       title: p.title,

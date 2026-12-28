@@ -4,6 +4,11 @@ import type { Database } from '@/lib/supabase/database.types'
 import { hostOf } from '@/features/brand-profile/mismatch'
 import { minConfidence } from '@/features/onboarding/brand-facts'
 import { readPages } from '@/lib/db/read-pages'
+import {
+  codeStanding,
+  standingColumns,
+  usableNow
+} from '@/features/offers/source'
 import { logger } from '@/lib/logger'
 import type { DesignView } from './design'
 import { readDesignPreferences } from './design-store'
@@ -128,7 +133,8 @@ export async function readCoverageInput(
         .maybeSingle(),
       db
         .from('discount_codes')
-        .select('expires_at')
+        // The generated types do not know the store's columns yet.
+        .select(standingColumns as 'expires_at')
         .eq('tenant_id', tenantId)
         .eq('status', 'active')
         .limit(maxCodes),
@@ -243,9 +249,8 @@ export async function readCoverageInput(
       live
     },
     maxDiscount: offers.data?.max_discount_percent ?? null,
-    codes: (codes.data ?? []).filter(
-      (c) => c.expires_at === null || Date.parse(c.expires_at) > now
-    ).length,
+    codes: (codes.data ?? []).filter((c) => usableNow(codeStanding(c, now)))
+      .length,
     topics,
     sources,
     owner: {

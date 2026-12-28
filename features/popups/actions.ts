@@ -30,6 +30,7 @@ import {
 import { parseContent, type PopupList } from './content'
 import {
   approvedCodes,
+  approvedCodesOrNull,
   readBrandInputs,
   readBrandPopup,
   storeImages,
@@ -43,6 +44,7 @@ import { ensureSignupList } from './go-live-server'
 import { freshPhotos } from './photo-now'
 import { preflight } from './preflight-server'
 import { preflightStops } from './ready'
+import { givenOffers } from './monitor'
 import { ensureStoreEmbed, readStoreEmbed } from './store-embed'
 import { welcomeSendsCode, withDelivery } from './welcome-email'
 import {
@@ -445,7 +447,8 @@ async function checkedContent(
     const other = approved.offers.find((o) => o.id === offerId)
     if (!code && !other)
       return {
-        error: 'That offer has ended or is above your limit. Choose another.'
+        error:
+          'That offer has ended, is above your limit, or does not work in your store. Choose another.'
       } as const
     // What it says always comes from the saved offer, never the browser.
     content.offer = {
@@ -705,7 +708,7 @@ export async function goLivePopup(input: {
   if (lostNewVisitorOffer(content.offer, offers))
     return {
       error:
-        'The offer you chose for new visitors has ended or is above your limit. Choose again in Brand, under Offers.'
+        'The offer you chose for new visitors has ended, is above your limit, or does not work in your store. Choose again in Brand, under Offers.'
     }
   let createList = fill.createList
   if (listId) {
@@ -1137,6 +1140,32 @@ export async function setBrandPopupStatus(
   if (!a.success || !uuid.safeParse(id).success)
     return { error: 'Reload the page and try again.' }
   const { context, db } = session
+  if (a.data === 'resume') {
+    // What it gave when it went off may no longer work (SHOPIFY-ACCESS: in
+    // the store either); the half-hourly check would only stop it later.
+    const { data, error } = await untyped(db)
+      .from('brand_popups')
+      .select('published_payload')
+      .eq('tenant_id', context.tenantId)
+      .eq('id', id)
+      .maybeSingle()
+    const given = givenOffers(
+      (data?.published_payload ?? null) as Record<string, unknown> | null
+    )
+    if (error || given.length) {
+      const approved = error
+        ? null
+        : await approvedCodesOrNull(db, context.tenantId)
+      if (!approved)
+        return { error: 'Your offers could not be read. Try again.' }
+      const ids = approvedOfferIds(approved)
+      if (given.some((g) => !ids.has(g.id)))
+        return {
+          error:
+            'Its offer has ended, is above your limit, or does not work in your store. Choose another, then go live.'
+        }
+    }
+  }
   const { error } = await untyped(db).rpc('set_brand_popup_status', {
     t: context.tenantId,
     popup: id,

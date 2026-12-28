@@ -136,7 +136,7 @@ const jobKindWords: Record<string, string> = {
   'commerce.sync': 'Read the sample catalog',
   'brand.extract': 'Read the brand kit text',
   'brand.read_site': 'Read your website',
-  'brand.read_catalog': 'Read your Klaviyo catalog',
+  'brand.read_catalog': 'Read your products',
   'brand.read_history': 'Read your past Klaviyo emails',
   'brand.read_ads': 'Read your ads',
   'brand.read_reviews': 'Read your reviews'

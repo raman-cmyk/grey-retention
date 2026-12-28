@@ -29,7 +29,8 @@ vi.mock('./actions', () => ({
   addDiscountCode: mocks.addDiscountCode,
   retireDiscountCode: mocks.retireDiscountCode
 }))
-vi.mock('./source', () => ({
+vi.mock('./source', async (original) => ({
+  ...(await original<typeof import('./source')>()),
   SupabaseOfferSource: class {
     managed = mocks.managed
   }
@@ -153,6 +154,30 @@ describe('confirming the offers (POP-OFFER-202)', () => {
     expect(mocks.rpc).not.toHaveBeenCalled()
   })
 
+  it('never gives a code the connected store does not know (SHOPIFY-ACCESS)', async () => {
+    mocks.managed.mockResolvedValue({
+      ...(await mocks.managed()),
+      codes: [
+        {
+          id: id(1),
+          code: 'TEN',
+          percent: 10,
+          expiresAt: null,
+          ended: false,
+          problem: 'missing'
+        }
+      ]
+    })
+    const { fields } = await saveOfferPlan(
+      {},
+      form({ ...base, visitor: `code:${id(1)}` })
+    )
+    expect(fields?.visitor).toBe(
+      'That code cannot be used: Not found in Shopify. Choose another.'
+    )
+    expect(mocks.rpc).not.toHaveBeenCalled()
+  })
+
   it('asks before GROS turns off a live popup above the new limit', async () => {
     mocks.live.mockResolvedValue([
       { id: id(9), name: 'Quiz', offerId: id(1), label: '10% off', groups: {} }
@@ -165,6 +190,15 @@ describe('confirming the offers (POP-OFFER-202)', () => {
     await expect(
       saveOfferPlan({}, form({ ...lower, confirmed: 'yes' }))
     ).rejects.toMatchObject({ to: '/setup' })
+    // Its code no longer works in the store: that is the reason given.
+    const managed = await mocks.managed()
+    mocks.managed.mockResolvedValue({
+      ...managed,
+      codes: [{ ...managed.codes[0], problem: 'missing' }]
+    })
+    expect((await saveOfferPlan({}, form(base))).confirm).toBe(
+      'Your live popup “Quiz” gives a code that cannot be used: Not found in Shopify. GROS will turn it off.'
+    )
   })
 
   it('is for the owner or an admin, and says a conflict plainly', async () => {

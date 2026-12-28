@@ -51,6 +51,11 @@ describe('who gets what (POP-OFFER-202)', () => {
     expect(whoGetsWhat(v, (n) => `$${n}`)[2]!.who).toBe('Cart of $80 or more')
   })
 
+  it('gives nobody a code the connected store does not let work (SHOPIFY-ACCESS)', () => {
+    const codes = [{ id: id(1), code: 'TEN', percent: 10, problem: 'missing' }]
+    expect(lines(view({}, { codes }))[0]).toEqual(['visitor', null, 'gone'])
+  })
+
   it('asks again when the new visitor’s offer ended; no offer is a choice', () => {
     expect(lines(view({ newVisitor: { kind: 'code', id: id(9) } }))[0]).toEqual(
       ['visitor', null, 'gone']

@@ -1,5 +1,6 @@
 import type { CatalogItem, StoreEvent } from '@/lib/providers/klaviyo/catalog'
 import { isNonProduct } from './non-product'
+import type { StoreProduct } from '@/lib/providers/shopify/reads'
 import type { Undo } from './returns'
 
 /**
@@ -245,6 +246,47 @@ export function fromCatalogItems(
   return [...products.values()].map((p) =>
     settled ? p : { ...p, launchedAt: null }
   )
+}
+
+/**
+ * The store's own products (SHOPIFY-ACCESS). Their ids are the ones its
+ * Klaviyo events name, so `seen` (the products of those events) says which
+ * were at full price earlier in the window. A product's launch is when it
+ * was published, unless it was made long before (an old product put back
+ * online is not new), and is known only for a store old enough to tell.
+ */
+export function fromStoreProducts(
+  products: StoreProduct[],
+  seen: RawProduct[],
+  now: number
+): RawProduct[] {
+  const onSale = new Set(
+    seen.filter((s) => s.saleSeen).map((s) => s.externalId)
+  )
+  const settled = products.some(
+    (p) => Date.parse(p.createdAt) <= now - 60 * day
+  )
+  return products.map((p) => {
+    const published = p.publishedAt ? Date.parse(p.publishedAt) : NaN
+    const made = Date.parse(p.createdAt)
+    return {
+      externalId: p.id,
+      title: p.title.trim(),
+      url: httpsOf(p.url),
+      image: imageOf(p.image),
+      price: p.price,
+      compareAt: p.compareAt,
+      saleSeen: onSale.has(p.id),
+      published: p.url !== null,
+      launchedAt: !settled
+        ? null
+        : published >= made && published - made <= 180 * day
+          ? p.publishedAt
+          : p.createdAt,
+      stock: p.stock,
+      variantCount: p.variantCount
+    }
+  })
 }
 
 type Line = {

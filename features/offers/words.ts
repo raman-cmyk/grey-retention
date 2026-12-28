@@ -13,6 +13,18 @@ export function moneyWords(amount: number, currency: string | null): string {
   }).format(amount)
 }
 
+/**
+ * SHOPIFY-ACCESS: why Shopify says this code cannot be given now; null when
+ * it can, or when no store is connected.
+ */
+export function storeProblem(code: ManagedCode): string | null {
+  if (code.problem === 'missing') return 'Not found in Shopify'
+  if (code.problem === 'ended') return 'Ended in Shopify'
+  if (code.problem === 'other') return 'Not a plain percent off in Shopify'
+  if (code.problem === 'percent') return `${code.storePercent}% off in Shopify`
+  return code.startsAt ? 'Starts later in Shopify' : null
+}
+
 /** Every offer the store has, percents first, as one list of cards. */
 export type OfferCard = {
   /** What the form sends: "code:…" or "offer:…". */
@@ -23,6 +35,8 @@ export type OfferCard = {
   code: string | null
   percent: number | null
   cost: number | null
+  /** Why the store does not let it be given now. */
+  problem: string | null
 }
 
 export function offerCards(view: {
@@ -39,7 +53,8 @@ export function offerCards(view: {
         label: `${c.percent}% off`,
         code: c.code,
         percent: c.percent,
-        cost: null
+        cost: null,
+        problem: storeProblem(c)
       })),
     ...view.offers.map((o) => ({
       value: `offer:${o.id}`,
@@ -48,7 +63,8 @@ export function offerCards(view: {
       label: o.label,
       code: o.code,
       percent: null,
-      cost: o.cost
+      cost: o.cost,
+      problem: null
     }))
   ]
 }

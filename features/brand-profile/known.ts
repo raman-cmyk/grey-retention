@@ -48,8 +48,8 @@ export type Known = {
   logo: { onLight: string | null; onDark: string | null }
   colors: string[]
   fonts: { family: string; use: string }[]
-  /** null: the Klaviyo catalog was never read. */
-  catalog: { live: boolean; syncedAt: string } | null
+  /** null: the products were never read. `store`: they came from Shopify. */
+  catalog: { live: boolean; store?: boolean; syncedAt: string } | null
   products: KnownProduct[]
   images: {
     own?: KnownImage[]
@@ -159,7 +159,7 @@ export type FactGroupKey = (typeof factGroups)[number]['key']
 
 const sourceNames: Record<string, string> = {
   site: 'Website',
-  catalog: 'Klaviyo catalog',
+  catalog: 'Product catalog',
   klaviyo_history: 'Past emails',
   ads: 'Ads',
   reviews: 'Reviews',

@@ -22,13 +22,15 @@ What it costs: the competitor-email labelling uses at most $0.50 a day; every br
 
 Set each in Vercel (Production), redeploy, check the panel, then the next.
 
-| Order | Setting                       | What it turns on                                                   | Risk                                   |
-| ----- | ----------------------------- | ------------------------------------------------------------------ | -------------------------------------- |
-| 1     | `SITE_READER_MODE=live`       | Onboarding reads the brand's real website and reviews              | Reads public pages only                |
-| 2     | `KLAVIYO_MODE=live`           | The brand's real Klaviyo catalog, past emails and results are read | Read only                              |
-| 3     | `EMAIL_BUILD_AGENTS=on`       | The AI team plans, writes and checks each email in "Create email"  | Paid AI, within the brand's allowance  |
-| 4     | `DESIGN_STUDIO=on` (optional) | Designed emails drawn by the design studio                         | Paid AI; coded blocks are the fallback |
-| 5     | `KLAVIYO_DRAFT_PUSH=live`     | A created email lands in the brand's Klaviyo as a **draft**        | Never scheduled or sent by GROS        |
+| Order | Setting                        | What it turns on                                                                       | Risk                                   |
+| ----- | ------------------------------ | -------------------------------------------------------------------------------------- | -------------------------------------- |
+| 1     | `SITE_READER_MODE=live`        | Onboarding reads the brand's real website and reviews                                  | Reads public pages only                |
+| 2     | `KLAVIYO_MODE=live`            | The brand's real Klaviyo catalog, past emails and results are read                     | Read only                              |
+| 3     | `EMAIL_BUILD_AGENTS=on`        | The AI team plans, writes and checks each email in "Create email"                      | Paid AI, within the brand's allowance  |
+| 4     | `DESIGN_STUDIO=on` (optional)  | Designed emails drawn by the design studio                                             | Paid AI; coded blocks are the fallback |
+| 5     | `KLAVIYO_DRAFT_PUSH=live`      | A created email lands in the brand's Klaviyo as a **draft**                            | Never scheduled or sent by GROS        |
+| 6     | `SHOPIFY_MODE=live` (optional) | Owners can connect their Shopify store in Settings with its own key                    | Read only                              |
+| 7     | `SHOPIFY_SIGN_IN=on` (later)   | Adds "Sign in with Shopify". Only after Shopify gives early access for existing stores | Read only; not tried with Shopify yet  |
 
 ### 1c. The background jobs (GitHub, not Vercel)
 
@@ -36,7 +38,8 @@ In GitHub: `raman-cmyk/grey-retention` → **Settings → Secrets and variables 
 
 - the onboarding readers every 15 minutes (site, catalog, Klaviyo history, reviews, then the Brand book and the Brand strategist);
 - the Klaviyo results check every hour (and the learning right after it);
-- the competitor inbox labelling every 15 minutes.
+- the competitor inbox labelling every 15 minutes;
+- the Shopify check every hour (stock, prices and discount codes of connected stores).
 
 The app cannot see this setting; the Operations panel only reminds you of it.
 

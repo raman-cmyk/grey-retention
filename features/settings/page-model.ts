@@ -53,6 +53,7 @@ export type SettingsView = {
   klaviyo: KlaviyoState | null
   mcp?: SettingsReadModel['mcp']
   meta?: SettingsReadModel['meta']
+  shopify?: SettingsReadModel['shopify']
   /** A key is checked with Klaviyo itself (KLAVIYO_MODE=live), else its format only. */
   liveKeys: boolean
   timezone: {
@@ -117,6 +118,7 @@ export function settingsView(input: SettingsInput): SettingsView {
     klaviyo: read?.klaviyo ?? null,
     mcp: read?.mcp ?? null,
     meta: read?.meta ?? null,
+    shopify: read?.shopify ?? null,
     liveKeys: input.liveKeys,
     timezone: zone
       ? {

@@ -24,7 +24,7 @@ async function connectKlaviyo(page: Page, key: string) {
   return card
 }
 
-test('UIR-013 owner connects a sample Klaviyo account on Settings; there is no Shopify (v2)', async ({
+test('UIR-013 owner connects a sample Klaviyo account on Settings', async ({
   page
 }) => {
   await newOwner(page, { prefix: 'connect', name: 'Connections studio' })
@@ -70,8 +70,12 @@ test('UIR-013 owner connects a sample Klaviyo account on Settings; there is no S
     card.getByText(`Key ${second.slice(0, 8)}`, { exact: false })
   ).toBeVisible()
 
-  // v2 is Klaviyo only (BUILD_BRIEF D2): no Shopify anywhere on Settings.
-  await expect(page.getByText(/Shopify/)).toHaveCount(0)
+  // Connecting Klaviyo connects nothing else (shopify.spec has the store).
+  await expect(
+    page
+      .getByRole('region', { name: 'Shopify', exact: true })
+      .getByText('Not connected.')
+  ).toBeVisible()
 
   // The full keys never reach the page.
   const html = await page.content()
