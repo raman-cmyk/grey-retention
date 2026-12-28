@@ -92,10 +92,10 @@ test('FLOW-105 the owner browses templates and chooses a design pack', async ({
   const owner = await newOwner(page, { prefix: 'packs', name: 'Pack studio' })
   await page.goto('/journey/templates')
   await expect(page.getByRole('heading', { level: 2 })).toHaveCount(13)
-  // Without Klaviyo there is nothing to build into: the three flows GROS can
+  // Without Klaviyo there is nothing to build into: the four flows GROS can
   // make ask for it.
   await expect(page.getByRole('link', { name: 'Connect Klaviyo' })).toHaveCount(
-    3
+    4
   )
   await page
     .getByRole('navigation', { name: 'Kind of flow' })
@@ -103,7 +103,10 @@ test('FLOW-105 the owner browses templates and chooses a design pack', async ({
     .click()
   await expect(page).toHaveURL(/kind=welcome/)
   await expect(page.getByRole('heading', { level: 2 })).toHaveCount(2)
-  await expect(page.getByText('Not ready yet')).toHaveCount(2)
+  await expect(page.getByText('Not ready yet')).toHaveCount(1)
+  await expect(page.getByRole('link', { name: 'Connect Klaviyo' })).toHaveCount(
+    1
+  )
 
   await page.getByRole('link', { name: 'Design pack', exact: true }).click()
   await expect(
@@ -385,9 +388,7 @@ test('FLOW-109 a Welcome flow starts from a list and has three emails', async ({
   ).toBeVisible()
   await expect(page.getByText('Someone joins your list')).toBeVisible()
   await expect(
-    page
-      .getByRole('link', { name: /Right away: Hello, and what this store/ })
-      .first()
+    page.getByRole('link', { name: /Now: Hello, and what this store/ }).first()
   ).toBeVisible()
   await expect(
     page.getByRole('link', { name: /Day 4: What to try first/ }).first()
