@@ -13,7 +13,7 @@ async function fits(page: Page) {
     sideways: document.documentElement.scrollWidth > innerWidth,
     small: [
       ...document.querySelectorAll<HTMLElement>(
-        'main a, main button, main summary'
+        '#needs a, #needs button, #needs summary'
       )
     ]
       .filter((el) => {
@@ -30,16 +30,17 @@ test('ONB-203 a new owner sees what is left, once, and checks again', async ({
 }) => {
   await newOwner(page, { prefix: 'needs', name: 'Cedar Lane' })
   await page.goto('/brand')
+  // On the same page (UI-BRAND-7): the link only scrolls, never leaves.
   await page.getByRole('link', { name: 'What GROS needs', exact: true }).click()
-  await expect(page).toHaveURL(/\/brand\/needs$/)
-  await expect(
-    page.getByRole('heading', { level: 1, name: 'What GROS needs' })
-  ).toBeVisible()
+  await expect(page).toHaveURL(/\/brand#needs$/)
   await expect(
     page.getByRole('heading', { name: /^\d+ of 16 ready$/ })
   ).toBeVisible()
   // Every need once: what is left for him, then the rest.
-  await expect(page.getByRole('main').getByRole('listitem')).toHaveCount(16)
+  await expect(page.locator('#needs').getByRole('listitem')).toHaveCount(16)
+  // The old address still lands here.
+  await page.goto('/brand/needs')
+  await expect(page).toHaveURL(/\/brand#needs$/)
   await expect(
     page.getByRole('navigation', { name: 'Brand sections' })
   ).toBeVisible()
@@ -71,7 +72,7 @@ test('ONB-203 a teammate only looks', async ({ page }) => {
   await page.getByLabel('Password', { exact: true }).fill(teammate.password)
   await page.getByRole('button', { name: 'Sign in', exact: true }).click()
   await expect(page).toHaveURL(/\/(setup|home)$/)
-  await page.goto('/brand/needs')
+  await page.goto('/brand#needs')
   await expect(region(page, 'Left for you')).toContainText(
     'The workspace owner can fix this'
   )

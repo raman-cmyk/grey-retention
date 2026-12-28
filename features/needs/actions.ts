@@ -39,7 +39,7 @@ export async function checkNeedsNow(): Promise<CheckNeedsResult> {
     if (Number.isFinite(at) && Date.now() - at < againMs)
       return refuse('GROS just checked. Wait half a minute, then try again.')
     const { needs } = await checkNeeds(service, context.tenantId)
-    revalidatePath('/brand/needs')
+    revalidatePath('/brand')
     revalidatePath('/home')
     const unread = needs.filter((need) => need.unread).length
     if (unread)

@@ -297,5 +297,5 @@ export async function saveOfferPlan(
     return { error: 'Your offers could not be saved. Nothing was changed.' }
   }
   refresh()
-  redirect((from === 'setup' ? '/setup' : '/brand?tab=offers') as Route)
+  redirect((from === 'setup' ? '/setup' : '/brand#offers') as Route)
 }

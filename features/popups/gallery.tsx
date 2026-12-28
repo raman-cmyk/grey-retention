@@ -288,10 +288,7 @@ export function PopupsScreen({
                 : 'Choose it once. Every new popup gives it.'}
             </p>
           </div>
-          <Link
-            href={'/brand?tab=offers&edit=1' as Route}
-            className={styles.dark}
-          >
+          <Link href={'/brand?edit=1#offers' as Route} className={styles.dark}>
             Choose offer
           </Link>
         </section>
