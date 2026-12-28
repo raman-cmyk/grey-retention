@@ -264,7 +264,10 @@ export async function readJourney(
   }
 }
 
-const memory = new Map<string, { until: number; value: Promise<unknown> }>()
+const memory = new Map<
+  string,
+  { at: number; until: number; value: Promise<unknown> }
+>()
 /** For tests. */
 export const forgetJourneys = () => memory.clear()
 
@@ -277,7 +280,7 @@ function remember<T>(
   const known = memory.get(key)
   if (known && Date.now() < known.until) return known.value as Promise<T>
   if (memory.size > 2000) memory.clear()
-  const entry = { until: Infinity, value: read() }
+  const entry = { at: Date.now(), until: Infinity, value: read() }
   memory.set(key, entry)
   entry.value.then(
     (value) => {
@@ -339,6 +342,24 @@ export async function journeyView(
   } catch (error) {
     return problem(error)
   }
+}
+
+/** A read this fresh is not asked again, however often Check now is clicked. */
+const freshMs = 20_000
+/** The owner asked to look again: the event names and events are read anew. */
+export async function checkJourney(
+  context: ClientRequestContext
+): Promise<JourneyView> {
+  const opened = await open(context)
+  if (opened.state !== 'open') return opened
+  const store = storeKey(context, opened)
+  for (const key of [`${store}:journey`, `${store}:metrics`]) {
+    const known = memory.get(key)
+    // A read still under way is shared, not started twice.
+    if (known && known.until !== Infinity && Date.now() - known.at > freshMs)
+      memory.delete(key)
+  }
+  return journeyView(context)
 }
 
 export type FlowView =

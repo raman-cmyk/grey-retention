@@ -2,6 +2,7 @@ import type { Store } from '@/features/email-build/ports'
 import type { CampaignDirection } from '@/features/client-design/campaign-direction'
 import type { DesignIssue } from '@/features/client-design/contracts'
 import { cartFields, cartMarker, scanCart } from './cart-block'
+import { packOf } from './packs'
 import { recipeStep, recipes, type FlowStep } from './recipes'
 
 /**
@@ -13,10 +14,11 @@ import { recipeStep, recipes, type FlowStep } from './recipes'
 type CatalogProduct = Store['products'][number]
 
 export const flowStepPromptKey = 'client-claude-flow-email'
-export const flowStepPromptVersion = '2026-12-28.1'
+export const flowStepPromptVersion = '2026-12-28.2'
 
 export const flowStepInstructions = `This job is one email of an automated flow, not a dated campaign. Read flow_step in get_job first: it says which flow, which email, when it is sent and what it is for. It takes priority over anything in the main playbook that assumes a send date or a campaign offer. A flow keeps sending for months, so write copy that stays true: no dates, seasons, deadlines, "today only", stock counts or launch language. Use no discount, code or promotional offer in this flow.
 The reader left one product in their cart and GROS does not know which until the email is sent. Design with flow_step.cart_block.stand_in_product as the stand-in and mark the parts that change for each reader. Put data-gros-cart="image" on the one <img> of that product, data-gros-cart="name" on each element whose only content is the product name written exactly as stand_in_product.title, data-gros-cart="price" on each element whose only content is its price, and data-gros-cart="link" on every <a> that leads to the product, including the main button. Marked name and price elements hold plain words only, with no inner tags. Mark a price on its own <span> or <p>, never on a table cell, and put no label such as "Price" or "Total" beside it, because the price is left out when the store sends none. Show the stand-in only inside the marked parts: no second picture of it, no unmarked link to its page and no unmarked price. GROS swaps these parts for the reader's own product, and falls back to a version without picture or price when the store sends no product details, so the sentence around a marked name must still read well when the name becomes "your item". Never write the stand-in product's name, price or description anywhere else: not in the subject, preview text, headline, body or alt text of another image. Speak about "your cart", "your pick" or "what you chose" instead.
+When flow_step.design_pack is set, it is the look the store owner chose for every email of this flow, and it wins over the reference for five things only: the colour of the ground, the alignment, the style and size of the headline, the size and corners of the picture, and the shape of the button. Follow flow_step.design_pack.guide for them, name them as chosen differences in the visual review, and keep every email of the flow in this one look. The colours, fonts, logo and photos stay the brand's own: the pack says how to use them, never which hex value to copy. Without a design_pack, take the look from the reference.
 Use the reference for layout and rhythm as usual. Keep the email short: one idea, one main button back to the product. lead_product_id in review_copy is the stand-in product. Finish every job with submit_design.`
 
 const wait = ({ waitHours: h }: FlowStep) => {
@@ -48,6 +50,7 @@ export function flowStepBrief(
 ) {
   const flow = recipes[step.kind]
   const recipe = recipeStep(step)
+  const pack = packOf(step.pack)
   return {
     flow: flow.name,
     email: step.position,
@@ -58,6 +61,7 @@ export function flowStepBrief(
     goal: recipe?.goal ?? null,
     evergreen: true,
     offer: 'none',
+    design_pack: pack ? { name: pack.name, guide: pack.guide } : null,
     cart_block: {
       required: true,
       marker: cartMarker,

@@ -26,78 +26,103 @@ export type SignalKey =
 
 export const signals: Record<
   SignalKey,
-  { name: string; pattern: RegExp; source: string }
+  { name: string; pattern: RegExp; source: string; fix: string }
 > = {
   active: {
     name: 'Visits the store',
     pattern: /^active on site$/i,
-    source: 'your store platform'
+    source: 'Your store platform',
+    fix: 'Connect your store platform'
   },
   viewed: {
     name: 'Views a product',
     pattern: /^viewed product$/i,
-    source: 'your store platform'
+    source: 'Your store platform',
+    fix: 'Connect your store platform'
   },
   cart: {
     name: 'Adds to cart',
     pattern: /^added to cart$/i,
-    source: 'your store platform'
+    source: 'Your store platform',
+    fix: 'Connect your store platform'
   },
   checkout: {
     name: 'Starts checkout',
     pattern: /^(started checkout|checkout started)$/i,
-    source: 'your store platform'
+    source: 'Your store platform',
+    fix: 'Connect your store platform'
   },
   order: {
     name: 'Places an order',
     pattern: /^placed order$/i,
-    source: 'your store platform'
+    source: 'Your store platform',
+    fix: 'Connect your store platform'
   },
   shipped: {
     name: 'Order shipped',
     pattern:
       /^(fulfilled (partial )?order|confirmed shipment|(order|shipment) shipped)$/i,
-    source: 'your store platform'
+    source: 'Your store platform',
+    fix: 'Connect your store platform'
   },
   delivered: {
     name: 'Order delivered',
     pattern:
       /^((order|shipment|package) delivered|delivered (order|shipment))$/i,
-    source: 'your shipping app'
+    source: 'Your shipping app',
+    fix: 'Connect your shipping app'
   },
   backInStock: {
     name: 'Wants a sold-out product',
     pattern: /^subscribed to back in stock$/i,
-    source: 'Klaviyo’s back in stock button'
+    source: 'Klaviyo’s back in stock button',
+    fix: 'Add Klaviyo’s back in stock button to your store'
   },
   subStarted: {
     name: 'Starts a subscription',
     pattern: /^subscription (started|created|activated)\b/i,
-    source: 'your subscription app'
+    source: 'Your subscription app',
+    fix: 'Connect your subscription app'
   },
   subUpcoming: {
     name: 'Next box ships soon',
     pattern:
       /^((subscription )?order upcoming|upcoming (subscription )?order)\b/i,
-    source: 'your subscription app'
+    source: 'Your subscription app',
+    fix: 'Connect your subscription app'
   },
   subFailed: {
     name: 'Subscription payment fails',
     pattern: /\b(charge|payment|billing)( attempt)? failed\b/i,
-    source: 'your subscription app'
+    source: 'Your subscription app',
+    fix: 'Turn on this event in your subscription app'
   },
   subCancelled: {
     name: 'Cancels a subscription',
     pattern: /^subscription (cancell?ed|expired)\b/i,
-    source: 'your subscription app'
+    source: 'Your subscription app',
+    fix: 'Turn on this event in your subscription app'
   }
 }
 export const signalKeys = Object.keys(signals) as SignalKey[]
 const subscription = (key: SignalKey) => key.startsWith('sub')
 
 export type StageKey =
-  'visitors' | 'signedUp' | 'left' | 'bought' | 'subscribers' | 'leaving'
-export type SlotKey = 'welcome' | 'again' | 'winBack' | SignalKey
+  | 'visitors'
+  | 'signedUp'
+  | 'left'
+  | 'bought'
+  | 'subscribers'
+  | 'leaving'
+  | 'lost'
+export type SlotKey = 'welcome' | 'again' | 'winBack' | 'lost' | SignalKey
+/** The three parts of the journey, in order. */
+export type PartKey = 'before' | 'bought' | 'leaving'
+export const parts: Record<PartKey, string> = {
+  before: 'Not bought yet',
+  bought: 'Bought',
+  leaving: 'Leaving'
+}
 type Slot = {
   key: SlotKey
   name: string
@@ -105,18 +130,35 @@ type Slot = {
   signal: SignalKey | null
 }
 
-export const stages: { key: StageKey; name: string; slots: Slot[] }[] = [
-  { key: 'visitors', name: 'Visitors', slots: [] },
+type Stage = {
+  key: StageKey
+  name: string
+  part: PartKey
+  who: string
+  slots: Slot[]
+}
+export const stages: Stage[] = [
+  {
+    key: 'visitors',
+    name: 'Visitors',
+    part: 'before',
+    who: 'On your site, not on your list',
+    slots: []
+  },
   {
     key: 'signedUp',
     name: 'Signed up',
+    part: 'before',
+    who: 'On your list, no order yet',
     slots: [
       { key: 'welcome', name: 'Welcome', when: 'Joins a list', signal: null }
     ]
   },
   {
     key: 'left',
-    name: 'Left without buying',
+    name: 'Abandoners',
+    part: 'before',
+    who: 'Looked, added or almost paid, then left',
     slots: [
       {
         key: 'checkout',
@@ -152,7 +194,9 @@ export const stages: { key: StageKey; name: string; slots: Slot[] }[] = [
   },
   {
     key: 'bought',
-    name: 'Bought',
+    name: 'Buyers',
+    part: 'bought',
+    who: 'Ordered at least once',
     slots: [
       {
         key: 'order',
@@ -183,6 +227,8 @@ export const stages: { key: StageKey; name: string; slots: Slot[] }[] = [
   {
     key: 'subscribers',
     name: 'Subscribers',
+    part: 'bought',
+    who: 'Get a box again and again',
     slots: [
       {
         key: 'subStarted',
@@ -213,6 +259,8 @@ export const stages: { key: StageKey; name: string; slots: Slot[] }[] = [
   {
     key: 'leaving',
     name: 'Slipping away',
+    part: 'leaving',
+    who: 'No order for 45 days or more',
     slots: [
       {
         key: 'winBack',
@@ -221,8 +269,26 @@ export const stages: { key: StageKey; name: string; slots: Slot[] }[] = [
         signal: 'order'
       }
     ]
+  },
+  {
+    key: 'lost',
+    name: 'Lost',
+    part: 'leaving',
+    who: 'No order for 180 days or more',
+    slots: [
+      {
+        key: 'lost',
+        name: 'Last try',
+        when: '180 days or more after an order',
+        signal: 'order'
+      }
+    ]
   }
 ]
+
+/** How many places on the journey wait for this signal. */
+export const startsFlows = (key: SignalKey) =>
+  stages.flatMap((s) => s.slots).filter((slot) => slot.signal === key).length
 
 /** Klaviyo's own events (Received Email, Clicked Email) are never signals. */
 export function signalOf(metric: NamedMetric): SignalKey | null {
@@ -244,7 +310,9 @@ export function slotOf(
   // Many flows start with an order: the first message's day tells them apart.
   const first = firstMessageHours(flow)
   if (first === null) return null
-  return first < week ? 'order' : first < 45 * 24 ? 'again' : 'winBack'
+  if (first < week) return 'order'
+  if (first < 45 * 24) return 'again'
+  return first < 180 * 24 ? 'winBack' : 'lost'
 }
 
 export type SignalState = 'arriving' | 'quiet' | 'missing' | 'unknown'
@@ -271,9 +339,7 @@ export type FlowCard = {
   channels: Message['channel'][]
 }
 export type SlotView = Slot & { flows: FlowCard[]; state: SignalState | null }
-export type StageView = {
-  key: StageKey
-  name: string
+export type StageView = Pick<Stage, 'key' | 'name' | 'part' | 'who'> & {
   slots: SlotView[]
   /** Slots with a flow that is on. */
   live: number
@@ -341,6 +407,8 @@ export function journeyMap(input: {
         return {
           key: stage.key,
           name: stage.name,
+          part: stage.part,
+          who: stage.who,
           slots,
           live: slots.filter((s) => s.flows.some((f) => f.status === 'live'))
             .length
