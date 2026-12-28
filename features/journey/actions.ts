@@ -470,3 +470,107 @@ export async function checkSignal(
       }
     : { error: 'Klaviyo did not give a clear answer. Try again soon.' }
 }
+
+/** Why a change was refused, in the owner's words (migration 20261230130000). */
+const changeRefused = (
+  error: { code?: string; details?: string | null },
+  otherwise: string
+) => {
+  if (error.code === '42501') return ownerOnly
+  if (error.code === '23514')
+    return 'There are 10 open changes already. Let your Claude make them first.'
+  if (error.code !== 'PT409') return otherwise
+  switch (error.details) {
+    case 'working':
+      return 'Claude is working on this email. Try again when it is saved.'
+    case 'klaviyo':
+      return 'This flow is in Klaviyo, or being saved there. Change it in Klaviyo.'
+    case 'again':
+      return 'Your earlier words were saved. Reload the page to see them.'
+    case 'full':
+      return 'This email was changed too many times to change again here.'
+    case 'first':
+      return 'This is the first design, so there is nothing to go back to.'
+    default:
+      return 'This flow was deleted. Reload the page.'
+  }
+}
+
+const askForm = z.object({
+  request: z.uuid(),
+  flow: z.uuid(),
+  email: z.coerce.number().int().min(1).max(6),
+  words: z.string().trim().min(1).max(500)
+})
+
+/**
+ * FLOW-107: the owner asks for a change to one email. GROS keeps the words
+ * and opens the email again; their own Claude makes the change.
+ */
+export async function askFlowChange(
+  _state: ActionResult,
+  form: FormData
+): Promise<ActionResult> {
+  const context = await requireRequestContext('client')
+  if (context.tenantRole !== 'owner') return { error: ownerOnly }
+  const parsed = askForm.safeParse(Object.fromEntries(form))
+  if (!parsed.success)
+    return { error: 'Say what to change in at most 500 characters.' }
+  const db = await createClient()
+  if (!db || process.env.AUTH_MODE === 'demo')
+    return { error: 'Please sign in again.' }
+  const { request, flow, email, words } = parsed.data
+  const made = await journeyRpc(db)('ask_journey_flow_change', {
+    t: context.tenantId,
+    request,
+    flow,
+    email,
+    words
+  })
+  // Refused too: what the page shows is then not how the email stands.
+  revalidatePath(`/journey/built/${flow}`)
+  if (made.error)
+    return {
+      error: changeRefused(
+        made.error,
+        'Your change could not be saved. Try again.'
+      )
+    }
+  return { message: 'Saved. Open Claude to make the change.' }
+}
+
+const undoForm = z.object({ flow: z.uuid(), change: z.uuid() })
+
+/** FLOW-107: the design from before a change is the email again. */
+export async function undoFlowChange(
+  _state: ActionResult,
+  form: FormData
+): Promise<ActionResult> {
+  const context = await requireRequestContext('client')
+  if (context.tenantRole !== 'owner') return { error: ownerOnly }
+  const parsed = undoForm.safeParse(Object.fromEntries(form))
+  if (!parsed.success) return { error: 'Reload the page and try again.' }
+  const db = await createClient()
+  if (!db || process.env.AUTH_MODE === 'demo')
+    return { error: 'Please sign in again.' }
+  const { flow, change } = parsed.data
+  const undone = await journeyRpc(db)('undo_journey_flow_change', {
+    t: context.tenantId,
+    flow,
+    change
+  })
+  revalidatePath(`/journey/built/${flow}`)
+  if (undone.error)
+    return {
+      error: changeRefused(
+        undone.error,
+        'The change could not be taken back. Try again.'
+      )
+    }
+  return {
+    message:
+      undone.data === true
+        ? 'Taken back. The email is as it was before.'
+        : 'Taken back. Your Claude will not make this change.'
+  }
+}

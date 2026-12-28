@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
-import { notFound } from 'next/navigation'
+import { notFound, redirect } from 'next/navigation'
+import { z } from 'zod'
 import { PageFrame, TopBar } from '@/components/gros/nav'
 import { requireRequestContext } from '@/features/auth/application/request-context'
 import {
@@ -8,7 +9,8 @@ import {
   journeySaveOn,
   journeyTurnOnOn
 } from '@/features/journey/built'
-import { BuiltFlowScreen } from '@/features/journey/built-screen'
+import { BuiltFlowScreen, nextEmail } from '@/features/journey/built-screen'
+import { readFlowChanges } from '@/features/journey/changes'
 import { savedFlowNow } from '@/features/journey/sending'
 import { createClient } from '@/lib/supabase/server'
 
@@ -36,11 +38,19 @@ export default async function BuiltFlowPage({
     createClient()
   ])
   if (!db) notFound()
-  const [flow, store] = await Promise.all([
+  const [flow, store, changes] = await Promise.all([
     builtFlow(db, context.tenantId, id),
-    builtStore(db, context.tenantId)
+    builtStore(db, context.tenantId),
+    z.uuid().safeParse(id).success
+      ? readFlowChanges(db, context.tenantId, { flow: id })
+      : null
   ])
   if (!flow) notFound()
+  // The address names the open email, so the page stays on it when a change
+  // is asked for, made or taken back.
+  const first = nextEmail(flow) ?? flow.emails[0]
+  if (email === undefined && first)
+    redirect(`/journey/built/${flow.id}?email=${first.position}`)
   // A saved flow shows what Klaviyo says about it now (FLOW-104): one short
   // read. Null when Klaviyo cannot say; the page then says so.
   const klaviyo = await savedFlowNow(db, context.tenantId, flow)
@@ -55,6 +65,8 @@ export default async function BuiltFlowPage({
         canSave={journeySaveOn()}
         canTurnOn={journeyTurnOnOn()}
         klaviyo={klaviyo}
+        changes={changes}
+        request={crypto.randomUUID()}
       />
     </PageFrame>
   )

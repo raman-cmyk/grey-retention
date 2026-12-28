@@ -41,7 +41,7 @@ import {
   triggeredFlowsOf
 } from '@/lib/providers/klaviyo/popup-setup'
 import type { Database } from '@/lib/supabase/database.types'
-import type { BuiltFlow } from './built'
+import { builtFlow, type BuiltFlow } from './built'
 import {
   cartKey,
   scanCart,
@@ -107,6 +107,17 @@ export type SavePorts = {
   /** A token when this click should save now; null when another is, or it is saved. */
   claim(): Promise<
     { token: string; progress: unknown } | null | { error: string }
+  >
+  /**
+   * The flow's emails now that the claim holds them: the owner may have
+   * changed or undone one after this click read the flow (FLOW-107).
+   */
+  current(): Promise<
+    | Pick<
+        BuiltFlow['emails'][number],
+        'position' | 'state' | 'subject' | 'preview' | 'html'
+      >[]
+    | null
   >
   /** False when the claim was lost: nothing more may be made. */
   note(token: string, step: Partial<SaveProgress>): Promise<boolean>
@@ -301,6 +312,31 @@ export async function saveFlowToKlaviyo(input: {
         'GROS could not read what it already made for this flow. Tell us: this is ours to fix.'
     })
   const progress = stored.data
+  const held = await ports.current().catch(() => null)
+  if (!held)
+    return end({
+      outcome: 'paused',
+      flowId: null,
+      words: 'GROS could not read the emails just now. Click Save again.'
+    })
+  if (
+    held.length !== flow.emails.length ||
+    flow.emails.some((e) => {
+      const now = held.find((h) => h.position === e.position)
+      // Not ready: a change was asked for in the same moment.
+      return (
+        now?.state !== 'ready' ||
+        now.subject !== e.subject ||
+        now.preview !== e.preview ||
+        now.html !== e.html
+      )
+    })
+  )
+    return end({
+      outcome: 'paused',
+      flowId: null,
+      words: 'An email changed while you clicked. Click Save again.'
+    })
 
   const until = now() + (input.budgetMs ?? saveBudgetMs)
   const more = () => now() < until
@@ -661,6 +697,9 @@ export function savePorts(
         .object({ token: z.uuid(), progress: z.unknown() })
         .safeParse(got.data)
       return claim.success ? claim.data : null
+    },
+    async current() {
+      return (await builtFlow(db, tenantId, flowId))?.emails ?? null
     },
     async note(token, step) {
       const done = await twice('note_journey_flow_save', {

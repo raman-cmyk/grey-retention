@@ -112,9 +112,14 @@ const rpc = (db: Db) =>
       | 'begin_journey_flow'
       | 'cancel_journey_flow'
       | 'set_journey_smart_sending'
-      | 'set_journey_design_pack',
+      | 'set_journey_design_pack'
+      | 'ask_journey_flow_change'
+      | 'undo_journey_flow_change',
     args: Record<string, unknown>
-  ) => Promise<{ data: unknown; error: { code?: string } | null }>
+  ) => Promise<{
+    data: unknown
+    error: { code?: string; details?: string | null } | null
+  }>
 export const journeyRpc = rpc
 
 function built(row: z.infer<typeof flowRow>): BuiltFlow {
