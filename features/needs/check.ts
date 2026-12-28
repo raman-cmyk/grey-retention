@@ -37,7 +37,6 @@ const words: Record<NeedKey, Words> = {
     needs_you: 'No approved angle is left. New ones wait for you',
     stand_in: 'No approved angle is left'
   },
-  claims: { stand_in: 'No claim with proof is left' },
   rivals: { stand_in: 'You no longer follow a rival' },
   store_line: { needs_you: 'The GROS line is gone from your store' },
   stock: { stand_in: 'Klaviyo no longer shares your stock' },
