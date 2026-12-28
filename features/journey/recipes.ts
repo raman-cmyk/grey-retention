@@ -268,7 +268,7 @@ export const recipes: Record<
         'Never say the order has shipped, is on its way or has arrived, or how long it takes: GROS does not know. Never say the product shown is the only one they ordered or that this is their first order. Leave out prices, order numbers and anything that looks like a receipt: the store sends its own.',
       // "Once it has arrived" is fine; "it has arrived" is not.
       untrue:
-        /(?<!\b(?:once|when|whenever|if|until|after|before|as soon as)\b[^.!?,;:\n]{0,60})\b(?:(?:has|have) (?:already |just |now )?(?:been )?(?:shipped|delivered|arrived)|(?:was|were) (?:already |just )?(?:shipped|delivered)|(?:order|package|parcel|it)(?:[’']s)? (?:already |just |now )?(?:shipped|arrived)|(?:is|are|\w+[’'](?:s|re)) (?:already |now |just )?on (?:its|the|their) way|your first (?:order|purchase))\b/i,
+        /(?<!\b(?:once|when|whenever|whether|if|until|after|before|as soon as)\b[^.!?,;:\n]{0,60})\b(?:(?:has|have) (?:already |just |now )?(?:been )?(?:shipped|delivered|arrived)|(?:was|were) (?:already |just )?(?:shipped|delivered)|(?:order|package|parcel|it)(?:[’']s)? (?:already |just |now )?(?:shipped|arrived)|(?:is|are|\w+[’'](?:s|re)) (?:already |now |just )?on (?:its|the|their) way|(?:we|we[’']ve|we have) (?:already |just |now )?(?:shipped|sent|delivered) (?:your|the) (?:order|package|parcel)|your first (?:order|purchase))\b(?![^.!?\n]*\?)/i,
       noPrice: 'The reader has paid for this already.'
     },
     steps: [

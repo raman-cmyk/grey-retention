@@ -327,7 +327,9 @@ export function checkFlowStep(
     // A product may be called "Welcome gift box": its name is no promise.
     const said = (context.products ?? []).reduce(
       (left, title) => left.replaceAll(title, ' '),
-      text
+      // Line by line: "when it arrives" in a heading says nothing about the
+      // sentence below it.
+      where === 'the email' ? scan.lines : text
     )
     const found = reader.untrue ? said.match(reader.untrue)?.[0] : null
     if (found)

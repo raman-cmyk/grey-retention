@@ -185,6 +185,7 @@ describe('an email without a price (FLOW-110)', () => {
       'It’s arrived',
       'Your order just shipped',
       'Your order was delivered',
+      'We’ve just shipped your order',
       'Thanks for your first order'
     ])
       expect(issues('order', undefined, subject)[0]!.message).toContain(
@@ -199,9 +200,21 @@ describe('an email without a price (FLOW-110)', () => {
       'Once your order is on its way',
       'If this is your first order, hello',
       'For when it arrives',
+      'Has your order arrived?',
+      'Tell us whether it has arrived',
       'Thank you for your order'
     ])
       expect(issues('order', undefined, subject)).toEqual([])
+  })
+  it('reads each block of the email on its own', () => {
+    const body = (more: string) =>
+      issues('order', unpriced(email).replace('<table>', `${more}<table>`))
+    const tips = '<h1>Tips for when it arrives</h1>'
+    expect(body(`${tips}<p>Wipe it dry.</p>`)).toEqual([])
+    expect(body(`${tips}<p>Your order has shipped</p>`)).toHaveLength(1)
+    // One sentence over two lines, or with a word in bold.
+    expect(body('<p>Your order<br>has shipped</p>')).toHaveLength(1)
+    expect(body('<p>Once it <b>has arrived</b></p>')).toEqual([])
   })
 })
 

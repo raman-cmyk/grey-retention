@@ -3,7 +3,7 @@ import {
   type KlaviyoClient
 } from '@/lib/providers/klaviyo/client'
 import { readFlowDefinition } from '@/lib/providers/klaviyo/flow-definitions'
-import { slotAfterOrder, startsFlows } from './map'
+import { canStillBe, slotAfterOrder, startsFlows } from './map'
 import { recipes, type FlowKind } from './recipes'
 import { firstMessages } from './sequence'
 
@@ -29,12 +29,13 @@ async function verdictOf(
   flowId: string
 ): Promise<Verdict> {
   try {
-    const { hours, unclear } = firstMessages(
-      await readFlowDefinition(client, flowId)
-    )
-    if (hours.some((h) => slotAfterOrder(h) === recipes[kind].slot))
-      return 'same'
-    return unclear ? 'unread' : 'other'
+    const flow = await readFlowDefinition(client, flowId)
+    if (flow.empty) return 'other'
+    const { slot } = recipes[kind]
+    const { hours, unclear } = firstMessages(flow)
+    if (hours.some((h) => slotAfterOrder(h) === slot)) return 'same'
+    // Unknown only from a day that is past this flow's own: no matter.
+    return unclear !== null && canStillBe(slot, unclear) ? 'unread' : 'other'
   } catch (error) {
     if (!(error instanceof KlaviyoError)) throw error
     // Deleted since it was listed.
@@ -44,8 +45,12 @@ async function verdictOf(
   }
 }
 
-/** Flows read at once: Klaviyo takes three of these a second. */
+/** Flows read at once: Klaviyo takes three of these a second, 60 a minute. */
 const together = 3
+const secondMs = 1_100
+/** Klaviyo said "too many": waited for this long at most, a few times. */
+const longestPauseMs = 5_000
+const sleep = (ms: number) => new Promise<void>((done) => setTimeout(done, ms))
 
 /**
  * The first of these flows that does the same job, and the first GROS
@@ -56,15 +61,30 @@ export async function inTheWay<F extends { id: string }>(
   client: KlaviyoClient,
   kind: FlowKind,
   flows: F[],
-  fits: () => void
+  fits: () => void,
+  pause: (ms: number) => Promise<void> = sleep
 ): Promise<{ same: F | null; unread: F | null }> {
   if (!sharesItsStart(kind)) return { same: flows[0] ?? null, unread: null }
   let unread: F | null = null
   for (let i = 0; i < flows.length; i += together) {
+    if (i) await pause(secondMs)
     fits()
     const some = flows.slice(i, i + together)
     const verdicts = await Promise.all(
-      some.map((f) => verdictOf(client, kind, f.id))
+      some.map(async (f) => {
+        for (let tries = 0; ; tries++)
+          try {
+            return await verdictOf(client, kind, f.id)
+          } catch (error) {
+            const wait =
+              error instanceof KlaviyoError && error.kind === 'rate_limited'
+                ? (error.details.retryAfterSeconds ?? 1) * 1000
+                : Infinity
+            if (tries >= 3 || wait > longestPauseMs) throw error
+            await pause(Math.max(wait, secondMs))
+            fits()
+          }
+      })
     )
     const same = some[verdicts.indexOf('same')]
     if (same) return { same, unread: null }

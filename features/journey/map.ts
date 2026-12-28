@@ -314,6 +314,10 @@ export const slotAfterOrder = (firstHours: number): SlotKey =>
       : firstHours < 180 * 24
         ? 'winBack'
         : 'lost'
+const afterOrder: SlotKey[] = ['order', 'again', 'winBack', 'lost']
+/** Whether a first message that comes this late or later can be in this slot. */
+export const canStillBe = (slot: SlotKey, fromHours: number) =>
+  afterOrder.indexOf(slotAfterOrder(fromHours)) <= afterOrder.indexOf(slot)
 /** Where a flow belongs, from what starts it and when it first writes. */
 export function slotOf(
   flow: FlowDefinition,

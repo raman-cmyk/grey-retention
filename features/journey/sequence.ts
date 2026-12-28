@@ -111,23 +111,26 @@ const maxVisits = 2000
 
 /**
  * Every path's own first message, as the least hours until it. `unclear`:
- * a path has a step GROS does not know before its first message, so there
- * may be one more, or an earlier one.
+ * the least hours until a step GROS does not know that comes before a first
+ * message, so there may be one more from then on; null: GROS knows them all.
  */
 export function firstMessages(
   flow: Pick<FlowDefinition, 'actions' | 'entry'>
-): { hours: number[]; unclear: boolean } {
+): { hours: number[]; unclear: number | null } {
   const hours = new Set<number>()
   const seen = new Set<string>()
   const queue: [string | null, number][] = [[flow.entry, 0]]
   // A flow with no steps at all, or none GROS can start from.
-  let unclear = !flow.actions.has(flow.entry ?? '')
+  let unclear: number | null = flow.actions.has(flow.entry ?? '') ? null : 0
+  const unsure = (at: number) => {
+    unclear = Math.min(unclear ?? at, at)
+  }
   for (let step = queue.pop(); step; step = queue.pop()) {
     const [id, at] = step
     if (id === null) continue
     const action = flow.actions.get(id)
     if (!action || seen.size >= maxVisits) {
-      unclear = true
+      unsure(at)
       continue
     }
     if (seen.has(`${id} ${at}`)) continue
@@ -136,8 +139,8 @@ export function firstMessages(
       hours.add(at)
       continue
     }
-    if (action.kind === 'other' && !otherWords[action.type]) unclear = true
-    if (action.kind === 'split' && !action.ways.length) unclear = true
+    if (action.kind === 'other' && !otherWords[action.type]) unsure(at)
+    if (action.kind === 'split' && !action.ways.length) unsure(at)
     const next = at + (action.kind === 'wait' ? action.hours : 0)
     queue.push(...nextOf(action).map((n): [string | null, number] => [n, next]))
   }

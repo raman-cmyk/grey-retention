@@ -1728,7 +1728,7 @@ describe('a flow that starts with an order (FLOW-110)', () => {
     links: { next }
   })
   it.each([
-    ['has no steps GROS can read', []],
+    ['has no steps GROS can read', [{}]],
     ['has a step GROS does not know', [step('x', 'new-thing', null)]],
     [
       'tests two messages GROS cannot read, before a later one',
@@ -1748,6 +1748,22 @@ describe('a flow that starts with an order (FLOW-110)', () => {
     expect(await go(a, r)).toMatchObject({ state: 'paused' })
     expect(r.state.note).toContain('“Odd flow”')
     expect(a.writes()).toEqual([])
+  })
+
+  it('is not stopped by an empty flow, or by a step it does not know after the days of a thank you', async () => {
+    const a = account({
+      ...orders,
+      flows: [
+        after(3, { name: 'Empty draft', actions: [] }),
+        after(60, {
+          actions: [
+            step('w', 'time-delay', 'x', { unit: 'days', value: 60 }),
+            step('x', 'new-thing', null)
+          ]
+        })
+      ]
+    })
+    expect(await go(a, row())).toMatchObject({ state: 'saved' })
   })
 
   it('passes over a flow that was deleted a moment ago', async () => {
