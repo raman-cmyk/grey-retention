@@ -150,6 +150,12 @@ export function auditWords(
       return `Put a ${blockWord(detail.kind)} block back in use`
     case 'block_fixed':
       return `Relabelled a ${blockWord(detail.kind)} block as ${blockWord(detail.family)}${detail.fromFamily ? ` (was ${blockWord(detail.fromFamily)})` : ''}`
+    case 'sequence_card_saved':
+      return `Changed the sequence card ${String(detail.name ?? who)}${detail.hidden === true ? ' and hid it' : ''}`
+    case 'sequence_card_reset':
+      return `Put the sequence card ${who.replaceAll('-', ' ')} back to its original`
+    case 'sequence_cards_ordered':
+      return 'Changed which sequence cards stand first on Campaigns'
     case 'user_switched_on':
       return `Switched on the account ${who}`
     default:
@@ -203,6 +209,8 @@ export function refusal(e: DbError): string {
       return 'This block is already in use. Reload the page.'
     if (says(e, 'Block labels unchanged'))
       return 'Nothing changed. Choose another section type.'
+    if (says(e, 'Sequence card changed'))
+      return 'This card changed since you opened it. Reload the page, then edit again.'
     if (says(e, 'Agent unavailable')) return 'This agent cannot be edited here.'
     if (says(e, 'Store unavailable'))
       return 'This store is paused or gone. Reopen it before you visit.'

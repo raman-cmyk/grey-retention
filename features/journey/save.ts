@@ -45,6 +45,7 @@ import {
 import { listByIdPath, parseLists } from '@/features/popups/lists'
 import type { Database } from '@/lib/supabase/database.types'
 import { builtFlow, type BuiltFlow } from './built'
+import { inTheWay } from './same-place'
 import {
   isEventKey,
   scanCart,
@@ -373,7 +374,7 @@ export async function saveFlowToKlaviyo(input: {
    * save; it is never taken as "there is none".
    */
   const startedBy = async (paths: string[]) => {
-    const others: string[] = []
+    const others: { id: string; name: string }[] = []
     let own: string | null = null
     for (const path of paths) {
       fits()
@@ -394,7 +395,7 @@ export async function saveFlowToKlaviyo(input: {
         )
       const flows = read.records.filter((f) => !f.archived)
       own ??= flows.find((f) => f.name === name)?.id ?? null
-      others.push(...flows.filter((f) => f.name !== name).map((f) => f.name))
+      others.push(...flows.filter((f) => f.name !== name))
     }
     return { own, others }
   }
@@ -473,7 +474,11 @@ export async function saveFlowToKlaviyo(input: {
       metrics.records
         .filter((m) => signals.some((s) => signalOf(m) === s))
         .map((m) => m.id)
-    const stops = idsOf(recipe.stops)
+    const extra = (recipe.stopEvents ?? []).map(({ names, missing }) => ({
+      ids: metrics.records.filter((m) => names.test(m.name)).map((m) => m.id),
+      missing
+    }))
+    const stops = [...idsOf(recipe.stops), ...extra.flatMap((e) => e.ids)]
     const recent = idsOf(recipe.recentStops.signals)
 
     // 2. Again: a flow this event already starts. GROS's own (an answer
@@ -516,12 +521,28 @@ export async function saveFlowToKlaviyo(input: {
             ? 'The list you chose is no longer in your Klaviyo. Choose another one.'
             : 'Your store does not send this signal to Klaviyo yet. Connect it first.'
       }
-    if (found.others.length)
+    // An order starts several flows that belong together: only one with the
+    // same job is in the way (FLOW-110).
+    const there = await inTheWay(client, flow.kind, found.others, fits)
+    // Without it a buyer would still be told that they left something.
+    if (recipe.stops.includes('order') && !idsOf(['order']).length)
       return {
         outcome: 'failed',
         flowId: null,
-        words: `Your Klaviyo already has a flow that starts when ${list ? 'someone joins this list' : recipe.startWords}: “${found.others[0]!.slice(0, 80)}”. GROS did not make a second one.`
+        words:
+          'Your store does not send orders to Klaviyo yet, so this flow would not stop for people who buy. Connect your store platform to Klaviyo first.'
       }
+    if (there.same)
+      return {
+        outcome: 'failed',
+        flowId: null,
+        words: `Your Klaviyo already has a flow that starts when ${list ? 'someone joins this list' : recipe.startWords}: “${there.same.name.slice(0, 80)}”. GROS did not make a second one.`
+      }
+
+    if (there.unread)
+      throw new Pause(
+        `GROS could not read everything your Klaviyo flow “${there.unread.name.slice(0, 80)}” does. It starts when ${recipe.startWords} too, so people could get both. Nothing was made. Check that flow in Klaviyo, then click Save again.`
+      )
 
     // 3. The event that arrives: the latest one starts the flow, and its
     //    newest events say which product fields this store sends. Both are
@@ -700,15 +721,25 @@ export async function saveFlowToKlaviyo(input: {
     }
     // An answer GROS cannot read may still be a made flow.
     flowId ??= await lookAgain()
-    const product = (['name', 'image', 'link'] as const).every((f) => fields[f])
+    // An order often has no product page; its links then lead to the store.
+    const product = (
+      flow.kind === 'order'
+        ? (['name', 'image'] as const)
+        : (['name', 'image', 'link'] as const)
+    ).every((f) => fields[f])
     return {
       outcome: 'saved',
       flowId,
       words: list
         ? `${startsFrom(list)}${recent.length ? '' : ' Your store sends no orders to Klaviyo, so people who order get it too.'}`
-        : product
-          ? ''
-          : 'The event your store sends does not carry every product detail GROS knows, so some parts use the version without them.'
+        : [
+            product
+              ? ''
+              : 'The event your store sends does not carry every product detail GROS knows, so some parts use the version without them.',
+            ...extra.flatMap((e) => (e.ids.length ? [] : [e.missing]))
+          ]
+            .filter(Boolean)
+            .join(' ')
     }
   }
 

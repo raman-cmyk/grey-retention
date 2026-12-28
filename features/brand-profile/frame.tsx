@@ -18,6 +18,14 @@ export type BrandMenuView = {
   role: Role
 }
 
+/** The brand could not be read: the menu still leads to every part. */
+const unreadMenu: BrandMenuView = {
+  name: '',
+  logo: null,
+  needs: null,
+  role: 'staff'
+}
+
 const partWords: Record<BrandPart, string> = {
   overview: 'Everything GROS uses to plan, write and design your emails.',
   about:
@@ -134,7 +142,7 @@ export function BrandFrame({
   return (
     <AppPage current="brand" title="Brand" assistant={assistant}>
       <div className="flex items-start gap-[var(--space-5)] max-lg:flex-col">
-        {menu ? <BrandMenu current={current} menu={menu} /> : null}
+        <BrandMenu current={current} menu={menu ?? unreadMenu} />
         <div className="flex min-w-0 flex-1 flex-col gap-[var(--space-5)] max-lg:w-full">
           <div className="flex flex-wrap items-end justify-between gap-[var(--space-4)] px-[var(--space-1)] pt-[var(--space-1)]">
             <div className="flex min-w-0 flex-col gap-[var(--space-2)]">

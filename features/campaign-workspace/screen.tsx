@@ -42,7 +42,15 @@ import { KlaviyoSyncPill } from '@/features/klaviyo-mirror/sync-pill'
 import { CampaignRemovalDialog } from './removal-dialog'
 import { DeletedInKlaviyoNotes } from './deleted-notes'
 import type { CampaignDesign } from './design-model'
-import { findPlaybook, mix, searchPlaybooks, touchpointsFor } from './playbooks'
+import { findPlaybook } from './playbooks'
+import { SequenceCardFace } from './sequence-card'
+import {
+  sampleBrand,
+  searchCards,
+  sequenceShelf,
+  type CardBrand,
+  type SequenceShelf
+} from './sequence-cards'
 import { SequencePlanner } from './sequence-planner'
 import type { SetupInput } from './setup-contract'
 import {
@@ -113,12 +121,6 @@ function SequenceIcon({ size }: { size: number }) {
   )
 }
 
-const previewSequences = [
-  { id: 'product-drop', label: 'Product drop' },
-  { id: 'restock', label: 'Restock' },
-  { id: 'sale-event', label: 'Sale' },
-  { id: 'win-back', label: 'We miss you' }
-]
 const labelDate = (
   day: string,
   options: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric' }
@@ -147,8 +149,13 @@ export function CampaignScreen({
   claudeActivity,
   initialReference,
   initialView = 'calendar',
-  initialDay = null
+  initialDay = null,
+  sequences = sequenceShelf(),
+  cardBrand = sampleBrand
 }: {
+  /** The sequence cards, as the admin set them, and the store's look. */
+  sequences?: SequenceShelf
+  cardBrand?: CardBrand
   audienceProblem?: string
   claudeActivity?: { label: string; fresh: boolean }
   data: CampaignPageData
@@ -169,13 +176,10 @@ export function CampaignScreen({
   const [seed, setSeed] = useState<Partial<SetupInput>>()
   const [newChoices, setNewChoices] = useState(false)
   const [sequenceQuery, setSequenceQuery] = useState('')
+  const [allSequences, setAllSequences] = useState(false)
   const sequenceTiles = sequenceQuery.trim()
-    ? searchPlaybooks(sequenceQuery, 'all').map(({ id, name }) => ({
-        id,
-        label:
-          previewSequences.find((sequence) => sequence.id === id)?.label ?? name
-      }))
-    : previewSequences
+    ? searchCards(sequences.cards, sequenceQuery)
+    : sequences.first
   const [list, setList] = useState(initialView === 'list')
   const [listDay, setListDay] = useState(initialDay)
   const [picked, setSelected] = useState<CampaignCard | null>(null)
@@ -392,11 +396,16 @@ export function CampaignScreen({
     open('month', `${nextMonth}-01`)
     if (newChoices) origin.current = newCampaignButton.current
   }
-  function startNew(kind: 'single' | 'sequence' | 'steal', query = '') {
+  function startNew(
+    kind: 'single' | 'sequence' | 'steal',
+    query = '',
+    all = false
+  ) {
     setNewChoices(false)
     setSeed(undefined)
     setDirect(false)
     setGalleryQuery(query)
+    setAllSequences(kind === 'sequence' && all)
     open(kind === 'sequence' ? 'sequence' : 'single', data.today, undefined, {
       gallery: kind === 'steal' ? true : undefined
     })
@@ -435,6 +444,9 @@ export function CampaignScreen({
   const sequence =
     opening?.mode === 'sequence' ? (
       <SequencePlanner
+        cards={sequences}
+        brand={cardBrand}
+        showAll={allSequences}
         onClose={close}
         purpose={opening.purpose}
         date={opening.date}
@@ -678,61 +690,39 @@ export function CampaignScreen({
                 <button
                   className="campaign-shelf-link"
                   type="button"
-                  onClick={() => startNew('sequence')}
+                  onClick={() => startNew('sequence', '', true)}
                 >
-                  See all
+                  See all {sequences.cards.length}
                 </button>
               </div>
             </header>
             {sequenceTiles.length === 0 ? (
               <p className="campaign-design-notice">No matching sequences.</p>
             ) : null}
-            <div className="campaign-sequence-shelf">
-              {sequenceTiles.map(({ id, label }) => {
-                const playbook = findPlaybook(id)
-                if (!playbook) return null
-                const messages = touchpointsFor(playbook, 'balanced')
-                const counts = mix(messages)
-                const messageSummary = Object.entries(counts)
-                  .flatMap(([channel, count]) => {
-                    if (!count) return []
-                    const name =
-                      channel === 'sms'
-                        ? 'SMS'
-                        : channel === 'email_text'
-                          ? 'text email'
-                          : 'designed email'
-                    const plural = channel !== 'sms' && count > 1 ? 's' : ''
-                    return [`${count} ${name}${plural}`]
-                  })
-                  .join(', ')
-                return (
-                  <button
-                    key={id}
-                    type="button"
-                    className="campaign-sequence-tile"
-                    aria-label={label}
-                    aria-describedby={`campaign-sequence-mix-${id}`}
-                    onClick={() =>
-                      open('sequence', data.today, undefined, { purpose: id })
-                    }
-                  >
-                    <strong>{label}</strong>
-                    <span id={`campaign-sequence-mix-${id}`} hidden>
-                      {messageSummary}
-                    </span>
-                    <span
-                      className="campaign-sequence-track"
-                      aria-hidden="true"
-                    >
-                      {messages.map((message, index) => {
-                        const Icon = campaignIcon[message.channel]
-                        return <Icon key={index} size={20} aria-hidden="true" />
-                      })}
-                    </span>
-                  </button>
-                )
-              })}
+            <div className="sequence-cards">
+              {sequenceTiles.map((card, index) => (
+                <button
+                  key={card.id}
+                  type="button"
+                  className="sequence-card"
+                  data-theme={card.theme}
+                  aria-label={card.name}
+                  aria-describedby={`campaign-sequence-size-${card.id}`}
+                  onClick={() => {
+                    setAllSequences(false)
+                    open('sequence', data.today, undefined, {
+                      purpose: card.id
+                    })
+                  }}
+                >
+                  <SequenceCardFace
+                    card={card}
+                    brand={cardBrand}
+                    start={index}
+                    metaId={`campaign-sequence-size-${card.id}`}
+                  />
+                </button>
+              ))}
             </div>
           </section>
           <DesignFinder

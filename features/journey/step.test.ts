@@ -6,7 +6,8 @@ import {
   brandProducts,
   checkFlowStep,
   flowStepBrief,
-  flowStepDirection
+  flowStepDirection,
+  leavesPricesOut
 } from './step'
 
 const lead = {
@@ -29,6 +30,8 @@ const email = `<table><tr><td>
 <p data-gros-cart="price">$48.00</p>
 <a data-gros-cart="link" href="https://store.example/products/bench-mat?utm_source=klaviyo&amp;utm_medium=email&amp;utm_campaign=cart">Back to your cart</a>
 </td></tr></table>`
+const unpriced = (html: string) =>
+  html.replace('<p data-gros-cart="price">$48.00</p>', '')
 const draft = (html = email, subject = 'Still thinking it over?') => ({
   html,
   subject,
@@ -70,7 +73,7 @@ describe('a flow email’s place in its flow', () => {
 })
 
 describe('the other flows about the reader’s own product (FLOW-108)', () => {
-  const at = (kind: 'checkout' | 'browse', position = 1) => ({
+  const at = (kind: 'checkout' | 'browse' | 'order', position = 1) => ({
     ...step,
     kind,
     position,
@@ -106,14 +109,20 @@ describe('the other flows about the reader’s own product (FLOW-108)', () => {
       const { stops, recentStops, starts } = recipes[kind]
       expect([...stops, ...recentStops.signals]).not.toContain(starts)
       // Welcome looks a few days back instead: people join while ordering.
-      expect(kind === 'welcome' ? recentStops.signals : stops).toContain(
-        'order'
-      )
+      if (kind !== 'order')
+        expect(kind === 'welcome' ? recentStops.signals : stops).toContain(
+          'order'
+        )
       // Long enough for this flow's own last email and the other flow's.
       for (const other of flowKinds.filter(
-        (k) => k === kind || recentStops.signals.some((s) => s === k)
+        (k) =>
+          k === kind ||
+          // An order takes people out of Welcome for the days they join
+          // while ordering, not for all of Thank you.
+          (k !== 'order' && recentStops.signals.some((s) => s === k))
       ))
-        expect(recentStops.days * 24).toBeGreaterThan(last(other))
+        if (recentStops.signals.length)
+          expect(recentStops.days * 24).toBeGreaterThan(last(other))
       const waits = recipes[kind].steps.map((s) => s.waitHours)
       expect(waits).toEqual([...new Set(waits)].sort((a, b) => a - b))
     }
@@ -122,10 +131,11 @@ describe('the other flows about the reader’s own product (FLOW-108)', () => {
   it('need the marked product too, in their own words', () => {
     for (const [kind, words] of [
       ['checkout', 'left at checkout'],
-      ['browse', 'looked at']
+      ['browse', 'looked at'],
+      ['order', 'ordered']
     ] as const) {
       const mine = {
-        html: email.replace('Back to your cart', 'See it again'),
+        html: unpriced(email.replace('Back to your cart', 'See it again')),
         subject: 'Still thinking it over?',
         preview_text: 'One tap and you are there'
       }
@@ -139,6 +149,72 @@ describe('the other flows about the reader’s own product (FLOW-108)', () => {
         issues({ ...mine, subject: 'Your Bench mat is waiting' })[0]!.allowed
       ).toContain(recipes[kind].reader.say[0])
     }
+  })
+})
+
+describe('an email without a price (FLOW-110)', () => {
+  const html = email.replace('Back to your cart', 'See it again')
+  const issues = (
+    kind: 'checkout' | 'order',
+    given = unpriced(html),
+    subject = 'Thank you for your order'
+  ) =>
+    checkFlowStep(draft(given, subject), {
+      step: { ...step, kind, waitHours: recipes[kind].steps[0]!.waitHours },
+      lead,
+      leadImages: [picture]
+    })
+  it('is asked for and checked where the price would be wrong or is paid', () => {
+    for (const kind of ['checkout', 'order'] as const) {
+      expect(leavesPricesOut({ ...step, kind })).toBe(true)
+      const block = flowStepBrief({ ...step, kind }, lead).cart_block
+      expect(block?.fields).toEqual(['image', 'name', 'link'])
+      expect(block?.stand_in_product.price).toBeNull()
+      expect(issues(kind, html)[0]!.message).toContain('Leave the price out')
+    }
+    expect(leavesPricesOut(step)).toBe(false)
+    expect(flowStepBrief(step, lead).cart_block?.fields).toContain('price')
+  })
+  it('never says an order is on its way or has arrived', () => {
+    for (const subject of [
+      'Your order is on its way',
+      'It’s on its way',
+      'Your bench has arrived',
+      'Your order has already shipped',
+      'Your order’s on its way',
+      'It’s arrived',
+      'Your order just shipped',
+      'Your order was delivered',
+      'We’ve just shipped your order',
+      'Thanks for your first order'
+    ])
+      expect(issues('order', undefined, subject)[0]!.message).toContain(
+        'GROS does not know'
+      )
+    for (const subject of [
+      'Once it has arrived, wipe it dry',
+      'When your order has arrived',
+      'Once your has arrived, wipe it dry',
+      'As soon as it has arrived',
+      'If something has arrived damaged, tell us',
+      'Once your order is on its way',
+      'If this is your first order, hello',
+      'For when it arrives',
+      'Has your order arrived?',
+      'Tell us whether it has arrived',
+      'Thank you for your order'
+    ])
+      expect(issues('order', undefined, subject)).toEqual([])
+  })
+  it('reads each block of the email on its own', () => {
+    const body = (more: string) =>
+      issues('order', unpriced(email).replace('<table>', `${more}<table>`))
+    const tips = '<h1>Tips for when it arrives</h1>'
+    expect(body(`${tips}<p>Wipe it dry.</p>`)).toEqual([])
+    expect(body(`${tips}<p>Your order has shipped</p>`)).toHaveLength(1)
+    // One sentence over two lines, or with a word in bold.
+    expect(body('<p>Your order<br>has shipped</p>')).toHaveLength(1)
+    expect(body('<p>Once it <b>has arrived</b></p>')).toEqual([])
   })
 })
 

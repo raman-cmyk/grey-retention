@@ -83,6 +83,8 @@ export type FlowDefinition = {
   filters: ConditionGroups
   entry: string | null
   actions: Map<string, FlowAction>
+  /** Klaviyo says it has no steps at all: it sends nothing. */
+  empty?: true
 }
 
 export const flowDefinitionPath = (flowId: string) => {
@@ -287,6 +289,9 @@ export async function readFlowDefinition(
       })),
     filters: conditionGroups(d.profile_filter),
     entry: text(d.entry_action_id),
+    ...(Array.isArray(d.actions) && !d.actions.length
+      ? { empty: true as const }
+      : {}),
     actions: new Map(
       list(d.actions).flatMap((raw) => {
         const a = actionOf(raw)
