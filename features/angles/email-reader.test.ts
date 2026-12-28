@@ -5,6 +5,7 @@ import {
   emailAngleMatcher,
   emailAngleReader,
   emailReaderOutput,
+  emailsPerRead,
   readEmailAngles,
   type EmailReaderOutput
 } from './email-reader'
@@ -106,6 +107,31 @@ describe('the past email angle reader (ANGLE-001)', () => {
     ).toEqual([
       { ref: 'E1', line: 'Four things, all food.', reason: 'Four parts' }
     ])
+  })
+
+  it('asks for a format without counted lists, which Google refuses, and keeps the limits itself', () => {
+    for (const agent of [emailAngleReader, emailAngleMatcher])
+      expect(JSON.stringify(agent.schema.definition)).not.toMatch(
+        /"(min|max)(Items|Length|imum)?"/
+      )
+    const many = <T>(row: T) => Array.from({ length: 200 }, () => row)
+    const answer = emailReaderOutput.parse({
+      reasons: many({ ref: 'E1', line: null, reason: null }),
+      newAngles: many({
+        ref: 'N1',
+        angle: 'One pan replaces five pots',
+        restsOn: 'replaces',
+        onlyFor: null
+      }),
+      emails: many({ ref: 'E1', angle: null, offer: null, holiday: null })
+    })
+    expect(answer.reasons).toHaveLength(emailsPerRead)
+    expect(answer.newAngles).toHaveLength(emailsPerRead)
+    expect(answer.emails).toHaveLength(emailsPerRead * 2)
+    expect(
+      angleMatcherOutput.parse({ matches: many({ ref: 'N1', same: null }) })
+        .matches
+    ).toHaveLength(emailsPerRead * 2)
   })
 
   it('never shows the reader an angle found before, so it cannot copy one', async () => {
