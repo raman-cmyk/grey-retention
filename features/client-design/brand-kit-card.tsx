@@ -4,8 +4,8 @@ import { cn } from '@/lib/utils'
 import { ActionAnswers, ActionButton } from '@/components/gros/action'
 import { Card } from '@/components/gros/card'
 import { Field } from '@/components/gros/input'
-import { saveBrandSocial, saveDesignFact } from './brand-kit-actions'
-import type { BrandDesignSocial, DesignFact } from './brand-kit'
+import { saveBrandSocial } from './brand-kit-actions'
+import type { BrandDesignSocial } from './brand-kit'
 import { socialIconPath, socialPlatforms } from './social-platforms'
 
 /** A form that stays closed until the owner asks for it. */
@@ -22,86 +22,6 @@ function Closed({ label, children }: { label: string; children: ReactNode }) {
       </summary>
       <div className="mt-[var(--space-4)] max-w-[640px]">{children}</div>
     </details>
-  )
-}
-
-export function DesignFactsCard({
-  facts,
-  owner
-}: {
-  facts: DesignFact[] | null
-  owner: boolean
-}) {
-  return (
-    <Card label="Claims you can prove">
-      <ActionAnswers>
-        <div className="flex flex-col gap-4">
-          <div
-            id="claims"
-            className="flex scroll-mt-[var(--space-12)] items-baseline justify-between gap-[var(--space-6)]"
-          >
-            <h2 className="type-heading">Claims you can prove</h2>
-            <p className="type-caption text-right text-[var(--stone)]">
-              GROS says a claim only when its proof is here
-            </p>
-          </div>
-          {!facts ? (
-            <p>Your claims could not be read just now.</p>
-          ) : facts.length === 0 ? (
-            <p className="type-body text-[var(--stone)]">No claims yet.</p>
-          ) : (
-            <ul className="divide-y">
-              {facts.map((row) => (
-                <li
-                  key={row.id}
-                  className="flex items-center justify-between gap-4 py-3"
-                >
-                  <div className="min-w-0">
-                    <p className="break-words">{row.fact}</p>
-                    <a
-                      className="type-caption underline"
-                      href={row.source_url}
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      See the proof
-                    </a>
-                  </div>
-                  {owner && (
-                    <ActionButton
-                      action={saveDesignFact}
-                      kind="quiet"
-                      label="Remove"
-                      size="row"
-                      spokenLabel={row.fact}
-                      fields={{ remove: row.id }}
-                    />
-                  )}
-                </li>
-              ))}
-            </ul>
-          )}
-          {owner && facts && (
-            <Closed label="Add a claim">
-              <ActionButton
-                action={saveDesignFact}
-                label="Save claim"
-                size="row"
-              >
-                <Field label="Claim" name="fact" required maxLength={300} />
-                <Field
-                  label="Link to the proof"
-                  name="source_url"
-                  type="url"
-                  required
-                  maxLength={1500}
-                />
-              </ActionButton>
-            </Closed>
-          )}
-        </div>
-      </ActionAnswers>
-    </Card>
   )
 }
 

@@ -243,7 +243,13 @@ export function StepSettings(
               }}
             />
           ) : null}
-          {props.view.listsAreSample || props.view.listsError ? (
+          {!props.view.listsAreSample && props.view.listsError ? (
+            <p className={styles.hint}>
+              {props.view.listsError}{' '}
+              <a href="/settings?section=connections">Check Klaviyo</a>
+            </p>
+          ) : null}
+          {props.view.listsAreSample ? (
             <p className={styles.hint}>
               <a href="/settings?section=connections">Connect Klaviyo</a> to
               load your sign-up lists.
