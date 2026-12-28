@@ -63,7 +63,8 @@ const notMain =
  * 1. a list called "Newsletter" (any case), else one with "newsletter" in
  *    its name;
  * 2. a list for sign-ups or subscribers ("Email list", "Subscribers",
- *    "Sign-ups", "Popup sign-ups", "Master list", "Main list");
+ *    "Sign-ups", "Popup sign-ups", "Master list", "Main list"), the plain
+ *    name before one with more words ("Email List (Sunscreen)");
  * never a VIP, wholesale, test, staff or suppression list. The first match
  * in Klaviyo's order wins. Null when nothing matches: GROS then makes a
  * "Popup sign-ups" list when the popup goes live.
@@ -73,6 +74,11 @@ export function mainList(lists: readonly PopupList[]): PopupList | null {
   const rules = [
     (n: string) => n.trim().toLowerCase() === 'newsletter',
     (n: string) => /newsletter/i.test(n),
+    // The plain name wins: "Email List" before "Email List (Sunscreen)".
+    (n: string) =>
+      /^(?:e-?mail ?list|subscribers|(?:popup )?sign[ -]?ups?|master list|main list)$/i.test(
+        n.trim()
+      ),
     (n: string) =>
       /\be-?mail ?list\b|\bsubscri(?:bers?|bed)\b|\bsign[ -]?ups?\b|\bopt[ -]?ins?\b|\bmaster\b|\bmain list\b/i.test(
         n

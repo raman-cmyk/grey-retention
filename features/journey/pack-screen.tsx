@@ -2,11 +2,17 @@ import type { CSSProperties } from 'react'
 import { Lock } from 'lucide-react'
 import { ActionAnswers, ActionButton } from '@/components/gros/action'
 import { ButtonLink } from '@/components/gros/button'
+import { EmailThumb } from '@/features/admin-email-catalog/email-picture'
+import {
+  emailCount,
+  type DesignPack,
+  type PackEmail
+} from '@/features/design-packs/model'
 import { cn } from '@/lib/utils'
-import { chooseDesignPack } from './actions'
+import { chooseDesignPack, chooseDesigns } from './actions'
 import styles from './journey.module.css'
 import { packs, type Pack } from './packs'
-import { journeyHref } from './parts'
+import { journeyHref, packHref } from './parts'
 
 const order = { first: 0, afterName: 1, last: 3, none: 1 } as const
 const items = (pack: Pack) =>
@@ -18,21 +24,49 @@ const items = (pack: Pack) =>
  */
 export function PackScreen({
   chosen,
+  designs = [],
+  mine: own = null,
   failed,
   owner,
   store,
   buildOn
 }: {
   chosen: Pack | null
+  /** PACK-001: the packs of real emails the GROS admin shows to stores. */
+  designs?: DesignPack[]
+  /** The one of them this store chose, also when it is hidden since. */
+  mine?: DesignPack | null
   failed: boolean
   owner: boolean
   store: string
   /** GROS's own switch for building flows. */
   buildOn: boolean
 }) {
+  const real =
+    own && !designs.some((d) => d.id === own.id) ? [own, ...designs] : designs
+  // The simple styles stand in until there are packs of real emails; a
+  // store that uses one keeps seeing it.
+  const simple = real.length ? packs.filter((pack) => pack === chosen) : packs
   return (
     <>
-      {chosen ? (
+      {own ? (
+        <section
+          aria-label="Your design pack"
+          className="flex flex-wrap items-center justify-between gap-[var(--space-5)] rounded-[var(--radius-lg)] bg-[var(--lime)] px-[var(--space-8)] py-[var(--space-7)] text-[var(--ink)]"
+        >
+          <div className="min-w-0">
+            <h1 className="type-title break-words">Your pack is {own.name}</h1>
+            <p className="type-body mt-[var(--space-2)]">
+              Flows you build from now on use its designs, with your colors,
+              logo and photos
+            </p>
+          </div>
+          <ButtonLink
+            href={journeyHref}
+            label={buildOn ? 'Build flows' : 'See your flows'}
+          />
+        </section>
+      ) : chosen ? (
         <section
           aria-label="Your design pack"
           className="flex flex-wrap items-center justify-between gap-[var(--space-5)] rounded-[var(--radius-lg)] bg-[var(--lime)] px-[var(--space-8)] py-[var(--space-7)] text-[var(--ink)]"
@@ -72,7 +106,38 @@ export function PackScreen({
       )}
       <ActionAnswers first>
         <ul className={styles.cards}>
-          {packs.map((pack) => {
+          {real.map((pack) => (
+            <li
+              key={pack.id}
+              className={styles.pack}
+              data-mine={pack.id === own?.id}
+            >
+              <PackCover pack={pack} />
+              <div className="min-w-0 px-1.5">
+                <h2 className="type-heading break-words">{pack.name}</h2>
+                <p className="type-caption mt-0.5 break-words text-[var(--stone)]">
+                  {[emailCount(pack.emails.length), pack.note]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </p>
+              </div>
+              <div className="mt-auto flex flex-wrap items-center justify-between gap-[var(--space-3)] px-1.5 pb-1">
+                <ButtonLink
+                  href={packHref(pack.id)}
+                  label="See all emails"
+                  spoken={`See all emails: ${pack.name}`}
+                  kind="outline"
+                  size="row"
+                />
+                <ChooseDesigns
+                  pack={pack}
+                  mine={pack.id === own?.id}
+                  can={owner && !failed}
+                />
+              </div>
+            </li>
+          ))}
+          {simple.map((pack) => {
             const mine = pack === chosen
             return (
               <li key={pack.key} className={styles.pack} data-mine={mine}>
@@ -105,6 +170,53 @@ export function PackScreen({
         </ul>
       </ActionAnswers>
     </>
+  )
+}
+
+/** Choose, or that it is the store's own; nothing for staff. */
+export function ChooseDesigns({
+  pack,
+  mine,
+  can
+}: {
+  pack: DesignPack
+  mine: boolean
+  can: boolean
+}) {
+  if (mine)
+    return (
+      <p className="type-body-strong flex h-[var(--control-sm)] shrink-0 items-center gap-[var(--space-2)]">
+        <Lock aria-hidden size={18} strokeWidth={2.2} />
+        Your pack
+      </p>
+    )
+  return can && pack.published ? (
+    <ActionButton
+      action={chooseDesigns}
+      label="Choose"
+      spokenLabel={pack.name}
+      size="row"
+      fields={{ pack: pack.id }}
+    />
+  ) : null
+}
+
+/** The pack's first email large, the next two small beside it. */
+function PackCover({ pack }: { pack: DesignPack }) {
+  const [first, ...rest] = pack.emails
+  return (
+    <div aria-hidden className={styles.sample}>
+      <div className={styles.cover}>
+        {first ? <EmailThumb card={first} eager /> : null}
+      </div>
+      <div className={styles.minis}>
+        {rest.slice(0, 2).map((email) => (
+          <div key={email.id} className={styles.coverMini}>
+            <EmailThumb card={email} eager />
+          </div>
+        ))}
+      </div>
+    </div>
   )
 }
 
@@ -193,10 +305,13 @@ const Bar = ({
 export function MessageThumb({
   channel,
   pack,
+  email = null,
   tall
 }: {
   channel: string
   pack: Pack | null
+  /** The email of the store's own design pack this one is laid out from. */
+  email?: PackEmail | null
   tall: boolean
 }) {
   if (channel !== 'email')
@@ -205,6 +320,12 @@ export function MessageThumb({
         <span className="w-full" />
         <span className="w-[85%]" />
         <span className="w-1/2" />
+      </span>
+    )
+  if (email)
+    return (
+      <span className={styles.realThumb}>
+        <EmailThumb card={email} eager={false} />
       </span>
     )
   const look = (pack ?? packs[0]!).look
