@@ -69,6 +69,10 @@ export function AdminTable({
   )
 }
 
+/** A list to choose from, drawn as the GROS input. */
+export const selectClass =
+  'type-body h-[var(--control-sm)] w-full rounded-[var(--radius-md)] border-2 border-transparent bg-[var(--mist)] px-[var(--space-4)] text-[var(--ink)] focus:border-[var(--forest)] focus:bg-[var(--white)] focus:outline-none'
+
 /** Two lines in one cell: the main words and a quieter line under them. */
 export function Two({ main, sub }: { main: ReactNode; sub?: ReactNode }) {
   return (

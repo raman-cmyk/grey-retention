@@ -721,23 +721,6 @@
   border-radius: 22px;
   background: var(--mist);
 }
-.storeTitle {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 16px;
-  font-weight: 600;
-}
-.spark {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 30px;
-  height: 30px;
-  border-radius: 999px;
-  background: var(--lime);
-  color: var(--forest);
-}
 .browser {
   position: relative;
   overflow: hidden;
@@ -775,7 +758,7 @@
 .phoneRow {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 28px;
 }
 .phone {
   flex: none;
@@ -783,15 +766,6 @@
   border: 5px solid var(--ink);
   border-radius: 22px;
   background: #e6e9e2;
-}
-.says {
-  flex: 1;
-  min-width: 0;
-  padding: 14px 16px;
-  border-radius: 20px 20px 20px 6px;
-  background: var(--white);
-  font-size: 16px;
-  line-height: 1.42;
 }
 .checks {
   display: flex;
@@ -897,6 +871,10 @@
   border-radius: 20px;
   background: var(--mist);
 }
+.list li > div {
+  flex: 1;
+  min-width: 0;
+}
 .list li {
   display: flex;
   align-items: flex-start;
@@ -949,6 +927,61 @@
   .mark[data-state='busy'] {
     animation: none;
   }
+}
+.others {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px 12px 18px;
+  border-radius: 18px;
+  background: var(--mist);
+}
+.others[data-tone='bad'] {
+  background: #fce4dd;
+}
+.othersTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  font-size: 16px;
+}
+.othersTop strong {
+  font-weight: 600;
+}
+.others[data-tone='bad'] .othersTop strong {
+  color: #8a2e12;
+}
+.others li {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  font-size: 15px;
+}
+.others li > div {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.others small {
+  display: block;
+  color: var(--stone);
+  font-size: 13px;
+}
+.quiet {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 8px;
+  border-radius: 999px;
+  color: var(--forest);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
 }
 .field {
   display: flex;

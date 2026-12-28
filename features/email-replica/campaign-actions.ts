@@ -34,6 +34,7 @@ import {
   campaignIsActive,
   canAcceptClientDraft,
   canRetryCampaignGeneration,
+  deliveryProgress,
   sendInstant,
   v9DesignBudgetStopped,
   type CampaignEdits
@@ -223,6 +224,7 @@ async function view(db: CampaignDb, tenant: string, actor: string, id: string) {
     )
   }
   const v9BudgetStopped = v9DesignBudgetStopped(row)
+  const delivery = deliveryProgress(row)
   return {
     ...preview,
     id: row.id,
@@ -284,6 +286,7 @@ async function view(db: CampaignDb, tenant: string, actor: string, id: string) {
         ? campaignCopyFields(row.draft.html)
         : [],
     sendAt: row.send_at,
+    ...(delivery ? { delivery } : {}),
     schedulingEnabled:
       draftCreationEnabled() && row.checkpoint.referenceEngine !== 'v9_html',
     ...(draftCreationEnabled() ? {} : { klaviyoLocked: true }),
