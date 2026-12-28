@@ -53,10 +53,30 @@ describe('onboardingAction with live Klaviyo (KLV-001)', () => {
     )
   })
 
-  it('keeps the sample tools for the other connections, and for Klaviyo in sample mode', async () => {
+  it('refuses every other sample tool for a live store, and keeps them in sample mode (AUD-FIX-003)', async () => {
     vi.stubEnv('KLAVIYO_MODE', 'live')
-    await onboardingAction({}, status('drive', 'connected'))
+    for (const values of [
+      {
+        kind: 'connection',
+        provider: 'drive',
+        status: 'connected',
+        folder: ''
+      },
+      {
+        kind: 'connection',
+        provider: 'shopify',
+        status: 'connected',
+        folder: ''
+      },
+      { kind: 'run' },
+      { kind: 'queue', job: 'assets.classify', sourceText: '' }
+    ] as Record<string, string>[])
+      expect((await onboardingAction({}, form(values))).error).toMatch(
+        /Sample tools are off for a live store/
+      )
+    expect(rpc).not.toHaveBeenCalled()
     vi.stubEnv('KLAVIYO_MODE', '')
+    await onboardingAction({}, status('drive', 'connected'))
     await onboardingAction({}, status('klaviyo', 'expired'))
     expect(rpc.mock.calls.map((c) => c[1].provider)).toEqual([
       'drive',
