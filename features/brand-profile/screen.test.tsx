@@ -324,7 +324,7 @@ describe('BrandScreen', () => {
     })
     render(<BrandScreen view={approved} needs={needs} needsRole="owner" />)
     // The whole list is on this page, once (UI-BRAND-7, UI-BRAND-8).
-    expect(card('Ready now')).toHaveTextContent('of 16 ready')
+    expect(card('Ready now')).toHaveTextContent('of 15 ready')
     expect(screen.queryByRole('region', { name: 'Needs you' })).toBeNull()
     expect(document.getElementById('needs')).toContainElement(card('Ready now'))
     const menu = within(screen.getByRole('navigation', { name: 'Brand' }))

@@ -34,7 +34,7 @@ describe('the Brand menu (UI-BRAND-8)', () => {
     )
     const menu = within(screen.getByRole('navigation', { name: 'Brand' }))
     expect(screen.getByRole('navigation', { name: 'Brand' })).toHaveTextContent(
-      'Cedar Lane16 of 16 ready'
+      'Cedar Lane15 of 15 ready'
     )
     expect(menu.getByRole('link', { name: 'Look' })).toHaveAttribute(
       'aria-current',

@@ -16,7 +16,6 @@ const unread: NeedFacts = {
   voice: null,
   customers: null,
   angles: null,
-  claims: null,
   rivals: null,
   storeLine: null,
   codes: null,

@@ -27,22 +27,31 @@ async function connections(tenantId: string) {
   if (!db || process.env.AUTH_MODE === 'demo') return null
   const { data, error } = await db
     .from('workspace_connections')
-    .select('provider,status')
+    .select('provider,status,mode')
     .eq('tenant_id', tenantId)
-  if (error) return { klaviyo: 'unknown', shopify: 'unknown' } as const
+  if (error)
+    return { klaviyo: 'unknown', shopify: 'unknown', live: false } as const
   const get = (provider: string): ConnectionState => {
     const status = data?.find((row) => row.provider === provider)?.status
     return status && states.has(status as ConnectionState)
       ? (status as ConnectionState)
       : 'missing'
   }
-  return { klaviyo: get('klaviyo'), shopify: get('shopify') }
+  return {
+    klaviyo: get('klaviyo'),
+    shopify: get('shopify'),
+    /** A real account with a real key: sample data is never shown for it. */
+    live: data?.find((row) => row.provider === 'klaviyo')?.mode === 'live'
+  }
 }
 
 /**
  * One workspace's Klaviyo data for owner screens.
  * - Fake adapters (`ADAPTER_MODE=fake`, the default): labelled SAMPLE data,
  *   but only while the workspace's Klaviyo connection is on.
+ * - KLV-LIVE-001: a workspace connected LIVE never gets sample data, whatever
+ *   `ADAPTER_MODE` says: "unavailable" here, and the caller reads the real
+ *   account itself.
  * - Real mode: "unavailable", because the live read adapter is not built
  *   yet; it never claims a connected account is disconnected.
  * `now` is passed as milliseconds so request-level caching works.
@@ -58,6 +67,7 @@ export const klaviyoData = cache(
     const connection = await connections(tenantId)
     if (connection && connection.klaviyo !== 'connected')
       return { state: 'not_connected', reason: connection.klaviyo }
+    if (connection?.live) return { state: 'unavailable' }
     const snapshot = await new FakeKlaviyoReadProvider().snapshot({
       tenantId,
       timezone,
