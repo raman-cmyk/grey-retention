@@ -1,4 +1,5 @@
 import type { DesignPreferences } from '@/features/brand-data/design'
+import type { LetterChoice } from '@/features/onboarding/choices'
 import type { DesignTokens } from '@/features/design-engine/tokens'
 import type { FounderVoice } from '@/features/letter/voice/profile'
 import type { PastSubject } from './subject-traits'
@@ -96,6 +97,8 @@ export type Store = {
    * text emails). Absent when he saved none: GROS chooses, as before.
    */
   design?: DesignPreferences
+  /** ONB-NEW-001: how the owner wants his text emails (`setup_choices`). */
+  letter?: LetterChoice
   /**
    * PIC-26 part 2: the subjects the store sent and how they were opened
    * (its Klaviyo history, `pastSubjects`), for the subject line lab.

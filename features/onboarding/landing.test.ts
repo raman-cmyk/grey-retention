@@ -11,7 +11,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock('./flow', () => ({ setupReadModel: mocks.setupReadModel }))
 vi.mock('@/lib/supabase/server', () => ({ createClient: mocks.createClient }))
 
-import { setupFlow, type SetupRecords } from './flow-model'
+import { confirmedSteps, setupFlow, type SetupRecords } from './flow-model'
 import { setupLanding } from './landing'
 
 const context = {
@@ -29,6 +29,7 @@ const records: SetupRecords = {
   klaviyoWorking: true,
   offersSet: true,
   footerChosen: true,
+  confirmed: confirmedSteps,
   following: 0,
   rivalsSkipped: false,
   finished: false,
@@ -36,6 +37,7 @@ const records: SetupRecords = {
 }
 const view = (over: Partial<SetupRecords>, keyCheck = 'sample') => ({
   flow: setupFlow({ ...records, ...over }),
+  brand: { domain: over.domain ?? records.domain },
   keyCheck
 })
 const db = {
@@ -80,20 +82,25 @@ describe('setupLanding (UI-ONBe)', () => {
       view({ klaviyoWorking: false }, 'off')
     )
     expect(await setupLanding(context)).toBe('/home')
+    // Without a website there is still something to do on Connect.
+    mocks.setupReadModel.mockResolvedValue(
+      view({ klaviyoWorking: false, domain: 'no site' }, 'off')
+    )
+    expect(await setupLanding(context)).toBe('/setup')
     mocks.setupReadModel.mockResolvedValue(view({ klaviyoWorking: false }))
     expect(await setupLanding(context)).toBe('/setup')
   })
 
-  it('lands him Home while only a waiting Brand is left, and on /setup once it was read', async () => {
+  it('lands him Home while only a waiting Look is left, and on /setup once it was read', async () => {
     const waiting = { confirmedSite: null, siteReading: true }
     mocks.setupReadModel.mockResolvedValue(
       view({ ...waiting, rivalsSkipped: true })
     )
     expect(await setupLanding(context)).toBe('/home')
-    // Brand waits, but Rivals is still to do: setup.
+    // Look waits, but Rivals is still to do: setup.
     mocks.setupReadModel.mockResolvedValue(view(waiting))
     expect(await setupLanding(context)).toBe('/setup')
-    // Read, or its read failed: Brand is Now again.
+    // Read, or its read failed: Look is Now again.
     mocks.setupReadModel.mockResolvedValue(
       view({ ...waiting, siteReading: false, rivalsSkipped: true })
     )

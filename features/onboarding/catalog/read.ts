@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@/lib/supabase/database.types'
 import type { CatalogProduct } from '@/features/assembly/inputs'
+import { readProductChoices } from '../choices'
 import { maxProducts, minorUnits } from './clean'
 import { isNonProduct } from './non-product'
 
@@ -26,7 +27,7 @@ export type CatalogEntry = {
   compareAt: string | null
   image: string | null
   featurable: boolean
-  /** Why it is not featurable (no photo, a duplicate…), or null. */
+  /** Why it is not featurable (no photo, a duplicate, `owner`…), or null. */
   hiddenReason: string | null
   unitsSold30d: number
   unitsSold90d: number
@@ -35,7 +36,10 @@ export type CatalogEntry = {
   /** When it was added to the store, if known (ISO time). */
   launchedAt: string | null
   newArrival: boolean
-  /** Units in stock; null when the store does not say. */
+  /**
+   * Units in stock; null when the store does not say, or when the product
+   * is sold out and the owner wants it in his emails anyway.
+   */
   stock: number | null
 }
 
@@ -61,7 +65,10 @@ const addOnRoom = 100
  * The workspace's current Klaviyo products (retired ones left out), best
  * sellers first. With `featurableOnly`, only those emails may feature.
  * Add-ons (package protection, gift cards, tips) are never among them, also
- * when the last catalog read still stored one as featurable (ONB-202).
+ * when the last catalog read still stored one as featurable (ONB-202). Nor
+ * are the products the owner never wants promoted (ONB-NEW-001), except in
+ * an email that already exists (`keep`). His choices that cannot be read
+ * fail the read: a product he ruled out is never featured by accident.
  */
 export async function listCatalog(
   db: SupabaseClient<Database>,
@@ -107,9 +114,10 @@ export async function listCatalog(
       addOns = addOns.eq('synthetic', options.synthetic)
     return addOns
   }
-  const [{ data, error }, extra] = await Promise.all([
+  const [{ data, error }, extra, choices] = await Promise.all([
     query,
-    kept ? addOnRows() : { data: [], error: null }
+    kept ? addOnRows() : { data: [], error: null },
+    readProductChoices(db, tenantId)
   ])
   if (error) throw error
   if (extra.error) throw extra.error
@@ -119,7 +127,11 @@ export async function listCatalog(
       .filter((p) => isNonProduct(p))
       .map((p) => ({ ...p, featurable: true, hidden_reason: null }))
   ]
-  return products.map((p) => {
+  const ruledOut = (id: string) =>
+    choices.get(id) === 'never' && keep !== 'all' && !keep?.includes(id)
+  return products.flatMap((p) => {
+    const never = ruledOut(p.id)
+    if (never && options.featurableOnly) return []
     const price = money(p.price_minor, p.currency)
     return {
       id: p.id,
@@ -134,14 +146,17 @@ export async function listCatalog(
           ? money(p.compare_at_minor, p.currency).text
           : null,
       image: p.image_url,
-      featurable: p.featurable,
-      hiddenReason: p.hidden_reason,
+      featurable: p.featurable && !never,
+      hiddenReason: never ? 'owner' : p.hidden_reason,
       unitsSold30d: p.units_30d ?? 0,
       unitsSold90d: p.units_90d ?? 0,
       bestsellerRank: p.bestseller_rank,
       launchedAt: p.launched_at,
       newArrival: p.new_arrival,
-      stock: p.stock_known ? p.stock : null
+      stock:
+        !p.stock_known || (p.stock === 0 && choices.get(p.id) === 'sold_out_ok')
+          ? null
+          : p.stock
     }
   })
 }

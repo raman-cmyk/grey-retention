@@ -48,6 +48,7 @@ import {
 import { readEmailExamples } from '@/features/brand-data/examples-store'
 import type { DesignPreferences } from '@/features/brand-data/design'
 import { readDesignPreferences } from '@/features/brand-data/design-store'
+import { readSetupChoices, type LetterChoice } from './choices'
 import { founderVoice } from '@/features/letter/voice/profile'
 import {
   readVoiceSamples,
@@ -141,6 +142,8 @@ export type OwnStoreParts = {
   ownerExamples?: OwnerExamples | null
   /** BDI-003: the owner's design preferences; null or missing: GROS chooses. */
   design?: DesignPreferences | null
+  /** ONB-NEW-001: how his text emails read; null or missing: as before. */
+  letter?: LetterChoice | null
   /**
    * IMG-CUT-002: the products GROS cut out of their photos (a real store's
    * only); null or missing: every product shows its photo.
@@ -337,6 +340,7 @@ export function storeFrom(parts: OwnStoreParts): Store {
     ...neverWordsOf(parts.neverWords, facts),
     ...(parts.ownerExamples ? { ownerExamples: parts.ownerExamples } : {}),
     ...(parts.design ? { design: parts.design } : {}),
+    ...(parts.letter ? { letter: parts.letter } : {}),
     // Pick #3: the website's own fonts (`brandFonts` keeps only those of a
     // live read of the current website; the sample store has none).
     ...(parts.fonts?.length
@@ -445,7 +449,8 @@ export function ownStoreSource(db: Db): StoreSource {
         design,
         footer,
         cutouts,
-        look
+        look,
+        letter
       ] = await Promise.all([
         workspaceTimezone(db, tenantId),
         listCatalog(db, tenantId, {
@@ -550,7 +555,16 @@ export function ownStoreSource(db: Db): StoreSource {
             code: String((error as { code?: unknown })?.code ?? 'unknown')
           })
           return null
-        })
+        }),
+        // ONB-NEW-001: optional; without it letters read as before.
+        readSetupChoices(db, tenantId)
+          .then((c) => c.letter)
+          .catch((error: unknown) => {
+            logger.warn('Text email choices unreadable for the email', {
+              code: String((error as { code?: unknown })?.code ?? 'unknown')
+            })
+            return null
+          })
       ])
       if (profile.error) throw profile.error
       if (kit.error) throw kit.error
@@ -602,6 +616,7 @@ export function ownStoreSource(db: Db): StoreSource {
         fonts,
         tokens,
         design,
+        letter,
         footer,
         cutouts
       })

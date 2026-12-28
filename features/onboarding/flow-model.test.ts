@@ -6,6 +6,9 @@ import {
   setupDestination,
   setupFlow,
   siteDomain,
+  stepName,
+  stepOf,
+  confirmedSteps,
   websiteOf,
   type SetupRecords
 } from './flow-model'
@@ -16,6 +19,7 @@ const none: SetupRecords = {
   klaviyoWorking: false,
   offersSet: false,
   footerChosen: false,
+  confirmed: [],
   following: 0,
   rivalsSkipped: false,
   finished: false
@@ -26,6 +30,7 @@ const all: SetupRecords = {
   klaviyoWorking: true,
   offersSet: true,
   footerChosen: true,
+  confirmed: confirmedSteps,
   following: 1,
   rivalsSkipped: false,
   finished: false
@@ -115,42 +120,54 @@ describe('klaviyoWorking (the Settings rule)', () => {
   })
 })
 
-describe('setupFlow (UI-ONBa)', () => {
-  it('starts at Store with nothing saved', () => {
+describe('setupFlow (ONB-NEW-001)', () => {
+  it('starts at Connect with nothing saved', () => {
     const flow = setupFlow(none)
     expect(flow.steps.map((s) => s.name)).toEqual([
-      'Store',
-      'Brand',
-      'Klaviyo',
+      'Connect',
+      'Look',
+      'Products',
+      'Customers',
+      'Angles',
+      'Words',
+      'Growth',
       'Offers',
-      'Footer',
-      'Rivals'
+      'Rivals',
+      'Final check'
     ])
     expect(flow.current).toBe(0)
     expect(flow.allDone).toBe(false)
-    expect(openPlace(flow)).toBe('store')
+    expect(openPlace(flow)).toBe('connect')
   })
 
-  it('needs a real website for Store, and the same one confirmed for Brand', () => {
-    expect(done({ ...none, domain: 'not a site' })).toEqual([])
-    expect(done({ ...none, domain: 'cedarlane.example' })).toEqual(['store'])
+  it('needs a real website and Klaviyo for Connect, neither alone', () => {
+    const site = { ...none, domain: 'cedarlane.example' }
+    expect(done(site)).toEqual([])
+    expect(done({ ...none, klaviyoWorking: true })).toEqual([])
     expect(
-      done({
-        ...none,
-        domain: 'WWW.CedarLane.example',
-        confirmedSite: 'cedarlane.example'
-      })
-    ).toEqual(['store', 'brand'])
-    // The owner changed the website: Brand needs a new look.
-    expect(
-      done({
-        ...none,
-        domain: 'cedarlane-two.example',
-        confirmedSite: 'cedarlane.example'
-      })
-    ).toEqual(['store'])
+      done({ ...site, domain: 'not a site', klaviyoWorking: true })
+    ).toEqual([])
+    expect(done({ ...site, klaviyoWorking: true })).toEqual(['connect'])
+  })
+
+  it('needs the same website confirmed and a footer for Look', () => {
+    const look = {
+      ...none,
+      domain: 'WWW.CedarLane.example',
+      confirmedSite: 'cedarlane.example',
+      footerChosen: true
+    }
+    expect(done(look)).toEqual(['look'])
+    expect(done({ ...look, footerChosen: false })).toEqual([])
+    // The owner changed the website: Look needs a new look.
+    expect(done({ ...look, domain: 'cedarlane-two.example' })).toEqual([])
     // A mark without a saved website counts for nothing.
-    expect(done({ ...none, confirmedSite: 'cedarlane.example' })).toEqual([])
+    expect(done({ ...look, domain: null })).toEqual([])
+  })
+
+  it('takes each confirmed page as done by its own mark only', () => {
+    for (const step of confirmedSteps)
+      expect(done({ ...none, confirmed: [step] })).toEqual([step])
   })
 
   it('takes Rivals as done by following a brand or by the skip', () => {
@@ -162,40 +179,64 @@ describe('setupFlow (UI-ONBa)', () => {
   })
 
   it('opens the first step not done, never a done one ahead of it', () => {
-    // Klaviyo connected in Settings first, and Rivals skipped: Brand is Now.
-    const flow = setupFlow({
-      ...none,
-      domain: 'cedarlane.example',
-      klaviyoWorking: true,
-      rivalsSkipped: true
-    })
+    const flow = setupFlow({ ...all, confirmedSite: null })
     expect(flow.current).toBe(1)
-    expect(openPlace(flow)).toBe('brand')
-    expect(openPlace(flow, 'rivals')).toBe('brand')
-    expect(openPlace(flow, 'klaviyo')).toBe('brand')
-    expect(openPlace(flow, 'finish')).toBe('brand')
+    expect(openPlace(flow)).toBe('look')
+    expect(openPlace(flow, 'rivals')).toBe('look')
+    expect(openPlace(flow, 'check')).toBe('look')
+    expect(openPlace(flow, 'connect')).toBe('connect')
   })
 
   it('lets a done step and Now be opened again, and ignores an unknown one', () => {
     const flow = setupFlow({ ...all, offersSet: false })
-    expect(flow.current).toBe(3)
-    expect(openPlace(flow, 'store')).toBe('store')
-    expect(openPlace(flow, 'klaviyo')).toBe('klaviyo')
-    expect(openPlace(flow, 'discount')).toBe('discount')
-    expect(openPlace(flow, 'rivals')).toBe('discount')
-    expect(openPlace(flow, 'nonsense')).toBe('discount')
-    expect(openPlace(flow, null)).toBe('discount')
+    expect(flow.current).toBe(7)
+    expect(openPlace(flow, 'words')).toBe('words')
+    expect(openPlace(flow, 'offers')).toBe('offers')
+    expect(openPlace(flow, 'rivals')).toBe('offers')
+    expect(openPlace(flow, 'nonsense')).toBe('offers')
+    expect(openPlace(flow, null)).toBe('offers')
   })
 
-  it('needs a footer in setup, but never sends a finished owner back for one', () => {
-    const flow = setupFlow({ ...all, footerChosen: false })
-    expect(openPlace(flow)).toBe('footer')
-    expect(flow.allDone).toBe(false)
-    expect(
-      setupDestination(
-        setupFlow({ ...all, footerChosen: false, finished: true })
-      )
-    ).toBe('home')
+  it('keeps links with the old step names working', () => {
+    const flow = setupFlow(all)
+    for (const [old, now] of [
+      ['store', 'connect'],
+      ['klaviyo', 'connect'],
+      ['brand', 'look'],
+      ['footer', 'look'],
+      ['discount', 'offers'],
+      ['finish', 'check']
+    ] as const)
+      expect(openPlace(flow, old)).toBe(now)
+    expect(stepName('klaviyo')).toBe('Connect')
+    expect(stepName('words')).toBe('Words')
+    expect(stepName('odd')).toBeNull()
+    expect(stepName(undefined)).toBeNull()
+  })
+
+  it('opens the pages beside the steps only when they can help', () => {
+    const start = setupFlow(none)
+    expect(openPlace(start, 'claude')).toBe('claude')
+    expect(openPlace(start, 'learn')).toBe('connect')
+    expect(openPlace(start, 'ready')).toBe('connect')
+    expect(openPlace(setupFlow(all), 'learn')).toBe('learn')
+    expect(openPlace(setupFlow(all), 'ready')).toBe('check')
+    expect(openPlace(setupFlow({ ...all, finished: true }), 'ready')).toBe(
+      'ready'
+    )
+    expect([stepOf('claude'), stepOf('learn'), stepOf('ready')]).toEqual([
+      'connect',
+      'connect',
+      'check'
+    ])
+    expect(stepOf('words')).toBe('words')
+  })
+
+  it('never sends an owner who finished before back for a step added since', () => {
+    const old = { ...all, footerChosen: false, confirmed: [], finished: true }
+    expect(setupFlow(old).allDone).toBe(true)
+    expect(setupDestination(setupFlow(old))).toBe('home')
+    expect(setupFlow({ ...old, finished: false }).allDone).toBe(false)
   })
 
   it('says whether the workspace has its onboarding row', () => {
@@ -203,106 +244,76 @@ describe('setupFlow (UI-ONBa)', () => {
     expect(setupFlow({ ...none, tracked: true }).tracked).toBe(true)
   })
 
-  it('opens the finish once every step is done, any step still open', () => {
+  it('opens Final check once every step is done, any step still open', () => {
     const flow = setupFlow(all)
     expect(flow.allDone).toBe(true)
-    expect(flow.current).toBe(6)
-    expect(flow.finished).toBe(false)
-    expect(openPlace(flow)).toBe('finish')
+    expect(flow.current).toBe(9)
+    expect(flow.steps[9]!.done).toBe(false)
+    expect(openPlace(flow)).toBe('check')
     expect(openPlace(flow, 'rivals')).toBe('rivals')
-    expect(setupFlow({ ...all, finished: true }).finished).toBe(true)
+    expect(setupFlow({ ...all, finished: true }).steps[9]!.done).toBe(true)
   })
 
   it('goes Home only once finished with every step still done (UI-ONBe)', () => {
-    expect(setupDestination(setupFlow({ ...all, finished: true }))).toBe('home')
-    expect(
-      setupDestination(setupFlow({ ...all, finished: true }), 'store')
-    ).toBe('store')
-    // A finished owner changed the website: the brand is looked at again.
+    const finished = setupFlow({ ...all, finished: true })
+    expect(setupDestination(finished)).toBe('home')
+    expect(setupDestination(finished, 'connect')).toBe('connect')
+    // A finished owner changed the website: the look is looked at again.
     const changed = setupFlow({
       ...all,
       domain: 'cedarlane-two.example',
       finished: true
     })
-    expect(setupDestination(changed)).toBe('brand')
-    expect(setupDestination(setupFlow(all))).toBe('finish')
-  })
-
-  it('keeps /setup on the finish, never Home, while Brand waits', () => {
-    const waiting = { ...all, confirmedSite: null, siteReading: true }
-    expect(setupDestination(setupFlow(waiting))).toBe('finish')
-    // A finished owner whose new website is read first: not Home either.
-    expect(setupDestination(setupFlow({ ...waiting, finished: true }))).toBe(
-      'finish'
-    )
-    expect(setupDestination(setupFlow(waiting), 'brand')).toBe('brand')
+    expect(setupDestination(changed)).toBe('look')
+    expect(setupDestination(setupFlow(all))).toBe('check')
   })
 })
 
-describe('a waiting Brand (the website is read first, VISION section 5)', () => {
-  const reading: SetupRecords = {
-    ...none,
-    domain: 'cedarlane.example',
-    siteReading: true
-  }
+describe('a step that waits for its read (VISION section 5)', () => {
   const waiting = (records: SetupRecords) =>
     setupFlow(records)
       .steps.filter((s) => s.waiting)
       .map((s) => s.key)
+  const reading: SetupRecords = {
+    ...none,
+    domain: 'cedarlane.example',
+    klaviyoWorking: true,
+    siteReading: true,
+    catalogReading: true
+  }
 
-  it('is not Now while the website is read: Now moves to the next step', () => {
+  it('is not Now while it is read: Now moves to the next step', () => {
     const flow = setupFlow(reading)
-    expect(waiting(reading)).toEqual(['brand'])
+    expect(waiting(reading)).toEqual(['look', 'products'])
     expect(flow.steps[1]!.done).toBe(false)
-    expect(flow.current).toBe(2)
-    expect(openPlace(flow)).toBe('klaviyo')
-    // Brand can be opened (to see the read); a step ahead of Now cannot.
-    expect(openPlace(flow, 'brand')).toBe('brand')
-    expect(openPlace(flow, 'store')).toBe('store')
-    expect(openPlace(flow, 'discount')).toBe('klaviyo')
-  })
-
-  it('lets the steps after it be done meanwhile', () => {
-    const flow = setupFlow({
-      ...reading,
-      klaviyoWorking: true,
-      offersSet: true,
-      footerChosen: true
-    })
-    expect(flow.current).toBe(5)
-    expect(openPlace(flow)).toBe('rivals')
-    expect(openPlace(flow, 'klaviyo')).toBe('klaviyo')
-    expect(openPlace(flow, 'discount')).toBe('discount')
+    expect(openPlace(flow)).toBe('customers')
+    // It can be opened (to see the read); a step ahead of Now cannot.
+    expect(openPlace(flow, 'look')).toBe('look')
+    expect(openPlace(flow, 'offers')).toBe('customers')
   })
 
   it('withholds the finish while it waits, with every other step done', () => {
-    const flow = setupFlow({ ...all, confirmedSite: null, siteReading: true })
-    expect(waiting({ ...all, confirmedSite: null, siteReading: true })).toEqual(
-      ['brand']
-    )
-    expect(flow.current).toBe(6)
+    const records = { ...all, confirmedSite: null, siteReading: true }
+    const flow = setupFlow(records)
+    expect(waiting(records)).toEqual(['look'])
     expect(flow.allDone).toBe(false)
-    expect(openPlace(flow)).toBe('finish')
-    expect(openPlace(flow, 'brand')).toBe('brand')
+    expect(setupDestination(flow)).toBe('check')
+    // A finished owner whose new website is read first: not Home either.
+    expect(setupDestination(setupFlow({ ...records, finished: true }))).toBe(
+      'check'
+    )
   })
 
-  it('is Now again once the website was read, or its read failed', () => {
-    const flow = setupFlow({
-      ...reading,
-      siteReading: false,
-      klaviyoWorking: true,
-      offersSet: true,
-      footerChosen: true
-    })
-    expect(waiting({ ...reading, siteReading: false })).toEqual([])
-    expect(flow.current).toBe(1)
-    expect(openPlace(flow)).toBe('brand')
+  it('is Now again once it was read, or its read failed', () => {
+    const read = { ...reading, siteReading: false }
+    expect(waiting(read)).toEqual(['products'])
+    expect(openPlace(setupFlow(read))).toBe('look')
   })
 
-  it('never waits without a website, or once confirmed', () => {
-    expect(waiting({ ...none, siteReading: true })).toEqual([])
-    expect(setupFlow({ ...none, siteReading: true }).current).toBe(0)
-    expect(waiting({ ...all, siteReading: true })).toEqual([])
-    expect(setupFlow({ ...all, siteReading: true }).allDone).toBe(true)
+  it('never waits before the store is connected, or once confirmed', () => {
+    expect(waiting({ ...reading, klaviyoWorking: false })).toEqual([])
+    expect(
+      waiting({ ...all, siteReading: true, catalogReading: true })
+    ).toEqual([])
   })
 })

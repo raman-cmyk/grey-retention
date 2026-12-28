@@ -10,7 +10,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('server-only', () => ({}))
 vi.mock('./setup-actions', () => ({
-  connectSetupKlaviyo: vi.fn(async () => ({})),
   followRival: vi.fn(async () => ({})),
   followSuggestion: vi.fn(async () => ({
     message: 'Tracking northwind.example.'
@@ -18,8 +17,7 @@ vi.mock('./setup-actions', () => ({
   hideRival: vi.fn(async () => ({
     message: 'Hidden. GROS will not suggest it again.'
   })),
-  skipRivals: vi.fn(async () => ({})),
-  finishSetup: vi.fn(async () => ({}))
+  skipRivals: vi.fn(async () => ({}))
 }))
 
 vi.mock('@/features/offers/plan-actions', () => ({
@@ -33,12 +31,7 @@ import type { KlaviyoState } from '@/features/settings/read-model'
 import type { SetupView } from './flow'
 import { setupFlow } from './flow-model'
 import type { SetupRivals } from './rivals'
-import {
-  DiscountStep,
-  FinishStep,
-  KlaviyoStep,
-  RivalsStep
-} from './setup-steps'
+import { OffersStep, RivalsStep } from './setup-steps'
 
 afterEach(cleanup)
 
@@ -82,6 +75,7 @@ function view(over: Partial<SetupView> = {}): SetupView {
       klaviyoWorking: false,
       offersSet: false,
       footerChosen: false,
+      confirmed: [],
       following: 0,
       rivalsSkipped: false,
       finished: false
@@ -97,101 +91,20 @@ function view(over: Partial<SetupView> = {}): SetupView {
     liveKeys: false,
     keyCheck: 'sample',
     shop,
+    choices: null,
     found: null,
     reading: null,
     ...over
   }
 }
 
-describe('KlaviyoStep (UI-ONBd)', () => {
-  it('asks the owner for the key, as a password, in sample mode words', () => {
-    render(<KlaviyoStep view={view()} />)
-    expect(
-      screen.getByRole('heading', { level: 1, name: 'Connect Klaviyo' })
-    ).toBeVisible()
-    const key = screen.getByLabelText('Private API key')
-    expect(key).toHaveAttribute('type', 'password')
-    expect(key).toHaveAttribute('autocomplete', 'off')
-    expect(
-      screen.getByRole('button', { name: 'Connect Klaviyo' })
-    ).toBeVisible()
-    expect(screen.getByText(/we check the key’s format only/)).toBeVisible()
-  })
-
-  it('shows a working connection by its masked hint, with Continue', () => {
-    render(<KlaviyoStep view={view({ klaviyo: klaviyo() })} />)
-    expect(screen.getByText('Cedar Lane sample')).toBeVisible()
-    expect(screen.getByText('pk_abc••••wxyz')).toBeVisible()
-    expect(
-      screen.getByText('Sample data. Nothing is sent to Klaviyo.')
-    ).toBeVisible()
-    expect(screen.getByRole('link', { name: 'Continue' })).toHaveAttribute(
-      'href',
-      '/setup'
-    )
-    expect(screen.queryByLabelText('Private API key')).toBeNull()
-  })
-
-  it('says what is wrong and asks to reconnect: a refused key, or a sample once keys are live', () => {
-    render(
-      <KlaviyoStep
-        view={view({
-          klaviyo: klaviyo({ mode: 'live', keyStatus: 'refused' }),
-          liveKeys: true,
-          keyCheck: 'live'
-        })}
-      />
-    )
-    expect(
-      screen.getByText('Klaviyo key stopped working. Reconnect with a new key.')
-    ).toBeVisible()
-    expect(screen.getByRole('button', { name: 'Reconnect' })).toBeVisible()
-    expect(
-      screen.getByText(
-        'We check the key with Klaviyo, then keep it encrypted. GROS makes drafts. Nothing is sent without you.'
-      )
-    ).toBeVisible()
-    cleanup()
-    render(
-      <KlaviyoStep
-        view={view({ klaviyo: klaviyo(), liveKeys: true, keyCheck: 'live' })}
-      />
-    )
-    expect(
-      screen.getByText(
-        'Sample connection. Paste your real key to connect your Klaviyo.'
-      )
-    ).toBeVisible()
-  })
-
-  it('says when connecting is not switched on (live adapters, no live Klaviyo)', () => {
-    render(<KlaviyoStep view={view({ keyCheck: 'off' })} />)
-    expect(
-      screen.getByText('Connecting Klaviyo is not switched on yet.')
-    ).toBeVisible()
-    // Not a dead end: Klaviyo cannot be skipped, so Home is one click away.
-    expect(screen.getByRole('link', { name: 'Open Home' })).toHaveAttribute(
-      'href',
-      '/home'
-    )
-    expect(screen.queryByLabelText('Private API key')).toBeNull()
-    expect(screen.queryByText(/Sample mode/)).toBeNull()
-  })
-
-  it('gives staff the state only', () => {
-    render(<KlaviyoStep view={view({ owner: false })} />)
-    expect(screen.queryByRole('button')).toBeNull()
-    expect(screen.queryByLabelText('Private API key')).toBeNull()
-  })
-})
-
-describe('DiscountStep (POP-OFFER-202)', () => {
+describe('OffersStep (POP-OFFER-202)', () => {
   it('asks the owner for the limits and what new visitors get', () => {
-    render(<DiscountStep view={view()} />)
+    render(<OffersStep view={view()} />)
     expect(
       screen.getByRole('heading', {
         level: 1,
-        name: 'What can GROS offer shoppers?'
+        name: 'What can GROS offer?'
       })
     ).toBeVisible()
     expect(
@@ -201,13 +114,13 @@ describe('DiscountStep (POP-OFFER-202)', () => {
   })
 
   it('gives staff what was chosen only', () => {
-    render(<DiscountStep view={view({ owner: false })} />)
+    render(<OffersStep view={view({ owner: false })} />)
     expect(screen.getAllByText('Not set')).toHaveLength(2)
     expect(screen.queryByRole('button')).toBeNull()
     expect(screen.queryByRole('radio')).toBeNull()
     cleanup()
     render(
-      <DiscountStep
+      <OffersStep
         view={view({
           owner: false,
           shop: { ...shop, maxDiscountPercent: 15, plan }
@@ -216,6 +129,23 @@ describe('DiscountStep (POP-OFFER-202)', () => {
     )
     expect(screen.getByText('15%')).toBeVisible()
     expect(screen.getByText('No offer')).toBeVisible()
+  })
+
+  it('names the store’s codes that give more than his limit', () => {
+    const codes = [
+      { code: 'TEN', percent: 10 },
+      { code: 'FORTY', percent: 40 }
+    ] as unknown as OffersView['codes']
+    render(
+      <OffersStep
+        view={view({ shop: { ...shop, maxDiscountPercent: 20, plan, codes } })}
+      />
+    )
+    const above = screen.getByRole('region', {
+      name: 'Doesn’t match your limit'
+    })
+    expect(above).toHaveTextContent('FORTY40% off')
+    expect(above).not.toHaveTextContent('TEN')
   })
 })
 
@@ -375,68 +305,5 @@ describe('RivalsStep answers (UI-ONBe)', () => {
     )
     expect(screen.getByText('Tracking northwind.example.')).toBeVisible()
     expect(screen.getByRole('link', { name: 'Continue' })).toBeVisible()
-  })
-})
-
-describe('FinishStep (UI-ONBe)', () => {
-  it('sums up what was set, with Finish setup for the owner only', () => {
-    render(
-      <FinishStep
-        view={view({
-          klaviyo: klaviyo(),
-          shop: { ...shop, maxDiscountPercent: 0, plan }
-        })}
-      />
-    )
-    expect(
-      screen.getByRole('heading', { level: 1, name: 'GROS is ready' })
-    ).toBeVisible()
-    expect(screen.getByText('cedarlane.example')).toBeVisible()
-    expect(screen.getByText('Cedar Lane sample')).toBeVisible()
-    expect(screen.getByText('No offer')).toBeVisible()
-    expect(screen.getByRole('button', { name: 'Make my popup' })).toBeVisible()
-    cleanup()
-    render(<FinishStep view={view({ owner: false })} />)
-    expect(screen.queryByRole('button')).toBeNull()
-  })
-
-  it('withholds Finish while Brand waits for the website, with Home as the way on', () => {
-    const waiting = view({
-      klaviyo: klaviyo(),
-      flow: setupFlow({
-        domain: 'cedarlane.example',
-        confirmedSite: null,
-        siteReading: true,
-        klaviyoWorking: true,
-        offersSet: true,
-        footerChosen: true,
-        following: 0,
-        rivalsSkipped: true,
-        finished: false
-      })
-    })
-    render(<FinishStep view={waiting} />)
-    expect(
-      screen.getByRole('heading', { level: 1, name: 'Almost ready' })
-    ).toBeVisible()
-    expect(
-      screen.getByText(
-        'We’ll ask you to confirm your brand once your website is read.'
-      )
-    ).toBeVisible()
-    expect(screen.queryByRole('button', { name: 'Finish setup' })).toBeNull()
-    expect(screen.getByRole('link', { name: 'Open Home' })).toHaveAttribute(
-      'href',
-      '/home'
-    )
-    cleanup()
-    render(<FinishStep view={{ ...waiting, owner: false }} />)
-    expect(
-      screen.getByText(
-        'We’ll ask you to confirm your brand once your website is read.'
-      )
-    ).toBeVisible()
-    expect(screen.queryByRole('link')).toBeNull()
-    expect(screen.queryByRole('button')).toBeNull()
   })
 })

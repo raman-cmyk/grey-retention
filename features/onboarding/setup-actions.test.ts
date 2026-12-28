@@ -15,6 +15,9 @@ const mocks = vi.hoisted(() => ({
   trackDomain: vi.fn(),
   hideBrand: vi.fn(),
   setupReadModel: vi.fn(),
+  footer: vi.fn(),
+  correct: vi.fn(),
+  rewrite: vi.fn(),
   revalidatePath: vi.fn(),
   redirect: vi.fn((to: string) => {
     throw Object.assign(new Error('NEXT_REDIRECT'), { to })
@@ -41,22 +44,33 @@ vi.mock('@/features/library/inspirations/actions', () => ({
 vi.mock('@/features/inspiration/actions', () => ({
   hideBrand: mocks.hideBrand
 }))
+vi.mock('@/features/brand-footer/data', () => ({
+  readFooterStyle: mocks.footer
+}))
+vi.mock('./brand-book-corrections', () => ({ correctBrandBook: mocks.correct }))
+vi.mock('./brand-book-writes', () => ({ rewriteBrandBookSoon: mocks.rewrite }))
 vi.mock('./flow', () => ({ setupReadModel: mocks.setupReadModel }))
 vi.mock('next/cache', () => ({ revalidatePath: mocks.revalidatePath }))
 vi.mock('next/navigation', () => ({ redirect: mocks.redirect }))
 
-import { setupFlow } from './flow-model'
+import { confirmedSteps, setupFlow } from './flow-model'
 import {
-  confirmBrand,
+  chooseProduct,
+  confirmLook,
+  confirmPage,
   connectSetupKlaviyo,
+  correctCustomers,
   finishSetup,
   followRival,
   followSuggestion,
   hideRival,
   readStoreAgain,
+  saveDirection,
   saveStore,
+  saveWords,
   skipRivals
 } from './setup-actions'
+import { voiceLines } from './voice-lines'
 
 const owner = { tenantId: 'tenant-1', tenantRole: 'owner' }
 type Answer = { data: unknown; error: unknown }
@@ -75,6 +89,7 @@ function database(
       const chain = {
         select: () => chain,
         eq: (...args: unknown[]) => (calls.filters.push(args), chain),
+        limit: async () => ({ data: tables[table] ?? [], error: null }),
         maybeSingle: async () => ({
           data:
             table in tables
@@ -109,11 +124,37 @@ const form = (fields: Record<string, string>) => {
 const redirected = async (work: Promise<unknown>) =>
   ((await work.catch((e: { to?: string }) => e)) as { to?: string }).to
 
+const product = '00000000-0000-4000-8000-0000000000aa'
+const newLine = {
+  section: 'customers.who',
+  action: 'add',
+  value: 'New parents'
+}
+const words = {
+  pick: 'warm',
+  voice: '',
+  prohibitions: 'No claims',
+  feel: 'note',
+  signer: 'team',
+  link: 'text',
+  ps: '1'
+}
+const direction = {
+  offer: '2',
+  product: '4',
+  education: '2',
+  story: '2',
+  goal: 'loyal',
+  slow: 'stay'
+}
+
 describe('setup actions (UI-ONBb)', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mocks.env.AUTH_MODE = 'supabase'
     mocks.context.mockResolvedValue(owner)
+    mocks.footer.mockResolvedValue('logo')
+    mocks.correct.mockResolvedValue(undefined)
     for (const start of [
       mocks.site,
       mocks.ads,
@@ -136,7 +177,7 @@ describe('setup actions (UI-ONBb)', () => {
         })
       )
     )
-    expect(to).toBe('/setup')
+    expect(to).toBe('/setup?step=connect')
     expect(calls.filters).toContainEqual(['tenant_id', 'tenant-1'])
     expect(calls.rpc).toEqual([
       [
@@ -189,8 +230,15 @@ describe('setup actions (UI-ONBb)', () => {
         )
       ).toEqual(answer)
       expect(
-        await confirmBrand({}, form({ site: 'cedarlane.example' }))
+        await confirmLook({}, form({ site: 'cedarlane.example' }))
       ).toEqual(answer)
+      expect(
+        await chooseProduct({}, form({ product, choice: 'never' }))
+      ).toEqual(answer)
+      expect(await confirmPage({}, form({ step: 'products' }))).toEqual(answer)
+      expect(await correctCustomers({}, form(newLine))).toEqual(answer)
+      expect(await saveWords({}, form(words))).toEqual(answer)
+      expect(await saveDirection({}, form(direction))).toEqual(answer)
       expect(await readStoreAgain()).toEqual(answer)
       expect(await connectSetupKlaviyo({}, form({ apiKey: 'pk_x' }))).toEqual(
         answer
@@ -236,7 +284,7 @@ describe('setup actions (UI-ONBb)', () => {
     expect(mocks.site).not.toHaveBeenCalled()
   })
 
-  it('still saves the store when a reader does not start (Brand offers Try again)', async () => {
+  it('still saves the store when a reader does not start (the study page offers Try again)', async () => {
     const { db } = database()
     mocks.createClient.mockResolvedValue(db)
     mocks.site.mockResolvedValue({ ok: false, code: 'unavailable' })
@@ -247,7 +295,7 @@ describe('setup actions (UI-ONBb)', () => {
           form({ name: 'Cedar Lane', website: 'cedarlane.example' })
         )
       )
-    ).toBe('/setup')
+    ).toBe('/setup?step=connect')
   })
 
   it('saves nothing in the demo', async () => {
@@ -262,15 +310,177 @@ describe('setup actions (UI-ONBb)', () => {
     expect(mocks.site).not.toHaveBeenCalled()
   })
 
-  it('confirms the brand for the website shown, saving the voice and rules when they changed', async () => {
+  it('confirms the look for the website shown, with the simple footer only when none was chosen', async () => {
+    const shown = form({ site: 'cedarlane.example' })
     const { db, calls } = database()
     mocks.createClient.mockResolvedValue(db)
-    const shown = form({
-      site: 'cedarlane.example',
-      voice: ' Warm and clear ',
-      prohibitions: 'No claims'
+    const mark = [
+      'save_onboarding_step',
+      { t: 'tenant-1', step: 'brand', site_shown: 'cedarlane.example' }
+    ]
+    expect(await redirected(confirmLook({}, shown))).toBe('/setup')
+    expect(calls.rpc).toEqual([mark])
+    const none = database()
+    mocks.createClient.mockResolvedValue(none.db)
+    mocks.footer.mockResolvedValue(null)
+    await redirected(confirmLook({}, shown))
+    expect(none.calls.rpc).toEqual([
+      ['set_brand_footer', { t: 'tenant-1', p_style: 'simple' }],
+      mark
+    ])
+    // A footer that cannot be read is never written over.
+    const unread = database()
+    mocks.createClient.mockResolvedValue(unread.db)
+    mocks.footer.mockRejectedValue(new Error('down'))
+    expect(await confirmLook({}, shown)).toEqual({
+      error: 'We could not save this step. Try again.'
     })
-    expect(await redirected(confirmBrand({}, shown))).toBe('/setup')
+    expect(unread.calls.rpc).toEqual([])
+  })
+
+  it('never confirms a look blind: the website changed in another window', async () => {
+    mocks.createClient.mockResolvedValue(
+      database({ data: null, error: { code: 'PT409', details: 'changed' } }).db
+    )
+    expect(await confirmLook({}, form({ site: 'old.example' }))).toEqual({
+      error:
+        'Your website was changed in another window. Look at what was found again.'
+    })
+    mocks.createClient.mockResolvedValue(
+      database({ data: null, error: { code: 'PT409', details: 'store' } }).db
+    )
+    expect(await confirmLook({}, form({ site: '' }))).toEqual({
+      error: 'Save your store’s website first.'
+    })
+  })
+
+  it('saves a choice about one product, and takes it back', async () => {
+    const { db, calls } = database()
+    mocks.createClient.mockResolvedValue(db)
+    expect(await chooseProduct({}, form({ product, choice: 'never' }))).toEqual(
+      { message: 'Saved. GROS will not promote it.' }
+    )
+    expect(await chooseProduct({}, form({ product, choice: 'none' }))).toEqual({
+      message: 'Saved.'
+    })
+    expect(calls.rpc).toEqual([
+      ['set_product_choice', { t: 'tenant-1', product, p_choice: 'never' }],
+      ['set_product_choice', { t: 'tenant-1', product, p_choice: null }]
+    ])
+    expect(
+      await chooseProduct({}, form({ product: 'p1', choice: 'never' }))
+    ).toEqual({ error: 'Choose a product first.' })
+    expect(calls.rpc).toHaveLength(2)
+    mocks.createClient.mockResolvedValue(
+      database({ data: null, error: { code: 'P0002' } }).db
+    )
+    expect(
+      await chooseProduct({}, form({ product, choice: 'sold_out_ok' }))
+    ).toEqual({ error: 'This was not saved. Try again.' })
+  })
+
+  it('confirms a page he looked at; Angles needs one approved, or his skip', async () => {
+    const { db, calls } = database()
+    mocks.createClient.mockResolvedValue(db)
+    const mark = (step: string) => [
+      'save_setup_choice',
+      { t: 'tenant-1', step }
+    ]
+    expect(await redirected(confirmPage({}, form({ step: 'products' })))).toBe(
+      '/setup'
+    )
+    expect(await confirmPage({}, form({ step: 'angles' }))).toEqual({
+      error: 'Approve at least one first.'
+    })
+    expect(calls.filters).toContainEqual(['state', 'approved'])
+    expect(
+      await redirected(confirmPage({}, form({ step: 'angles', skip: '1' })))
+    ).toBe('/setup')
+    expect(calls.rpc).toEqual([mark('products'), mark('angles')])
+    mocks.createClient.mockResolvedValue(
+      database(undefined, {}, { brand_angles: [{ id: 'a1' }] }).db
+    )
+    expect(await redirected(confirmPage({}, form({ step: 'angles' })))).toBe(
+      '/setup'
+    )
+    // Words and Growth are saved with their answers, never by a bare mark.
+    expect(await confirmPage({}, form({ step: 'words' }))).toEqual({
+      error: 'Open setup again.'
+    })
+    mocks.createClient.mockResolvedValue(
+      database({ data: null, error: { code: '42501' } }).db
+    )
+    expect(await confirmPage({}, form({ step: 'customers' }))).toEqual({
+      error: 'Only the workspace owner can set up your store.'
+    })
+  })
+
+  it('corrects one line about the customers in the Brand book, then rewrites it', async () => {
+    const { db } = database()
+    mocks.createClient.mockResolvedValue(db)
+    expect(await correctCustomers({}, form(newLine))).toEqual({
+      message: 'Saved.'
+    })
+    expect(mocks.correct).toHaveBeenLastCalledWith(db, 'tenant-1', {
+      section: 'customers.who',
+      action: 'add',
+      original: null,
+      value: 'New parents'
+    })
+    expect(mocks.rewrite).toHaveBeenCalledWith('tenant-1')
+    expect(
+      await correctCustomers(
+        {},
+        form({
+          section: 'customers.worries',
+          action: 'remove',
+          original: 'Too small',
+          value: 'ignored'
+        })
+      )
+    ).toEqual({ message: 'Removed.' })
+    expect(mocks.correct).toHaveBeenLastCalledWith(db, 'tenant-1', {
+      section: 'customers.worries',
+      action: 'remove',
+      original: 'Too small',
+      value: null
+    })
+  })
+
+  it('says plainly why a customer line was not saved, and rewrites nothing', async () => {
+    mocks.createClient.mockResolvedValue(database().db)
+    for (const [fields, error] of [
+      [{ ...newLine, value: ' ' }, 'Write the line first.'],
+      [
+        { ...newLine, action: 'replace', original: 'New parents' },
+        'Change the words first.'
+      ],
+      [
+        { ...newLine, value: 'x'.repeat(301) },
+        'Keep the line to 300 characters.'
+      ],
+      [
+        { ...newLine, section: 'voice.tone' },
+        'Keep the line to 300 characters.'
+      ]
+    ] as const)
+      expect(await correctCustomers({}, form(fields))).toEqual({ error })
+    expect(mocks.correct).not.toHaveBeenCalled()
+    mocks.correct.mockRejectedValue({ code: 'P0001', message: 'Already added' })
+    expect(await correctCustomers({}, form(newLine))).toEqual({
+      error: 'You already added this line.'
+    })
+    mocks.correct.mockRejectedValue(new Error('down'))
+    expect(await correctCustomers({}, form(newLine))).toEqual({
+      error: 'This was not saved. Try again.'
+    })
+    expect(mocks.rewrite).not.toHaveBeenCalled()
+  })
+
+  it('saves the voice he picked as his approved version, and how text emails read', async () => {
+    const { db, calls } = database()
+    mocks.createClient.mockResolvedValue(db)
+    expect(await redirected(saveWords({}, form(words)))).toBe('/setup')
     expect(calls.rpc).toEqual([
       [
         'save_brand',
@@ -280,78 +490,90 @@ describe('setup actions (UI-ONBb)', () => {
           brand_name: 'Cedar Lane',
           domain: 'cedarlane.example',
           positioning: 'Quiet weekends',
-          voice: 'Warm and clear',
+          voice: voiceLines.find((v) => v.key === 'warm')!.voice,
           prohibitions: 'No claims'
         }
       ],
+      ['approve_brand', { t: 'tenant-1', expected_revision: 5 }],
       [
-        'save_onboarding_step',
-        { t: 'tenant-1', step: 'brand', site_shown: 'cedarlane.example' }
+        'save_setup_choice',
+        {
+          t: 'tenant-1',
+          step: 'words',
+          answer: {
+            feel: 'note',
+            signer: 'team',
+            link: 'text',
+            logo: false,
+            photo: false,
+            ps: true
+          }
+        }
       ]
     ])
-    // Nothing changed: only the mark.
-    const same = database()
+    // His own words, unchanged and approved already: only the choice.
+    const same = database(undefined, { approved_revision: 4 })
     mocks.createClient.mockResolvedValue(same.db)
     await redirected(
-      confirmBrand(
-        {},
-        form({
-          site: 'cedarlane.example',
-          voice: 'Calm',
-          prohibitions: 'No claims'
-        })
-      )
+      saveWords({}, form({ ...words, pick: 'own', voice: 'Calm' }))
     )
-    expect(same.calls.rpc.map(([name]) => name)).toEqual([
-      'save_onboarding_step'
-    ])
+    expect(same.calls.rpc.map(([name]) => name)).toEqual(['save_setup_choice'])
   })
 
-  it('never confirms blind: another website, a stale one, words too long', async () => {
+  it('refuses words that say nothing or are too long, and a stale save', async () => {
     const { db, calls } = database()
     mocks.createClient.mockResolvedValue(db)
-    const changed = {
-      error:
-        'Your website was changed in another window. Look at what was found again.'
-    }
-    expect(await confirmBrand({}, form({ site: 'other.example' }))).toEqual(
-      changed
-    )
+    expect(await saveWords({}, form({ ...words, pick: 'own' }))).toEqual({
+      error: 'Write how you sound first.'
+    })
+    expect(await saveWords({}, form({ ...words, pick: 'loud' }))).toEqual({
+      error: 'Pick the line that sounds like you.'
+    })
+    expect(
+      await saveWords({}, form({ ...words, prohibitions: 'x'.repeat(5001) }))
+    ).toEqual({ error: 'Keep it under 5000 characters.' })
+    expect(await saveWords({}, form({ ...words, feel: 'odd' }))).toEqual({
+      error: 'Open setup again.'
+    })
     expect(calls.rpc).toEqual([])
-    mocks.createClient.mockResolvedValue(
-      database({ data: null, error: { code: 'PT409', details: 'changed' } }).db
-    )
-    expect(
-      await confirmBrand(
-        {},
-        form({
-          site: 'cedarlane.example',
-          voice: 'Calm',
-          prohibitions: 'No claims'
-        })
-      )
-    ).toEqual(changed)
-    expect(
-      await confirmBrand(
-        {},
-        form({ site: 'cedarlane.example', voice: 'x'.repeat(5001) })
-      )
-    ).toEqual({ fields: { voice: 'Keep it under 5000 characters.' } })
-  })
-
-  it('says the website changed when the brand save is stale (PT409)', async () => {
     mocks.createClient.mockResolvedValue(
       database({ data: null, error: { code: 'PT409' } }).db
     )
-    expect(
-      await confirmBrand(
-        {},
-        form({ site: 'cedarlane.example', voice: 'New words' })
-      )
-    ).toEqual({
-      error:
-        'Your website was changed in another window. Look at what was found again.'
+    expect(await saveWords({}, form(words))).toEqual({
+      error: 'Your brand was changed in another window. Open setup again.'
     })
+  })
+
+  it('saves where the brand is going: ten emails, offers within the cap', async () => {
+    const { db, calls } = database()
+    mocks.createClient.mockResolvedValue(db)
+    expect(await redirected(saveDirection({}, form(direction)))).toBe('/setup')
+    expect(calls.rpc).toEqual([
+      [
+        'save_setup_choice',
+        {
+          t: 'tenant-1',
+          step: 'growth',
+          answer: {
+            mix: { offer: 2, product: 4, education: 2, story: 2 },
+            goal: 'loyal',
+            slow: 'stay'
+          }
+        }
+      ]
+    ])
+    expect(await saveDirection({}, form({ ...direction, story: '5' }))).toEqual(
+      { error: 'Make your mix ten emails.' }
+    )
+    expect(
+      (
+        await saveDirection(
+          {},
+          form({ ...direction, offer: '6', product: '0' })
+        )
+      ).error
+    ).toMatch(/^Keep offers to 4 of every 10 emails/)
+    expect(calls.rpc).toHaveLength(1)
   })
 
   it('reads every reader again, the Klaviyo ones only once Klaviyo is connected', async () => {
@@ -382,7 +604,9 @@ describe('setup actions (UI-ONBb)', () => {
     mocks.createClient.mockResolvedValue(db)
     mocks.connectKlaviyo.mockResolvedValue({ message: 'Klaviyo connected.' })
     const key = form({ apiKey: 'pk_sample_key' })
-    expect(await redirected(connectSetupKlaviyo({}, key))).toBe('/setup')
+    expect(await redirected(connectSetupKlaviyo({}, key))).toBe(
+      '/setup?step=connect'
+    )
     expect(mocks.connectKlaviyo).toHaveBeenCalledWith({}, key)
     expect(mocks.catalog).toHaveBeenCalledWith(db, 'tenant-1')
     expect(mocks.history).toHaveBeenCalledWith(db, 'tenant-1')
@@ -471,13 +695,14 @@ describe('setup actions (UI-ONBb)', () => {
     ])
   })
 
-  it('finishes only when every step is done, then lands on Home', async () => {
+  it('finishes only when every step is done, then says where to start', async () => {
     const records = {
       domain: 'cedarlane.example',
       confirmedSite: 'cedarlane.example',
       klaviyoWorking: true,
       offersSet: true,
       footerChosen: true,
+      confirmed: confirmedSteps,
       following: 0,
       rivalsSkipped: false,
       finished: false
@@ -492,20 +717,10 @@ describe('setup actions (UI-ONBb)', () => {
     mocks.setupReadModel.mockResolvedValue({
       flow: setupFlow({ ...records, rivalsSkipped: true })
     })
-    expect(await redirected(finishSetup())).toBe('/home')
+    expect(await redirected(finishSetup())).toBe('/setup?step=ready')
     expect(calls.rpc).toEqual([
       ['save_onboarding_step', { t: 'tenant-1', step: 'finish' }]
     ])
-    // Or where he chose to start; anything else is Home.
-    for (const [next, to] of [
-      ['popup', '/popups/new'],
-      ['plan', '/plan'],
-      ['https://evil.example.com', '/home']
-    ] as const) {
-      const form = new FormData()
-      form.set('next', next)
-      expect(await redirected(finishSetup({}, form))).toBe(to)
-    }
     mocks.createClient.mockResolvedValue(
       database({
         data: null,
@@ -513,7 +728,7 @@ describe('setup actions (UI-ONBb)', () => {
       }).db
     )
     expect(await finishSetup()).toEqual({
-      error: 'Finish the Klaviyo step first.'
+      error: 'Finish the Connect step first.'
     })
     mocks.createClient.mockResolvedValue(
       database({ data: null, error: { code: 'PT409', details: 'odd' } }).db

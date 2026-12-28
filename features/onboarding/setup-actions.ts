@@ -7,17 +7,37 @@ import { requireRequestContext } from '@/features/auth/application/request-conte
 import { getServerEnvironment } from '@/lib/env/server'
 import { createClient } from '@/lib/supabase/server'
 import { connectKlaviyo } from '@/features/connections/actions'
+import { readFooterStyle } from '@/features/brand-footer/data'
+import { angleDb } from '@/features/angles/store'
+import { untyped } from '@/features/popups/data'
+import { maxOffersOfTen } from '@/features/results/chosen-mix'
 import { trackDomain } from '@/features/library/inspirations/actions'
 import { trackedDomainOf } from '@/features/library/inspirations/domain'
 import { hideBrand } from '@/features/inspiration/actions'
 import { defaultAssistant } from '@/components/gros/nav'
 import { startAdsReading } from './ads/start'
+import { correctBrandBook } from './brand-book-corrections'
+import { rewriteBrandBookSoon } from './brand-book-writes'
+import {
+  choicesDb,
+  directionSchema,
+  letterChoiceSchema,
+  type Direction,
+  type LetterChoice
+} from './choices'
 import { startCatalogReading } from './catalog/start'
 import { startHistoryReading } from './history/start'
 import { setupReadModel } from './flow'
-import { maxBrandWords, maxWebsite, setupSteps, websiteOf } from './flow-model'
+import {
+  maxBrandWords,
+  maxWebsite,
+  stepName,
+  websiteOf,
+  type ConfirmedStep
+} from './flow-model'
 import { startReviewsReading } from './reviews/start'
 import { startSiteReading } from './site/start'
+import { voiceLines } from './voice-lines'
 
 /**
  * The onboarding steps' commands (UI-ONBb). Each checks the owner again on
@@ -36,6 +56,8 @@ const ownerOnly = 'Only the workspace owner can set up your store.'
 const changedWebsite =
   'Your website was changed in another window. Look at what was found again.'
 const setupPath = '/setup' as Route
+/** Connect holds several connections: a saved one comes back to it. */
+const connectPath = '/setup?step=connect' as Route
 
 async function ownerSession() {
   const context = await requireRequestContext('client')
@@ -128,73 +150,63 @@ export async function saveStore(
             ? 'Your store was changed in another window. Open setup again.'
             : 'We could not save your store. Nothing was changed. Try again.'
     }
-  // A reader that did not start shows on the Brand step, with Try again.
+  // A reader that did not start shows on the study page, with Try again.
   await startReaders(session)
   revalidatePath(setupPath)
-  redirect(setupPath)
+  redirect(connectPath)
 }
 
-const brandWords = z
-  .string()
-  .trim()
-  .max(maxBrandWords, `Keep it under ${maxBrandWords} characters.`)
+type Db = Session['db']
+
+/** Marks a page the owner looked at (`setup_choices`), with his answer. */
+async function confirmed(
+  { context, db }: Session,
+  step: ConfirmedStep,
+  answer?: LetterChoice | Direction
+): Promise<SetupAnswer> {
+  const saved = await choicesDb(db).rpc('save_setup_choice', {
+    t: context.tenantId,
+    step,
+    ...(answer ? { answer } : {})
+  })
+  if (!saved.error) return {}
+  return {
+    error:
+      saved.error.code === '42501'
+        ? ownerOnly
+        : 'We could not save this step. Try again.'
+  }
+}
 
 /**
- * Brand: the owner confirms what was found on the website he was shown
+ * Look: the owner confirms the look GROS found on the website he was shown
  * (`site`: a change from another window is refused, never confirmed
- * blind), with how his emails should sound and what to avoid (optional),
- * saved with the brand profile's own command when they changed.
+ * blind). His emails get the simple footer when he chose none.
  */
-export async function confirmBrand(
+export async function confirmLook(
   _state: SetupAnswer,
   form: FormData
 ): Promise<SetupAnswer> {
   const session = await ownerSession()
   if ('error' in session) return { error: session.error }
-  const voice = brandWords.safeParse(form.get('voice') ?? '')
-  const rules = brandWords.safeParse(form.get('prohibitions') ?? '')
-  if (!voice.success || !rules.success)
-    return {
-      fields: {
-        ...(voice.success ? {} : { voice: voice.error.issues[0]!.message }),
-        ...(rules.success
-          ? {}
-          : { prohibitions: rules.error.issues[0]!.message })
-      }
-    }
-  const site = String(form.get('site') ?? '')
   const { context, db } = session
-  const current = await db
-    .from('brand_profiles')
-    .select('revision,brand_name,domain,positioning,voice,prohibitions')
-    .eq('tenant_id', context.tenantId)
-    .maybeSingle()
-  if (current.error || !current.data)
-    return { error: 'Save your store’s website first.' }
-  const brand = current.data
-  if (brand.domain !== site) return { error: changedWebsite }
-  if (brand.voice !== voice.data || brand.prohibitions !== rules.data) {
-    const words = await db.rpc('save_brand', {
+  const footer = await readFooterStyle(db, context.tenantId).catch(
+    () => undefined
+  )
+  if (footer === undefined)
+    return { error: 'We could not save this step. Try again.' }
+  if (footer === null) {
+    const chosen = await untyped(db).rpc('set_brand_footer', {
       t: context.tenantId,
-      expected_revision: brand.revision,
-      brand_name: brand.brand_name,
-      domain: brand.domain,
-      positioning: brand.positioning,
-      voice: voice.data,
-      prohibitions: rules.data
+      p_style: 'simple'
     })
-    if (words.error)
-      return {
-        error:
-          words.error.code === 'PT409' || words.error.code === '40001'
-            ? changedWebsite
-            : 'We could not save this step. Try again.'
-      }
+    if (chosen.error)
+      return { error: 'We could not save this step. Try again.' }
   }
   const saved = await db.rpc('save_onboarding_step', {
     t: context.tenantId,
     step: 'brand',
-    site_shown: site
+    site_shown: String(form.get('site') ?? '')
   })
   if (saved.error)
     return {
@@ -207,6 +219,256 @@ export async function confirmBrand(
             ? ownerOnly
             : 'We could not save this step. Try again.'
     }
+  revalidatePath(setupPath)
+  redirect(setupPath)
+}
+
+const productChoice = z.object({
+  product: z.uuid(),
+  choice: z.enum(['never', 'sold_out_ok', 'none'])
+})
+
+/** Products: never promote one, promote a sold out one, or take it back. */
+export async function chooseProduct(
+  _state: SetupAnswer,
+  form: FormData
+): Promise<SetupAnswer> {
+  const input = productChoice.safeParse({
+    product: form.get('product'),
+    choice: form.get('choice')
+  })
+  if (!input.success) return { error: 'Choose a product first.' }
+  const session = await ownerSession()
+  if ('error' in session) return { error: session.error }
+  const { product, choice } = input.data
+  const saved = await choicesDb(session.db).rpc('set_product_choice', {
+    t: session.context.tenantId,
+    product,
+    p_choice: choice === 'none' ? null : choice
+  })
+  if (saved.error)
+    return {
+      error:
+        saved.error.code === '42501'
+          ? ownerOnly
+          : 'This was not saved. Try again.'
+    }
+  revalidatePath(setupPath)
+  revalidatePath('/brand')
+  return {
+    message:
+      choice === 'never'
+        ? 'Saved. GROS will not promote it.'
+        : choice === 'sold_out_ok'
+          ? 'Saved. GROS may promote it.'
+          : 'Saved.'
+  }
+}
+
+/** The pages with nothing to fill in: he looked, and it looks right. */
+export async function confirmPage(
+  _state: SetupAnswer,
+  form: FormData
+): Promise<SetupAnswer> {
+  const step = z
+    .enum(['products', 'customers', 'angles'])
+    .safeParse(form.get('step'))
+  if (!step.success) return { error: 'Open setup again.' }
+  const session = await ownerSession()
+  if ('error' in session) return { error: session.error }
+  if (step.data === 'angles' && form.get('skip') !== '1') {
+    const approved = await angleDb(session.db)
+      .from('brand_angles')
+      .select('id')
+      .eq('tenant_id', session.context.tenantId)
+      .eq('state', 'approved')
+      .limit(1)
+    if (approved.error)
+      return { error: 'We could not save this step. Try again.' }
+    if (!approved.data?.length) return { error: 'Approve at least one first.' }
+  }
+  const saved = await confirmed(session, step.data)
+  if (saved.error) return saved
+  revalidatePath(setupPath)
+  redirect(setupPath)
+}
+
+const customerLine = z.object({
+  section: z.enum(['customers.who', 'customers.love', 'customers.worries']),
+  action: z.enum(['add', 'replace', 'remove']),
+  original: z.string().trim().max(300).nullable(),
+  value: z.string().trim().max(300).nullable()
+})
+
+/**
+ * Customers: the owner corrects one line of what GROS read about them, or
+ * adds a group. His words win in the Brand book, which is rewritten after.
+ */
+export async function correctCustomers(
+  _state: SetupAnswer,
+  form: FormData
+): Promise<SetupAnswer> {
+  const input = customerLine.safeParse({
+    section: form.get('section'),
+    action: form.get('action'),
+    original: form.get('original'),
+    value: form.get('value')
+  })
+  if (!input.success) return { error: 'Keep the line to 300 characters.' }
+  const { section, action, original, value } = input.data
+  if (action !== 'remove' && !value) return { error: 'Write the line first.' }
+  if (action !== 'add' && !original) return { error: 'Open setup again.' }
+  if (action === 'replace' && original === value)
+    return { error: 'Change the words first.' }
+  const session = await ownerSession()
+  if ('error' in session) return { error: session.error }
+  const { context, db } = session
+  try {
+    await correctBrandBook(db, context.tenantId, {
+      section,
+      action,
+      original: action === 'add' ? null : original,
+      value: action === 'remove' ? null : value
+    })
+  } catch (error) {
+    const { code, message = '' } = error as { code?: string; message?: string }
+    return {
+      error:
+        code === '42501'
+          ? ownerOnly
+          : /already added/i.test(message)
+            ? 'You already added this line.'
+            : /too many added/i.test(message)
+              ? 'You already added 20 lines here. Remove one first.'
+              : 'This was not saved. Try again.'
+    }
+  }
+  rewriteBrandBookSoon(context.tenantId)
+  revalidatePath(setupPath)
+  revalidatePath('/brand')
+  return { message: action === 'remove' ? 'Removed.' : 'Saved.' }
+}
+
+const brandWords = z
+  .string()
+  .trim()
+  .max(maxBrandWords, `Keep it under ${maxBrandWords} characters.`)
+
+/** Saves how the brand sounds and what to avoid, as a version he approved. */
+async function saveVoice(
+  db: Db,
+  tenantId: string,
+  voice: string,
+  prohibitions: string
+): Promise<SetupAnswer> {
+  const current = await db
+    .from('brand_profiles')
+    .select(
+      'revision,approved_revision,brand_name,domain,positioning,voice,prohibitions'
+    )
+    .eq('tenant_id', tenantId)
+    .maybeSingle()
+  if (current.error || !current.data)
+    return { error: 'Save your store’s website first.' }
+  const brand = current.data
+  const changed = brand.voice !== voice || brand.prohibitions !== prohibitions
+  if (!changed && brand.approved_revision === brand.revision) return {}
+  const refused = (code: string | undefined) => ({
+    error:
+      code === 'PT409' || code === '40001'
+        ? 'Your brand was changed in another window. Open setup again.'
+        : 'We could not save this step. Try again.'
+  })
+  if (changed) {
+    const words = await db.rpc('save_brand', {
+      t: tenantId,
+      expected_revision: brand.revision,
+      brand_name: brand.brand_name,
+      domain: brand.domain,
+      positioning: brand.positioning,
+      voice,
+      prohibitions
+    })
+    if (words.error) return refused(words.error.code)
+  }
+  // Only an approved version reaches the writers, and this one is his own.
+  const approved = await db.rpc('approve_brand', {
+    t: tenantId,
+    expected_revision: brand.revision + (changed ? 1 : 0)
+  })
+  if (approved.error) return refused(approved.error.code)
+  rewriteBrandBookSoon(tenantId)
+  return {}
+}
+
+/** Words: how the brand sounds, what to avoid and how text emails read. */
+export async function saveWords(
+  _state: SetupAnswer,
+  form: FormData
+): Promise<SetupAnswer> {
+  const on = (name: string) => form.get(name) === '1'
+  const picked = z.enum(['funny', 'plain', 'warm', 'own'])
+  const pick = picked.safeParse(form.get('pick'))
+  const own = brandWords.safeParse(form.get('voice') ?? '')
+  const rules = brandWords.safeParse(form.get('prohibitions') ?? '')
+  const letter = letterChoiceSchema.safeParse({
+    feel: form.get('feel'),
+    signer: form.get('signer'),
+    link: form.get('link'),
+    logo: on('logo'),
+    photo: on('photo'),
+    ps: on('ps')
+  })
+  if (!pick.success) return { error: 'Pick the line that sounds like you.' }
+  if (!own.success || !rules.success)
+    return { error: `Keep it under ${maxBrandWords} characters.` }
+  if (pick.data === 'own' && !own.data)
+    return { error: 'Write how you sound first.' }
+  if (!letter.success) return { error: 'Open setup again.' }
+  const session = await ownerSession()
+  if ('error' in session) return { error: session.error }
+  const voice =
+    pick.data === 'own'
+      ? own.data
+      : voiceLines.find((v) => v.key === pick.data)!.voice
+  const saved = await saveVoice(
+    session.db,
+    session.context.tenantId,
+    voice,
+    rules.data
+  )
+  if (saved.error) return saved
+  const step = await confirmed(session, 'words', letter.data)
+  if (step.error) return step
+  revalidatePath(setupPath)
+  redirect(setupPath)
+}
+
+/** Growth: the mix of emails, the goal and what to do in a slow month. */
+export async function saveDirection(
+  _state: SetupAnswer,
+  form: FormData
+): Promise<SetupAnswer> {
+  const emails = (name: string) => Number(form.get(name) ?? NaN)
+  const direction = directionSchema.safeParse({
+    mix: {
+      offer: emails('offer'),
+      product: emails('product'),
+      education: emails('education'),
+      story: emails('story')
+    },
+    goal: form.get('goal'),
+    slow: form.get('slow')
+  })
+  if (!direction.success) return { error: 'Make your mix ten emails.' }
+  if (direction.data.mix.offer > maxOffersOfTen)
+    return {
+      error: `Keep offers to ${maxOffersOfTen} of every 10 emails, so shoppers still pay full price.`
+    }
+  const session = await ownerSession()
+  if ('error' in session) return { error: session.error }
+  const saved = await confirmed(session, 'growth', direction.data)
+  if (saved.error) return saved
   revalidatePath(setupPath)
   redirect(setupPath)
 }
@@ -256,7 +518,7 @@ export async function connectSetupKlaviyo(
     startHistoryReading(session.db, session.context.tenantId)
   ])
   revalidatePath(setupPath)
-  redirect(setupPath)
+  redirect(connectPath)
 }
 
 /** Whether the workspace follows a brand's website now. */
@@ -364,25 +626,22 @@ export async function skipRivals(): Promise<SetupAnswer> {
 
 /** The step a refused finish names, in the owner's words. */
 const unfinished = (key: string | undefined) => {
-  const name = setupSteps.find((s) => s.key === key)?.name
+  const name = stepName(key)
   return name ? `Finish the ${name} step first.` : 'Finish every step first.'
 }
 
 /**
  * Finish: only once every step is done, as the screen reads it (Klaviyo
- * with the live-key rule) and as the database checks it again. Lands where
- * he chose to start: his first popup, his plan, else Home.
+ * with the live-key rule) and as the database checks it again. Then the
+ * page that says where to start.
  */
-export async function finishSetup(
-  _state?: SetupAnswer,
-  form?: FormData
-): Promise<SetupAnswer> {
+export async function finishSetup(): Promise<SetupAnswer> {
   const session = await ownerSession()
   if ('error' in session) return { error: session.error }
   const view = await setupReadModel(session.context)
   if (!view.flow)
     return { error: 'We could not read your setup. Try again in a minute.' }
-  const todo = view.flow.steps.find((s) => !s.done)
+  const todo = view.flow.steps.find((s) => !s.done && s.key !== 'check')
   if (todo) return { error: `Finish the ${todo.name} step first.` }
   const saved = await session.db.rpc('save_onboarding_step', {
     t: session.context.tenantId,
@@ -396,12 +655,5 @@ export async function finishSetup(
           : 'We could not finish setup. Try again.'
     }
   revalidatePath(setupPath)
-  const next = form?.get('next')
-  redirect(
-    (next === 'popup'
-      ? '/popups/new'
-      : next === 'plan'
-        ? '/plan'
-        : '/home') as Route
-  )
+  redirect('/setup?step=ready' as Route)
 }

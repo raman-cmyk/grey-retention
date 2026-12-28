@@ -111,7 +111,8 @@ function AngleList({ view, assistant }: { view: Ready; assistant: string }) {
   )
 }
 
-function AngleItem({ angle, owner }: { angle: Angle; owner: boolean }) {
+/** One angle with Approve, Edit and Not us; setup shows it too. */
+export function AngleItem({ angle, owner }: { angle: Angle; owner: boolean }) {
   const fields = { id: angle.id, revision: String(angle.revision) }
   return (
     <li className="flex flex-col gap-[var(--space-3)] border-t border-[var(--mist)] py-[var(--space-5)] first:border-t-0 first:pt-0 last:pb-0">
@@ -191,7 +192,7 @@ function AngleItem({ angle, owner }: { angle: Angle; owner: boolean }) {
   )
 }
 
-function LearnFromAds({ prompt }: { prompt: string | null }) {
+export function LearnFromAds({ prompt }: { prompt: string | null }) {
   const title = 'Learn from my ads'
   return (
     <Card label={title}>

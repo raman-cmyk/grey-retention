@@ -25,16 +25,24 @@ const row = (over: Record<string, unknown> = {}) => ({
   ...over
 })
 
-function database(rows: unknown[], error: unknown = null) {
+function database(
+  rows: unknown[],
+  error: unknown = null,
+  choices: { data: unknown[]; error: unknown } = { data: [], error: null }
+) {
   const ops: [string, unknown[]][] = []
-  const chain: Record<string, unknown> = {}
-  for (const op of ['select', 'eq', 'is', 'in', 'or', 'order', 'limit'])
-    chain[op] = (...args: unknown[]) => {
-      ops.push([op, args])
-      return chain
-    }
-  chain.then = (done: (v: unknown) => unknown) => done({ data: rows, error })
-  return { ops, db: { from: () => chain } as unknown as Db }
+  const from = (table: string) => {
+    const chain: Record<string, unknown> = {}
+    for (const op of ['select', 'eq', 'is', 'in', 'or', 'order', 'limit'])
+      chain[op] = (...args: unknown[]) => {
+        ops.push([op, args])
+        return chain
+      }
+    chain.then = (done: (v: unknown) => unknown) =>
+      done(table === 'brand_product_choices' ? choices : { data: rows, error })
+    return chain
+  }
+  return { ops, db: { from } as unknown as Db }
 }
 
 describe('listCatalog', () => {
@@ -117,12 +125,57 @@ describe('listCatalog', () => {
     expect(kept.ops).toContainEqual(['in', ['id', [id]]])
     expect(
       kept.ops.filter(([op, args]) => op === 'eq' && args[0] === 'tenant_id')
-    ).toHaveLength(2)
+    ).toHaveLength(3)
     expect(
       (await listCatalog(database(stored).db, 't', { keep: [] })).map(
         (e) => e.id
       )
     ).toEqual(['p1'])
+  })
+
+  it('never features a product the owner ruled out, except in an email that has it (ONB-NEW-001)', async () => {
+    const no = {
+      data: [{ product_id: 'p1', choice: 'never' }],
+      error: null
+    }
+    const rows = [row(), row({ id: 'p2', external_id: '7002' })]
+    const db = () => database(rows, null, no).db
+    expect(
+      (await listCatalog(db(), 't')).map((e) => [e.featurable, e.hiddenReason])
+    ).toEqual([
+      [false, 'owner'],
+      [true, null]
+    ])
+    expect(
+      (await listCatalog(db(), 't', { featurableOnly: true })).map((e) => e.id)
+    ).toEqual(['p2'])
+    expect((await listCatalog(db(), 't', { keep: ['p1'] }))[0]).toMatchObject({
+      id: 'p1',
+      featurable: true
+    })
+    // Choices that cannot be read: no list, never the product by accident.
+    await expect(
+      listCatalog(
+        database(rows, null, { data: [], error: { code: '42501' } }).db,
+        't'
+      )
+    ).rejects.toMatchObject({ code: '42501' })
+  })
+
+  it('takes a sold out product the owner still promotes as one whose stock is unknown', async () => {
+    const rows = [row({ stock: 0, stock_known: true })]
+    const stock = async (choice?: string) =>
+      (
+        await listCatalog(
+          database(rows, null, {
+            data: choice ? [{ product_id: 'p1', choice }] : [],
+            error: null
+          }).db,
+          't'
+        )
+      )[0]!.stock
+    expect(await stock()).toBe(0)
+    expect(await stock('sold_out_ok')).toBeNull()
   })
 
   it('never lists an add-on, though stored as a featurable bestseller, and still fills the list (ONB-202)', async () => {

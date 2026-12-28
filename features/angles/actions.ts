@@ -31,6 +31,7 @@ async function owner() {
 function done(message: string): ActionResult {
   revalidatePath('/brand/angles')
   revalidatePath('/brand')
+  revalidatePath('/setup')
   return { message }
 }
 

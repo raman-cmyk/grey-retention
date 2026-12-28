@@ -112,7 +112,7 @@ function largestRemainder(
 }
 
 /** Whole emails: offers first (never above the caps), the rest shared by the other kinds. */
-function toCounts(
+export function wholeMix(
   shares: Record<MixKind, number>,
   emails: number,
   maxOffers: number
@@ -215,7 +215,7 @@ export function emailMix(
     }
   const shares = capOffers(weights)
   return {
-    counts: toCounts(shares, n, offerLimit),
+    counts: wholeMix(shares, n, offerLimit),
     shares,
     basis: moved ? 'learned' : 'default',
     learnedFrom: moved ? capped.length : 0,

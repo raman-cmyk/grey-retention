@@ -11,6 +11,7 @@ import { getServerEnvironment } from '@/lib/env/server'
 import type { Database } from '@/lib/supabase/database.types'
 import { createClient } from '@/lib/supabase/server'
 import { readBrandFound, type BrandFound } from './brand-found'
+import { readSetupChoices, type SetupChoices } from './choices'
 import {
   klaviyoWorking,
   setupFlow,
@@ -23,15 +24,15 @@ type Db = SupabaseClient<Database>
 
 /**
  * The onboarding screen's read model (UI-ONBa, master handoff section 11):
- * the six steps and the one that is Now, the brand as saved, the Klaviyo
- * connection and the offers, read with the signed-in member's own client
+ * the steps and the one that is Now, the brand as saved, the Klaviyo
+ * connection, the offers and what the owner chose (`choices`), read with the signed-in member's own client
  * (row rules keep it to the workspace). Every step's state needs every
  * record: when one cannot be read, the flow is unreadable and the screen
  * says so, never a guess. Once a website is saved it also reads what was
  * found there (`readBrandFound`) and the readers' progress (UI-ONBc); each
  * is null when it cannot be read, and the steps still show. While the
- * website's read is queued or under way, Brand waits (`siteReading`) and
- * the owner goes on with the next steps. Both are for the website saved
+ * website's read is queued or under way, Look waits (`siteReading`), and
+ * Products while the catalog's is; the owner goes on with the next steps. Both are for the website saved
  * now (ONB-SITEa): a read of a website the owner changed since, however
  * new, counts as no read, and what was found there is not shown.
  */
@@ -64,6 +65,8 @@ export type SetupView = {
   keyCheck: 'live' | 'sample' | 'off'
   /** The offers, limits and what a new visitor gets (POP-OFFER-202). */
   shop: OffersView | null
+  /** What he chose on Words and Growth, and the pages he confirmed. */
+  choices: SetupChoices | null
   /** What was found for the saved website; null before one or when unreadable. */
   found: BrandFound | null
   /** The readers' progress; null before a website or when unreadable. */
@@ -72,33 +75,37 @@ export type SetupView = {
 
 /** The records the steps are read from; null when one cannot be read. */
 export async function setupRecords(db: Db, tenantId: string) {
-  const [brand, marks, following, klaviyo, footer] = await Promise.all([
-    db
-      .from('brand_profiles')
-      .select('brand_name,domain,revision,voice,prohibitions')
-      .eq('tenant_id', tenantId)
-      .maybeSingle(),
-    db
-      .from('onboarding_steps')
-      .select('brand_site,rivals_skipped_at,finished_at')
-      .eq('tenant_id', tenantId)
-      .maybeSingle(),
-    db
-      .from('competitor_subscriptions')
-      .select('id')
-      .eq('tenant_id', tenantId)
-      .eq('active', true)
-      .limit(1),
-    klaviyoState(db, tenantId),
-    readFooterStyle(db, tenantId)
-  ])
+  const [brand, marks, following, klaviyo, footer, choices] = await Promise.all(
+    [
+      db
+        .from('brand_profiles')
+        .select('brand_name,domain,revision,voice,prohibitions')
+        .eq('tenant_id', tenantId)
+        .maybeSingle(),
+      db
+        .from('onboarding_steps')
+        .select('brand_site,rivals_skipped_at,finished_at')
+        .eq('tenant_id', tenantId)
+        .maybeSingle(),
+      db
+        .from('competitor_subscriptions')
+        .select('id')
+        .eq('tenant_id', tenantId)
+        .eq('active', true)
+        .limit(1),
+      klaviyoState(db, tenantId),
+      readFooterStyle(db, tenantId),
+      readSetupChoices(db, tenantId)
+    ]
+  )
   if (brand.error || marks.error || following.error || !klaviyo) return null
   return {
     brand: brand.data,
     marks: marks.data,
     following: following.data?.length ?? 0,
     klaviyo,
-    footer
+    footer,
+    choices
   }
 }
 
@@ -125,6 +132,7 @@ export async function setupReadModel(
     liveKeys,
     keyCheck,
     shop: null,
+    choices: null,
     found: null,
     reading: null
   }
@@ -147,7 +155,10 @@ export async function setupReadModel(
         settle(readOnboardingProgress(db, context.tenantId, new Date(), site))
       ])
     : [null, null]
-  const siteRead = reading?.steps.find((s) => s.key === 'site')?.state
+  const underWay = (key: 'site' | 'catalog') => {
+    const state = reading?.steps.find((s) => s.key === key)?.state
+    return state === 'waiting' || state === 'working'
+  }
   return {
     ...view,
     state: 'ready',
@@ -157,10 +168,12 @@ export async function setupReadModel(
       klaviyoWorking: klaviyoWorking(records.klaviyo, liveKeys),
       offersSet: shop.maxDiscountPercent !== null && shop.plan !== null,
       footerChosen: records.footer !== null,
+      confirmed: records.choices.confirmed,
       following: records.following,
       rivalsSkipped: !!marks?.rivals_skipped_at,
       finished: !!marks?.finished_at,
-      siteReading: siteRead === 'waiting' || siteRead === 'working',
+      siteReading: underWay('site'),
+      catalogReading: underWay('catalog'),
       tracked: !!marks
     }),
     brand: brand
@@ -174,6 +187,7 @@ export async function setupReadModel(
       : null,
     klaviyo: records.klaviyo,
     shop,
+    choices: records.choices,
     found,
     reading
   }

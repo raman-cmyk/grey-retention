@@ -21,7 +21,8 @@ const plain = {
   'data-lpignore': 'true'
 } as const
 
-function KeyForm({ label }: { label: string }) {
+/** The store's own key; setup offers it too. */
+export function KeyForm({ label }: { label: string }) {
   return (
     <div className="flex max-w-xl flex-col gap-[var(--space-4)]">
       <ActionButton action={connectShopifyKey} label={label} clear="always">

@@ -532,7 +532,8 @@ export const promptGuides: Record<string, PromptGuide> = {
     [
       'Brand pulse and strategy',
       'Competitor map',
-      'Dates, offers, audiences and existing plans'
+      'Dates, offers, audiences and existing plans',
+      'The owner’s own email mix and direction from setup, when chosen'
     ],
     'A proposed calendar of campaign ideas.',
     'Date, offer and audience constraints are supplied per run; scheduling remains code-controlled.',
@@ -540,7 +541,11 @@ export const promptGuides: Record<string, PromptGuide> = {
   ),
   'brief-writer': guide(
     'After a calendar idea is chosen for an email.',
-    ['Calendar entry', 'Brand context, products and eligible audiences'],
+    [
+      'Calendar entry',
+      'Brand context, products and eligible audiences',
+      'The owner’s own direction from setup, when chosen'
+    ],
     'A structured campaign brief.',
     'The brief is validated before it becomes a build input.',
     'features/strategy/plan.ts'
@@ -680,7 +685,8 @@ export const promptGuides: Record<string, PromptGuide> = {
     [
       'Locked brief and approved links',
       'Confirmed offer',
-      'Email kind and founder voice when available'
+      'Email kind and founder voice when available',
+      'How the owner wants text emails: a note, an update or a story, and with a P.S. or not'
     ],
     'Subject, preheader, greeting, paragraphs, sign-off and P.S.',
     'Per-brand examples, banned words, kind-specific constraints, founder voice and reading level are appended after the editable base. Signature and offer placement remain code-controlled.',

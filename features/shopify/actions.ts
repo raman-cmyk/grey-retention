@@ -65,6 +65,7 @@ export async function connectShopifyKey(
     // missing, and a live popup would stop, before the owner can disconnect.
     if (!other) await checkStore(db, context.tenantId, { ms: 12_000 })
     revalidatePath('/settings')
+    revalidatePath('/setup')
   }
   return answer
 }
@@ -87,6 +88,7 @@ export async function checkShopifyNow(): Promise<Answer> {
     }
   const check = await checkStore(db, context.tenantId)
   revalidatePath('/settings')
+  revalidatePath('/setup')
   if (check.state === 'checked')
     return {
       message: check.whole
@@ -117,6 +119,7 @@ export async function disconnectShopifyStore(): Promise<Answer> {
   if (gone.error)
     return { error: 'Shopify could not be disconnected. Try again.' }
   revalidatePath('/settings')
+  revalidatePath('/setup')
   return {
     message:
       'Shopify disconnected. Its key is deleted here. Products GROS already knows stay.'
