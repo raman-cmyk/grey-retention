@@ -1,4 +1,5 @@
 import 'server-only'
+import { greetedAsLive } from './visitors'
 import { logger } from '@/lib/logger'
 import { buildPopup, publishPayload } from './build'
 import {
@@ -225,10 +226,13 @@ async function decideRunning(
     if (!found.version) continue
     const next = applyChange(content, change, brand.photos)
     // Saved as the owner chose it; published with the live delivery.
-    const payload = publishPayload(
-      found.version.compiled,
-      asDelivered(next, popup.published_payload),
-      brand.brandName
+    const payload = greetedAsLive(
+      publishPayload(
+        found.version.compiled,
+        asDelivered(next, popup.published_payload),
+        brand.brandName
+      ),
+      popup.published_payload
     )
     if (
       await finish(db, String(t.id), 'won', d.probability, d.lift, d.reason, {
@@ -369,10 +373,9 @@ async function startOne(
       brandName: brand.brandName,
       mode: 'live'
     })
-    const payload = publishPayload(
-      version.compiled,
-      challenger,
-      brand.brandName
+    const payload = greetedAsLive(
+      publishPayload(version.compiled, challenger, brand.brandName),
+      popup.published_payload
     )
     const { error } = await untyped(db).rpc('start_popup_test', {
       t: popup.tenant_id,
@@ -387,7 +390,11 @@ async function startOne(
         display: payload.display,
         teaserLabel: payload.teaserLabel,
         primary: payload.primary,
-        onPrimary: payload.onPrimary
+        onPrimary: payload.onPrimary,
+        // A headline test shows every visitor the headline it tries.
+        ...(area !== 'headline' && payload.versions
+          ? { versions: payload.versions }
+          : {})
       }
     })
     if (error) {
