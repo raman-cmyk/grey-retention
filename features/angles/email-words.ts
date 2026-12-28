@@ -13,9 +13,13 @@ const unseen = new Set([
   'svg'
 ])
 
-/** Elements inside a line of text; any other starts a new line. */
+/**
+ * Elements inside a line of text; any other starts a new line. A `<br>` only
+ * breaks a headline where it looks good.
+ */
 const inLine = new Set([
-  ...['#text', 'a', 'abbr', 'b', 'big', 'code', 'em', 'font', 'i', 'label'],
+  ...['#text', 'a', 'abbr', 'b', 'big', 'br', 'code', 'em', 'font', 'i'],
+  'label',
   ...['mark', 's', 'small', 'span', 'strike', 'strong', 'sub', 'sup', 'u']
 ])
 

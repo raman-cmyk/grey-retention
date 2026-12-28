@@ -27,8 +27,16 @@ describe('what a store repeats in its emails (ANGLE-006)', () => {
 
   it('also in emails with hardly a word of their own, and in long templates', () => {
     const starts = ['Fall is here.', 'Snow!', 'Rain again.', 'Sun.', 'Wind.']
-    const pictures = splitRepeats(starts.map((s) => `${s} ${slogan} Shop now`))
-    expect(pictures.map((e) => e.own)).toEqual(starts)
+    for (const shared of ['Shop now', `Shop now\n${words(60, 'lid')}`])
+      expect(
+        splitRepeats(starts.map((s) => `${s} ${slogan} ${shared}`)).map(
+          (e) => e.own
+        )
+      ).toEqual(starts)
+    // Pictures without words of their own: only the subject tells them apart.
+    expect(splitRepeats(starts.map(() => slogan)).map((e) => e.own)).toEqual(
+      starts.map(() => '')
+    )
     const grid = `Our range ${words(480, 'lid')}`
     const long = splitRepeats(
       letters.map((l, i) => `${l} ${words(60, `own${i}x`)}\n${slogan}\n${grid}`)
@@ -45,7 +53,10 @@ describe('what a store repeats in its emails (ANGLE-006)', () => {
       `The ${name} is poured from one block so the heat spreads evenly.`,
       `Because the ${name} did not exist, a cook in a small town drew it.`,
       `We asked nine bakers what they now make in the ${name} at home.`,
-      `Is the ${name} too heavy to lift with one hand after dinner?`
+      `Is the ${name} too heavy to lift with one hand after dinner?`,
+      `The ${name} never warps.`,
+      `Eggs slide off the ${name}.`,
+      `Why the ${name} is lighter.`
     ]
     expect(splitRepeats(own)).toEqual(own.map((o) => ({ own: o, repeats: [] })))
   })
@@ -61,23 +72,15 @@ describe('what a store repeats in its emails (ANGLE-006)', () => {
     ])
   })
 
-  it('leaves a letter that is sent again whole', () => {
+  it('leaves a letter that goes out three times whole', () => {
     const whole = (texts: string[]) =>
       expect(splitRepeats(texts)).toEqual(
         texts.map((text) => ({ own: text, repeats: [] }))
       )
-    whole(Array.from({ length: 12 }, () => letters[0]!))
-    // A few words changed is the same letter, however often it goes out.
-    const letter = `${letters[1]} ${letters[3]} ${letters[4]}`
+    whole(Array.from({ length: 3 }, () => letters[0]!))
     whole(
-      ['Again.', 'Once more.', 'Last call.', 'Hello.', 'Hi you.', 'So.'].map(
-        (w) => `${w} ${letter}`
-      )
-    )
-    // Another opening: three times is not yet what the store repeats.
-    whole(
-      ['Good morning', 'A reader asked', 'It is late and'].map(
-        (w) => `${w} ${words(9, w[0]!)}. ${letter}`
+      ['Good morning.', 'A reader asked.', 'It is late.'].map(
+        (w) => `${w} ${letters[1]} ${letters[4]}`
       )
     )
     whole(['', 'Soup', letters[0]!])

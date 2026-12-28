@@ -541,12 +541,15 @@ describe('an angle is the email’s own, not the store’s slogan (ANGLE-006)', 
   })
 
   it('gives the reader both, the offer first, within its limits', async () => {
-    const block = Array.from({ length: 200 }, (_, i) => `lid${i}`).join(' ')
+    const block = Array.from(
+      { length: 40 },
+      (_, i) => `Steel lid number ${i} for home €43.00`
+    ).join('\n')
     const ask = answering(everywhere(null))
     await readEmailAngles(
       'P',
       [],
-      store(`${block}\nUse code PAN20 for 20% off`),
+      store(`All our lids\n${block}\nUse code PAN20 for 20% off`),
       ask,
       'k'
     )
@@ -555,7 +558,9 @@ describe('an angle is the email’s own, not the store’s slogan (ANGLE-006)', 
     }
     emails.forEach((e, i) => {
       expect(e.says).toBe(own[i])
-      expect(e.repeats).toMatch(/^Use code PAN20 for 20% off\nlid0 /)
+      expect(e.repeats).toMatch(
+        /^Use code PAN20 for 20% off\nSteel lid number 0 for/
+      )
       expect(e.repeats.length).toBeLessThanOrEqual(700)
     })
   })
@@ -596,7 +601,7 @@ describe('what an email says', () => {
   it('puts each block on its own line, and keeps a sentence together', () => {
     expect(
       emailWords(
-        `<h1>Fall is here</h1><table><tr><td>One <b>pan</b> does
+        `<h1>Fall<br>is here</h1><table><tr><td>One <b>pan</b> does
         the <a href="#">work</a> of five.</td><td><img alt="A pan"></td></tr></table><p>It lasts</p>
         ${'<p>and lasts</p>'.repeat(4)}`
       ).split('\n')

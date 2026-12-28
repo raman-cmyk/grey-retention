@@ -7,9 +7,9 @@
 
 /** This many words in a row, said by other emails too, are a repeat. */
 const run = 5
-/** A sentence is a repeat when this much of it is: a name in it is not. */
-const mostly = 0.7
-/** Fewer emails than this never make a repeat: a letter is sent again. */
+/** A sentence is a repeat when this much of it is; a long name in it is less. */
+const mostly = 0.9
+/** Fewer emails than this never make a repeat: one letter may go out thrice. */
 const fewest = 4
 
 const bare = (word: string) =>
@@ -19,24 +19,9 @@ const sentence = /(?<=[.!?…])\s+|(?<=[。！？])/u
 
 type Piece = { text: string; keys: string[]; line: number }
 
-/** One letter sent again with a few words changed. */
-function sameLetter(a: readonly string[], b: readonly string[]) {
-  const most = Math.min(8, Math.max(a.length, b.length) / 10)
-  if (Math.abs(a.length - b.length) > most) return false
-  const left = new Map<string, number>()
-  for (const key of a) left.set(key, (left.get(key) ?? 0) + 1)
-  let both = 0
-  for (const key of b) {
-    const n = left.get(key) ?? 0
-    if (n) both++
-    left.set(key, n - 1)
-  }
-  return a.length + b.length - 2 * both <= most
-}
-
 /**
  * Splits each email into its own sentences and those it shares with at
- * least four, and a quarter, of the store's different emails. `beside`:
+ * least four, and a quarter, of the store's emails. `beside`:
  * other emails of the store, only to compare with, so a new email that is
  * read alone is compared too.
  */
@@ -59,21 +44,17 @@ export function splitRepeats(
     keys.slice(i, i + run).join(' ')
   const whole = (piece: Piece) => `= ${piece.keys.join(' ')}`
 
-  const letters: typeof emails = []
-  for (const email of emails)
-    if (
-      email.keys.length &&
-      !letters.some((l) => sameLetter(l.keys, email.keys))
-    )
-      letters.push(email)
   const seen = new Map<string, number>()
-  for (const { pieces, keys } of letters)
+  for (const { pieces, keys } of emails)
     for (const said of new Set([
       ...pieces.map(whole),
       ...keys.slice(run - 1).map((_, i) => at(keys, i))
     ]))
       seen.set(said, (seen.get(said) ?? 0) + 1)
-  const many = Math.max(fewest, Math.ceil(letters.length / 4))
+  const many = Math.max(
+    fewest,
+    Math.ceil(emails.filter((e) => e.keys.length).length / 4)
+  )
 
   return emails.slice(0, texts.length).map(({ pieces, keys }) => {
     const repeated = new Set<number>()

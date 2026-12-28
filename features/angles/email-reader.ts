@@ -7,10 +7,10 @@ import {
   angleKinds,
   angleProblem,
   cut,
+  dealRank,
   kindInWords,
   nicheProblem,
   plainLine,
-  saysDeal,
   type AngleKind
 } from './words'
 
@@ -363,10 +363,10 @@ export async function readEmailAngles(
   ).map(({ own, repeats }) => ({
     own: own.slice(0, maxOwn),
     // The offer first, so a long product block never cuts it off.
-    repeats: [
-      ...repeats.filter(saysDeal),
-      ...repeats.filter((line) => !saysDeal(line))
-    ].join('\n')
+    repeats: repeats
+      .toSorted((a, b) => dealRank(a) - dealRank(b))
+      .join('\n')
+      .slice(0, maxRepeats)
   }))
   const read = await answerOf(
     ask,
@@ -379,7 +379,7 @@ export async function readEmailAngles(
         subject: e.subject?.slice(0, 200) ?? null,
         preview: e.preview?.slice(0, 200) ?? null,
         says: split[i]!.own,
-        repeats: split[i]!.repeats.slice(0, maxRepeats)
+        repeats: split[i]!.repeats
       }))
     },
     callerKey

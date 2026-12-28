@@ -75,7 +75,7 @@ const batchFor = (tries: number) =>
   tries >= 2 ? 1 : tries === 1 ? 5 : emailsPerRead
 
 /** So many emails show what a store repeats; a smaller batch gets others. */
-const enoughToCompare = 12
+const enoughToCompare = 8
 
 /** Sent emails without a tag yet: the never failed first, then the newest. */
 async function unread(db: Db, tenantId: string, limit: number) {

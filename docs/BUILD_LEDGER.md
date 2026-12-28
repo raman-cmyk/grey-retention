@@ -7516,15 +7516,15 @@ Owner request (21 Dec 2026): "make sure these are continuously flowing to GROS" 
 - Status: review
 - Branch/worktree: `claude/angle-006-repeats`
 - Found on the first read of `email-angles-v4` that worked (28 emails): Google took the format, but a slogan the store puts in nearly every email became the angle of ten different ones, one about a customer's review among them. Two emails built on reviews got no angle.
-- `splitRepeats` (`features/angles/repeats.ts`) finds, by code, the sentences that at least four, and at least a quarter, of the store's different emails share. The reader gets them apart as `repeats`: the offer and the holiday may stand there, never the reason, except what customers say. Only whole sentences move, so a product name stays in its sentence. A letter sent again with a few words changed counts once.
-- A batch of fewer than twelve emails (a new campaign is normally read alone) is compared with the newest emails already read. Their words are read from Klaviyo again (GET only) within the same six seconds; when that fails the new email is read as it is.
+- `splitRepeats` (`features/angles/repeats.ts`) finds, by code, the sentences that at least four, and at least a quarter, of the store's emails share. The reader gets them apart as `repeats`: the offer and the holiday may stand there, never the reason, except what customers say. Only whole sentences move, so a product name stays in its sentence.
+- A batch of fewer than eight emails (a new campaign is normally read alone) is compared with the newest emails already read. Their words are read from Klaviyo again (GET only) within the same six seconds; when that fails the new email is read as it is.
 - An angle whose copied line is mainly in the repeats and hardly in the email's own words, subject or preview is dropped, whatever the reader says; so is one with no line. The email is still read, with its offer and holiday.
-- `emailWords` puts each block on its own line and keeps 4,000 characters; the reader still gets at most 1,800 of its own and 700 of its repeats, those with an offer or a holiday first.
+- `emailWords` puts each block on its own line and keeps 4,000 characters; the reader still gets at most 1,800 of its own and 700 of its repeats, those with an offer or a holiday first, then prices.
 - `email-angle-reader` is now `email-angles-v5`: it says what `repeats` is for, and that an email built on reviews has a reason whenever it shows customers' words.
-- An independent review found that the first version switched itself off for picture emails, long templates and an email read alone, and cut product names out of sentences. Each case is now a test.
+- Two rounds of independent review found that earlier versions switched themselves off for picture emails, long templates and an email read alone, and cut product names out of sentences. Each case is now a test.
 - Changed contracts: none. Migrations: none.
 - After the deploy: the test brand's emails are marked once in production to be read again (`angle_read_at` and `angle_tries` only). No tag, angle or owner's decision is erased.
-- Known issues: a store with fewer than four different sent emails has no repeats yet. The wording was not tried on a real AI before the deploy.
+- Known issues, all by choice (no angle is safer than a wrong one): an email that is about a line four others also carry gets no angle, unless its subject, preview or own words say it too; so does one letter sent four times or more. A slogan still passes when it stands in one line with own words without a full stop, when the reader calls it a review, or when Klaviyo fails on the emails to compare with. A store with fewer than four sent emails has no repeats yet. The wording was not tried on a real AI before the deploy.
 - Next consumer: ANGLE-002.
 
 ### 2026-12-28 — ANGLE-005 — The reader's answer format is one Google accepts

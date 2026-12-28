@@ -122,11 +122,13 @@ export function angleProblem(words: string): AngleProblem | null {
   return null
 }
 
-/** Whether the words hold an offer or a holiday, or may do. */
-export const saysDeal = (words: string) =>
-  /[%$£€¥₹]|\bcode\b|\bfree\b/i.test(words) ||
-  offer.test(straight(words)) ||
-  holiday.test(straight(words))
+/** 0: the words name an offer, a code or a holiday; 1: a price; 2: neither. */
+export const dealRank = (words: string) => {
+  const w = straight(words)
+  if (/%|\b(?:code|free|off)\b/i.test(w) || offer.test(w) || holiday.test(w))
+    return 0
+  return /[$£€¥₹]/.test(w) ? 1 : 2
+}
 
 /** The same in words for the owner. */
 export const angleProblemWords: Record<AngleProblem, string> = {
