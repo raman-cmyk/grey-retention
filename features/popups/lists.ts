@@ -107,9 +107,14 @@ export function listsErrorWords(error: unknown): string {
   }
 }
 
-/** The account's lists through an existing client: `lists:read`, page by page. */
+/**
+ * The account's lists through an existing client: `lists:read`, page by page.
+ * `keep`: the list chosen before. When not every page was read, it is looked
+ * up by its id, so "not in these lists" always means it is gone.
+ */
 export async function readKlaviyoLists(
-  client: KlaviyoClient
+  client: KlaviyoClient,
+  keep?: string | null
 ): Promise<ListsRead> {
   try {
     const until = Date.now() + listsTotalMs
@@ -121,8 +126,16 @@ export async function readKlaviyoLists(
       () => Date.now() < until,
       (body) => ({ records: parseLists(body), skipped: 0 })
     )
+    let kept: PopupList[] = []
+    if (!read.complete && keep && !read.records.some((l) => l.id === keep)) {
+      const body = await client.get(listByIdPath(keep), 'lists:read')
+      kept = parseLists(body).filter((l) => l.id === keep)
+      // Something came back that GROS cannot read: not the same as gone.
+      if (!kept.length && (body as { data: unknown[] }).data.length)
+        throw new KlaviyoError('invalid_response', { endpoint: '/api/lists' })
+    }
     return {
-      lists: read.records,
+      lists: [...kept, ...read.records],
       sample: false,
       ...(read.complete ? {} : { more: true as const })
     }
@@ -197,7 +210,8 @@ export async function readLists(
   db: Db,
   tenantId: string,
   timezone: string,
-  env: NodeJS.ProcessEnv = process.env
+  env: NodeJS.ProcessEnv = process.env,
+  keep?: string | null
 ): Promise<ListsRead> {
   try {
     const data = await klaviyoData(tenantId, timezone, Date.now())
@@ -219,7 +233,7 @@ export async function readLists(
       return { lists: [], sample: false, error: 'Klaviyo is not connected.' }
     const live = await liveKlaviyoClient(db, tenantId, env)
     if ('error' in live) return { lists: [], sample: false, error: live.error }
-    return await readKlaviyoLists(live.client)
+    return await readKlaviyoLists(live.client, keep)
   } catch {
     return {
       lists: [],

@@ -52,6 +52,8 @@ export type ReadyInputs = {
   lists: readonly PopupList[]
   listsAreSample: boolean
   listsError: string | null
+  /** The account has more lists than these: GROS then never picks or makes one. */
+  listsPartial: boolean
   /** The store's website host from its brand profile ("shop.example.com"). */
   domain: string | null
   /** The privacy policy link found on the store's website. */
@@ -110,11 +112,16 @@ export function autoFill(input: ReadyInputs, now = new Date()): AutoFill {
   const realLists = !input.listsAreSample && !input.listsError
   let createList = false
   if (realLists && !input.lists.some((l) => l.id === content.list?.id)) {
-    const main = mainList(input.lists)
+    // Not every list was read: a better one, or GROS's own, may be missing.
+    const main = input.listsPartial ? null : mainList(input.lists)
     if (main) {
       content = { ...content, list: main }
       changed.push('list')
-    } else createList = true
+    } else if (!input.listsPartial) createList = true
+    else if (content.list) {
+      content = { ...content, list: null }
+      changed.push('list')
+    }
   }
   const origin = siteOrigin(input.domain)
   if (content.origins.length === 0 && origin) {
@@ -266,6 +273,14 @@ export function readyChecklist(
       label: 'Sign-ups go to',
       value: `A new Klaviyo list, “${popupListName}”, made when you go live`,
       state: 'ok'
+    })
+  else if (!content.list && input.listsPartial)
+    items.push({
+      id: 'list',
+      label: 'Sign-ups go to',
+      value: 'Choose the Klaviyo list that sign-ups join',
+      state: 'fix',
+      fix: { label: 'Choose the list', href: edit }
     })
   else
     items.push({

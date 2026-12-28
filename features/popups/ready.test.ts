@@ -75,6 +75,7 @@ const input = (extra: Partial<ReadyInputs> = {}): ReadyInputs => ({
   lists,
   listsAreSample: false,
   listsError: null,
+  listsPartial: false,
   domain: 'shop.example.com',
   privacyUrl: 'https://shop.example.com/policies/privacy-policy',
   photos: [{ url: 'https://cdn.example.com/photo.jpg', check: clean }],
@@ -247,6 +248,32 @@ describe('autoFill: what GROS fills by itself, never what the owner chose', () =
     expect(
       autoFill(input({ content: none, listsAreSample: true })).createList
     ).toBe(false)
+  })
+
+  it('neither picks nor makes a list while the account has more than it read', () => {
+    const none = { ...brandContent(), list: null }
+    for (const content of [
+      none,
+      // Looked up by its id and not there: it was deleted.
+      {
+        ...none,
+        list: { id: 'LstGone', name: 'Gone', optIn: 'single' as const }
+      }
+    ]) {
+      const given = input({ content, listsPartial: true })
+      const fill = autoFill(given)
+      expect(fill.createList).toBe(false)
+      expect(fill.content.list).toBeNull()
+      expect(byId(readyChecklist(given)).list).toMatchObject({
+        state: 'fix',
+        fix: { label: 'Choose the list' }
+      })
+    }
+    // The owner's own choice stays.
+    const chosen = { ...none, list: lists[0]! }
+    expect(
+      autoFill(input({ content: chosen, listsPartial: true })).content.list
+    ).toEqual(lists[0])
   })
 
   it('fills the website and the privacy link when they are blank', () => {

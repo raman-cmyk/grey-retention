@@ -219,6 +219,30 @@ export function StepSettings(
                 ))
               : null}
           </Select>
+          {props.view.listsPartial ? (
+            <Field
+              label="Not in this list? Enter its list ID from Klaviyo"
+              value={
+                props.view.lists.some((l) => l.id === props.content.list?.id)
+                  ? ''
+                  : (props.content.list?.id ?? '')
+              }
+              disabled={props.readOnly}
+              onChange={(e) => {
+                const id = e.target.value.trim()
+                props.change({
+                  ...props.content,
+                  list: id
+                    ? (props.view.lists.find((l) => l.id === id) ?? {
+                        id,
+                        name: id,
+                        optIn: 'unknown'
+                      })
+                    : null
+                })
+              }}
+            />
+          ) : null}
           {props.view.listsAreSample || props.view.listsError ? (
             <p className={styles.hint}>
               <a href="/settings?section=connections">Connect Klaviyo</a> to

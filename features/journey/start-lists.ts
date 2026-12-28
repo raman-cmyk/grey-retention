@@ -44,7 +44,7 @@ export async function startLists(
           : live.error
     }
   const [read, popups] = await Promise.all([
-    readKlaviyoLists(live.client),
+    readKlaviyoLists(live.client, flow.save?.list),
     // Only a suggestion: without the popups the owner chooses.
     listBrandPopups(db, tenantId).catch(() => [])
   ])

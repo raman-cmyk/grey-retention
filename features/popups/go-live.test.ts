@@ -198,6 +198,19 @@ describe('Go live (POP-AUTO-101, POP-AUTO-102)', () => {
     expect(mocks.push).not.toHaveBeenCalled()
   })
 
+  it('never goes live with another list than the saved one while lists are missing', async () => {
+    await go()
+    // The saved list is always asked for by its id.
+    expect(mocks.brand.mock.calls[0]![3]).toEqual({ listId: 'LstNews' })
+    mocks.rpc.mockClear()
+    mocks.brand.mockResolvedValue({
+      ...brand([{ id: 'LstOther', name: 'Newsletter', optIn: 'double' }]),
+      listsPartial: true
+    })
+    expect((await go()).error).toContain('Choose the Klaviyo list')
+    expect(mocks.rpc).not.toHaveBeenCalled()
+  })
+
   it('waits for the measured fit before anything else', async () => {
     expect((await goLivePopup({ id: popupId, expected: 3 })).error).toMatch(
       /fits desktop and phone/

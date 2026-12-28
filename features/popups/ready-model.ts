@@ -116,7 +116,9 @@ export async function readyPage(
   if (!found?.version) return null
   const { popup, version } = found
   const [brand, offers, others, used] = await Promise.all([
-    readBrandInputs(client, context.tenantId, context),
+    readBrandInputs(client, context.tenantId, context, {
+      listId: popup.content.list?.id
+    }),
     approvedCodes(client, context.tenantId),
     untyped(client)
       .from('brand_popups')
@@ -165,6 +167,7 @@ export async function readyPage(
     lists: inputs.lists,
     listsAreSample: inputs.listsAreSample,
     listsError: inputs.listsError,
+    listsPartial: inputs.listsPartial,
     domain: inputs.domain,
     privacyUrl: inputs.privacyUrl,
     photos: inputs.photos,

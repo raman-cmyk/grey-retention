@@ -77,6 +77,8 @@ export type BrandInputs = {
   groups?: PopupGroup[]
   maxDiscountPercent: number | null
   lists: PopupList[]
+  /** The account has more lists than these: none is picked for the owner. */
+  listsPartial?: boolean
   design?: SiteTokens
 }
 
@@ -401,7 +403,7 @@ export function generateContent(
       fix: { label: 'Add it below', href: '#privacyUrl' as Route }
     })
 
-  const list = likelyList(brand.lists)
+  const list = brand.listsPartial ? null : likelyList(brand.lists)
   if (!list)
     missing.push({
       field: 'list',
