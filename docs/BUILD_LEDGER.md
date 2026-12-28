@@ -7682,7 +7682,7 @@ Owner request (21 Dec 2026): "make sure these are continuously flowing to GROS" 
 - Branch/worktree: `claude/project-thread-ycnlog`
 - Delivered: Launch a sequence shows colored cards with two small sample emails and a text, in the store's own name, main color and best sellers' photos (a drawn sample product when there are none). See all opens Pick a sequence with every card; Intensity, Info, Designs and Review are unchanged. Admin → Sequence cards: name, color, layouts, words, pictures, hide, back to the original, and the first four on Campaigns.
 - Changed contracts: see Global decisions SEQ-CARDS. `CampaignScreen` takes optional `sequences` and `cardBrand`.
-- Migrations: `20261230185000_sequence_cards.sql` (renumber at merge if main has moved).
+- Migrations: `20261230220000_sequence_cards.sql` (renumber at merge if main has moved).
 - Tests: `supabase/tests/sequence_cards.test.sql`; `sequence-cards`, `screen`, `sequence-card-actions`, `sequence-cards-screen` tests; browser tests `sequence-cards.spec.ts` and `campaigns.spec.ts`.
 - Known issues: the words on the cards are samples, not the emails GROS will write. Replaced card pictures stay in storage. The campaign made from a renamed card keeps the sequence's library name.
 - Next consumer: none planned.
