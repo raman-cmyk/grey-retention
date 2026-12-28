@@ -1,8 +1,6 @@
 'use client'
 
-import type { Route } from 'next'
 import { ChevronRight, Trash2 } from 'lucide-react'
-import { NavigationLink as Link } from '@/components/gros/navigation-link'
 import { campaignIcon } from './chat-ui'
 import { compareCampaigns, formatLabel, type CampaignCard } from './contracts'
 
@@ -215,13 +213,7 @@ const percent = new Intl.NumberFormat('en', {
   maximumFractionDigits: 1
 })
 
-export function SentCampaignDetails({
-  card,
-  linkToFullResults = true
-}: {
-  card: CampaignCard
-  linkToFullResults?: boolean
-}) {
+export function SentCampaignDetails({ card }: { card: CampaignCard }) {
   const result = card.results
   const currency =
     result?.currency && /^[A-Z]{3}$/.test(result.currency)
@@ -244,13 +236,15 @@ export function SentCampaignDetails({
         [
           'Clicked',
           result.clickRate == null ? '—' : percent.format(result.clickRate)
+        ],
+        [
+          'Recipients',
+          result.recipients == null ? '—' : number.format(result.recipients)
         ]
       ]
     : []
-  const providerId = card.klaviyoCampaignId
   return (
     <section className="campaign-sent-details" aria-label="Campaign results">
-      <h3>Results</h3>
       {metrics.length ? (
         <dl className="campaign-results-metrics">
           {metrics.map(([label, value]) => (
@@ -261,11 +255,8 @@ export function SentCampaignDetails({
           ))}
         </dl>
       ) : (
-        <p>Klaviyo results are still unavailable for this campaign.</p>
+        <p>Klaviyo has no results for this campaign yet.</p>
       )}
-      {result?.recipients != null ? (
-        <p>{number.format(result.recipients)} recipients</p>
-      ) : null}
       {result?.topSection ? (
         <p>
           Most clicked section{' '}
@@ -273,20 +264,17 @@ export function SentCampaignDetails({
         </p>
       ) : null}
       {result?.readAt ? (
-        <p>
-          Last Klaviyo sync{' '}
-          <time dateTime={result.readAt}>
-            {new Date(result.readAt).toLocaleString()}
+        <p className="campaign-results-read">
+          Klaviyo numbers from{' '}
+          <time dateTime={result.readAt} suppressHydrationWarning>
+            {new Date(result.readAt).toLocaleString('en-US', {
+              month: 'short',
+              day: 'numeric',
+              hour: 'numeric',
+              minute: '2-digit'
+            })}
           </time>
         </p>
-      ) : null}
-      {providerId && linkToFullResults ? (
-        <Link
-          className="campaign-text-button"
-          href={`/results/campaigns/${encodeURIComponent(providerId)}` as Route}
-        >
-          View full results
-        </Link>
       ) : null}
     </section>
   )

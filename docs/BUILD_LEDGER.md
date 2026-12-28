@@ -1,5 +1,6 @@
 # Grey Retention MVP — Build Ledger
 
+- CAMP-UX-015 · Claude Code · Review. The window of one campaign shows the real email from Klaviyo and has a new layout. Owned paths: `features/campaign-workspace/campaign-window.tsx`, `campaign-design.tsx`, `klaviyo-design.ts`, `app/api/v1/campaign-designs`, `app/styles/campaign-window.css`. No migration.
 - UI-BRAND-7 · Claude Code · Review. Brand is one page: every part on it, the links at the top scroll, nothing opens a separate page; What GROS needs is a part of it and a card on Home. Owned paths: `features/brand-profile`, `features/needs/screen.tsx`, `app/(gros)/brand`, `app/(gros)/home/page.tsx`.
 - UI-BRAND-6 · Claude Code · Review. Make the whole Brand page easy to read and edit: every fact, logo, color, font and footer choice can be changed where it is shown; What GROS needs lists each need once. Owned paths: `features/brand-look`, `features/brand-profile`, `features/needs/screen.tsx`, `features/brand-footer`, `app/(gros)/brand`, `app/api/brand/logo`, `20261230120000`.
 - ONB-201 · Claude Code · Review. What GROS needs: one registry of 16 needs, a daily check and Check now, one notice when something stops. Owned paths: `features/needs`, internal needs route, `needs-check.yml`, `20261230103000`.
@@ -7627,3 +7628,15 @@ Owner request (21 Dec 2026): "make sure these are continuously flowing to GROS" 
 - Tests: `supabase/tests/journey_welcome.test.sql`; `save`, `sending`, `step`, `built` and `start-lists` tests in `features/journey`; `lib/providers/klaviyo/journey-flow.test.ts`; browser test in `tests/e2e/journey.spec.ts`.
 - Known issues: a list trigger with "only once" follows Klaviyo's own schema and has not been tried on a real account. A store with GROS's popup code email already counts as having a Welcome flow, because both start from the same list, so Build is not offered there. Turning on that popup email does not check for other flows on its list, so an owner who turns on both sends both (follow-up). A store's own welcome flow that starts from a "Subscribed to List" event is not seen by the check on the list.
 - Next consumer: the flows that start with an order (Thank you, Reorder, Win back).
+
+### 2026-12-28 — CAMP-UX-015 — The campaign window shows the email
+
+- Status: review
+- Branch/worktree: `claude/project-thread-nkbups`
+- Owner request (28 Dec): the window of a sent campaign is bad and does not show the design.
+- Cause: campaigns that live only in Klaviyo (sent, scheduled, draft) had no HTML in GROS, so the window said "Design not created yet".
+- Delivered: opening one reads its email from the workspace's own Klaviyo account (`GET /api/v1/campaign-designs/[messageId]`: two reads, nothing written or stored), made safe and shown in a frame that runs nothing. New layout for every campaign window: the email on the left, numbers, subject and buttons on the right, always in view. The progress bar is gone from sent campaigns, and so is "View full results", which opened a page with the same numbers. That page now shows the email too.
+- Changed contracts: `CampaignCard.klaviyoMessageId` (optional). Migrations: none.
+- Tests: `klaviyo-design.test.ts`, `campaign-design.test.tsx`, the route test, `screen.test.tsx`.
+- Known issues: not opened with a real Klaviyo account. An A/B test shows its first version. A personal tag shows its fallback, and an if/else its first part.
+- Next consumer: none planned.

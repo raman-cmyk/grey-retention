@@ -72,7 +72,8 @@ export function klaviyoOnlyCards(
       html: null,
       text: null,
       href: wizard(row.campaign_id),
-      klaviyoCampaignId: row.campaign_id ?? undefined
+      klaviyoCampaignId: row.campaign_id ?? undefined,
+      klaviyoMessageId: row.message_id
     }
     if (row.status === 'sending')
       cards.push({ ...base, state: 'scheduled', statusLabel: 'Sending now' })

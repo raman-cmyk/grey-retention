@@ -8,12 +8,13 @@ import {
   SentCampaignDetails
 } from '@/features/campaign-workspace/campaign-list'
 import { campaignPageData } from '@/features/campaign-workspace/data'
-import { CampaignPreview } from '@/features/campaign-workspace/preview'
+import { CampaignDesign } from '@/features/campaign-workspace/campaign-design'
 import { campaignDetail } from '@/features/klaviyo-detail/detail'
 import { CampaignScreen } from '@/features/klaviyo-detail/detail-screen'
 import { klaviyoCampaignHref } from '@/features/klaviyo-detail/hrefs'
 import '@/app/styles/campaigns.css'
 import '@/app/styles/campaigns-reference.css'
+import '@/app/styles/campaign-window.css'
 
 export const metadata: Metadata = { title: 'Campaign' }
 
@@ -67,18 +68,12 @@ export default async function CampaignPage({
                       </time>
                     </p>
                   ) : null}
-                  <SentCampaignDetails card={card} linkToFullResults={false} />
+                  <SentCampaignDetails card={card} />
                   <CampaignProgress card={card} />
                 </div>
-                {card.html || card.text ? (
-                  <CampaignPreview
-                    title={card.title}
-                    channel={card.channel}
-                    html={card.html}
-                    text={card.text}
-                    large
-                  />
-                ) : null}
+                <div className="campaign-results-design">
+                  <CampaignDesign card={card} />
+                </div>
               </div>
             </section>
           </AppPage>
