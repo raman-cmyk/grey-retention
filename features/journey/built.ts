@@ -111,7 +111,8 @@ const rpc = (db: Db) =>
       | 'journey_flows_built'
       | 'begin_journey_flow'
       | 'cancel_journey_flow'
-      | 'set_journey_smart_sending',
+      | 'set_journey_smart_sending'
+      | 'set_journey_design_pack',
     args: Record<string, unknown>
   ) => Promise<{ data: unknown; error: { code?: string } | null }>
 export const journeyRpc = rpc

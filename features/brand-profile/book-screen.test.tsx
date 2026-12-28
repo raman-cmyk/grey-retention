@@ -291,10 +291,10 @@ describe('BrandBookScreen corrections', () => {
     const seen = card('What GROS saw')
     await userEvent.click(
       within(seen).getByRole('button', {
-        name: 'Correct: Outdoor layers made to last'
+        name: 'Edit: Outdoor layers made to last'
       })
     )
-    const field = within(seen).getByLabelText('Correct this line')
+    const field = within(seen).getByLabelText('Edit this line')
     expect(field).toHaveValue('Outdoor layers made to last')
     await userEvent.clear(field)
     await userEvent.type(field, 'Linen layers made in Porto')
@@ -309,20 +309,20 @@ describe('BrandBookScreen corrections', () => {
     // One editor at a time: opening another closes this one, so the card
     // never has two main buttons.
     await userEvent.click(
-      within(seen).getByRole('button', { name: 'Correct: Calm and plain' })
+      within(seen).getByRole('button', { name: 'Edit: Calm and plain' })
     )
-    expect(within(seen).getAllByLabelText('Correct this line')).toHaveLength(1)
-    expect(within(seen).getByLabelText('Correct this line')).toHaveValue(
+    expect(within(seen).getAllByLabelText('Edit this line')).toHaveLength(1)
+    expect(within(seen).getByLabelText('Edit this line')).toHaveValue(
       'Calm and plain'
     )
     await userEvent.click(
       within(seen).getByRole('button', {
-        name: 'Correct: Outdoor layers made to last'
+        name: 'Edit: Outdoor layers made to last'
       })
     )
-    await userEvent.clear(within(seen).getByLabelText('Correct this line'))
+    await userEvent.clear(within(seen).getByLabelText('Edit this line'))
     await userEvent.type(
-      within(seen).getByLabelText('Correct this line'),
+      within(seen).getByLabelText('Edit this line'),
       'Linen layers made in Porto'
     )
     await userEvent.click(
@@ -331,7 +331,7 @@ describe('BrandBookScreen corrections', () => {
     expect(vi.mocked(correctBrandBookLine)).toHaveBeenCalledOnce()
     expect(await within(seen).findByText('Saved.')).toBeVisible()
     // Saved: the editor closes.
-    expect(within(seen).queryByLabelText('Correct this line')).toBeNull()
+    expect(within(seen).queryByLabelText('Edit this line')).toBeNull()
   })
 
   it('keeps the editor open when the correction is refused', async () => {
@@ -342,7 +342,7 @@ describe('BrandBookScreen corrections', () => {
     render(<BrandBookScreen view={ready({ book: owned })} />)
     const seen = card('What GROS saw')
     await userEvent.click(
-      within(seen).getByRole('button', { name: 'Correct: Calm and plain' })
+      within(seen).getByRole('button', { name: 'Edit: Calm and plain' })
     )
     await userEvent.click(
       within(seen).getByRole('button', { name: /^Save line/ })
@@ -352,7 +352,7 @@ describe('BrandBookScreen corrections', () => {
         'Your Brand book changed since you opened it. Open it again, then correct it.'
       )
     ).toBeVisible()
-    expect(within(seen).getByLabelText('Correct this line')).toBeVisible()
+    expect(within(seen).getByLabelText('Edit this line')).toBeVisible()
   })
 
   it('lets the owner remove a line, add one to an empty part and correct the facts', async () => {
@@ -360,7 +360,7 @@ describe('BrandBookScreen corrections', () => {
     render(<BrandBookScreen view={ready({ book: owned })} />)
     const seen = card('What GROS saw')
     await userEvent.click(
-      within(seen).getByRole('button', { name: 'Correct: Calm and plain' })
+      within(seen).getByRole('button', { name: 'Edit: Calm and plain' })
     )
     const remove = within(seen).getByRole('button', { name: /^Remove line/ })
     expect(formOf(remove)).toEqual({
@@ -471,7 +471,7 @@ describe('BrandBookScreen corrections', () => {
     // Not working: the owner can still correct.
     expect(
       within(card('What GROS saw')).getAllByRole('button', {
-        name: /^Correct:/
+        name: /^Edit: /
       }).length
     ).toBeGreaterThan(0)
     cleanup()

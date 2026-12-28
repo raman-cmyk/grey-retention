@@ -19,9 +19,10 @@ import {
 import { designGroups, tokenHelp, tokenLabels } from './book-design'
 import { factHelp, factKeys, factLabels, type FactKey } from './book-facts'
 import type { CorrectionLine, OwnLine, SeenGroup } from './book-view'
+import { linkClass } from './parts'
 
 /**
- * The owner's corrections typed into the Brand book (UI-BRAND-2): Correct
+ * The owner's corrections typed into the Brand book (UI-BRAND-2): Edit
  * on a line of what GROS saw (change it, or remove it), Add a line to a
  * part, Correct facts, and Take back on one of his corrections. Each sends
  * the Brand book version on the page (a newer one is refused); the server
@@ -101,7 +102,7 @@ function LineItem({
           spokenLabel={line.text}
         >
           <Field
-            label="Correct this line"
+            label="Edit this line"
             name="value"
             defaultValue={line.text}
             maxLength={300}
@@ -123,13 +124,13 @@ function LineItem({
       </li>
     )
   return (
-    <li className="flex flex-wrap items-start justify-between gap-[var(--space-3)]">
+    <li className="flex items-center justify-between gap-[var(--space-3)]">
       <div className="flex min-w-0 flex-1 flex-col gap-[var(--space-1)]">
         <p className="type-body break-words">{line.text}</p>
         {line.own ? <OwnMark /> : null}
       </div>
       {editable ? (
-        <QuietToggle label="Correct" spoken={line.text} onClick={start} />
+        <QuietToggle label="Edit" spoken={line.text} onClick={start} />
       ) : null}
     </li>
   )
@@ -138,17 +139,20 @@ function LineItem({
 function AddLine({
   group,
   version,
-  editing
+  editing,
+  flush
 }: {
   group: SeenGroup
   version: number
   editing: Editing
+  /** Straight on the card: the quiet button's text lines up with the lines. */
+  flush: boolean
 }) {
   const { open, start, close } = editing
   const add = useCloseOnSuccess(correctBrandBookLine, close)
   if (!open)
     return (
-      <div>
+      <div className={flush ? '-ml-[var(--space-3)]' : undefined}>
         <QuietToggle label="Add a line" spoken={group.label} onClick={start} />
       </div>
     )
@@ -172,7 +176,7 @@ function AddLine({
           autoFocus
         />
       </ActionButton>
-      <div>
+      <div className="-ml-[var(--space-3)]">
         <Button kind="quiet" label="Cancel" onClick={close} />
       </div>
     </div>
@@ -181,16 +185,19 @@ function AddLine({
 
 /**
  * What GROS saw, one tile per part, the owner's lines marked; for the
- * owner, Correct on each line and Add a line on each part.
+ * owner, Edit on each line and Add a line on each part.
  */
 export function SeenGroups({
   groups,
   version,
-  editable
+  editable,
+  compact = false
 }: {
   groups: SeenGroup[]
   version: number
   editable: boolean
+  /** On Brand: the parts side by side, straight on the card. */
+  compact?: boolean
 }) {
   const [editing, setEditing] = useState<string | null>(null)
   const close = useCallback(() => setEditing(null), [])
@@ -199,42 +206,54 @@ export function SeenGroups({
     start: () => setEditing(key),
     close
   })
+  const parts = groups.map((group) => (
+    <div
+      key={group.section}
+      className={
+        compact
+          ? 'flex min-w-0 flex-col gap-[var(--space-1)]'
+          : 'flex flex-col gap-[var(--space-3)] rounded-[var(--radius-md)] bg-[var(--mist)] px-[var(--space-4)] py-[var(--space-4)]'
+      }
+    >
+      <p className="type-label text-[var(--stone)]">{group.label}</p>
+      {group.lines.length ? (
+        <ul
+          aria-label={group.label}
+          className={`flex flex-col ${compact ? 'gap-[var(--space-1)]' : 'gap-[var(--space-3)]'}`}
+        >
+          {group.lines.map((line) => (
+            <LineItem
+              key={line.text}
+              line={line}
+              section={group.section}
+              version={version}
+              editable={editable}
+              editing={editor(`${group.section}\n${line.text}`)}
+            />
+          ))}
+        </ul>
+      ) : (
+        <p className="type-body text-[var(--stone)]">Nothing seen yet</p>
+      )}
+      {editable ? (
+        <AddLine
+          group={group}
+          version={version}
+          editing={editor(`add\n${group.section}`)}
+          flush={compact}
+        />
+      ) : null}
+    </div>
+  ))
   return (
     <ActionAnswers>
-      {groups.map((group) => (
-        <div
-          key={group.section}
-          className="flex flex-col gap-[var(--space-3)] rounded-[var(--radius-md)] bg-[var(--mist)] px-[var(--space-4)] py-[var(--space-4)]"
-        >
-          <p className="type-label text-[var(--stone)]">{group.label}</p>
-          {group.lines.length ? (
-            <ul
-              aria-label={group.label}
-              className="flex flex-col gap-[var(--space-3)]"
-            >
-              {group.lines.map((line) => (
-                <LineItem
-                  key={line.text}
-                  line={line}
-                  section={group.section}
-                  version={version}
-                  editable={editable}
-                  editing={editor(`${group.section}\n${line.text}`)}
-                />
-              ))}
-            </ul>
-          ) : (
-            <p className="type-body text-[var(--stone)]">Nothing seen yet</p>
-          )}
-          {editable ? (
-            <AddLine
-              group={group}
-              version={version}
-              editing={editor(`add\n${group.section}`)}
-            />
-          ) : null}
+      {compact ? (
+        <div className="grid grid-cols-2 gap-x-[var(--space-10)] gap-y-[var(--space-6)] max-lg:grid-cols-1">
+          {parts}
         </div>
-      ))}
+      ) : (
+        parts
+      )}
     </ActionAnswers>
   )
 }
@@ -245,15 +264,24 @@ export function SeenGroups({
  */
 export function FactsForm({
   texts,
-  version
+  version,
+  corner
 }: {
   texts: Record<FactKey, string>
   version: number
+  /** Opens from an Edit link in the card's top corner, spoken as this. */
+  corner?: string
 }) {
   const [open, setOpen] = useState(false)
   const close = useCallback(() => setOpen(false), [])
   const save = useCloseOnSuccess(correctBrandBookFacts, close)
+  // The version he opened: a change made meanwhile is refused, not replaced.
+  const [opened, setOpened] = useState({ texts, version })
   const id = useId()
+  const start = () => {
+    setOpened({ texts, version })
+    setOpen(true)
+  }
   return (
     <ActionAnswers>
       {open ? (
@@ -262,9 +290,9 @@ export function FactsForm({
             action={save}
             label="Save facts"
             fields={{
-              version: String(version),
+              version: String(opened.version),
               ...Object.fromEntries(
-                factKeys.map((key) => [`was_${key}`, texts[key]])
+                factKeys.map((key) => [`was_${key}`, opened.texts[key]])
               )
             }}
           >
@@ -288,17 +316,22 @@ export function FactsForm({
               </div>
             ))}
           </ActionButton>
-          <div>
+          <div className="-ml-[var(--space-3)]">
             <Button kind="quiet" label="Cancel" onClick={close} />
           </div>
         </div>
+      ) : corner ? (
+        <button
+          type="button"
+          aria-label={corner}
+          onClick={start}
+          className={`${linkClass} absolute top-0 right-0 -my-[7px] min-h-11 cursor-pointer`}
+        >
+          Edit
+        </button>
       ) : (
         <div>
-          <Button
-            kind="outline"
-            label="Correct facts"
-            onClick={() => setOpen(true)}
-          />
+          <Button kind="outline" label="Correct facts" onClick={start} />
         </div>
       )}
     </ActionAnswers>
@@ -370,7 +403,7 @@ export function DesignForm({
               </fieldset>
             ))}
           </ActionButton>
-          <div>
+          <div className="-ml-[var(--space-3)]">
             <Button kind="quiet" label="Cancel" onClick={close} />
           </div>
         </div>

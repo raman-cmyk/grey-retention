@@ -316,7 +316,7 @@ describe('evaluateNeeds', () => {
 
   it('opens the page that fixes it', () => {
     expect(need('claims', { claims: { proven: 0 } }).fix).toEqual({
-      href: '/brand/assets',
+      href: '/brand?tab=profile#claims',
       label: 'Add proof'
     })
     const line = (popupId: string | null, installed = false) =>
@@ -372,7 +372,15 @@ describe('mayFix', () => {
   it('leaves the owner’s own steps to the owner, and nothing to staff', () => {
     const needs = evaluateNeeds(ready, now)
     const own = needs.filter((n) => n.ownerOnly).map((n) => n.key)
-    expect(own).toEqual(['klaviyo', 'website', 'claims', 'claude'])
+    expect(own).toEqual([
+      'klaviyo',
+      'website',
+      'logo',
+      'colors',
+      'voice',
+      'claims',
+      'claude'
+    ])
     for (const n of needs) {
       expect(mayFix(n, 'owner'), n.key).toBe(true)
       expect(mayFix(n, 'admin'), n.key).toBe(!own.includes(n.key))

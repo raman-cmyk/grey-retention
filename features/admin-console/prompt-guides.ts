@@ -49,6 +49,7 @@ export const promptGuides: Record<string, PromptGuide> = {
     'When a connected Claude account claims the design of one email of a flow the owner asked GROS to build.',
     [
       'The flow, which email this is, when it is sent and what stops the flow',
+      'The design pack the owner chose, when the flow was built with one',
       'The stand-in catalog product and the data-gros-cart markers for the parts that change per reader',
       'Everything the reference design playbook already supplies'
     ],
@@ -56,6 +57,7 @@ export const promptGuides: Record<string, PromptGuide> = {
     'GROS appends this text to the reference design playbook on the claim and returns flow_step in get_job. The direction is fixed by the flow’s recipe: no offer, the stand-in product as lead. GROS checks the markers, that the stand-in product is named nowhere else, and that the copy carries no date or deadline. At send time GROS fills the marked parts from the store’s cart event, with a plain version when the event has no product details.',
     'features/journey/step.ts',
     'features/journey/recipes.ts',
+    'features/journey/packs.ts',
     'features/journey/cart-block.ts',
     'features/client-design/engine.ts'
   ),

@@ -48,7 +48,7 @@ export async function saveDesignFact(
       .eq('tenant_id', tenantId)
       .eq('id', id.data)
     if (result.error) return { error: 'The fact could not be removed.' }
-    revalidatePath('/brand/assets')
+    revalidatePath('/brand')
     return { message: 'Fact removed.' }
   }
   const input = factInput.safeParse({
@@ -67,7 +67,7 @@ export async function saveDesignFact(
           ? 'This fact is already approved.'
           : 'The fact could not be saved.'
     }
-  revalidatePath('/brand/assets')
+  revalidatePath('/brand')
   return { message: 'Fact approved.' }
 }
 
@@ -91,7 +91,7 @@ export async function saveBrandSocial(
       .eq('id', id.data)
     if (result.error)
       return { error: 'The social profile could not be removed.' }
-    revalidatePath('/brand/assets')
+    revalidatePath('/brand')
     return { message: 'Social profile removed.' }
   }
   const platform = z.enum(socialPlatforms).safeParse(form.get('platform'))
@@ -146,6 +146,6 @@ export async function saveBrandSocial(
           : 'The social profile could not be saved.'
     }
   }
-  revalidatePath('/brand/assets')
+  revalidatePath('/brand')
   return { message: 'Social profile saved.' }
 }

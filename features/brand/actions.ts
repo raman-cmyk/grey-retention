@@ -3,8 +3,22 @@ import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 import { requireRequestContext } from '@/features/auth/application/request-context'
 import { createClient } from '@/lib/supabase/server'
+import { workspaceTimezone } from '@/features/strategy/offers'
+import { localTimeCandidates } from '@/lib/local-time'
 import type { FormResult } from '@/components/ui/action-form'
 import { rewriteBrandBookSoon } from '@/features/onboarding/brand-book-writes'
+/** The first or last moment of a day where the store is. */
+function dayEdge(day: string, timezone: string, edge: 'start' | 'end') {
+  if (edge === 'end') {
+    const last = localTimeCandidates(`${day}T23:59`, timezone).at(-1)
+    return last?.replace(':00.000Z', ':59.000Z')
+  }
+  // In a few places the clocks jump over midnight itself.
+  return (
+    localTimeCandidates(`${day}T00:00`, timezone)[0] ??
+    localTimeCandidates(`${day}T01:00`, timezone)[0]
+  )
+}
 const schema = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('save'),
@@ -32,8 +46,9 @@ const schema = z.discriminatedUnion('kind', [
     offer_kind: z.enum(['evergreen', 'discount', 'sitewide']),
     depth_percent: z.coerce.number().int().min(0).max(100),
     conditions: z.string().min(1).max(2000),
-    starts_at: z.iso.datetime(),
-    ends_at: z.iso.datetime()
+    // Whole days, where the store is.
+    starts_at: z.iso.date(),
+    ends_at: z.iso.date()
   })
 ])
 export async function brandAction(
@@ -85,16 +100,25 @@ export async function brandAction(
       price_minor: v.price_minor,
       stock: v.stock
     }))
-  if (v.kind === 'offer')
-    ({ error } = await db.rpc('create_offer', {
+  if (v.kind === 'offer') {
+    const timezone = await workspaceTimezone(db, context.tenantId).catch(
+      () => null
+    )
+    if (!timezone) return { error: 'Your offer could not be saved. Try again.' }
+    const starts = dayEdge(v.starts_at, timezone, 'start')
+    const ends = dayEdge(v.ends_at, timezone, 'end')
+    if (!starts || !ends || starts >= ends)
+      return { error: 'The end must be the start day or later.' }
+    ;({ error } = await db.rpc('create_offer', {
       t: context.tenantId,
       label: v.label,
       kind: v.offer_kind,
       depth_percent: v.depth_percent,
       conditions: v.conditions,
-      starts_at: v.starts_at,
-      ends_at: v.ends_at
+      starts_at: starts,
+      ends_at: ends
     }))
+  }
   if (error)
     return {
       error:

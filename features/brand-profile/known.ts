@@ -45,9 +45,23 @@ export type KnownCode = {
 }
 
 export type Known = {
-  logo: { onLight: string | null; onDark: string | null }
+  logo: {
+    onLight: string | null
+    onDark: string | null
+    /** The one in use is the owner's own upload (UI-BRAND-6). */
+    ownLight?: boolean
+    ownDark?: boolean
+  }
   colors: string[]
+  /** The version of the colors shown, for a safe save; 0: none saved yet. */
+  colorsRevision?: number
   fonts: { family: string; use: string }[]
+  /** The fonts he may choose from, and his choice (null: his website's). */
+  fontChoice?: {
+    families: string[]
+    heading: string | null
+    body: string | null
+  } | null
   /** null: the products were never read. `store`: they came from Shopify. */
   catalog: { live: boolean; store?: boolean; syncedAt: string } | null
   products: KnownProduct[]

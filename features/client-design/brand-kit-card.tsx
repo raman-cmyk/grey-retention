@@ -1,9 +1,29 @@
+import type { ReactNode } from 'react'
+import { buttonClasses } from '@/components/gros/button'
+import { cn } from '@/lib/utils'
 import { ActionAnswers, ActionButton } from '@/components/gros/action'
 import { Card } from '@/components/gros/card'
 import { Field } from '@/components/gros/input'
 import { saveBrandSocial, saveDesignFact } from './brand-kit-actions'
 import type { BrandDesignSocial, DesignFact } from './brand-kit'
 import { socialIconPath, socialPlatforms } from './social-platforms'
+
+/** A form that stays closed until the owner asks for it. */
+function Closed({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <details>
+      <summary
+        className={cn(
+          buttonClasses('outline', 'row'),
+          'list-none [&::-webkit-details-marker]:hidden'
+        )}
+      >
+        {label}
+      </summary>
+      <div className="mt-[var(--space-4)] max-w-[640px]">{children}</div>
+    </details>
+  )
+}
 
 export function DesignFactsCard({
   facts,
@@ -13,14 +33,22 @@ export function DesignFactsCard({
   owner: boolean
 }) {
   return (
-    <Card label="Approved design facts">
+    <Card label="Claims you can prove">
       <ActionAnswers>
         <div className="flex flex-col gap-4">
-          <h2 className="type-heading">Approved design facts</h2>
+          <div
+            id="claims"
+            className="flex scroll-mt-[var(--space-12)] items-baseline justify-between gap-[var(--space-6)]"
+          >
+            <h2 className="type-heading">Claims you can prove</h2>
+            <p className="type-caption text-right text-[var(--stone)]">
+              GROS says a claim only when its proof is here
+            </p>
+          </div>
           {!facts ? (
-            <p>Approved facts are unavailable.</p>
+            <p>Your claims could not be read just now.</p>
           ) : facts.length === 0 ? (
-            <p className="type-caption">No approved facts yet.</p>
+            <p className="type-body text-[var(--stone)]">No claims yet.</p>
           ) : (
             <ul className="divide-y">
               {facts.map((row) => (
@@ -36,7 +64,7 @@ export function DesignFactsCard({
                       target="_blank"
                       rel="noreferrer"
                     >
-                      Source
+                      See the proof
                     </a>
                   </div>
                   {owner && (
@@ -54,20 +82,22 @@ export function DesignFactsCard({
             </ul>
           )}
           {owner && facts && (
-            <ActionButton
-              action={saveDesignFact}
-              kind="outline"
-              label="Approve fact"
-            >
-              <Field label="Fact" name="fact" required maxLength={300} />
-              <Field
-                label="Source URL"
-                name="source_url"
-                type="url"
-                required
-                maxLength={1500}
-              />
-            </ActionButton>
+            <Closed label="Add a claim">
+              <ActionButton
+                action={saveDesignFact}
+                label="Save claim"
+                size="row"
+              >
+                <Field label="Claim" name="fact" required maxLength={300} />
+                <Field
+                  label="Link to the proof"
+                  name="source_url"
+                  type="url"
+                  required
+                  maxLength={1500}
+                />
+              </ActionButton>
+            </Closed>
           )}
         </div>
       </ActionAnswers>
@@ -88,9 +118,9 @@ export function BrandSocialsCard({
         <div className="flex flex-col gap-4">
           <h2 className="type-heading">Social profiles</h2>
           {!socials ? (
-            <p>Social profiles are unavailable.</p>
+            <p>Your social profiles could not be read just now.</p>
           ) : socials.length === 0 ? (
-            <p className="type-caption">No social profiles yet.</p>
+            <p className="type-body text-[var(--stone)]">No profiles yet.</p>
           ) : (
             <ul className="divide-y">
               {socials.map((row) => (
@@ -139,45 +169,47 @@ export function BrandSocialsCard({
             </ul>
           )}
           {owner && socials && (
-            <ActionButton
-              action={saveBrandSocial}
-              kind="outline"
-              label="Save social profile"
-            >
-              <label className="gros-field-label flex flex-col gap-2">
-                Platform
-                <select
-                  name="platform"
+            <Closed label="Add a profile">
+              <ActionButton
+                action={saveBrandSocial}
+                label="Save social profile"
+                size="row"
+              >
+                <label className="gros-field-label flex flex-col gap-2">
+                  Platform
+                  <select
+                    name="platform"
+                    required
+                    className="gros-input w-full bg-[var(--mist)] capitalize"
+                  >
+                    {socialPlatforms.map((platform) => (
+                      <option key={platform} value={platform}>
+                        {platform}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <Field
+                  label="Profile link"
+                  name="url"
+                  type="url"
                   required
-                  className="gros-input w-full capitalize"
-                >
-                  {socialPlatforms.map((platform) => (
-                    <option key={platform} value={platform}>
-                      {platform}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <Field
-                label="Profile URL"
-                name="url"
-                type="url"
-                required
-                maxLength={1500}
-              />
-              <Field
-                label="Icon for a light background"
-                name="icon_light"
-                type="file"
-                accept="image/png,image/jpeg,image/webp,image/svg+xml"
-              />
-              <Field
-                label="Icon for a dark background"
-                name="icon_dark"
-                type="file"
-                accept="image/png,image/jpeg,image/webp,image/svg+xml"
-              />
-            </ActionButton>
+                  maxLength={1500}
+                />
+                <Field
+                  label="Icon for a light background (optional)"
+                  name="icon_light"
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                />
+                <Field
+                  label="Icon for a dark background (optional)"
+                  name="icon_dark"
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                />
+              </ActionButton>
+            </Closed>
           )}
         </div>
       </ActionAnswers>

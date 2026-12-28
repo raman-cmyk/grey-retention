@@ -102,6 +102,7 @@ import {
   brandLogoUrls,
   clientAssetUrl,
   hostedClientAsset,
+  ownLogoRead,
   saveClientAsset
 } from './assets'
 import {
@@ -138,7 +139,8 @@ import {
   flowStepDirection,
   flowStepInstructions,
   flowStepPromptKey,
-  flowStepPromptVersion
+  flowStepPromptVersion,
+  keepsLeadArtwork
 } from '@/features/journey/step'
 import {
   checkLease,
@@ -1017,7 +1019,8 @@ export function clientDesignTools(
                 url === store.brand.logo ? 'light_surface' : 'dark_surface',
               ...(await saveClientAsset(db, actor, job, origin, {
                 role: 'lifestyle',
-                url
+                url,
+                ...ownLogoRead(db, origin, url)
               }))
             }))
           ),
@@ -1196,7 +1199,10 @@ export function clientDesignTools(
               html_url: signedHtml.data.signedUrl,
               scale: captureSize.width / 375,
               subject: referenceSubject,
-              lead_artwork: visual.leadArtwork,
+              lead_artwork: keepsLeadArtwork(
+                flowStepOf(campaign.checkpoint),
+                visual
+              ),
               untrusted: true
             }
           },
@@ -1623,7 +1629,7 @@ export function clientDesignTools(
           campaign,
           store.brand.name,
           issues,
-          reference?.leadArtwork,
+          keepsLeadArtwork(flowStepOf(campaign.checkpoint), reference),
           true
         )
         await keepDraft(preview?.phone ?? null)

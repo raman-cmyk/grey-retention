@@ -10,7 +10,10 @@ import type { Message } from './sequence'
 
 export const journeyHref: Route = '/journey'
 export const setupHref: Route = '/journey/setup'
-const connectHref: Route = '/settings?section=connections'
+export const templatesHref: Route = '/journey/templates'
+export const designHref: Route = '/journey/design'
+export const flowHref = (id: string) => `/journey/${id}` as Route
+export const connectHref: Route = '/settings?section=connections'
 
 export const channelNames: Record<Message['channel'], string> = {
   email: 'Email',
@@ -22,6 +25,21 @@ export function ChannelIcon({ channel }: { channel: Message['channel'] }) {
   const Icon =
     channel === 'email' ? Mail : channel === 'push' ? Bell : MessageSquare
   return <Icon aria-hidden size={18} strokeWidth={2} className="shrink-0" />
+}
+
+/** What a flow sends, counted in words: 2 emails, 1 text. */
+export function messageWords(channels: Message['channel'][]) {
+  const count = (n: number, word: string) =>
+    n ? [`${n} ${word}${n === 1 ? '' : 's'}`] : []
+  const emails = channels.filter((c) => c === 'email').length
+  const texts = channels.filter((c) => c === 'text').length
+  return (
+    [
+      ...count(emails, 'email'),
+      ...count(texts, 'text'),
+      ...count(channels.length - emails - texts, 'other message')
+    ].join(', ') || 'No messages'
+  )
 }
 
 /** Whether a flow is on, always as a word. */
@@ -47,12 +65,18 @@ export function FlowStatus({ status }: { status: FlowDefinition['status'] }) {
   )
 }
 
-export function Tabs({ current }: { current: 'journey' | 'setup' }) {
+export function Tabs({
+  current
+}: {
+  current: 'journey' | 'templates' | 'design' | 'setup'
+}) {
   return (
     <nav aria-label="Flows" className="flex flex-wrap gap-[var(--space-2)]">
       {(
         [
           ['journey', 'Journey', journeyHref],
+          ['templates', 'Templates', templatesHref],
+          ['design', 'Design pack', designHref],
           ['setup', 'Setup', setupHref]
         ] as const
       ).map(([key, name, href]) => (
@@ -61,7 +85,7 @@ export function Tabs({ current }: { current: 'journey' | 'setup' }) {
           href={href}
           aria-current={key === current ? 'page' : undefined}
           className={cn(
-            'inline-flex min-h-11 items-center rounded-[var(--radius-pill)] px-5 text-[15px] font-semibold',
+            'type-body-strong inline-flex min-h-[var(--control-md)] items-center rounded-[var(--radius-pill)] px-[var(--space-6)]',
             key === current
               ? 'bg-[var(--forest)] text-[var(--white)]'
               : 'bg-[var(--white)] text-[var(--ink)]'

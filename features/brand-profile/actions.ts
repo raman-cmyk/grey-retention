@@ -21,6 +21,7 @@ import {
   type BrandProfileWriter,
   type WriterFacts
 } from './writer'
+import { rewriteBrandBookSoon } from '@/features/onboarding/brand-book-writes'
 import { isNonProduct } from '@/features/onboarding/catalog/non-product'
 
 const revision = z.string().regex(/^\d+$/).transform(Number)
@@ -76,6 +77,10 @@ function refresh() {
     revalidatePath(path)
 }
 
+const savedAndUsed =
+  'Saved. New emails use it. Emails not sent yet went back to draft so you can check them.'
+const savedNeedsApproval =
+  'Saved. Approve your brand at the top of this page so new emails use it. Emails not sent yet went back to draft.'
 const saved = z.object({ revision: z.number(), brand_changed: z.boolean() })
 
 /**
@@ -110,6 +115,14 @@ export async function saveBrandSection(
   if (validFacts && !validFacts.success)
     return { error: validFacts.error.issues[0]?.message ?? 'Check the fields.' }
   const { context, db } = session
+  // UI-BRAND-6: was the version he edits the one he already approved?
+  const approved = brandRevision?.success
+    ? await db
+        .from('brand_profiles')
+        .select('approved_revision')
+        .eq('tenant_id', context.tenantId)
+        .maybeSingle()
+    : null
   const result = await db.rpc('save_brand_section', {
     t: context.tenantId,
     section,
@@ -124,14 +137,30 @@ export async function saveBrandSection(
       : {})
   })
   if (result.error) return { error: failed(result.error) }
-  refresh()
   const outcome = saved.safeParse(result.data)
-  return {
-    message:
-      outcome.success && outcome.data.brand_changed
-        ? 'Saved. Your brand details changed: approve the brand again before the AI uses them. Campaigns not sent yet went back to draft.'
-        : 'Saved.'
+  if (!outcome.success || !outcome.data.brand_changed) {
+    refresh()
+    return { message: 'Saved.' }
   }
+  // Words the owner typed himself on top of a brand he approved need no
+  // second yes: exactly the version he just made is approved. Anything
+  // else (never approved, or another change still waiting) stays his call.
+  if (
+    brandRevision?.success &&
+    approved?.data?.approved_revision === brandRevision.data
+  ) {
+    const { error } = await db.rpc('approve_brand', {
+      t: context.tenantId,
+      expected_revision: brandRevision.data + 1
+    })
+    if (!error) {
+      rewriteBrandBookSoon(context.tenantId)
+      refresh()
+      return { message: savedAndUsed }
+    }
+  }
+  refresh()
+  return { message: savedNeedsApproval }
 }
 
 async function writerFacts(
