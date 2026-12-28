@@ -12,7 +12,7 @@ import type { PopupList } from './content'
  */
 
 /** Where the owner says what shoppers get (POP-OFFER-202). */
-export const offersHref = '/brand#offers' as Route
+export const offersHref = '/brand/offers' as Route
 
 /** A code the popup may offer: active, unexpired, within the max discount. */
 export type OfferCode = {
