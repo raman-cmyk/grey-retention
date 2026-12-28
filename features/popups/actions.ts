@@ -1,4 +1,6 @@
 'use server'
+
+import { audienceKeys, shownToNobody, type Audience } from './audience'
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { z } from 'zod'
@@ -609,6 +611,53 @@ export type GoLiveAnswer = ActionAnswer & {
   installed?: boolean
   /** GROS could not make a sign-up list: the owner picks one of his own. */
   pickList?: PopupList[]
+}
+
+/** POP-VISIT-302: who sees it, chosen on the check before going live. */
+export async function setPopupAudience(input: {
+  id: string
+  expected: number
+  hideFrom?: Audience[]
+}): Promise<ActionAnswer & { revision?: number }> {
+  const session = await editorSession()
+  if ('error' in session) return { error: session.error }
+  const { context, db } = session
+  const hideFrom = z
+    .array(z.enum(audienceKeys))
+    .max(4)
+    .optional()
+    .safeParse(input.hideFrom)
+  if (
+    !uuid.safeParse(input.id).success ||
+    !Number.isInteger(input.expected) ||
+    !hideFrom.success
+  )
+    return { error: 'Reload the page and try again.' }
+  if (shownToNobody({ hideFrom: hideFrom.data }))
+    return { error: 'Choose at least one kind of visitor.' }
+  const found = await readBrandPopup(db, context.tenantId, input.id)
+  if (!found?.version)
+    return { error: 'This popup could not be read. Reload the page.' }
+  const { popup } = found
+  if (popup.revision !== input.expected)
+    return { error: 'This popup changed since you opened it. Reload the page.' }
+  // Only this one rule changes: whatever else waits for the owner (an offer
+  // that ended) is said by the check itself, never as a refused tick.
+  const { data, error } = await untyped(db).rpc('save_brand_popup', {
+    t: context.tenantId,
+    popup: popup.id,
+    expected: popup.revision,
+    name: popup.name,
+    content: {
+      ...popup.content,
+      display: { ...popup.content.display, hideFrom: hideFrom.data }
+    },
+    version: null
+  })
+  if (error) return { error: explain(error, 'That was not saved. Try again.') }
+  revalidatePath('/popups')
+  revalidatePath(`/popups/${popup.id}`)
+  return { message: 'Saved', revision: Number(data) }
 }
 
 const goLiveInput = z.object({
