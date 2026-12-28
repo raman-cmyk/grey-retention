@@ -166,6 +166,12 @@ describe('Ready to go live: what GROS set up (POP-AUTO-101)', () => {
       )
     )
     expect(broken.list!.value).toMatch(/key no longer works/)
+    // A connected store whose lists did not load is never "Not connected".
+    expect(broken.list).toMatchObject({
+      label: 'Klaviyo lists',
+      fix: { label: 'Check Klaviyo' }
+    })
+    expect(broken.list!.need).toBeUndefined()
   })
 
   it('flags a photo with words on it, and a missing privacy link, each with one fix', () => {
