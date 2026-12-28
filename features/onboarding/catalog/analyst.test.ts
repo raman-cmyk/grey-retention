@@ -53,6 +53,13 @@ describe('the Catalog analyst', () => {
     expect(analystInput('B', 'USD', many).products).toHaveLength(
       analystProducts
     )
+    // ONB-202: an add-on is not what the brand sells, however many it sold.
+    expect(
+      analystInput('B', 'USD', [
+        product('s', 'Package Protection', 900, 2),
+        ...products
+      ]).products.map((p) => p.id)
+    ).toEqual(['c', 'a', 'b'])
     // The titles are data inside the task, never the instructions.
     expect(JSON.parse(catalogAnalyst.task(input)).products[0].title).toBe(
       'Field Overshirt'

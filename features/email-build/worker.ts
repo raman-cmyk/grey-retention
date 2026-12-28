@@ -273,7 +273,9 @@ export async function runEmailBuilds(
         const stores = deps.stores ?? storeForPlan(db, plan, job.start_on)
         // The workspace's one brand timezone is "store time" everywhere.
         const store = {
-          ...(await stores.read(job.tenant_id)),
+          ...(await stores.read(job.tenant_id, {
+            keep: planned.data.products.map((p) => p.id)
+          })),
           timezone: job.timezone
         }
         // Its own store read another way since (live then, fake now, or

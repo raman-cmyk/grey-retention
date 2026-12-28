@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { resolveLocalTime } from '@/lib/local-time'
 import { addDays, findPlaybook, touchpointsFor } from './playbooks'
 import { campaignFormats } from './contracts'
+import type { NeedKey } from '@/features/needs/registry'
 
 const clock = z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/)
 export const setupInputSchema = z
@@ -47,6 +48,30 @@ export const setupInputSchema = z
       })
   })
 export type SetupInput = z.infer<typeof setupInputSchema>
+
+/** The needs (`features/needs/registry.ts`) a setup is refused without. */
+export const setupNeedKeys = [
+  'klaviyo',
+  'product',
+  'codes'
+] as const satisfies readonly NeedKey[]
+export type SetupNeedKey = (typeof setupNeedKeys)[number]
+
+/** A refusal the owner can fix right there: the screen offers how. */
+export class SetupNeed extends Error {
+  constructor(
+    message: string,
+    readonly need: SetupNeedKey
+  ) {
+    super(message)
+  }
+}
+
+/** The need a refused setup call names, if any. */
+export function setupNeedOf(error: unknown): SetupNeedKey | null {
+  const need = (error as { need?: unknown } | null)?.need
+  return setupNeedKeys.find((key) => key === need) ?? null
+}
 export const setupTargetSchema = z
   .object({ id: z.uuid(), revision: z.number().int().positive() })
   .strict()

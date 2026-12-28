@@ -97,6 +97,8 @@ export type ReadyView = {
     steps: string[]
     message: string | null
     seenAt: string | null
+    /** The latest time the store's website loaded it, when known. */
+    lastSeenAt?: string | null
     origin: string | null
   }
   canEdit: boolean
@@ -247,6 +249,7 @@ export async function readyPage(
       steps: guide?.steps ?? [],
       message: guide?.message ?? null,
       seenAt,
+      lastSeenAt: embed?.lastSeenAt ?? null,
       origin: embed?.installedSeenAt
         ? embed.installedOrigin
         : popup.installedSeenAt

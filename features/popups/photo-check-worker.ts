@@ -197,6 +197,22 @@ export function smallerPictureUrl(
   return parsed.toString()
 }
 
+/**
+ * An AVIF, also one whose file says the general HEIF brand first (`mif1`)
+ * and AVIF only among the brands it is compatible with. A HEIC photo can say
+ * `mif1` too: the image library has no HEVC decoder and refuses it, so it
+ * still fails cleanly, as an AVIF sequence (`avis`) does.
+ */
+function maybeAvif(bytes: Buffer) {
+  if (bytes.length < 16 || bytes.toString('latin1', 4, 8) !== 'ftyp')
+    return false
+  const end = Math.min(bytes.readUInt32BE(0), bytes.length, 256)
+  const brands = [bytes.toString('latin1', 8, 12)]
+  for (let at = 16; at + 4 <= end; at += 4)
+    brands.push(bytes.toString('latin1', at, at + 4))
+  return brands.includes('avif') || brands.includes('mif1')
+}
+
 /** Reads the picture (public https only, size and time capped) for the model. */
 export async function pictureFor(
   fetcher: ImageFetcher,
@@ -225,9 +241,10 @@ export async function pictureFor(
       base64: Buffer.from(got.bytes).toString('base64')
     }
 
-  // An explicit AVIF URL can serve AVIF even with a narrower Accept header.
+  // An explicit AVIF URL can serve AVIF even with a narrower Accept header,
+  // and a CDN keeps an old GIF as it is: a still WebP of either is sent.
   const bytes = Buffer.from(got.bytes)
-  if (bytes.toString('ascii', 4, 12) === 'ftypavif') {
+  if (type === 'image/gif' || maybeAvif(bytes)) {
     const width = options.width ?? photoCheckStep.pictureWidth
     const converted = await sharp(bytes, { limitInputPixels: 32_000_000 })
       .autoOrient()

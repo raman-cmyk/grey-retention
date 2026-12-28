@@ -559,6 +559,21 @@ describe('saved steps (REL-081)', () => {
     expect(await rules(true)).toEqual({ maxDiscountPercent: 0, codes: [] })
   })
 
+  it('reads the store with the plan’s own products, so an add-on it chose stays (ONB-202)', async () => {
+    const sample = sampleStoreFrom(inDays(1))
+    const read = vi.fn<typeof sample.read>((t) => sample.read(t))
+    const { db } = fakeDb([step()])
+    await runEmailBuilds(db, {
+      limit: 1,
+      stores: { read },
+      fallbacks: memoryFallbackLog()
+    })
+    expect(read).toHaveBeenCalledWith(tenant, {
+      keep: planned.products.map((p) => p.id)
+    })
+    expect(planned.products.length).toBeGreaterThan(0)
+  })
+
   it('saves a step before the next one fails, and the retry starts at the failed step', async () => {
     let reads = 0
     const sample = sampleStoreFrom(inDays(1))
