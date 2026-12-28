@@ -10,6 +10,7 @@
 - ANGLE-001 · Claude Code · Review. Pull the brand's angles (the reason to buy) from its sent emails and Meta ads, and let the owner approve them. Owned paths: features/angles, `/brand/angles`, internal angles route, email-angles workflow, `20261229100000`.
 - ANGLE-003 · Claude Code · Review. The past email reader gives each email its own reason to buy: after the first live run it had put most emails under one angle that joined two reasons. Owned paths: `features/angles/email-reader.ts`, `email-worker.ts`, `view.ts`. No migration.
 - ANGLE-004 · Claude Code · Review. The past email reader no longer sees the angles found before, because it copied one onto every email; a short second question brings the same reasons together. Owned paths: `features/angles/email-reader.ts`, `email-worker.ts`, `live.ts`. No migration.
+- ANGLE-005 · Claude Code · Review. Google refused the past email reader's new answer format, so no email was read; the format no longer carries list limits. An email to be read again no longer shows or keeps its earlier angle. Owned paths: `features/angles/email-reader.ts`, `page-model.ts`, `20261230150000`.
 
 - ADM-EMAIL-CATALOG-010 · Claude Code · Review. Count library emails by source, niche and type, and filter by source (Milled, Really Good Emails, Email Donut, Figma). Owned paths: admin-email-catalog counts, filters, upload source, `20261226170000`.
 
@@ -7490,6 +7491,19 @@ Owner request (21 Dec 2026): "make sure these are continuously flowing to GROS" 
 - Changed contracts: none. Migrations: none.
 - After the deploy: the emails read by the first two versions are marked once in production to be read again (only `angle_read_at`); no tag is erased, the new read writes over it.
 - Known issues: the wording was not tried on a real AI before the deploy.
+- Next consumer: ANGLE-002.
+
+### 2026-12-28 — ANGLE-005 — The reader's answer format is one Google accepts
+
+- Status: review
+- Branch/worktree: `claude/angle-005-format`
+- Found on the first live run of `email-angles-v3`: Google answered `http_400` with `schema_rejected` before reading anything, at no cost. The version before it, with one nullable line less per email, was accepted. Google turns the format into a grammar, and long counted lists (`maxItems`) make it too large. The Site reader met the same refusal and was fixed the same way.
+- `email-angle-reader` is now `email-angles-v4`, and it and `email-angle-matcher` send no `maxItems`. The prompt words are unchanged. `emailReaderOutput` and `angleMatcherOutput` already cut every list to its limit in code, and a test holds both facts.
+- The Angles page builds its proof only from emails that are read (`angle_read_at` set). A suggestion that only emails waiting to be read again had is not offered, so the owner cannot approve one from an earlier, worse read.
+- `miss_email_angles`: the third miss now also clears the angle, offer and holiday an earlier read left on the email. Before, it was "read for good without an angle" in name only.
+- Changed contracts: none. Migrations: `20261230150000_angle_missed_reads.sql` (same function, same rights; renumber at merge if main has moved).
+- After the deploy: the test brand's emails that lost a try to the refusal get it back once in production (only `angle_tries`).
+- Known issues: a refused request still counts as one of an email's three tries, as before. The format was not tried on the real AI before the deploy: no paid AI from the build session.
 - Next consumer: ANGLE-002.
 
 ### 2026-12-28 — FLOW-102 — Build for Left a cart (design job)
