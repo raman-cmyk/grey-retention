@@ -7,6 +7,7 @@ import {
   type Duplicate,
   type Listed
 } from './clean'
+import { isNonProduct } from './non-product'
 
 /** The Catalog analyst's prompt version. */
 export const catalogAnalystVersion = 'catalog-v1'
@@ -110,7 +111,9 @@ export function analystInput(
   return {
     brand,
     currency,
-    products: [...products]
+    // Add-ons (ONB-202) are not what the brand sells.
+    products: products
+      .filter((p) => !isNonProduct(p))
       .sort((a, b) => b.units90d - a.units90d || a.title.localeCompare(b.title))
       .slice(0, analystProducts)
       .map((p) => ({

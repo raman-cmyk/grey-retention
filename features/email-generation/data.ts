@@ -2,6 +2,7 @@ import 'server-only'
 import { z } from 'zod'
 import { createClient } from '@/lib/supabase/server'
 import type { Database } from '@/lib/supabase/database.types'
+import { isNonProduct } from '@/features/onboarding/catalog/non-product'
 
 type Row<T extends keyof Database['public']['Tables']> =
   Database['public']['Tables'][T]['Row']
@@ -48,7 +49,7 @@ export async function emailChoice(tenantId: string, importId: string) {
       .select('id,title')
       .eq('tenant_id', tenantId)
       .order('title')
-      .limit(50),
+      .limit(150),
     db
       .from('offers')
       .select('id,label,ends_at')
@@ -74,7 +75,10 @@ export async function emailChoice(tenantId: string, importId: string) {
     data: {
       imported: imported.data,
       brand: brand.data,
-      products: products.data ?? [],
+      // Offered to feature: no add-ons (ONB-202).
+      products: (products.data ?? [])
+        .filter((p) => !isNonProduct(p))
+        .slice(0, 50),
       offers: offers.data ?? [],
       results: (results.data ?? []).map(({ id, mode, created_at }) => ({
         id,

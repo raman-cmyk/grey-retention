@@ -284,7 +284,20 @@ describe('setupReadModel (UI-ONBa)', () => {
         error: null
       },
       catalog_status: { data: { live: false }, error: null },
-      products: { data: [{ title: 'Field overshirt' }], error: null }
+      // ONB-202: the add-ons are not what the store sells, and never leave
+      // the list short.
+      products: {
+        data: [
+          'Shipping Protection',
+          'Field overshirt',
+          'Gift Card',
+          'Canvas tote',
+          'Wool scarf',
+          'Rain jacket',
+          'Linen shirt'
+        ].map((title) => ({ title })),
+        error: null
+      }
     })
     mocks.createClient.mockResolvedValue(db)
     mocks.offersView.mockResolvedValue(offers(20))
@@ -293,7 +306,7 @@ describe('setupReadModel (UI-ONBa)', () => {
       logo: null,
       colors: ['#1F3A2B', '#abc'],
       fonts: ['Lora'],
-      products: ['Field overshirt'],
+      products: ['Field overshirt', 'Canvas tote', 'Wool scarf', 'Rain jacket'],
       catalogRead: true
     })
     const products = calls.find((c) => c.table === 'products')!

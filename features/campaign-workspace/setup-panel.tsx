@@ -13,9 +13,11 @@ import {
   playbooks,
   touchpointsFor
 } from './playbooks'
-import { setupInputSchema } from './setup-contract'
+import { setupInputSchema, setupNeedOf } from './setup-contract'
+import { SetupFix } from './setup-fix'
 import type {
   SetupInput,
+  SetupNeedKey,
   SetupPreview,
   SetupRow,
   SetupResult
@@ -114,6 +116,12 @@ export function CampaignSetupPanel({
   }, [])
 
   const [error, setError] = useState('')
+  // ONB-203: what stopped it, when the owner can fix it here.
+  const [fix, setFix] = useState<{
+    need: SetupNeedKey
+    message: string
+    open: boolean
+  } | null>(null)
   const [saved, setSaved] = useState(false)
   const [browsing, setBrowsing] = useState(false)
   const [pickedDesign, setPickedDesign] = useState<CampaignDesign | null>(null)
@@ -126,11 +134,14 @@ export function CampaignSetupPanel({
       try {
         const [config, draft] = await Promise.all([
           setupCall<{ options: Options }>({ op: 'options' })
-            .then((r) => ({ ...r, error: '' }))
-            .catch(() => ({
+            .then((r) => ({ ...r, error: '', need: null }))
+            .catch((e: unknown) => ({
               options: null,
+              need: setupNeedOf(e),
               error:
-                'Your brand sources could not be read. Saved campaign progress is still available.'
+                setupNeedOf(e) && e instanceof Error
+                  ? e.message
+                  : 'Your brand sources could not be read. Saved campaign progress is still available.'
             })),
           resume
             ? setupCall<{ setup: SetupRow; reference?: Reference | null }>({
@@ -142,6 +153,8 @@ export function CampaignSetupPanel({
         if (!live) return
         if (config.options) setOptions(config.options)
         if (config.error) setError(config.error)
+        if (config.need)
+          setFix({ need: config.need, message: config.error, open: true })
         if (draft) {
           setRow(draft.setup)
           setInput(draft.setup.input)
@@ -238,7 +251,17 @@ export function CampaignSetupPanel({
         }
       } catch (e) {
         claude?.close()
-        setError(e instanceof Error ? e.message : 'Could not save this setup.')
+        const message =
+          e instanceof Error ? e.message : 'Could not save this setup.'
+        const need = setupNeedOf(e)
+        if (need) {
+          // What can be shown may have changed since the setup opened.
+          const fresh = await setupCall<{ options: Options }>({
+            op: 'options'
+          }).catch(() => null)
+          if (fresh) setOptions(fresh.options)
+          setFix({ need, message, open: true })
+        } else setError(message)
       } finally {
         inFlight.current = false
         setBusy(false)
@@ -295,7 +318,13 @@ export function CampaignSetupPanel({
       })
       setResult(answer.result)
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Build could not start.')
+      const message = e instanceof Error ? e.message : 'Build could not start.'
+      const need = setupNeedOf(e)
+      // Back to the choices: the fix changes one of them.
+      if (need) {
+        setPreview(null)
+        setFix({ need, message, open: true })
+      } else setError(message)
     } finally {
       inFlight.current = false
       setBusy(false)
@@ -325,6 +354,11 @@ export function CampaignSetupPanel({
       !point.needsNonOpeners &&
       !input.skipped.includes(index)
   )
+  /** No product at all: the main button says what to do instead. */
+  const missingProduct =
+    hasEmail && options && !products.length
+      ? () => setFix({ need: 'product', message: '', open: true })
+      : undefined
   const pointDate = (day: number) => {
     try {
       return addDays(input.date, day)
@@ -405,6 +439,17 @@ export function CampaignSetupPanel({
           {options ? 'Saving your campaign…' : 'Reading your brand…'}
         </p>
       ) : null}
+      {fix ? (
+        // Kept while closed, so the cursor goes back where it was.
+        <SetupFix
+          {...fix}
+          input={input}
+          products={products}
+          saved={saved && !!row}
+          change={change}
+          onClose={() => setFix({ ...fix, open: false })}
+        />
+      ) : null}
       {!busy && !options && !preview && error ? (
         <button
           type="button"
@@ -467,6 +512,7 @@ export function CampaignSetupPanel({
           chat={editChat?.(input)}
           disabled={busy}
           occurrence={!!ambiguous}
+          missingProduct={missingProduct}
           build={(intent) => void save(true, intent)}
         />
       ) : options && input.mode !== 'sequence' ? (
@@ -675,7 +721,11 @@ export function CampaignSetupPanel({
                         onChange={(e) => setProductSearch(e.target.value)}
                       />
                       {!visibleProducts.length ? (
-                        <p>No matching products</p>
+                        <p>
+                          {products.length
+                            ? 'No matching products'
+                            : 'No product ready to show yet'}
+                        </p>
                       ) : null}
                       {visibleProducts.map((p) => (
                         <label key={p.id}>
@@ -741,10 +791,13 @@ export function CampaignSetupPanel({
                   : 'Review your message before creating a draft.'}
               </span>
               <button
-                type="submit"
+                type={missingProduct ? 'button' : 'submit'}
                 className="campaign-button"
+                onClick={missingProduct}
                 disabled={
-                  hasEmail && (!input.productIds.length || !input.audience)
+                  !missingProduct &&
+                  hasEmail &&
+                  (!input.productIds.length || !input.audience)
                 }
               >
                 Set it up
@@ -1027,11 +1080,6 @@ export function CampaignSetupPanel({
                 ))}
               </fieldset>
             ) : null}
-            {hasEmail && !options.products.length ? (
-              <p role="alert">
-                Choose featurable products on Brand before creating a campaign.
-              </p>
-            ) : null}
             {hasEmail && !options.audiences.length ? (
               <p role="alert">
                 Refresh Klaviyo history and verify an engaged audience before
@@ -1058,9 +1106,12 @@ export function CampaignSetupPanel({
               <span role="status">{saved ? 'Saved' : ''}</span>
               <button
                 className="campaign-button"
-                type="submit"
+                type={missingProduct ? 'button' : 'submit'}
+                onClick={missingProduct}
                 disabled={
-                  hasEmail && (!input.productIds.length || !input.audience)
+                  !missingProduct &&
+                  hasEmail &&
+                  (!input.productIds.length || !input.audience)
                 }
               >
                 Review

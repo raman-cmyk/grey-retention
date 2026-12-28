@@ -141,7 +141,15 @@ export type Store = {
 export const featurableStock = (stock: number | null | undefined) => stock !== 0
 
 export interface StoreSource {
-  read(tenantId: string): Promise<Store>
+  /**
+   * `keep`: the products an email that already exists features. An add-on (a
+   * gift card) among them stays available to that email; GROS never picks one
+   * for a new email (ONB-202). `all` is for checks that choose nothing.
+   */
+  read(
+    tenantId: string,
+    options?: { keep?: readonly string[] | 'all' }
+  ): Promise<Store>
 }
 
 const today = () => new Date().toISOString().slice(0, 10)

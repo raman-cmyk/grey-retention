@@ -313,15 +313,18 @@ async function campaignInputs(
   actor: DesignActor,
   job: DesignJob
 ) {
-  const [saved, store] = await Promise.all([
-    campaignTable(db)
-      .select('*')
-      .eq('tenant_id', actor.tenant_id)
-      .eq('id', job.campaign_id)
-      .maybeSingle(),
-    ownStoreSource(db).read(actor.tenant_id)
-  ])
+  const saved = await campaignTable(db)
+    .select('*')
+    .eq('tenant_id', actor.tenant_id)
+    .eq('id', job.campaign_id)
+    .maybeSingle()
   const row = referenceCampaignSchema.safeParse(saved.data)
+  // A product the owner already chose for this campaign stays in it.
+  const store = await ownStoreSource(db).read(actor.tenant_id, {
+    keep: row.success
+      ? setupReference(row.data.checkpoint)?.products.map((p) => p.id)
+      : undefined
+  })
   if (saved.error || !row.success || store.sample)
     throw new Error('The live campaign or connected catalog is unavailable.')
   const campaign = row.data

@@ -15,6 +15,35 @@ const reply = (
   new Response(JSON.stringify({ jsonrpc: '2.0', id, result }), {
     headers: { 'content-type': 'application/json', ...headers }
   })
+describe('exchanging a token (ONB-201)', () => {
+  const exchange = (answer: () => Promise<Response>) =>
+    exchangeMcpToken(new URLSearchParams(), answer as typeof fetch)
+  const no = (status: number, body: string) => async () =>
+    new Response(body, { status })
+  it('names Klaviyo’s definite no', async () => {
+    await expect(
+      exchange(no(400, '{"error":"invalid_grant"}'))
+    ).rejects.toThrow('mcp_grant_refused')
+  })
+  it.each([
+    ['another 400', 400, '{"error":"invalid_request"}'],
+    ['a 400 with no answer in it', 400, '<html>Bad request</html>'],
+    ['a 400 that says null', 400, 'null'],
+    ['a rate limit', 429, '{"error":"invalid_grant"}'],
+    ['an outage', 503, '{"error":"invalid_grant"}']
+  ])('never takes %s for it', async (_, status, body) => {
+    await expect(exchange(no(status, body))).rejects.toThrow(
+      'mcp_authorization_failed'
+    )
+  })
+  it('passes a timeout on as it is', async () => {
+    await expect(
+      exchange(async () => {
+        throw new DOMException('slow', 'TimeoutError')
+      })
+    ).rejects.toMatchObject({ name: 'TimeoutError' })
+  })
+})
 describe('Klaviyo remote MCP', () => {
   it('discovers paginated schemas once and ignores a server-advertised write tool in read mode', async () => {
     const fetcher = vi

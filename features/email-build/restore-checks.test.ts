@@ -100,6 +100,12 @@ describe('the checks before a restore (PICK-106)', () => {
     expect(await check(await built())).toBeNull()
   })
 
+  it('keeps an add-on the version already features (ONB-202)', async () => {
+    const read = vi.fn<StoreSource['read']>((t) => sampleStoreSource.read(t))
+    expect(await check(await built(), { stores: { read } })).toBeNull()
+    expect(read).toHaveBeenCalledWith(tenantId, { keep: 'all' })
+  })
+
   it('refuses a version whose code the owner has since retired', async () => {
     const email = await built()
     expect(email.code).toBe('CANDLE10')

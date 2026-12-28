@@ -129,32 +129,90 @@ describe('progressFrom (ONB-066)', () => {
     ).toBe('working')
   })
 
-  it('says skipped when a read finished without reading anything', () => {
+  it('says skipped, and why, when a read finished without reading anything', () => {
+    // As `record_ads_reading` and `record_reviews_reading` store them.
+    const ads = {
+      state: 'skipped',
+      ads: 0,
+      findings: 0,
+      analysis: 'skipped',
+      reason: 'library_not_set_up',
+      live: true,
+      newer: false
+    }
+    const reviews = (reviews: unknown, social: unknown) => ({
+      reviews,
+      social,
+      analysis: 'skipped',
+      pages: 0,
+      posts: 0,
+      findings: 0,
+      live: true,
+      newerReviews: false,
+      newerSocial: false
+    })
     const p = progress({
       jobs: [
-        job(readerKinds.ads, 'succeeded', 1, 2, { state: 'skipped' }),
-        job(readerKinds.reviews, 'succeeded', 1, 2, {
-          reviews: 'skipped',
-          social: 'skipped'
-        })
+        job(readerKinds.ads, 'succeeded', 1, 2, ads),
+        job(
+          readerKinds.reviews,
+          'succeeded',
+          1,
+          2,
+          reviews(
+            { state: 'skipped', reason: 'reviews_not_set_up' },
+            { state: 'skipped', reason: 'social_not_set_up' }
+          )
+        )
       ]
     })
     expect(states(p)).toMatchObject({ ads: 'skipped', reviews: 'skipped' })
     expect(p.done).toBe(0)
-    // One source read is a read.
-    expect(
-      states(
-        progress({
-          jobs: [
-            job(readerKinds.reviews, 'succeeded', 1, 2, {
-              reviews: 'ready',
-              social: 'skipped'
-            }),
-            job(readerKinds.ads, 'succeeded', 1, 2, { state: 'none' })
-          ]
-        })
-      )
-    ).toMatchObject({ reviews: 'done', ads: 'done' })
+    expect(p.steps.find((s) => s.key === 'ads')).toMatchObject({
+      finishedAt: at(2),
+      skipReason: 'library_not_set_up'
+    })
+    expect(p.steps.find((s) => s.key === 'reviews')!.skipReason).toBe(
+      'reviews_not_set_up'
+    )
+    // The state alone (an older shape) reads the same, without a reason.
+    const plain = progress({
+      jobs: [
+        job(
+          readerKinds.reviews,
+          'succeeded',
+          1,
+          2,
+          reviews('skipped', 'skipped')
+        )
+      ]
+    }).steps.find((s) => s.key === 'reviews')!
+    expect(plain.state).toBe('skipped')
+    expect(plain).not.toHaveProperty('skipReason')
+    // One source read is a read; so is finding none, and so is a checkpoint
+    // that says nothing.
+    for (const checkpoint of [
+      reviews(
+        { state: 'ready' },
+        { state: 'skipped', reason: 'social_not_set_up' }
+      ),
+      reviews(
+        { state: 'skipped', reason: 'reviews_not_set_up' },
+        { state: 'none' }
+      ),
+      reviews(null, null),
+      null
+    ])
+      expect(
+        states(
+          progress({
+            jobs: [
+              job(readerKinds.reviews, 'succeeded', 1, 2, checkpoint),
+              job(readerKinds.ads, 'succeeded', 1, 2, { state: 'none' })
+            ]
+          })
+        )
+      ).toMatchObject({ reviews: 'done', ads: 'done' })
   })
 
   it('times the first plan against the ten-minute target', () => {
