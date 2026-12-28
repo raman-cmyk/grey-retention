@@ -3,12 +3,16 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const mock = vi.hoisted(() => ({
   byIndustry: vi.fn(),
   byId: vi.fn(),
-  workspace: vi.fn()
+  workspace: vi.fn(),
+  inPack: vi.fn()
 }))
 vi.mock('server-only', () => ({}))
 vi.mock('./data', () => ({
   readCatalogIndustry: mock.byIndustry,
   readCatalogItem: mock.byId
+}))
+vi.mock('@/features/design-packs/access', () => ({
+  emailInShownPack: mock.inPack
 }))
 vi.mock('@/features/onboarding/suggested-competitors', () => ({
   readWorkspaceNiche: mock.workspace
@@ -115,5 +119,21 @@ describe('Admin Email Library references', () => {
     })
     expect(allowed?.html).toContain(imageUrl)
     expect(bucket.createSignedUrl).toHaveBeenCalledWith(path, 3600)
+  })
+
+  it('PACK-001: opens a design pack’s email to every live store, whatever its niche', async () => {
+    const { db } = services()
+    mock.byId.mockResolvedValue(image)
+    mock.inPack.mockResolvedValue(true)
+    mock.workspace.mockResolvedValueOnce({ industry: 'pet', live: true })
+    expect(await readCatalogReference(db, 'tenant', id)).toMatchObject({ id })
+    mock.workspace.mockResolvedValueOnce({ industry: 'other', live: true })
+    expect(await readCatalogReference(db, 'tenant', id)).toMatchObject({ id })
+    // Never a sample store, and never another niche’s email outside a pack.
+    mock.workspace.mockResolvedValueOnce({ industry: 'pet', live: false })
+    expect(await readCatalogReference(db, 'tenant', id)).toBeNull()
+    mock.inPack.mockResolvedValue(false)
+    mock.workspace.mockResolvedValueOnce({ industry: 'pet', live: true })
+    expect(await readCatalogReference(db, 'tenant', id)).toBeNull()
   })
 })

@@ -226,6 +226,35 @@
   align-items: center;
   justify-content: center;
 }
+/* PACK-001: real emails in place of the drawn ones, cut at the bottom. */
+.cover,
+.coverMini,
+.realThumb {
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.cover {
+  flex: 2.1;
+  border-radius: 10px;
+}
+.coverMini {
+  flex: 1;
+  border-radius: 10px;
+}
+.realThumb {
+  width: 72px;
+  height: 108px;
+  border-radius: 6px;
+  background: var(--white);
+}
+.cover > span,
+.coverMini > span,
+.realThumb > span {
+  height: 100%;
+  aspect-ratio: auto;
+  border-radius: 0;
+}
 .flow {
   display: grid;
   gap: var(--space-5);

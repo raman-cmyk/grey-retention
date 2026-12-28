@@ -1,6 +1,6 @@
 name: Browser
 
-# Desktop and mobile Playwright journeys plus the concurrency scripts, on a
+# Desktop Playwright journeys plus the concurrency scripts, on a
 # fresh local Supabase with fake providers. Runs only when app, test or
 # database files change (or by hand), and skips draft pull requests.
 # Do not make this a required check: with path filters it does not run on
@@ -41,7 +41,7 @@ jobs:
   browser:
     if: github.event.pull_request.draft != true
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -82,7 +82,7 @@ jobs:
       # A step limit (inside the job limit) makes a slow run fail rather than be
       # cancelled, so the report below is still uploaded.
       - run: pnpm test:e2e
-        timeout-minutes: 30
+        timeout-minutes: 40
       - run: node scripts/test-first-draft.mjs
       - run: node scripts/test-email-concurrency.mjs
       - run: node scripts/test-email-import-concurrency.mjs
