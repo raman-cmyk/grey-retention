@@ -31,6 +31,7 @@
  * and someone leaving can be greeted in their own words (`words`), with the
  * same offer. That never changes when the popup opens. "Came back" is one
  * date GROS keeps in the store's own browser storage.
+ * POP-VISIT-302: the owner can leave some visitors out (`hideFrom`).
  */
 export const popupLoader = `(function () {
   'use strict';
@@ -144,6 +145,11 @@ export const popupLoader = `(function () {
       var a = window.ShopifyAnalytics;
       return !!(a && a.meta && a.meta.page && a.meta.page.customerId);
     } catch (e) { return false; }
+  }
+  // Who this is now; someone the owner left out sees no popup and no teaser.
+  function sees() {
+    var who = customer() ? 'bought' : cameBack ? 'returning' : 'new';
+    return (cfg.display.hideFrom || []).indexOf(who) < 0;
   }
   function within(ms, work) {
     return Promise.race([work, new Promise(function (r) { setTimeout(function () { r(null); }, ms); })]).catch(function () { return null; });
@@ -289,10 +295,11 @@ export const popupLoader = `(function () {
       var state = read(localStorage);
       var now = Date.now();
       if (state.submittedAt && now - state.submittedAt < rules.submitDays * day) return;
-      exposed();
-      if (state.dismissedAt && now - state.dismissedAt < rules.dismissDays * day) { dressed(false, function () { showTeaser('after'); }); return; }
+      if (sees()) exposed();
+      function teaserOnly() { if (sees()) dressed(false, function () { showTeaser('after'); }); }
+      if (state.dismissedAt && now - state.dismissedAt < rules.dismissDays * day) { teaserOnly(); return; }
       var session = read(sessionStorage);
-      if (session.shown) { dressed(false, function () { showTeaser('after'); }); return; }
+      if (session.shown) { teaserOnly(); return; }
       var delay = Math.max(0, Math.min(120, rules.delaySeconds));
       // Automatic display: never in a visitor's face. A desktop visitor sees
       // it when leaving the page or after at least 10 seconds; a phone
@@ -301,7 +308,7 @@ export const popupLoader = `(function () {
       if (automatic) delay = Math.max(delay, mobile ? 8 : 10);
       var starting = false;
       function show(leavingNow) {
-        if (teaserClosed || frame || starting) return;
+        if (teaserClosed || frame || starting || !sees()) return;
         starting = true;
         clearTimeout(autoTimer);
         document.removeEventListener('mouseout', leaving);
@@ -313,9 +320,10 @@ export const popupLoader = `(function () {
       }
       function leaving(e) { if (!e.relatedTarget && e.clientY <= 0) show(true); }
       // The offer for shoppers about to leave needs the moment they leave,
-      // also when the owner set his own delay.
-      if ((automatic || (c.groups && c.groups.leaving && !c.groups.leaving.words)) && !mobile) document.addEventListener('mouseout', leaving);
-      if (delay >= 2) setTimeout(function () { if (!frame && !teaserClosed && !starting) dressed(false, function () { if (!frame && !teaserClosed && !starting) showTeaser('before'); }); }, 2000);
+      // also when the owner set his own delay. He can turn that moment off.
+      var atLeaving = (rules.hideFrom || []).indexOf('leaving') < 0;
+      if (atLeaving && (automatic || (c.groups && c.groups.leaving && !c.groups.leaving.words)) && !mobile) document.addEventListener('mouseout', leaving);
+      if (delay >= 2) setTimeout(function () { if (!frame && !teaserClosed && !starting && sees()) dressed(false, function () { if (!frame && !teaserClosed && !starting) showTeaser('before'); }); }, 2000);
       autoTimer = setTimeout(function () { show(false); }, delay * 1000);
     })
     .catch(function () {});

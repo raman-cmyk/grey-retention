@@ -1,3 +1,4 @@
+import { audienceKeys, type Audience } from './audience'
 import { z } from 'zod'
 import {
   maxOfferLabel,
@@ -101,6 +102,8 @@ export type DisplayRules = {
   teaserTiming?: 'after' | 'before' | 'before_and_after'
   teaserShape?: 'pill' | 'rectangle'
   teaserClose?: boolean
+  /** POP-VISIT-302: visitors it never shows to; absent: everyone sees it. */
+  hideFrom?: Audience[]
 }
 
 export const defaultDisplay: DisplayRules = {
@@ -241,7 +244,8 @@ const displaySchema = z.object({
   teaserPosition: z.enum(['bottom_left', 'bottom_right']).optional(),
   teaserTiming: z.enum(['after', 'before', 'before_and_after']).optional(),
   teaserShape: z.enum(['pill', 'rectangle']).optional(),
-  teaserClose: z.boolean().optional()
+  teaserClose: z.boolean().optional(),
+  hideFrom: z.array(z.enum(audienceKeys)).max(4).optional()
 })
 
 /** A storefront origin: https://shop.example.com, or http://localhost for testing. */

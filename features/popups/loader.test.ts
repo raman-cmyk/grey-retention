@@ -567,4 +567,68 @@ describe('the offer for each shopper', () => {
     await vi.advanceTimersByTimeAsync(5000)
     expect(document.querySelector('iframe')).toBeNull()
   })
+
+  describe('who sees it (POP-VISIT-302)', () => {
+    const only = (...hideFrom: string[]) => {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async () =>
+          body('shown', {
+            display: { ...defaultDisplay, delaySeconds: 10, hideFrom }
+          })
+        )
+      )
+      new Function(popupLoader)()
+    }
+    const wait = async (ms: number) => {
+      await vi.advanceTimersByTimeAsync(ms)
+      return !!document.querySelector('iframe')
+    }
+    const leave = () =>
+      document.dispatchEvent(new MouseEvent('mouseout', { clientY: -1 }))
+    const teaser = () => document.body.children.length > 0
+
+    it('leaves out new visitors, and shows it to one who came back', async () => {
+      only('new', 'leaving')
+      expect(await wait(20_000)).toBe(false)
+      leave()
+      expect(await wait(100)).toBe(false)
+      await later(86_400_000)
+      only('new', 'leaving')
+      expect(await wait(10_100)).toBe(true)
+    })
+    it('leaves out one who came back, and their teaser', async () => {
+      localStorage.setItem('gros-visit', String(Date.now() - 86_400_000))
+      localStorage.setItem(
+        `gros-popup:${id}`,
+        JSON.stringify({ dismissedAt: Date.now() })
+      )
+      only('returning')
+      expect(await wait(20_000)).toBe(false)
+      expect(teaser()).toBe(false)
+    })
+    it('never shows it to a customer who is left out, also on leaving', async () => {
+      w.__st = { cid: 123 }
+      only('bought')
+      leave()
+      expect(await wait(20_000)).toBe(false)
+    })
+    it.each(['new', 'returning'])(
+      'never opens for one left out who leaves the page (%s)',
+      async (who) => {
+        if (who === 'returning')
+          localStorage.setItem('gros-visit', String(Date.now() - 86_400_000))
+        only(who)
+        await wait(3000)
+        leave()
+        expect(await wait(20_000)).toBe(false)
+      }
+    )
+    it('does not open on leaving when that is off', async () => {
+      only('leaving')
+      leave()
+      expect(await wait(100)).toBe(false)
+      expect(await wait(10_100)).toBe(true)
+    })
+  })
 })
