@@ -29,11 +29,7 @@ import { Look } from './look'
 import { OfferInventory } from './offer-inventory'
 import { brandOfferInventory } from './offers'
 import { AboutFacts, NeedsYou, Overview } from './overview'
-import type {
-  BrandHistoryEvent,
-  BrandPageView,
-  PermittedOffer
-} from './page-model'
+import type { BrandPageView, PermittedOffer } from './page-model'
 import {
   brandAssetsHref,
   brandHref,
@@ -50,7 +46,6 @@ import {
 import { ProductButtons } from './product-buttons'
 import { ProfileSections } from './section-cards'
 import type { SectionKey } from './sections'
-import { SampleEmail } from './sample-email'
 import type { BrandPart } from './tabs'
 
 /**
@@ -168,19 +163,6 @@ export function BrandScreen({
       {only === 'identity' ? extraVoice : null}
     </ProfileSections>
   )
-  const line =
-    view.views
-      .map((v) => v.facts?.positioning)
-      .find((v) => v)
-      ?.trim() ?? ''
-  const sample = (
-    <SampleEmail
-      known={view.known}
-      name={view.name}
-      line={line}
-      product={splitProducts(view.known.products).winners[0] ?? null}
-    />
-  )
   return (
     <BrandFrame
       current={part}
@@ -204,9 +186,7 @@ export function BrandScreen({
           >
             <NeedsContent needs={needs ?? null} role={needsRole} />
           </div>
-          <Overview view={view} angles={angles}>
-            {sample}
-          </Overview>
+          <Overview view={view} angles={angles} />
         </>
       ) : part === 'about' ? (
         <>
@@ -216,16 +196,9 @@ export function BrandScreen({
       ) : part === 'voice' ? (
         sections('voice')
       ) : part === 'look' ? (
-        <div className="grid grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] items-start gap-[var(--space-5)] max-xl:grid-cols-1">
-          <div className="flex min-w-0 flex-col gap-[var(--space-5)]">
-            <Look known={view.known} owner={view.owner}>
-              {extraLook}
-            </Look>
-          </div>
-          <div className="sticky top-[var(--space-5)] max-xl:static">
-            {sample}
-          </div>
-        </div>
+        <Look known={view.known} owner={view.owner} />
+      ) : part === 'footer' ? (
+        extraLook
       ) : part === 'products' ? (
         <Products
           known={view.known}
@@ -248,9 +221,7 @@ export function BrandScreen({
         ) : (
           <Offers view={view} assistant={assistant} />
         )
-      ) : (
-        <HistoryCard history={view.history} timezone={view.timezone} />
-      )}
+      ) : null}
     </BrandFrame>
   )
 }
@@ -436,7 +407,7 @@ function Products({
       {quiet.length ? (
         <Section
           title="No sales in 90 days"
-          note={`${number(quiet.length)} ${quiet.length === 1 ? 'product' : 'products'} · not pushed in emails first`}
+          note={`${number(quiet.length)} ${quiet.length === 1 ? 'product' : 'products'}`}
         >
           <ProductTable
             products={quiet}
@@ -507,9 +478,7 @@ function Images({ known, assistant }: { known: Known; assistant: string }) {
         </Section>
       ))}
       <Cutouts known={known} assistant={assistant} count={count} />
-      <p className="type-body px-[var(--space-2)] text-[var(--stone)]">
-        {assistant} finds these on your website, in your product catalog and in
-        reviews.{' '}
+      <p className="type-body px-[var(--space-2)]">
         <NavigationLink href={brandAssetsHref} className={linkClass}>
           Your own uploads
         </NavigationLink>
@@ -835,50 +804,6 @@ function OfferForm() {
         </div>
       </ActionButton>
     </ActionAnswers>
-  )
-}
-
-/* ─────────────────────────────── History ──────────────────────────────── */
-
-const eventWords: Record<string, string> = {
-  owner_approved: 'Approved',
-  facts_corrected: 'Brand changed'
-}
-
-function HistoryCard({
-  history,
-  timezone
-}: {
-  history: BrandHistoryEvent[] | null
-  timezone: string
-}) {
-  return (
-    <Section title="Changes">
-      {history === null ? (
-        <Quiet>
-          The history could not be read just now. Open this page again in a
-          minute.
-        </Quiet>
-      ) : history.length === 0 ? (
-        <Quiet>No changes yet.</Quiet>
-      ) : (
-        <ul className="flex flex-col gap-[var(--space-3)]">
-          {history.map((e) => (
-            <li
-              key={e.id}
-              className="grid grid-cols-[200px_minmax(0,1fr)] gap-x-[var(--space-8)]"
-            >
-              <span className="type-label pt-[2px] text-[var(--stone)]">
-                {formatBrandDateTime(e.at, timezone) ?? ''}
-              </span>
-              <span className="type-body">
-                {eventWords[e.action] ?? e.action.replaceAll('_', ' ')}
-              </span>
-            </li>
-          ))}
-        </ul>
-      )}
-    </Section>
   )
 }
 

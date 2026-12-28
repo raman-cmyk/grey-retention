@@ -9,11 +9,11 @@ export const brandParts = [
   { key: 'about', label: 'About the brand', group: 1 },
   { key: 'voice', label: 'Voice', group: 1 },
   { key: 'look', label: 'Look', group: 1 },
+  { key: 'footer', label: 'Footer', group: 1 },
   { key: 'products', label: 'Products', group: 2 },
   { key: 'photos', label: 'Photos', group: 2 },
   { key: 'offers', label: 'Offers', group: 2 },
-  { key: 'angles', label: 'Angles', group: 2 },
-  { key: 'changes', label: 'Changes', group: 3 }
+  { key: 'angles', label: 'Angles', group: 2 }
 ] as const
 export type BrandPart = (typeof brandParts)[number]['key']
 
@@ -48,6 +48,8 @@ export const anchorPart: Record<string, BrandPart> = {
   colors: 'look',
   design: 'look',
   guidelines: 'look',
+  footer: 'footer',
+  socials: 'footer',
   products: 'products',
   images: 'photos',
   offers: 'offers'

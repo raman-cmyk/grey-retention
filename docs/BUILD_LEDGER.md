@@ -7618,6 +7618,19 @@ Owner request (21 Dec 2026): "make sure these are continuously flowing to GROS" 
 - Known issues: no real Claude has made a change yet.
 - Next consumer: updating a flow that is in Klaviyo; more kinds of flows.
 
+### 2026-12-28 — UI-BRAND-10 — Brand cleanup from the owner's list
+
+- Status: review (same pull request as UI-BRAND-9: this thread has one branch)
+- Branch/worktree: `claude/project-thread-9f20dv`
+- Commit(s): see the pull request.
+- Owner request (28 Dec, after seeing UI-BRAND-8 live): Footer its own part in the menu; remove the sample email; no large heading and line under it; remove Changes from the menu; no Kept up to date; cut unnecessary text; redo the Voice page ("bland").
+- Delivered: menu part Footer (`/brand/footer`: email footer and social profiles, moved off Look); the sample email is gone; a part has no visible title or description (a hidden heading stays for screen readers); Changes is gone (`/brand/changes` opens Brand); Kept up to date is off Overview; shorter notes on Products, Photos and Voice; Tone of voice shows traits as chips and Do / Don't side by side.
+- Changed contracts: `brandParts` gains `footer` and loses `changes`; `BrandScreen` shows `extraLook` on the Footer part.
+- Migrations: none.
+- Verification run: format, lint, typecheck; unit tests for brand-profile, needs, angles, popups, brand-data; browser journeys brand-profile, needs, angles on desktop; Overview and Voice checked by eye.
+- Known issues: `FreshnessCard` and the brand history read stay in the code, unused by the page. The owner's Check now for the brand readers is no longer on Brand; the weekly read still runs by itself.
+- Next consumer: hide a photo; filters and search.
+
 ### 2026-12-28 — UI-BRAND-9 — Hide a product, push a product first
 
 - Status: review

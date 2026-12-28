@@ -9,6 +9,7 @@ import {
   useState,
   type ReactNode
 } from 'react'
+import { Check, X } from 'lucide-react'
 import Link from 'next/link'
 import { useFormStatus } from 'react-dom'
 import { buttonClasses } from '@/components/gros/button'
@@ -101,7 +102,89 @@ function FieldValue({ field, view }: { field: FieldSpec; view: SectionView }) {
   )
 }
 
+/**
+ * Tone of voice, read at a glance: the traits as chips, then what to do and
+ * what never to do side by side, one rule per line.
+ */
+function ToneRead({ section, view }: { section: Section; view: SectionView }) {
+  const lines = (key: string) => {
+    const field = section.fields.find((f) => f.key === key)
+    return field ? valueLines(field, valueOf(field, view)) : []
+  }
+  const traits = section.fields.flatMap((f) => {
+    if (f.fact) return []
+    const [value] = valueLines(f, valueOf(f, view))
+    return value ? [{ label: f.label, value }] : []
+  })
+  const side = (key: 'do' | 'dont') => {
+    const good = key === 'do'
+    const rules = lines(key)
+    const Icon = good ? Check : X
+    return (
+      <div
+        className={cn(
+          'flex min-w-0 flex-col gap-[var(--space-3)] rounded-[var(--radius-md)] p-[var(--space-5)]',
+          good ? 'bg-[var(--lime-soft)]' : 'bg-[var(--signal-soft)]'
+        )}
+      >
+        <dt
+          className={cn(
+            'type-label',
+            good ? 'text-[var(--forest)]' : 'text-[var(--signal-ink)]'
+          )}
+        >
+          {good ? 'Do' : 'Don’t'}
+        </dt>
+        <dd className="min-w-0">
+          {rules.length ? (
+            <ul className="flex flex-col gap-[var(--space-3)]">
+              {rules.map((rule, i) => (
+                <li key={i} className="flex items-start gap-[var(--space-3)]">
+                  <Icon
+                    aria-hidden
+                    className={cn(
+                      'mt-[3px] size-[18px] shrink-0',
+                      good ? 'text-[var(--forest)]' : 'text-[var(--signal-ink)]'
+                    )}
+                  />
+                  <span className="type-body-strong min-w-0 break-words">
+                    {rule}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="type-body">Not written yet</p>
+          )}
+        </dd>
+      </div>
+    )
+  }
+  return (
+    <div className="flex flex-col gap-[var(--space-5)]">
+      {traits.length ? (
+        <ul aria-label="Traits" className="flex flex-wrap gap-[var(--space-2)]">
+          {traits.map((t) => (
+            <li
+              key={t.label}
+              className="type-body rounded-[var(--radius-pill)] bg-[var(--mist)] px-[var(--space-4)] py-[var(--space-2)]"
+            >
+              <span className="text-[var(--stone)]">{t.label} </span>
+              <span className="font-semibold">{t.value}</span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      <dl className="grid grid-cols-2 gap-[var(--space-5)] max-md:grid-cols-1">
+        {side('do')}
+        {side('dont')}
+      </dl>
+    </div>
+  )
+}
+
 function ReadView({ section, view }: { section: Section; view: SectionView }) {
+  if (section.key === 'tone') return <ToneRead section={section} view={view} />
   // What the agents read always shows, even empty; an empty note does not.
   const shown = [
     ...section.fields.filter((f) => f.fact),
@@ -537,8 +620,7 @@ export function ProfileSections({
           Notes for your team
           <span className="type-body text-[var(--stone)]">
             {' '}
-            · Products, words, sample copy and audience. {assistant} does not
-            read these.
+            · {assistant} does not read these
           </span>
         </summary>
         <div className="mt-[var(--space-3)] flex flex-col gap-[var(--space-5)]">
