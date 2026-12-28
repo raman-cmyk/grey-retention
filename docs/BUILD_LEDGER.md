@@ -351,6 +351,7 @@ BRAND-OFFERS-001 release verification: CI, Database and Browser passed on `31b6f
 | FLOW-109     | Claude Code | review | Build the Welcome flow: three emails about the brand, started when someone joins the Klaviyo list the owner picks. Not yet run by a real Claude or against a real Klaviyo account                                                                                                                                                                                                     |
 | FLOW-110     | Claude Code | review | The Visitors step on Flows shows the popup that is live on the store's website (from Klaviyo or GROS), or says plainly that there is none                                                                                                                                                                                                                                             |
 | KLV-LIVE-001 | Claude Code | review | A store connected live is never shown sample Klaviyo data or told "Not connected"                                                                                                                                                                                                                                                                                                     |
+| KLV-LIVE-002 | Claude Code | review | Popup sign-ups go to the plain "Email List" before one with more words in its name                                                                                                                                                                                                                                                                                                    |
 
 ## Shopify access
 
@@ -7720,3 +7721,13 @@ Owner request (21 Dec 2026): "make sure these are continuously flowing to GROS" 
 - Tests: `features/klaviyo-data/live-means-live.test.ts`, `features/klaviyo-data/reader.test.ts`, `features/popups/subscribe.test.ts`, `features/popups/ready.test.ts`.
 - Known issues: for a live store, the segment, list, campaign, flow and metric detail pages now say the numbers are not available, where they showed sample numbers before; reading them live is not built. "Suppress" on Home (`features/home/suppress-unengaged.ts`) still also needs `ADAPTER_MODE=real`: switching it on changes real profiles and waits for the owner's OK.
 - Next consumer: live detail pages for segments, lists, campaigns, flows and metrics.
+
+### 2026-12-29 — KLV-LIVE-002 — The plain list wins
+
+- Status: review
+- Branch/worktree: `claude/klv-live-002-main-list`
+- Delivered: a popup without a list took the first name that matched, so "Email List (Sunscreen)" won over "Email List". The plain name now wins.
+- Changed contracts: none. Migrations: none.
+- Tests: `features/popups/main-list.test.ts`.
+- Known issues: none.
+- Next consumer: none.
