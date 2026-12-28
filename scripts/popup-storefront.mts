@@ -11,9 +11,8 @@ import http from 'node:http'
 import { randomUUID } from 'node:crypto'
 const R = new URL('../features/popups/', import.meta.url).href
 const { popupLoader } = await import(R + 'loader.ts')
-const { popupConfig, popupEvent, popupSignup, corsHeaders } = await import(
-  R + 'public.ts'
-)
+const { groupParam, popupConfig, popupEvent, popupSignup, corsHeaders } =
+  await import(R + 'public.ts')
 // A subscriber that keeps sign-ups in the harness (the real one reaches the
 // Klaviyo client, whose TypeScript the plain Node loader cannot strip).
 const fakeSubscriber = {
@@ -329,7 +328,15 @@ http
     const what = m[2]!
     const answer =
       what === 'config'
-        ? await popupConfig(db, id, origin)
+        ? await popupConfig(db, id, origin, {
+            // As the real route: `?group=` is what one visitor sees.
+            group: groupParam(
+              new URL(req.url ?? '/', 'http://localhost').searchParams.get(
+                'group'
+              )
+            ),
+            arm: 'a'
+          })
         : what === 'events'
           ? await popupEvent(db, id, origin, await readBody(req))
           : await popupSignup(
