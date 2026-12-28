@@ -1712,7 +1712,22 @@ describe('a flow that starts with an order (FLOW-110)', () => {
   })
   it.each([
     ['a thank you of its own', after(2)],
-    ['one that says it on one path of a split', split]
+    ['one that says it on one path of a split', split],
+    [
+      'one that tests two messages GROS cannot read',
+      after(0, {
+        name: 'Test flow',
+        actions: [
+          { id: 'x', type: 'ab-test', data: {}, links: { next: 'w' } },
+          {
+            id: 'w',
+            type: 'time-delay',
+            data: { unit: 'days', value: 14 },
+            links: { next: null }
+          }
+        ]
+      })
+    ]
   ])('does not make a second one beside %s', async (_w, there) => {
     const a = account({ ...orders, flows: [after(90), there] })
     const r = row()
@@ -1730,14 +1745,6 @@ describe('a flow that starts with an order (FLOW-110)', () => {
   it.each([
     ['has no steps GROS can read', [{}]],
     ['has a step GROS does not know', [step('x', 'new-thing', null)]],
-    [
-      'tests two messages GROS cannot read, before a later one',
-      [
-        step('x', 'ab-test', 'w'),
-        step('w', 'time-delay', 'm', { unit: 'days', value: 14 }),
-        step('m', 'send-email', null)
-      ]
-    ],
     ['goes on to a step that is not there', [step('x', 'code', 'gone')]]
   ])('waits, and names the flow, when it %s', async (_w, actions) => {
     const a = account({
@@ -1810,6 +1817,156 @@ describe('a flow that starts with an order (FLOW-110)', () => {
     const r = row()
     expect(await save(a, r)).toMatchObject({ state: 'failed' })
     expect(r.state.note).toContain('does not send orders')
+    expect(a.writes()).toEqual([])
+  })
+})
+
+describe('flows for customers who stayed away (FLOW-111)', () => {
+  const flowOf = (kind: 'winback' | 'lasttry', name: string, days: number[]) =>
+    built({
+      kind,
+      name,
+      ready: 2,
+      emails: days.map((day, i) => ({
+        ...built().emails[0]!,
+        position: i + 1,
+        waitHours: day * 24,
+        job: `00000000-0000-4000-8000-00000000094${i}`,
+        html: `<p>Good to see you again</p><img src="${logo}" alt="Store"><a href="${site}">Look around</a>${footer}`
+      }))
+    })
+  const winback = flowOf('winback', 'Win back', [90, 97])
+  const lasttry = flowOf('lasttry', 'Last try', [180, 194])
+  /** Another flow of the store: its first email after so many days. */
+  const after = (days: number) => ({
+    id: `Flw${days}`,
+    name: `Day ${days} flow`,
+    metric: 'MtrOrd',
+    actions: [
+      {
+        id: 'w',
+        type: 'time-delay',
+        data: { unit: 'days', value: days },
+        links: { next: 'm' }
+      },
+      { id: 'm', type: 'send-email', data: {}, links: { next: null } }
+    ]
+  })
+
+  it.each([
+    [winback, [90, 7]],
+    [lasttry, [180, 14]]
+  ])(
+    'waits after an order, stops on the next one, and counts every order',
+    async (flow, waits) => {
+      const a = account()
+      const r = row()
+      expect(await save(a, r, { flow })).toEqual({
+        state: 'saved',
+        flowId: 'Flw1',
+        note: ''
+      })
+      const { definition } = (
+        a.sent.find((s) => s.method === 'POST' && s.path === '/api/flows')!
+          .body as {
+          data: {
+            attributes: {
+              definition: {
+                triggers: unknown
+                profile_filter: unknown
+                reentry_criteria: unknown
+                actions: { type: string; data: unknown }[]
+              }
+            }
+          }
+        }
+      ).data.attributes
+      expect(definition.triggers).toEqual([{ type: 'metric', id: 'MtrOrd' }])
+      expect(definition.profile_filter).toEqual({
+        condition_groups: [
+          {
+            conditions: [
+              expect.objectContaining({
+                metric_id: 'MtrOrd',
+                timeframe_filter: { type: 'date', operator: 'flow-start' }
+              })
+            ]
+          }
+        ]
+      })
+      expect(definition.reentry_criteria).toEqual({ duration: 0, unit: 'day' })
+      expect(
+        definition.actions
+          .filter((x) => x.type === 'time-delay')
+          .map((x) => x.data)
+      ).toEqual(waits.map((value) => ({ unit: 'days', value })))
+      // The email is about the brand: no customer's order is read for it.
+      expect(a.sent.some((s) => s.path.startsWith('/api/events'))).toBe(false)
+    }
+  )
+
+  it('stand beside a thank you and each other, not beside a second of their own', async () => {
+    const save1 = async (flow: BuiltFlow, days: number[]) => {
+      const r = row()
+      const a = account({ flows: days.map(after) })
+      const { state } = await save(a, r, { flow })
+      return [state, r.state.note]
+    }
+    expect(await save1(winback, [0, 10, 180])).toEqual(['saved', ''])
+    expect(await save1(lasttry, [0, 10, 90])).toEqual(['saved', ''])
+    expect(await save1(winback, [60])).toEqual([
+      'failed',
+      expect.stringContaining('“Day 60 flow”')
+    ])
+    expect(await save1(lasttry, [200])).toEqual([
+      'failed',
+      expect.stringContaining('“Day 200 flow”')
+    ])
+  })
+
+  it.each([
+    ['until a date', { id: 'w', type: 'target-date', data: {} }],
+    ['a countdown', { id: 'w', type: 'countdown-delay', data: {} }],
+    [
+      'in a unit GROS does not know',
+      { id: 'w', type: 'time-delay', data: { unit: 'months', value: 3 } }
+    ]
+  ])(
+    'pause beside a flow that waits %s: it can write on any day',
+    async (_w, wait) => {
+      const there = after(90)
+      const a = account({
+        flows: [
+          {
+            ...there,
+            name: 'Date flow',
+            actions: [{ ...wait, links: { next: 'm' } }, there.actions[1]!]
+          }
+        ]
+      })
+      const r = row()
+      expect(await save(a, r, { flow: winback })).toMatchObject({
+        state: 'paused'
+      })
+      expect(r.state.note).toContain('“Date flow”')
+      expect(a.writes()).toEqual([])
+    }
+  )
+
+  it('say so when orders come in from two places', async () => {
+    const a = account({ more: [['MtrTwo', 'Placed Order', 'API']] })
+    const r = row()
+    expect(await save(a, r, { flow: winback })).toMatchObject({
+      state: 'saved'
+    })
+    expect(r.state.note).toContain('gets orders from 2 places')
+  })
+
+  it('are not made when the store sends no orders', async () => {
+    const a = account({ without: ['MtrOrd'] })
+    expect(await save(a, row(), { flow: winback })).toMatchObject({
+      state: 'failed'
+    })
     expect(a.writes()).toEqual([])
   })
 })

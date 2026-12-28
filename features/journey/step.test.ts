@@ -106,8 +106,12 @@ describe('the other flows about the reader’s own product (FLOW-108)', () => {
     const last = (kind: keyof typeof recipes) =>
       recipes[kind].steps.at(-1)!.waitHours
     for (const kind of flowKinds) {
-      const { stops, recentStops, starts } = recipes[kind]
-      expect([...stops, ...recentStops.signals]).not.toContain(starts)
+      const { stops, recentStops, starts, everyTime, steps } = recipes[kind]
+      expect(recentStops.signals).not.toContain(starts)
+      // FLOW-111: only a flow that waits, and that every order starts again,
+      // may stop on the event that starts it.
+      expect(stops.includes(starts!)).toBe(!!everyTime)
+      if (everyTime) expect(steps[0]!.waitHours).toBeGreaterThan(0)
       // Welcome looks a few days back instead: people join while ordering.
       if (kind !== 'order')
         expect(kind === 'welcome' ? recentStops.signals : stops).toContain(
@@ -559,5 +563,85 @@ describe('Welcome, which knows no product of the reader (FLOW-109)', () => {
     expect(
       checkFlowStep(named, { ...context, products: ['Welcome Offer Box'] })
     ).toEqual([])
+  })
+})
+
+describe('customers who stayed away (FLOW-111)', () => {
+  const away = (kind: 'winback' | 'lasttry', position = 1) => ({
+    ...step,
+    kind,
+    position,
+    of: 2,
+    waitHours: recipes[kind].steps[position - 1]!.waitHours
+  })
+  const issues = (subject: string, html = '<p>Good to see you again.</p>') =>
+    checkFlowStep(
+      { html, subject, preview_text: 'Have a look around' },
+      { step: away('lasttry'), lead, leadImages: [picture] }
+    ).map((issue) => issue.message)
+
+  it('tells Claude when it is sent, and that GROS knows no product', () => {
+    expect(flowStepBrief(away('winback'), lead)).toMatchObject({
+      flow: 'Win back',
+      sent: '90 days after someone places an order, unless they order again first',
+      cart_block: null,
+      show_products: 'at least one',
+      offer: 'none'
+    })
+    expect(flowStepBrief(away('lasttry'), lead)).toMatchObject({
+      flow: 'Last try',
+      sent: '180 days after someone places an order, unless they order again first',
+      show_products: 'optional'
+    })
+    expect([1, 2].map((n) => brandProducts(away('lasttry', n)))).toEqual([1, 3])
+  })
+
+  it('keeps a wait of half a year with the email, and no longer than 210 days', () => {
+    const saved = (waitHours: number) =>
+      flowStepOf({ journeyFlow: { ...away('lasttry', 2), waitHours } })
+    expect(saved(194 * 24)?.waitHours).toBe(4656)
+    expect(saved(5040)).not.toBeNull()
+    expect(saved(5041)).toBeNull()
+  })
+
+  it('promises no code, and never says goodbye: the store keeps writing', () => {
+    for (const subject of [
+      'Your gift is waiting',
+      'Here is your gift',
+      'Your promo code',
+      'A discount for you',
+      'Our last email to you',
+      'This will be our last email',
+      'This is the last message from us',
+      'Goodbye for now',
+      'We’re taking you off our list',
+      'You’ll be removed from our list',
+      'We’ll no longer email you',
+      'You will not hear from us again',
+      'Your code is inside',
+      'Use code BACK10',
+      'This is our last email',
+      'One last email from us',
+      'We’ll stop emailing you',
+      'We will remove you from our list',
+      'Thanks again for your first order'
+    ])
+      expect(issues(subject)[0]).toContain('This is not true for this reader')
+    for (const subject of [
+      'It has been a while',
+      'Since your last order',
+      'Good to see you again',
+      'One last thing worth knowing',
+      'The last notebook you need',
+      'This is the last message bag you need',
+      'Here’s your gift guide',
+      'Open your gift list',
+      'We’ll take you from sofa to summit',
+      'We will stop sending plastic',
+      'Say goodbye to dry skin',
+      'Not sure what your first order should be?',
+      'Made to last'
+    ])
+      expect(issues(subject)).toEqual([])
   })
 })
