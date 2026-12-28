@@ -410,7 +410,7 @@ export const storeForPlan = (
  */
 export function ownStoreSource(db: Db): StoreSource {
   return {
-    async read(tenantId) {
+    async read(tenantId, { keep } = {}) {
       // The catalog's state first: no other read until there is a store.
       const status = await db
         .from('catalog_status')
@@ -443,7 +443,11 @@ export function ownStoreSource(db: Db): StoreSource {
         cutouts
       ] = await Promise.all([
         workspaceTimezone(db, tenantId),
-        listCatalog(db, tenantId, { featurableOnly: true, synthetic: !live }),
+        listCatalog(db, tenantId, {
+          featurableOnly: true,
+          synthetic: !live,
+          keep
+        }),
         listFindings(db, tenantId),
         listCorrections(db, tenantId),
         db

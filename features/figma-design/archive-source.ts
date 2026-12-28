@@ -8,6 +8,7 @@ import {
   cutoutBucket,
   emailCutoutLinkSeconds
 } from '@/features/cutouts/store'
+import { isNonProduct } from '@/features/onboarding/catalog/non-product'
 
 /** Explicit projection of design context. Never copies customer profiles, orders, contacts or credentials. */
 export async function readBrandArchive(
@@ -98,7 +99,10 @@ export async function readBrandArchive(
       .order('id')
       .range(from, from + 499)
     if (r.error) throw r.error
-    products.push(...r.data)
+    // An add-on (ONB-202) stays in the archive, but no design may use it.
+    products.push(
+      ...r.data.map((p) => (isNonProduct(p) ? { ...p, featurable: false } : p))
+    )
     if (r.data.length < 500) break
   }
   for (let from = 0; ; from += 500) {
@@ -134,7 +138,7 @@ export async function readBrandArchive(
         kind: 'product' as const,
         label: p.title,
         url: p.image_url!,
-        active: !p.retired_at,
+        active: !p.retired_at && !isNonProduct(p),
         details: { featurable: p.featurable }
       })),
     ...photos.map((p) => ({
@@ -167,17 +171,16 @@ export async function readBrandArchive(
       )
       if (signed.error) throw signed.error
       for (const c of r.data) {
+        const product = products.find((p) => p.id === c.product_id)
         const image = signed.data?.find((s) => s.path === c.path)
         if (!image?.signedUrl || image.error)
           throw new Error('brand_cutout_unavailable')
         assets.push({
           id: c.id,
           kind: 'cutout',
-          label:
-            products.find((p) => p.id === c.product_id)?.title ??
-            'Product cutout',
+          label: product?.title ?? 'Product cutout',
           url: image.signedUrl,
-          active: true,
+          active: !product || !isNonProduct(product),
           details: {
             source: c.source_url,
             productId: c.product_id,

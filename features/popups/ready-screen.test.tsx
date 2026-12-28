@@ -5,7 +5,8 @@ import {
   fireEvent,
   render,
   screen,
-  waitFor
+  waitFor,
+  within
 } from '@testing-library/react'
 vi.mock('server-only', () => ({}))
 const mocks = vi.hoisted(() => ({
@@ -328,6 +329,11 @@ describe('One line in your store (POP-UX-201)', () => {
     mocks.pages.mockResolvedValue({ line: 'missing', pages: 1, tools: [] })
     render(<ReadyScreen view={view()} />)
     await passFit()
+    fireEvent.click(await screen.findByRole('button', { name: 'Add it' }))
+    expect(checks()).toHaveTextContent('Popups can’t show without it')
+    expect(
+      screen.getByRole('button', { name: 'Fix 1 to go live' })
+    ).toBeDisabled()
     fireEvent.click(
       await screen.findByRole('button', { name: 'Show me the line' })
     )
@@ -380,6 +386,68 @@ describe('One line in your store (POP-UX-201)', () => {
     expect(
       screen.getByRole('link', { name: 'See it on my store' })
     ).toHaveAttribute('href', 'https://shop.example.com')
+  })
+})
+
+describe('What is missing, in the registry’s words (ONB-203)', () => {
+  const old = '2026-01-01T00:00:00Z'
+  const live = { others: [{ id: 'old', name: 'Holiday gift' }] }
+  const install = { ...view().install, seenAt: old, lastSeenAt: old }
+
+  it('opens the way to connect Klaviyo, and still waits for it', async () => {
+    render(
+      <ReadyScreen
+        view={view({
+          items: [
+            {
+              id: 'list',
+              label: 'Klaviyo',
+              value: 'Not connected',
+              state: 'fix',
+              need: 'klaviyo',
+              fix: { label: 'Connect', href: '/settings?section=connections' }
+            },
+            view().items[2]!
+          ]
+        })}
+      />
+    )
+    await passFit()
+    fireEvent.click(await screen.findByRole('button', { name: 'Connect' }))
+    const dialog = screen.getByRole('dialog', {
+      name: 'Sign-ups need your Klaviyo'
+    })
+    expect(
+      within(dialog).getByRole('link', { name: 'Connect' })
+    ).toHaveAttribute('href', '/settings?section=connections')
+    expect(dialog).toHaveTextContent('Your popup is saved')
+    expect(
+      screen.getByRole('button', { name: 'Fix 1 to go live' })
+    ).toBeDisabled()
+  })
+
+  it('says a quiet line, and lets the owner go live as before', async () => {
+    mocks.pages.mockResolvedValue({ line: 'missing', pages: 1, tools: [] })
+    render(<ReadyScreen view={view({ ...live, install })} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Check and go live' }))
+    await passFit()
+    expect(
+      await screen.findByRole('button', { name: 'Check it' })
+    ).toBeVisible()
+    expect(checks()).toHaveTextContent('GROS stopped hearing from your store')
+    expect(goLive()).toBeEnabled()
+  })
+
+  it('says nothing of a quiet line GROS just saw, or with no popup live', async () => {
+    const first = render(<ReadyScreen view={view({ ...live, install })} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Check and go live' }))
+    await passFit()
+    expect(checks()).toHaveTextContent('It is in your store')
+    first.unmount()
+    mocks.pages.mockResolvedValue({ line: 'unknown', pages: 0, tools: [] })
+    render(<ReadyScreen view={view({ install })} />)
+    await passFit()
+    expect(screen.queryByText(/stopped hearing/)).toBeNull()
   })
 })
 

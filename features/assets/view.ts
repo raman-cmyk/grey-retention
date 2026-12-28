@@ -86,10 +86,6 @@ export type SetupInput = {
     attempt: number
     error_code: string | null
   }[]
-  readiness: {
-    ready: boolean
-    gates: { name: string; met: boolean; detail: string }[]
-  }
 }
 
 export type AssetsView =
@@ -112,7 +108,6 @@ export type AssetsView =
       importsLine: string
       kit: SetupInput['kit']
       jobs: SetupInput['jobs']
-      readiness: SetupInput['readiness']
       connections: SetupInput['connections']
       /** Live Klaviyo is on: no sample Klaviyo tool. */
       liveKlaviyo: boolean
@@ -319,7 +314,6 @@ export function assetsView(input: {
         .join(' · ') || 'No uploads yet',
     kit: setup.kit,
     jobs: setup.jobs,
-    readiness: setup.readiness,
     connections: setup.connections,
     liveKlaviyo: input.liveKlaviyo
   }

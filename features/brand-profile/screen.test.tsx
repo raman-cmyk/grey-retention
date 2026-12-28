@@ -649,7 +649,8 @@ describe('BrandScreen', () => {
       ['Images', '/brand?tab=images'],
       ['Look', '/brand?tab=look'],
       ['Voice', '/brand?tab=profile'],
-      ['Offers', '/brand?tab=offers']
+      ['Offers', '/brand?tab=offers'],
+      ['What GROS needs', '/brand/needs']
     ])
     expect(tabs.getByRole('link', { name: 'Look' })).toHaveAttribute(
       'aria-current',

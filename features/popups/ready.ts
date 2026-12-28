@@ -26,6 +26,8 @@ import {
   type PhotoCandidate
 } from './photo-pick'
 import type { Preflight } from './preflight'
+import { klaviyoMissing } from '@/features/needs/missing'
+import type { NeedKey } from '@/features/needs/registry'
 import type { WelcomeState } from './welcome-email'
 
 /**
@@ -169,6 +171,8 @@ export type ReadyItem = {
   value: string
   state: CheckState
   fix?: { label: string; href: Route }
+  /** ONB-203: the need this waits for, in the registry's words. */
+  need?: NeedKey
   /**
    * A one-click action beside the item: the owner's Turn on, or Make the
    * welcome email (owner or admin).
@@ -243,17 +247,20 @@ export function readyChecklist(
     })
 
   // List.
-  if (input.listsAreSample || input.listsError)
+  if (input.listsAreSample || input.listsError) {
+    const klaviyo = klaviyoMissing()
     items.push({
       id: 'list',
-      label: 'Sign-ups go to',
+      label: klaviyo.label,
       value: input.listsAreSample
-        ? 'Connect your Klaviyo account first'
+        ? klaviyo.detail
         : (input.listsError ?? 'Your Klaviyo lists could not be read'),
       state: 'fix',
-      fix: { label: 'Connect Klaviyo', href: '/connections' }
+      fix: klaviyo.fix!,
+      // Lists that could not be read just now are no proof it is disconnected.
+      ...(input.listsAreSample ? { need: 'klaviyo' as const } : {})
     })
-  else if (fill.createList)
+  } else if (fill.createList)
     items.push({
       id: 'list',
       label: 'Sign-ups go to',

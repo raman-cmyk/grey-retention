@@ -419,6 +419,66 @@ describe('finishCatalog', () => {
     })
   })
 
+  it('keeps an add-on but never ranks, features or calls it new (ONB-202)', () => {
+    const settings = {
+      currency: 'USD',
+      currencyCheck: 'matched' as const,
+      duplicates: [],
+      now
+    }
+    const goods: Listed[] = Array.from({ length: 21 }, (_, i) => ({
+      ...listed[0]!,
+      externalId: `p${i}`,
+      title: `Shirt ${i}`,
+      launchedAt: null,
+      units30d: 21 - i,
+      units90d: 21 - i
+    }))
+    const shield: Listed = {
+      ...listed[0]!,
+      externalId: 'shield',
+      title: 'Package Protection',
+      price: 2,
+      launchedAt: new Date(now - 3 * day).toISOString(),
+      units30d: 900,
+      units90d: 2700
+    }
+    const { records } = finishCatalog([shield, ...goods], settings)
+    expect(records.find((p) => p.externalId === 'shield')).toMatchObject({
+      featurable: false,
+      hiddenReason: 'not_picked',
+      bestsellerRank: null,
+      newArrival: false,
+      units90d: 2700
+    })
+    expect(records.find((p) => p.externalId === 'p0')).toMatchObject({
+      featurable: true,
+      bestsellerRank: 1
+    })
+    // The top 20 are 20 products: the add-on takes nobody's place.
+    expect(records.filter((p) => p.featurable)).toHaveLength(20)
+    expect(priceBand(records)!.min).toBeGreaterThan(2)
+    // Nor does it make a small store a big one.
+    expect(
+      finishCatalog([shield, ...goods.slice(0, 20)], settings).records.filter(
+        (p) => p.featurable
+      )
+    ).toHaveLength(20)
+    // A full catalog drops the add-on, never a product.
+    const lots = Array.from({ length: 500 }, (_, i) => ({
+      ...goods[0]!,
+      externalId: `q${i}`
+    }))
+    const full = finishCatalog([shield, ...lots], settings)
+    expect(full.records).toHaveLength(500)
+    expect(full.records.some((p) => p.externalId === 'shield')).toBe(false)
+    // Its own reason is told first when it has one, and a store of only
+    // add-ons is still stored, with nothing to feature.
+    const only = finishCatalog([{ ...shield, image: null }], settings)
+    expect(only.records[0]!.hiddenReason).toBe('no_image')
+    expect(priceBand(only.records)).toBeNull()
+  })
+
   it('leaves out a product with no page or no price, and keeps at most 500', () => {
     const { leftOut } = finishCatalog(
       [

@@ -54,6 +54,7 @@ export function StealCheck({
   chat,
   disabled,
   occurrence,
+  missingProduct,
   build
 }: {
   input: SetupInput
@@ -70,6 +71,8 @@ export function StealCheck({
   chat?: ReactNode
   disabled: boolean
   occurrence: boolean
+  /** GROS has no product to show: the buttons say what to do instead. */
+  missingProduct?: () => void
   build: (intent: 'scheduled' | 'now') => void
 }) {
   const [search, setSearch] = useState('')
@@ -280,16 +283,16 @@ export function StealCheck({
         <button
           className="campaign-button secondary"
           type="button"
-          disabled={disabled || !canBuild}
-          onClick={() => build('scheduled')}
+          disabled={disabled || (!canBuild && !missingProduct)}
+          onClick={() => (missingProduct ?? build)('scheduled')}
         >
           Keep it on schedule
         </button>
         <button
           className="campaign-button"
           type="button"
-          disabled={disabled || !canBuild}
-          onClick={() => build('now')}
+          disabled={disabled || (!canBuild && !missingProduct)}
+          onClick={() => (missingProduct ?? build)('now')}
         >
           Design it right now
         </button>
