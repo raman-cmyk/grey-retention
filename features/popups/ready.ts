@@ -258,14 +258,21 @@ export function readyChecklist(
     const klaviyo = klaviyoMissing()
     items.push({
       id: 'list',
-      label: klaviyo.label,
-      value: input.listsAreSample
-        ? klaviyo.detail
-        : (input.listsError ?? 'Your Klaviyo lists could not be read'),
       state: 'fix',
-      fix: klaviyo.fix!,
-      // Lists that could not be read just now are no proof it is disconnected.
-      ...(input.listsAreSample ? { need: 'klaviyo' as const } : {})
+      // Lists that could not be read just now are no proof it is
+      // disconnected (KLV-LIVE-001): say what went wrong instead.
+      ...(input.listsAreSample
+        ? {
+            label: klaviyo.label,
+            value: klaviyo.detail,
+            fix: klaviyo.fix!,
+            need: 'klaviyo' as const
+          }
+        : {
+            label: 'Klaviyo lists',
+            value: input.listsError ?? 'Your Klaviyo lists could not be read',
+            fix: { ...klaviyo.fix!, label: 'Check Klaviyo' }
+          })
     })
   } else if (fill.createList)
     items.push({
