@@ -55,9 +55,8 @@ test('ONB-203 a new owner sees what is left, opens a line and checks again', asy
   await fits(page)
 
   await page.getByRole('button', { name: 'Check now', exact: true }).click()
-  await expect(page.getByText('Checked just now', { exact: true })).toBeVisible(
-    { timeout: 30_000 }
-  )
+  // Every need was read, and the store line still waits for the owner.
+  await expect(page.getByText(/^Checked\. \d+ needs? you\.$/)).toBeVisible()
   // Nothing that never worked is called stopped on Home.
   await page.goto('/home')
   await expect(region(page, 'Campaign results')).toBeVisible()
