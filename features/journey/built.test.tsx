@@ -475,6 +475,23 @@ describe('the Build click', () => {
     )
     expect((await click({ kind: 'welcome', request }))?.error).toBeTruthy()
   })
+  it('builds no reminder that would not stop for people who buy (FLOW-110)', async () => {
+    const store = db()
+    mocks.db.mockResolvedValue(store)
+    const view = await ready()
+    mocks.journey.mockResolvedValue({
+      ...view,
+      journey: {
+        ...view.journey,
+        signals: [{ key: 'order', state: 'missing', last: null }]
+      }
+    })
+    expect((await click()).error).toContain('does not send orders to Klaviyo')
+    expect(store.rpc).not.toHaveBeenCalledWith(
+      'begin_journey_flow',
+      expect.anything()
+    )
+  })
   it('opens the flow that is already being built, without making another', async () => {
     const store = db([row()])
     mocks.db.mockResolvedValue(store)
