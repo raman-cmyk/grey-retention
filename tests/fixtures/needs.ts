@@ -18,7 +18,6 @@ export const readyFacts: NeedFacts = {
   voice: { ready: true, source: 'From your past emails', reading: false },
   customers: { ready: true, source: 'From reviews', reading: false },
   angles: { available: true, approved: 3, waiting: 0 },
-  claims: { proven: 2 },
   rivals: { following: 3 },
   storeLine: {
     installed: true,
