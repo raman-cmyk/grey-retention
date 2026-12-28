@@ -85,7 +85,7 @@ Use `/new-migration <domain> <short_name>` to get the next number. **D24:** choo
 
 ## Claude Code setup in this repo
 
-- **Slash commands** (`.claude/commands/`): `/start-task <ID>` picks up a ledger task and plans it · `/verify [quick|full]` runs the right gates · `/new-migration <domain> <name>` creates a correctly numbered migration · `/handoff <ID>` updates the ledger · `/explain-for-owner <thing>` writes a plain-English summary for Raman.
+- **Slash commands** (`.claude/commands/`): `/start-task <ID>` picks up a ledger task and plans it · `/verify [quick|full]` runs the right gates · `/new-migration <domain> <name>` creates a correctly numbered migration · `/handoff <ID>` writes the task's handoff file · `/explain-for-owner <thing>` writes a plain-English summary for Raman.
 - **Subagents** (`.claude/agents/`): `code-reviewer` (run before every PR), `rls-migration-reviewer` (any change under `supabase/`), `klaviyo-integration` (provider adapters, sync jobs, webhooks).
 - **Hooks**: edited files are auto-formatted with Prettier; edits to committed migrations, generated types, `.env*` and `.audit/` are blocked.
 - **Session env** forces `ADAPTER_MODE=fake`, `AI_DEFAULT_PROVIDER=fake`, `KLAVIYO_MODE=fake`, `KLAVIYO_DRAFT_PUSH=off`, `SHOPIFY_MODE=off` and `EMAIL_BUILD_AGENTS=off`, so anything Claude starts stays on fake providers, never reads or writes a real Klaviyo account or Shopify store and never runs the email agents on paid AI, even if `.env.local` says otherwise.
@@ -99,8 +99,9 @@ Use `/new-migration <domain> <short_name>` to get the next number. **D24:** choo
 - The repo is public: never commit secrets, client names or customer data.
 - Migrations merged to `main` are applied to production automatically by the Supabase GitHub integration. Numbers must sort after the newest on `main`.
 - Merging to `main` deploys the live app (Vercel). Labels and milestones come from `.github/project/roadmap.json` via the Project sync workflow; do not edit them by hand.
+- **One notes file per task (CI-007).** Write your status, owned paths, migrations, contract changes and handoff in `docs/handoffs/<TASK-ID>.md`, never in `docs/BUILD_LEDGER.md`: when every task edited that one file, every merge put the other pull requests in conflict. The ledger stays as history to read. This wins over any older instruction to add a ledger row or entry.
 - **Merge one at a time (CI-007).** When your checks are green, merge your own PR, then the next one goes. Do not merge `main` into a waiting PR just because `main` moved: every update restarts all its checks. Update it only when GitHub shows a conflict, or when your migration number no longer sorts after the newest on `main`. Never merge on a red or running check, and look at the CI run on `main` after merging: if it is red, fix that before anything else is merged.
-- Keep PRs to one task ID. Update the task's row in `docs/BUILD_LEDGER.md` and append a handoff entry before asking for review (`/handoff`).
+- Keep PRs to one task ID. Finish `docs/handoffs/<TASK-ID>.md` before asking for review (`/handoff`).
 
 ## Working with the owner
 

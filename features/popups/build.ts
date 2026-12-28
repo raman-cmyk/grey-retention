@@ -8,7 +8,7 @@ import {
   showsSuccessCode,
   type PopupContent
 } from './content'
-import { groupContent } from './groups'
+import { greetedOf, visitorContent } from './visitors'
 import { offerIdOf } from './offer-pick'
 import { popupDocument, popupMarkup, popupStyles } from './render'
 
@@ -162,6 +162,18 @@ export function publishPayload(
 ) {
   const live = buildPopup(template, content, { brandName, mode: 'live' })
   const offer = content.offer
+  // POP-VISIT-301: the same popup and offer, with this visitor's headline.
+  // A style that shows no headline has nothing to change.
+  const versions = Object.fromEntries(
+    greetedOf(content).flatMap((visitor) => {
+      const { markup, styles } = buildPopup(
+        template,
+        visitorContent(content, visitor),
+        { brandName, mode: 'live' }
+      )
+      return markup === live.markup ? [] : [[visitor, { markup, styles }]]
+    })
+  )
   return {
     markup: live.markup,
     styles: live.styles,
@@ -176,7 +188,7 @@ export function publishPayload(
       ? {
           groups: Object.fromEntries(
             content.groups.map((g) => {
-              const own = groupContent(content, g)
+              const own = visitorContent(content, g.group)
               const version = buildPopup(template, own, {
                 brandName,
                 mode: 'live'
@@ -196,6 +208,7 @@ export function publishPayload(
           )
         }
       : {}),
+    ...(Object.keys(versions).length ? { versions } : {}),
     list: content.list,
     sms: { enabled: content.sms.enabled },
     success: { showCode: showsSuccessCode(content) },
