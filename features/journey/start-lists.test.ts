@@ -79,6 +79,11 @@ describe('the lists that can start a flow (FLOW-109)', () => {
     expect(read!.preferred).toBe('LstVip')
   })
 
+  it('asks for the list a half-finished save started with, by its id', async () => {
+    await read({ save: { state: 'paused', list: 'LstVip' } })
+    expect(mocks.read).toHaveBeenCalledWith({}, 'LstVip')
+  })
+
   it('never calls the first one the only one when there are more', async () => {
     mocks.read.mockResolvedValue({ lists: [news], sample: false, more: true })
     expect(await read()).toMatchObject({ preferred: null, more: true })

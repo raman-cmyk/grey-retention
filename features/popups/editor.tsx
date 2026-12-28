@@ -470,7 +470,9 @@ function PopupDraftEditor({ view }: { view: PopupEditorView }) {
     [offerLabel(content.offer), offerCode(content.offer)]
       .filter(Boolean)
       .join(' · ') || 'No offer'
-  const listWords = content.list?.name || 'GROS picks your main list'
+  const listWords =
+    content.list?.name ||
+    (view.listsPartial ? 'Choose a list' : 'GROS picks your main list')
   const unpublished =
     live &&
     popup.publishedRevision != null &&

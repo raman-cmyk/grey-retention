@@ -95,6 +95,11 @@ const vase: BrandInputs = {
 }
 
 describe('generating a brand popup from stored brand data', () => {
+  it('picks no list for the owner when not every list was read', () => {
+    const made = generateContent(template, { ...fieldCo, listsPartial: true })
+    expect(made.content.list).toBeNull()
+  })
+
   const a = generateContent(template, fieldCo)
   const b = generateContent(template, vase)
 
