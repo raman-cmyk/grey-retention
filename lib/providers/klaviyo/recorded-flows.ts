@@ -1,5 +1,5 @@
 import type { KlaviyoResponse, KlaviyoTransport } from './client'
-import { flowsPath } from './history'
+import { flowReportPath, flowsPath } from './history'
 import { metricsPath } from './catalog'
 
 /**
@@ -190,10 +190,67 @@ const flows: Record<string, SampleFlow> = {
 const design = (subject: string) =>
   `<html><body style="margin:0;background:#ffffff;font-family:Arial,sans-serif;color:#1c1c1c"><div style="max-width:600px;margin:0 auto;padding:40px 32px;text-align:center"><p style="font-size:18px;font-weight:bold;margin:0 0 28px">Sample store</p><div style="height:260px;background:#e8dac0;border-radius:8px"></div><h1 style="font-size:28px;line-height:1.2;margin:28px 0 12px">${subject}</h1><p style="font-size:16px;line-height:1.5;margin:0 0 24px">We picked this out for you.</p><p style="display:inline-block;background:#1c1c1c;color:#ffffff;padding:14px 28px;margin:0">Take a look</p></div></body></html>`
 
+/** The sample store's results over 30 days: sent, clicked and sales. */
+const results: [
+  flow: string,
+  message: string,
+  channel: string,
+  sent: number,
+  clicked: number,
+  sales: number
+][] = [
+  ['FlwWel', 'W1', 'email', 840, 118, 3120],
+  ['FlwChk', 'C2', 'sms', 210, 46, 1480],
+  ['FlwChk', 'C4', 'email', 264, 31, 2265.5],
+  ['FlwChk', 'C6', 'email', 201, 12, 640],
+  ['FlwPost', 'P1', 'email', 510, 61, 905],
+  ['FlwPost', 'P4', 'email', 190, 34, 0],
+  ['FlwPost', 'P9', 'email', 302, 29, 410]
+]
+/** Klaviyo's answer for the range asked; any other question finds nothing. */
+function report(body: string | undefined) {
+  const asked = JSON.parse(body ?? '{}') as {
+    data?: {
+      attributes?: {
+        timeframe?: { key?: string }
+        conversion_metric_id?: string
+      }
+    }
+  }
+  const { timeframe, conversion_metric_id } = asked.data?.attributes ?? {}
+  const days = Number(/^last_(7|30|90)_days$/.exec(timeframe?.key ?? '')?.[1])
+  const known = days > 0 && conversion_metric_id === 'MtrOrd'
+  const of = (n: number) => Math.round((n * days) / 30)
+  return {
+    data: {
+      type: 'flow-values-report',
+      attributes: {
+        results: known
+          ? results.map(([flow, message, channel, sent, clicked, sales]) => ({
+              groupings: {
+                flow_id: flow,
+                flow_message_id: message,
+                send_channel: channel
+              },
+              statistics: {
+                recipients: of(sent),
+                delivered: of(sent),
+                clicks_unique: of(clicked),
+                conversion_value: of(sales)
+              }
+            }))
+          : []
+      }
+    }
+  }
+}
+
 export function recordedFlowsTransport(now: () => Date): KlaviyoTransport {
-  return async ({ method, url }) => {
-    if (method !== 'GET') return notFound
+  return async ({ method, url, body }) => {
     const u = new URL(url)
+    if (method === 'POST' && u.pathname === flowReportPath)
+      return json(200, report(body))
+    if (method !== 'GET') return notFound
     const path = decodeURIComponent(u.pathname + u.search)
     if (path === flowsPath)
       return json(200, {

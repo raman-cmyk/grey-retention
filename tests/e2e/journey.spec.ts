@@ -64,6 +64,19 @@ test('FLOW-101 Flows asks for Klaviyo, then shows the journey and both sides of 
   ).toBe(false)
 
   await page.getByRole('link', { name: 'Back', exact: true }).click()
+  // FLOW-106: the live flows and their numbers, for the days asked.
+  await page.getByRole('link', { name: 'Live flows', exact: true }).click()
+  await expect(page.getByText('$8,821')).toBeVisible()
+  await page.getByRole('link', { name: '90 days', exact: true }).click()
+  await expect(page).toHaveURL(/days=90/)
+  await expect(
+    page.getByText('Sales from live flows, last 90 days')
+  ).toBeVisible()
+  await expect(page.getByText('$8,821')).toHaveCount(0)
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)
+  ).toBe(false)
+
   await page.getByRole('link', { name: 'Setup', exact: true }).click()
   await expect(
     page.getByRole('heading', { name: '4 signals are missing' })

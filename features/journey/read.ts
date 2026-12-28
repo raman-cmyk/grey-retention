@@ -11,6 +11,7 @@ import {
   klaviyoClient,
   type KlaviyoClient
 } from '@/lib/providers/klaviyo/client'
+import { metricSourceRank } from '@/lib/providers/klaviyo/catalog'
 import {
   isFlowId,
   readFlowDefinition,
@@ -24,10 +25,15 @@ import {
   readMessageBodies,
   type Flow
 } from '@/lib/providers/klaviyo/history'
+import {
+  readFlowTotals,
+  type FlowRange
+} from '@/lib/providers/klaviyo/flow-totals'
 import { recordedFlowsTransport } from '@/lib/providers/klaviyo/recorded-flows'
 import type { Database } from '@/lib/supabase/database.types'
 import { createClient } from '@/lib/supabase/server'
 import { journeyMap, signalOf, type JourneyMap } from './map'
+import { liveFlows, type LiveFlows } from './live'
 import type { Message } from './sequence'
 
 /**
@@ -47,6 +53,8 @@ type Opened = {
   sample: boolean
   /** Changes when the store connects again, maybe to another account. */
   since: string
+  /** The Klaviyo account's; null when it is not known. */
+  currency: string | null
 }
 
 const memoryMs = 10 * 60_000
@@ -88,6 +96,7 @@ const sampleClient = (): Opened => ({
   state: 'open',
   sample: true,
   since: '',
+  currency: 'USD',
   // Not a key: the recorded answers never look at it.
   client: klaviyoClient(`pk_${'0'.repeat(34)}`, {
     transport: recordedFlowsTransport(() => new Date())
@@ -110,7 +119,7 @@ async function open(
     }
   const { data, error } = await db
     .from('workspace_connections')
-    .select('mode,status,updated_at')
+    .select('mode,status,updated_at,account_currency')
     .eq('tenant_id', context.tenantId)
     .eq('provider', 'klaviyo')
     .maybeSingle()
@@ -137,7 +146,8 @@ async function open(
         state: 'open',
         client: live.client,
         sample: false,
-        since: data.updated_at
+        since: data.updated_at,
+        currency: data.account_currency ?? null
       }
 }
 
@@ -383,6 +393,84 @@ export async function checkJourney(
     if (names?.done !== null) memory.delete(metrics)
   }
   return journeyView(context)
+}
+
+/** The store's own Placed Order; the same choice as the campaign results. */
+const placedOrderOf = (metrics: NamedMetric[]) =>
+  metrics
+    .filter((m) => m.name === 'Placed Order')
+    .sort((a, b) => metricSourceRank(a.from) - metricSourceRank(b.from))[0]
+    ?.id ?? null
+/** Klaviyo allows this question 225 times a day for the whole account. */
+const totalsMs = 30 * 60_000
+export type LiveView =
+  | ReadProblem
+  | {
+      state: 'ready'
+      sample: boolean
+      live: LiveFlows
+      currency: string | null
+      /** What is missing, in plain words. */
+      note: string | null
+    }
+
+/** FLOW-106: the live flows and what they did in the last `range` days. */
+export async function liveView(
+  context: ClientRequestContext,
+  range: FlowRange
+): Promise<LiveView> {
+  const opened = await open(context)
+  if (opened.state !== 'open') return opened
+  const view = await journeyView(context)
+  if (view.state !== 'ready') return view
+  const { journey, sample } = view
+  const ready = (live: LiveFlows, note: string | null = null): LiveView => ({
+    state: 'ready',
+    sample,
+    live,
+    currency: opened.currency,
+    // A live flow may be among those we could not read.
+    note:
+      note ??
+      (journey.complete
+        ? null
+        : 'GROS could not read every flow in Klaviyo, so some may be missing here.')
+  })
+  const bare = liveFlows(journey, null)
+  // No live flow, no question.
+  if (!bare.rows.length) return ready(bare)
+  const store = storeKey(context, opened)
+  const until = Date.now() + 10_000
+  try {
+    const names = await patient(
+      () => remembered(opened.client, store).metrics(() => Date.now() < until),
+      until
+    )
+    const orders = placedOrderOf(names.records)
+    if (!orders)
+      return ready(
+        bare,
+        'Klaviyo gets no orders from your store yet, so there are no sales to show.'
+      )
+    const totals = await remember(
+      `${store}:totals:${range}`,
+      () => patient(() => readFlowTotals(opened.client, orders, range), until),
+      () => totalsMs
+    )
+    return totals.complete
+      ? ready(liveFlows(journey, totals.flows))
+      : ready(bare, 'Klaviyo did not give all the numbers. Try again later.')
+  } catch (error) {
+    const why = problem(error)
+    return why.state === 'reconnect'
+      ? why
+      : ready(
+          bare,
+          why.state === 'unavailable'
+            ? `No numbers right now. ${why.reason}`
+            : null
+        )
+  }
 }
 
 export type FlowView =

@@ -61,7 +61,7 @@
 /* One flow in a list: words, what it sends, the button. */
 .row {
   display: grid;
-  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(110px, auto);
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) 150px;
   align-items: center;
   gap: var(--space-3) var(--space-5);
   min-height: 76px;
@@ -88,6 +88,28 @@
   display: flex;
   align-items: center;
   justify-content: center;
+}
+/* FLOW-106: one live flow with its numbers. */
+.liveRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-5);
+  min-height: 84px;
+  padding: 14px 18px 14px 22px;
+  border-radius: var(--radius-md);
+}
+.liveName {
+  flex: 2 1 260px;
+  min-width: 0;
+}
+.liveNumbers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-5);
+}
+.liveNumbers > div {
+  width: 104px;
 }
 /* FLOW-105: templates and design packs, three cards in a row. */
 .cards {
