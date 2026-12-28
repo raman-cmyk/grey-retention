@@ -66,6 +66,27 @@ describe('the past email angle reader (ANGLE-001)', () => {
     })
   })
 
+  it('asks for each email’s own reason before any angle, one reason each', () => {
+    const { definition } = emailAngleReader.schema
+    expect(Object.keys(definition.properties as object)).toEqual([
+      'reasons',
+      'newAngles',
+      'emails'
+    ])
+    const says = emailAngleReader.instructions as string
+    expect(says).toContain('It holds one reason, never two joined')
+    expect(says).toContain('never a season or the weather')
+    // An answer without them, or with a broken one, still counts.
+    const answer = { newAngles: [], emails: [] }
+    expect(emailReaderOutput.parse(answer)).toEqual(answer)
+    expect(
+      emailReaderOutput.parse({
+        ...answer,
+        reasons: [{ ref: 'E1', reason: 'Four ingredients' }, 'nonsense']
+      }).reasons
+    ).toEqual([{ ref: 'E1', reason: 'Four ingredients' }])
+  })
+
   it('drops an angle that is an offer or a medical claim, never the email', async () => {
     const r = await read({
       newAngles: [

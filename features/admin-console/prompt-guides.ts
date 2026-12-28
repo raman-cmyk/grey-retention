@@ -467,9 +467,9 @@ export const promptGuides: Record<string, PromptGuide> = {
     'Every hour, and when Angles is opened, while a sent email has no angle yet.',
     [
       'Campaign name, subject, preview and words of up to 20 sent emails',
-      'The angles already found for the brand'
+      'The angles already found for the brand that an email or ad uses, or that the owner decided on'
     ],
-    'One angle or none for each email, with its offer and holiday apart. New angles are suggestions the owner approves.',
+    'First each email’s own reason to buy, then one angle or none for each email, with its offer and holiday apart. New angles are suggestions the owner approves.',
     'GROS drops an angle that is a discount, a holiday, low stock or a medical claim, and adds the sales numbers itself.',
     'features/angles/email-reader.ts',
     'features/angles/email-worker.ts',

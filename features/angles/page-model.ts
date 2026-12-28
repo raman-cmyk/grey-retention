@@ -181,17 +181,16 @@ export async function anglesSummary(): Promise<AnglesSummary | null> {
   const context = await requireRequestContext('client')
   const db = await createClient()
   if (!db || process.env.AUTH_MODE === 'demo') return null
-  const { data, error } = await angleDb(db)
-    .from('brand_angles')
-    .select('state')
-    .eq('tenant_id', context.tenantId)
-    .limit(200)
-  if (error) {
-    logger.warn('Angles summary not read', { code: error.code })
+  try {
+    const { angles } = await readAngles(db, context.tenantId)
+    return {
+      approved: angles.filter((a) => a.state === 'approved').length,
+      waiting: angles.filter((a) => a.state === 'suggested').length
+    }
+  } catch (error) {
+    logger.warn('Angles summary not read', {
+      code: String((error as { code?: unknown })?.code ?? 'angles_read_error')
+    })
     return null
-  }
-  return {
-    approved: data.filter((a) => a.state === 'approved').length,
-    waiting: data.filter((a) => a.state === 'suggested').length
   }
 }
