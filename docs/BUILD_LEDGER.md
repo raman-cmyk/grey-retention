@@ -6,6 +6,7 @@
 - ONB-210 to ONB-240 · Not started. New onboarding stages 2 to 4: see "New GROS onboarding" below.
 
 - ANGLE-001 · Claude Code · Review. Pull the brand's angles (the reason to buy) from its sent emails and Meta ads, and let the owner approve them. Owned paths: features/angles, `/brand/angles`, internal angles route, email-angles workflow, `20261229100000`.
+- ANGLE-003 · Claude Code · Review. The past email reader gives each email its own reason to buy: after the first live run it had put most emails under one angle that joined two reasons. Owned paths: `features/angles/email-reader.ts`, `email-worker.ts`, `view.ts`. No migration.
 
 - ADM-EMAIL-CATALOG-010 · Claude Code · Review. Count library emails by source, niche and type, and filter by source (Milled, Really Good Emails, Email Donut, Figma). Owned paths: admin-email-catalog counts, filters, upload source, `20261226170000`.
 
@@ -7453,6 +7454,17 @@ Owner request (21 Dec 2026): "make sure these are continuously flowing to GROS" 
 - Migrations: `20261229100000_brand_angles.sql` (additive).
 - Verification run: see the pull request.
 - Known issues: an email is read once; when its template changed after the send, the current template is what is read. The first pull reads 60 days of emails but results for 30, so an older email has an angle and no sales yet; the proof line says how many have results.
+- Next consumer: ANGLE-002.
+
+### 2026-12-28 — ANGLE-003 — Each past email gets its own angle
+
+- Status: review
+- Branch/worktree: `claude/angle-003-reader`
+- Found on the first live run: the reader made its angles before it looked at the emails one by one, and was told to group them, so ten of twelve emails shared one angle that joined two reasons. A season was also saved as a holiday.
+- `email-angle-reader` is now `email-angles-v2`: it first writes each email's own reason, then groups the same ones; an angle holds one reason; a holiday is a named day. The reasons are only kept in the run log.
+- A suggestion that no email or ad uses any more is not shown, not counted and not given to the reader again. The row stays.
+- Changed contracts: none. Migrations: none.
+- After the deploy: the tags the first version wrote are cleared once in production (only GROS's own angle, offer and holiday tags), so those emails are read again.
 - Next consumer: ANGLE-002.
 
 ### 2026-12-28 — FLOW-102 — Build for Left a cart (design job)

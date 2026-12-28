@@ -107,6 +107,8 @@ describe('one line of proof, from stored numbers only (ANGLE-001)', () => {
         row('library', { ad_source: 'ads_library', ad_count: 9 }),
         manager({ id: 'sold' }),
         row('no', { state: 'rejected' }),
+        // Found once, but no email or ad uses it any more.
+        row('unused'),
         row('yes', { state: 'approved' })
       ],
       [],
