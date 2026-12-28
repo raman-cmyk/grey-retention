@@ -10,6 +10,9 @@ export default defineConfig({
   workers: 1,
   forbidOnly: Boolean(process.env.CI),
   retries: process.env.CI ? 2 : 0,
+  // The whole-test limit. Long journeys open 10 or more pages on the dev server
+  // and ran out of the default 30s on CI, each time on another page (CI-007).
+  timeout: process.env.CI ? 90_000 : 30_000,
   // CI runs every journey one after another on a dev server, and late in
   // the run a server action can take
   // longer than the default 5s. Checks still have to come true; they just
