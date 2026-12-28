@@ -361,7 +361,7 @@ export function readyChecklist(
       label: 'Logo',
       value: 'Your logo does not load',
       state: 'fix',
-      fix: { label: 'Add your logo', href: '/brand/assets' }
+      fix: { label: 'Add your logo', href: '/brand?tab=look' }
     })
   if (input.preflight?.fonts === 'fallback')
     items.push({
@@ -496,7 +496,7 @@ export function preflightStops(p: Preflight): string | null {
   if (p.image === 'broken')
     return 'The popup’s photo does not load. Choose another photo (Change something).'
   if (p.logo === 'broken')
-    return 'Your logo does not load. Add your logo again in Brand assets.'
+    return 'Your logo does not load. Add your logo again in Brand, under Look.'
   if (p.privacy === 'broken')
     return 'Your privacy policy link does not open. Check the link (Change something).'
   return null

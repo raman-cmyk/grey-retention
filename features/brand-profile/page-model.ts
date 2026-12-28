@@ -14,6 +14,8 @@ import { brandProfileData } from './data'
 import { readFreshness, type Freshness } from './freshness'
 import type { Known } from './known'
 import { readKnown } from './known-read'
+import { getServerEnvironment } from '@/lib/env/server'
+import { brandProfileWriter } from './writer'
 import type { Mismatch } from './mismatch'
 import { lastUpdated, profileViews, type SectionView } from './view'
 import { isNonProduct } from '@/features/onboarding/catalog/non-product'
@@ -81,6 +83,14 @@ export type BrandPageView =
        * change; null when it could not be read.
        */
       freshness: Freshness | null
+      /**
+       * UI-BRAND-6: the Brand book's lines the owner corrects right on
+       * Brand; null when there is none yet or it could not be read.
+       */
+      book: BrandBookView | null
+      rewrite: RewriteState | null
+      /** The writer behind Redo with AI is switched on. */
+      canRedo: boolean
       /** The brand's name and website as saved; empty until saved. */
       name: string
       domain: string
@@ -124,6 +134,19 @@ const unavailable = (owner: boolean) =>
       'We could not read your brand just now. Your brand details are safe. Open this page again in a minute.'
   }) as const
 
+/** The newest book with the owner's corrections, and its rewrite. */
+async function editableBook(db: Db, tenantId: string, owner: boolean) {
+  const [book, corrections, rewrite] = await Promise.all([
+    latestBook(db, tenantId),
+    listCorrections(db, tenantId),
+    latestRewrite(db, tenantId)
+  ])
+  return {
+    view: brandBookView(book.row, corrections, { allParts: owner }),
+    rewrite
+  }
+}
+
 /** The Brand page's data for the signed-in member. */
 export async function brandPage(): Promise<BrandPageView> {
   const context = await requireRequestContext('client')
@@ -142,7 +165,7 @@ export async function brandPage(): Promise<BrandPageView> {
       .eq('tenant_id', t)
       .maybeSingle()
   )
-  const [brand, products, offers, profile, events, known, freshness] =
+  const [brand, products, offers, profile, events, known, freshness, book] =
     await Promise.all([
       brandRead,
       readPages((from, to) =>
@@ -173,7 +196,8 @@ export async function brandPage(): Promise<BrandPageView> {
         .order('created_at', { ascending: false })
         .limit(20),
       readKnown(db, t),
-      readFreshness(db, t).catch(() => null)
+      readFreshness(db, t).catch(() => null),
+      editableBook(db, t, owner).catch(() => null)
     ])
   if (brand.error || products.error || offers.error) return unavailable(owner)
   const identity = brand.data
@@ -221,6 +245,10 @@ export async function brandPage(): Promise<BrandPageView> {
         })),
     known,
     freshness,
+    book: book?.view ?? null,
+    rewrite: book?.rewrite ?? null,
+    canRedo:
+      brandProfileWriter(getServerEnvironment().AI_DEFAULT_PROVIDER) !== null,
     name: identity?.brand_name ?? '',
     domain: identity?.domain ?? ''
   }

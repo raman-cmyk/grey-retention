@@ -1,3 +1,4 @@
+import type { OwnerLook } from '@/features/brand-look/choice'
 import type { BrandFooter } from '@/features/brand-footer/render'
 import type { SiteTokens } from '@/features/design-engine/tokens'
 
@@ -148,7 +149,8 @@ function chroma(hex: string) {
  * list scraped from the site: the lightest near-white colour is the
  * background, the darkest the ink, the most colourful readable one the
  * accent (buttons need white or black text on it), and `dark` the darkest
- * other colourful one. Missing roles fall back to calm neutrals.
+ * other colourful one. Missing roles fall back to calm neutrals. The
+ * owner's own main color and font (UI-BRAND-6) come before all of that.
  */
 export function brandFromKit(input: {
   name: string
@@ -157,6 +159,7 @@ export function brandFromKit(input: {
   fonts: readonly string[]
   logo?: string
   logoOnDark?: string
+  own?: OwnerLook | null
 }): BlockBrand {
   const colors = [
     ...new Set(
@@ -175,7 +178,12 @@ export function brandFromKit(input: {
   // colour changes.
   const softInk = (c: string) =>
     contrast(c, nearBlack) >= contrast(c, '#ffffff') ? nearBlack : '#ffffff'
-  const accent = colourful.find((c) => contrast(c, softInk(c)) >= 4.5) ?? ink
+  // A near-white main color cannot carry a button on a light email.
+  const main = safeColor(input.own?.mainColor ?? '', '')
+  const accent =
+    main && luminance(main) < 0.85
+      ? main
+      : (colourful.find((c) => contrast(c, softInk(c)) >= 4.5) ?? ink)
   const dark =
     [...colourful]
       .filter((c) => c !== accent)
@@ -185,7 +193,7 @@ export function brandFromKit(input: {
     site: input.site ?? '',
     logo: input.logo,
     ...(input.logoOnDark ? { logoOnDark: input.logoOnDark } : {}),
-    font: input.fonts[0] ?? '',
+    font: input.own?.font ?? input.fonts[0] ?? '',
     ink,
     background,
     accent,

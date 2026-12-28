@@ -13,6 +13,7 @@ import {
   standingColumns,
   usableNow
 } from '@/features/offers/source'
+import { untyped } from '@/features/popups/data'
 import { brandOfferInventory } from './offers'
 import { photoLibrary } from '@/features/onboarding/photo-library'
 import { emailPhotoUrl } from '@/features/onboarding/site/photos'
@@ -43,6 +44,15 @@ const maxFindings = 500
 const maxCodes = 50
 
 const emptyCutouts: CutoutsView = { images: [], waiting: 0, failed: 0 }
+const emptyKit = {
+  revision: undefined as number | undefined,
+  colors: [] as string[],
+  fonts: [] as string[]
+}
+const emptyFonts = {
+  list: [] as Known['fonts'],
+  choice: null as NonNullable<Known['fontChoice']> | null
+}
 const unique = (list: string[]) => [...new Set(list)]
 const https = (url: string | null | undefined) =>
   url && url.startsWith('https://') ? url : null
@@ -123,41 +133,57 @@ export async function readKnown(db: Db, tenantId: string): Promise<Known> {
     tags
   ] = await Promise.all([
     part('logo', emptyKnown.logo, async () => {
-      const row = await one(
-        db
+      // The generated types do not know the owner's own columns yet.
+      const row = (await one(
+        untyped(db)
           .from('brand_logos')
-          .select('domain,on_light,on_dark')
+          .select('domain,on_light,on_dark,own_light,own_dark')
           .eq('tenant_id', tenantId)
           .maybeSingle()
-      )
+      )) as Record<
+        'domain' | 'on_light' | 'on_dark' | 'own_light' | 'own_dark',
+        string | null
+      > | null
       return row && sameSite(row.domain)
-        ? { onLight: https(row.on_light), onDark: https(row.on_dark) }
+        ? {
+            onLight: https(row.on_light),
+            onDark: https(row.on_dark),
+            ownLight: !!row.own_light,
+            ownDark: !!row.own_dark
+          }
         : emptyKnown.logo
     }),
-    part('colors', { colors: [], fonts: [] as string[] }, async () => {
+    part('colors', emptyKit, async () => {
       const row = await one(
         db
           .from('brand_kits')
-          .select('colors,fonts')
+          .select('colors,fonts,revision')
           .eq('tenant_id', tenantId)
           .maybeSingle()
       )
       return {
+        revision: row?.revision ?? 0,
         colors: unique((row?.colors ?? []).filter((c) => hex.test(c))),
         fonts: unique((row?.fonts ?? []).filter((f) => fontName.test(f)))
       }
     }),
-    part('fonts', [] as Known['fonts'], async () => {
-      const row = await one(
-        db
+    part('fonts', emptyFonts, async () => {
+      const row = (await one(
+        untyped(db)
           .from('brand_fonts')
-          .select('domain,fonts')
+          .select('domain,fonts,own_heading,own_body')
           .eq('tenant_id', tenantId)
           .maybeSingle()
-      )
-      if (!row || !sameSite(row.domain) || !Array.isArray(row.fonts)) return []
+      )) as {
+        domain: string
+        fonts: unknown
+        own_heading: string | null
+        own_body: string | null
+      } | null
+      if (!row || !sameSite(row.domain) || !Array.isArray(row.fonts))
+        return emptyFonts
       const families = new Set<string>()
-      return (row.fonts as unknown as SiteFont[])
+      const list = (row.fonts as unknown as SiteFont[])
         .filter(
           (f) =>
             typeof f?.family === 'string' &&
@@ -165,6 +191,18 @@ export async function readKnown(db: Db, tenantId: string): Promise<Known> {
             families.add(f.family)
         )
         .map((f) => ({ family: f.family, use: fontUse(f.roles ?? []) }))
+      /** His font as the website names it now; null when it is gone. */
+      const chosen = (name: string | null | undefined) =>
+        list.find((f) => f.family.toLowerCase() === name?.toLowerCase())
+          ?.family ?? null
+      return {
+        list,
+        choice: {
+          families: list.map((f) => f.family),
+          heading: chosen(row.own_heading),
+          body: chosen(row.own_body)
+        }
+      }
     }),
     part('products', [], async () =>
       base.status ? listCatalog(db, tenantId, { synthetic: !live }) : []
@@ -294,8 +332,10 @@ export async function readKnown(db: Db, tenantId: string): Promise<Known> {
   return {
     logo,
     colors: kit.colors,
-    fonts: fonts.length
-      ? fonts
+    colorsRevision: kit.revision,
+    fontChoice: fonts.choice,
+    fonts: fonts.list.length
+      ? fonts.list
       : kit.fonts.map((family) => ({ family, use: 'From your brand kit' })),
     catalog: base.status
       ? {

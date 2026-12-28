@@ -1,7 +1,7 @@
 'use client'
 
-import { useActionState } from 'react'
-import { buttonClasses } from '@/components/gros/button'
+import { useActionState, useState } from 'react'
+import { Button, buttonClasses } from '@/components/gros/button'
 import { Field } from '@/components/gros/input'
 import { useHydrated } from '@/components/ui/use-hydrated'
 import { saveBrandFooter } from './actions'
@@ -20,6 +20,26 @@ export function FooterForm({
 }) {
   const [state, action, pending] = useActionState(saveBrandFooter, {})
   const hydrated = useHydrated()
+  // On Brand the footer in use shows; the choices open when he asks.
+  const [open, setOpen] = useState(from === 'setup')
+  const current = choices.find((c) => c.key === chosen) ?? choices[0]
+  if (!open && current)
+    return (
+      <div className="flex w-full flex-col items-start gap-[var(--space-4)]">
+        <div className={styles.current}>
+          <FooterPreview name={current.name} html={current.html} />
+          <p className={styles.name}>{current.name}</p>
+        </div>
+        {owner ? (
+          <Button
+            kind="outline"
+            size="row"
+            label="Change footer"
+            onClick={() => setOpen(true)}
+          />
+        ) : null}
+      </div>
+    )
   return (
     <form
       action={action}
@@ -33,15 +53,7 @@ export function FooterForm({
         <legend className="sr-only">Email footer</legend>
         {choices.map(({ key, name, html }) => (
           <label key={key} className={styles.choice}>
-            <span className={styles.preview} aria-hidden="true">
-              <iframe
-                title={`${name} footer`}
-                sandbox=""
-                srcDoc={html}
-                tabIndex={-1}
-                loading="lazy"
-              />
-            </span>
+            <FooterPreview name={name} html={html} />
             <span className={styles.name}>
               <input
                 type="radio"
@@ -69,8 +81,8 @@ export function FooterForm({
             type="submit"
             disabled={pending || !hydrated}
             className={buttonClasses(
-              from === 'setup' ? 'main' : 'outline',
-              from === 'setup' ? 'focus' : undefined
+              'main',
+              from === 'setup' ? 'focus' : 'row'
             )}
           >
             Use this footer
@@ -88,5 +100,19 @@ export function FooterForm({
         {pending ? '' : (state.error ?? state.message ?? '')}
       </p>
     </form>
+  )
+}
+
+function FooterPreview({ name, html }: { name: string; html: string }) {
+  return (
+    <span className={styles.preview} aria-hidden="true">
+      <iframe
+        title={`${name} footer`}
+        sandbox=""
+        srcDoc={html}
+        tabIndex={-1}
+        loading="lazy"
+      />
+    </span>
   )
 }

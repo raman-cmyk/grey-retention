@@ -2,6 +2,7 @@ import 'server-only'
 import { randomUUID } from 'node:crypto'
 import sharp from 'sharp'
 import { z } from 'zod'
+import { brandLogoBucket, brandLogoFile } from '@/features/brand-look/logo-url'
 import { createImageFetcher } from '@/features/inbox/image-fetch'
 import type { FetchedImage } from '@/lib/providers/image-fetch'
 import { sniffImage } from '@/features/inbox/images'
@@ -104,6 +105,26 @@ export async function normalizeClientImage(bytes: Uint8Array) {
   if (data.length > 3_000_000)
     throw new Error('The resized image still exceeds the hosted asset limit.')
   return { data, contentType }
+}
+
+/** A logo the owner uploaded is served by this app: read its file, never
+ * its address (an address of our own is refused below). */
+export function ownLogoRead(
+  db: Pick<NonNullable<ReturnType<typeof createServiceClient>>, 'storage'>,
+  origin: string,
+  url: string
+): { read?: () => Promise<Uint8Array> } {
+  const file = brandLogoFile(origin, url)
+  if (!file) return {}
+  return {
+    read: async () => {
+      const { data, error } = await db.storage
+        .from(brandLogoBucket)
+        .download(file)
+      if (error || !data) throw new Error('The brand logo could not be loaded.')
+      return new Uint8Array(await data.arrayBuffer())
+    }
+  }
 }
 
 /** Klaviyo and older inboxes do not take WebP, so it is served as JPEG, or
