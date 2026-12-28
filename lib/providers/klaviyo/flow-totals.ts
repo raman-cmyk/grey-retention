@@ -59,7 +59,11 @@ export async function readFlowTotals(
   let whole = complete
   for (const { groupings, statistics } of rows) {
     const id = groupings.flow_id
-    if (!id) continue
+    // Numbers of no flow may belong to one shown here.
+    if (!id) {
+      whole = false
+      continue
+    }
     // A number Klaviyo left out is unknown, never zero.
     if (flowTotalStatistics.some((key) => statistics[key] === undefined))
       whole = false
