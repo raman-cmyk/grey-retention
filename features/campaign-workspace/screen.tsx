@@ -40,6 +40,7 @@ import { DesignFinder } from './design-finder'
 import { StealHandoff, StealSteps } from './steal-flow'
 import { KlaviyoSyncPill } from '@/features/klaviyo-mirror/sync-pill'
 import { CampaignRemovalDialog } from './removal-dialog'
+import { DeletedInKlaviyoNotes } from './deleted-notes'
 import type { CampaignDesign } from './design-model'
 import { findPlaybook } from './playbooks'
 import { SequenceCardFace } from './sequence-card'
@@ -567,6 +568,10 @@ export function CampaignScreen({
                 </button>
               </div>
             </div>
+            <DeletedInKlaviyoNotes
+              notes={data.deletedInKlaviyo}
+              owner={data.owner}
+            />
             {list ? (
               <CampaignList
                 cards={day ? cards : monthCards}

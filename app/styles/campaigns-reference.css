@@ -451,6 +451,24 @@
   border-color: #f0c9c2;
   color: #9b3028;
 }
+.campaign-deleted-notes {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.campaign-deleted-notes li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 8px 8px 8px 20px;
+  border-radius: 999px;
+  background: var(--white);
+  color: var(--ink-soft);
+  font-size: 14px;
+}
 .campaign-delete-dialog {
   box-sizing: border-box;
   width: min(460px, calc(100% - 28px));

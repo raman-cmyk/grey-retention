@@ -2,9 +2,15 @@ import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@/lib/supabase/database.types'
 import { logger } from '@/lib/logger'
-import { KlaviyoError } from '@/lib/providers/klaviyo/client'
+import {
+  KlaviyoError,
+  type KlaviyoClient
+} from '@/lib/providers/klaviyo/client'
 import { findStoreMetrics } from '@/lib/providers/klaviyo/catalog'
-import { readRecentCampaignReport } from '@/lib/providers/klaviyo/history'
+import {
+  readRecentCampaignReport,
+  type MessageStatus
+} from '@/lib/providers/klaviyo/history'
 import type { ResultsSource } from '@/features/results/worker'
 import {
   countChanges,
@@ -60,6 +66,17 @@ export type SyncDeps = {
   now?: () => number
   /** No new Klaviyo request starts after this moment (ms). */
   deadline?: number
+  /**
+   * After the campaigns are saved: settles GROS's own that Klaviyo no
+   * longer has. `listed` is what this pull saw, by message. Its count is
+   * added to the changes.
+   */
+  settle?: (
+    tenantId: string,
+    client: KlaviyoClient,
+    listed: Map<string, MessageStatus>,
+    more: () => boolean
+  ) => Promise<number>
 }
 
 const iso = (ms: number) => new Date(ms).toISOString()
@@ -216,6 +233,24 @@ export async function syncTenant(
       if (gone.error) throw gone.error
       changed += (gone.data ?? []).length
     }
+    if (deps.settle)
+      changed += await deps
+        .settle(
+          tenantId,
+          source.client,
+          new Map(unique.map((r) => [r.message_id, r.status])),
+          more
+        )
+        .catch((error: unknown) => {
+          // The campaigns are saved; the next pull asks again.
+          logger.warn('Klaviyo deletions not checked', {
+            code:
+              error instanceof KlaviyoError
+                ? error.kind
+                : 'deletion_check_error'
+          })
+          return 0
+        })
     let results = false
     if (options.withResults) {
       // The campaigns are saved: a report Klaviyo refuses (its 2-a-minute

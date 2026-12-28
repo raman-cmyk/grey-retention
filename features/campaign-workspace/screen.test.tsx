@@ -78,6 +78,7 @@ const data: CampaignPageData = {
   timezone: 'America/New_York',
   owner: true,
   klaviyoSync: null,
+  deletedInKlaviyo: [],
   error: null,
   holidays: {
     country: 'US',
@@ -201,6 +202,62 @@ describe('Campaigns workspace', () => {
     })
     await vi.waitFor(() =>
       expect(list.queryByText('Collection launch')).not.toBeInTheDocument()
+    )
+  })
+  it('says the campaign was already deleted in Klaviyo when he deletes it here', async () => {
+    const card = { ...data.cards[0]!, removal: { kind: 'build' as const } }
+    mocks.remove.mockResolvedValue({ state: 'removed', gone: true })
+    render(
+      <CampaignScreen
+        data={{ ...data, cards: [card] }}
+        chat={chat}
+        initial={null}
+        initialView="list"
+      />
+    )
+    const list = within(screen.getByRole('region', { name: 'Campaign list' }))
+    fireEvent.click(
+      list.getByRole('button', { name: 'Delete Collection launch' })
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Delete campaign' }))
+    expect(
+      await screen.findByText(/already deleted in Klaviyo/)
+    ).toHaveTextContent(
+      'Collection launch was already deleted in Klaviyo, so it is deleted here too.'
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }))
+    await vi.waitFor(() =>
+      expect(list.queryByText('Collection launch')).not.toBeInTheDocument()
+    )
+    expect(mocks.remove).toHaveBeenLastCalledWith({
+      op: 'seen',
+      id: card.id
+    })
+  })
+  it('says why a campaign left the plan until the owner closes the note', async () => {
+    mocks.remove.mockResolvedValue({ state: 'removed' })
+    render(
+      <CampaignScreen
+        data={{
+          ...data,
+          deletedInKlaviyo: [
+            { id: 'gone', title: 'Balm offer', date: '2026-12-30' }
+          ]
+        }}
+        chat={chat}
+        initial={null}
+      />
+    )
+    const note = screen.getByText(/was deleted in Klaviyo/)
+    expect(note).toHaveTextContent(
+      'Balm offer (Dec 30) was deleted in Klaviyo, so it was deleted here too.'
+    )
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Close the note about Balm offer' })
+    )
+    expect(note).not.toBeInTheDocument()
+    await vi.waitFor(() =>
+      expect(mocks.remove).toHaveBeenCalledWith({ op: 'seen', id: 'gone' })
     )
   })
   it('opens a saved setup from its campaign row without a separate setups section', () => {
