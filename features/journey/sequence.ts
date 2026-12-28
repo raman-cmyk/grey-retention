@@ -106,24 +106,50 @@ export function sequence(
   return rows
 }
 
-/** The least hours until the first message; null when it sends none. */
-export function firstMessageHours(flow: FlowDefinition): number | null {
-  let hours = 0
+/** Paths through one flow GROS follows before it says it is not sure. */
+const maxVisits = 2000
+
+/**
+ * Every path's own first message, as the least hours until it. `unclear`:
+ * the least hours until a step GROS does not know that comes before a first
+ * message, so there may be one more from then on; null: GROS knows them all.
+ */
+export function firstMessages(
+  flow: Pick<FlowDefinition, 'actions' | 'entry'>
+): { hours: number[]; unclear: number | null } {
+  const hours = new Set<number>()
   const seen = new Set<string>()
-  let id = flow.entry
-  for (;;) {
-    const action = flow.actions.get(id ?? '')
-    if (!action || seen.has(action.id)) return null
-    seen.add(action.id)
-    if (action.kind === 'message') return hours
-    if (action.kind === 'wait') hours += action.hours
-    id =
-      action.kind === 'split'
-        ? (action.ways.find((w) => messagesFrom(flow, w.next).length)?.next ??
-          null)
-        : action.next
+  const queue: [string | null, number][] = [[flow.entry, 0]]
+  // A flow with no steps at all, or none GROS can start from.
+  let unclear: number | null = flow.actions.has(flow.entry ?? '') ? null : 0
+  const unsure = (at: number) => {
+    unclear = Math.min(unclear ?? at, at)
   }
+  for (let step = queue.pop(); step; step = queue.pop()) {
+    const [id, at] = step
+    if (id === null) continue
+    const action = flow.actions.get(id)
+    if (!action || seen.size >= maxVisits) {
+      unsure(at)
+      continue
+    }
+    if (seen.has(`${id} ${at}`)) continue
+    seen.add(`${id} ${at}`)
+    if (action.kind === 'message') {
+      hours.add(at)
+      continue
+    }
+    if (action.kind === 'other' && !otherWords[action.type]) unsure(at)
+    if (action.kind === 'split' && !action.ways.length) unsure(at)
+    const next = at + (action.kind === 'wait' ? action.hours : 0)
+    queue.push(...nextOf(action).map((n): [string | null, number] => [n, next]))
+  }
+  return { hours: [...hours].sort((x, y) => x - y), unclear }
 }
+
+/** The least hours until the first message; null when it sends none. */
+export const firstMessageHours = (flow: FlowDefinition): number | null =>
+  firstMessages(flow).hours[0] ?? null
 
 const part = /^[A-Za-z0-9_-]{1,64}$/
 /** `split.way,split.way` from the page's address; anything else is dropped. */

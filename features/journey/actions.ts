@@ -88,6 +88,15 @@ export async function buildFlow(
         error:
           'Your store does not send this signal to Klaviyo yet. Connect it first.'
       }
+    // Before Claude designs anything: Save would refuse it (FLOW-110).
+    if (
+      recipe.stops.includes('order') &&
+      view.journey.signals.find((s) => s.key === 'order')?.state === 'missing'
+    )
+      return {
+        error:
+          'Your store does not send orders to Klaviyo yet, so this flow would not stop for people who buy. Connect your store platform to Klaviyo first.'
+      }
     // The store's own design pack comes first, whatever its niche (PACK-001).
     const choice = await chosenPack(db, context.tenantId)
     if (choice.failed)
