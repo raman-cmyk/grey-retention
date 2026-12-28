@@ -316,7 +316,7 @@ describe('evaluateNeeds', () => {
 
   it('opens the page that fixes it', () => {
     expect(need('claims', { claims: { proven: 0 } }).fix).toEqual({
-      href: '/brand#claims',
+      href: '/brand/about#claims',
       label: 'Add proof'
     })
     const line = (popupId: string | null, installed = false) =>

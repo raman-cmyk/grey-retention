@@ -30,9 +30,7 @@ test('ONB-203 a new owner sees what is left, once, and checks again', async ({
 }) => {
   await newOwner(page, { prefix: 'needs', name: 'Cedar Lane' })
   await page.goto('/brand')
-  // On the same page (UI-BRAND-7): the link only scrolls, never leaves.
-  await page.getByRole('link', { name: 'What GROS needs', exact: true }).click()
-  await expect(page).toHaveURL(/\/brand#needs$/)
+  // On Brand's first page (UI-BRAND-8): nothing to open, no page to leave.
   await expect(
     page.getByRole('heading', { name: /^\d+ of 16 ready$/ })
   ).toBeVisible()
@@ -42,7 +40,7 @@ test('ONB-203 a new owner sees what is left, once, and checks again', async ({
   await page.goto('/brand/needs')
   await expect(page).toHaveURL(/\/brand#needs$/)
   await expect(
-    page.getByRole('navigation', { name: 'Brand sections' })
+    page.getByRole('navigation', { name: 'Brand', exact: true })
   ).toBeVisible()
   // A new workspace has no store line yet, so popups wait for the owner.
   await expect(

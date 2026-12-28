@@ -98,7 +98,7 @@ export function AssetsScreen({
   return (
     <AppPage current="brand" title="Brand assets" assistant={assistant}>
       <div className="flex items-center justify-between gap-3">
-        <ButtonLink href="/brand" label="Back to Brand" kind="quiet" />
+        <ButtonLink href="/brand/photos" label="Back to Photos" kind="quiet" />
         {view.state === 'ready' ? <AddImages /> : null}
       </div>
       {view.state === 'error' ? (

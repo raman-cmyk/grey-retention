@@ -42,7 +42,7 @@ export async function BrandNote({
           ) : null}
         </div>
         <ButtonLink
-          href="/brand#identity"
+          href="/brand/about#identity"
           label="Open the Brand profile"
           kind="outline"
         />
