@@ -311,9 +311,7 @@ describe('LibraryGrid', () => {
     )
     fireEvent.click(screen.getByRole('button', { name: /The night before/ }))
     expect(
-      await screen.findByText(
-        'Preview unavailable. Download the original to view it.'
-      )
+      await screen.findByText('This email could not be shown. Reload the page.')
     )
     expect(screen.getByRole('link', { name: 'Download' }))
   })

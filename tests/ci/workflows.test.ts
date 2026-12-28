@@ -328,8 +328,8 @@ describe('CI workflows', () => {
     const browser = read('browser.yml')
     // A step limit below the job limit turns a slow run into a failure, so
     // the failure-only upload still runs.
-    expect(browser).toMatch(/- run: pnpm test:e2e\n {8}timeout-minutes: 30\n/)
-    expect(browser).toMatch(/\n {4}timeout-minutes: 40\n/)
+    expect(browser).toMatch(/- run: pnpm test:e2e\n {8}timeout-minutes: 40\n/)
+    expect(browser).toMatch(/\n {4}timeout-minutes: 50\n/)
     expect(browser).toContain('if: failure()')
     expect(readFileSync(join(root, 'playwright.config.ts'), 'utf8')).toContain(
       "['html', { open: 'never' }]"

@@ -20,7 +20,7 @@ export type CatalogEntry = {
   source_path?: string
 }
 
-const entryRow = z.object({
+export const entryRow = z.object({
   id: z.uuid(),
   source_key: z.string(),
   title: z.string(),
