@@ -34,7 +34,13 @@ export async function readFlowTotals(
   client: KlaviyoClient,
   placedOrderMetricId: string,
   range: FlowRange
-): Promise<{ flows: Map<string, FlowTotal>; complete: boolean }> {
+): Promise<{
+  flows: Map<string, FlowTotal>
+  /** Flows with a number Klaviyo left out: unknown, never zero. */
+  unknown: Set<string>
+  /** False: an answer is missing that may belong to any flow. */
+  complete: boolean
+}> {
   if (!/^[A-Za-z0-9]{1,64}$/.test(placedOrderMetricId))
     throw new KlaviyoError('invalid_response', { endpoint: flowReportPath })
   const { rows, complete } = reportRows(
@@ -56,6 +62,7 @@ export async function readFlowTotals(
     flowReportPath
   )
   const flows = new Map<string, FlowTotal>()
+  const unknown = new Set<string>()
   let whole = complete
   for (const { groupings, statistics } of rows) {
     const id = groupings.flow_id
@@ -64,9 +71,8 @@ export async function readFlowTotals(
       whole = false
       continue
     }
-    // A number Klaviyo left out is unknown, never zero.
     if (flowTotalStatistics.some((key) => statistics[key] === undefined))
-      whole = false
+      unknown.add(id)
     const was = flows.get(id)
     const add = (key: (typeof flowTotalStatistics)[number], old = 0) =>
       old + (statistics[key] ?? 0)
@@ -77,5 +83,5 @@ export async function readFlowTotals(
       sales: add('conversion_value', was?.sales)
     })
   }
-  return { flows, complete: whole }
+  return { flows, unknown, complete: whole }
 }

@@ -7553,6 +7553,6 @@ Owner request (21 Dec 2026): "make sure these are continuously flowing to GROS" 
 - When numbers cannot be read (rate limit, no orders in Klaviyo, half an answer) the flows still show, without numbers and with the reason; nothing is shown as zero on a guess.
 - Changed contracts: see Global decisions FLOW-106. Migrations: none.
 - Tests: `features/journey/live.test.tsx`; browser test in `tests/e2e/journey.spec.ts`.
-- After review: a live flow whose steps could not be read still shows; "No flow is live yet" appears only when Klaviyo gave its whole list; a number Klaviyo left out is unknown, not zero; a cut event list never reads as "no orders".
+- After review: turning a flow on or off in GROS shows here at once; up to 500 flows are listed; one flow with a missing number no longer hides the numbers of the others (then there is no total); a live flow whose steps could not be read still shows; "No flow is live yet" appears only when Klaviyo gave its whole list; a number Klaviyo left out is unknown, not zero; a cut event list never reads as "no orders".
 - Known issues: never run against a real Klaviyo account. Klaviyo answers two of these questions a minute, so opening all three ranges at once for the first time shows "Try again" on the third.
 - Next consumer: FLOW-107 (change a flow by chat).
