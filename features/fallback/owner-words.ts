@@ -57,6 +57,7 @@ export const teamNames = {
   // Planning the next 15 days.
   'brand-pulse': 'The store check',
   'email-angle-reader': 'Reading your past emails',
+  'email-angle-matcher': 'Reading your past emails',
   'competitor-mapper': 'The competitor check',
   'brief-writer': 'The plan writer',
   'calendar-planner': 'The plan writer',

@@ -50,6 +50,7 @@ export const promptGuides: Record<string, PromptGuide> = {
     [
       'The flow, which email this is, when it is sent and what stops the flow',
       'The design pack the owner chose, when the flow was built with one',
+      'The changes the owner asked for in their own words, open and earlier ones',
       'The stand-in catalog product and the data-gros-cart markers for the parts that change per reader',
       'Everything the reference design playbook already supplies'
     ],
@@ -58,6 +59,7 @@ export const promptGuides: Record<string, PromptGuide> = {
     'features/journey/step.ts',
     'features/journey/recipes.ts',
     'features/journey/packs.ts',
+    'features/journey/changes.ts',
     'features/journey/cart-block.ts',
     'features/client-design/engine.ts'
   ),
@@ -469,15 +471,23 @@ export const promptGuides: Record<string, PromptGuide> = {
   ),
   'email-angle-reader': guide(
     'Every hour, and when Angles is opened, while a sent email has no angle yet.',
-    [
-      'Campaign name, subject, preview and words of up to 20 sent emails',
-      'The angles already found for the brand that an email or ad uses, or that the owner decided on'
-    ],
-    'First each email’s own reason to buy, then one angle or none for each email, with its offer and holiday apart. New angles are suggestions the owner approves.',
+    ['Campaign name, subject, preview and words of up to 20 sent emails'],
+    'First each email’s own reason to buy with the line it rests on, then one angle or none for each email, with its offer and holiday apart. New angles are suggestions the owner approves.',
     'GROS drops an angle that is a discount, a holiday, low stock or a medical claim, and adds the sales numbers itself.',
     'features/angles/email-reader.ts',
     'features/angles/email-worker.ts',
     'features/angles/words.ts'
+  ),
+  'email-angle-matcher': guide(
+    'After past emails are read, when a new angle was found and the brand already has some.',
+    [
+      'The new angles, and what each rests on',
+      'The angles already found for the brand that an email or ad uses, or that the owner decided on'
+    ],
+    'For each new angle, the known angle that is the same reason to buy, or none.',
+    'GROS finds the same words by itself first, and never joins two angles that rest on different things.',
+    'features/angles/email-reader.ts',
+    'features/angles/email-worker.ts'
   ),
   'learn-from-ads': guide(
     'When the owner presses Learn from my ads on Angles.',

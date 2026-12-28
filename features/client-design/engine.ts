@@ -132,8 +132,10 @@ import {
   reuseProductArtwork
 } from './reusable-product-artwork'
 import { grosImageGeneration, grosImageToolPolicy } from './image-tool-policy'
+import { readFlowChanges } from '@/features/journey/changes'
 import { flowStepOf } from '@/features/journey/recipes'
 import {
+  changedByOwner,
   checkFlowStep,
   flowStepBrief,
   flowStepDirection,
@@ -203,6 +205,22 @@ const uncheckedDraft = {
 }
 
 type Campaign = Awaited<ReturnType<typeof campaignAndBrand>>['campaign']
+
+/** FLOW-107: what the owner asked to change in this flow email. */
+async function flowEmailChanges(
+  db: ClientDesignDb,
+  actor: DesignActor,
+  campaign: { id: string; checkpoint: unknown }
+) {
+  if (!flowStepOf(campaign.checkpoint)) return []
+  const changes = await readFlowChanges(db, actor.tenant_id, {
+    job: campaign.id
+  })
+  // Never a design that misses the owner's request without a word.
+  if (!changes)
+    throw new Error('The changes the owner asked for could not be read.')
+  return changes
+}
 
 async function readReferenceVisual(
   db: ClientDesignDb,
@@ -846,13 +864,15 @@ export function clientDesignTools(
       const size = await sharp(previewBytes).metadata()
       if (!size.width || !size.height)
         throw new Error('The rendered email could not be measured.')
-      issues.push(
-        ...checkEmailProportions(
-          { width, height },
-          { width: size.width, height: size.height },
-          job.playbook.creative_adaptation === 1
+      // The owner may have asked for a bigger photo or one more part.
+      if (!changedByOwner(await flowEmailChanges(db, actor, campaign)))
+        issues.push(
+          ...checkEmailProportions(
+            { width, height },
+            { width: size.width, height: size.height },
+            job.playbook.creative_adaptation === 1
+          )
         )
-      )
     }
     if (
       campaignSubjectKey(input.subject) ===
@@ -1006,6 +1026,7 @@ export function clientDesignTools(
           productPhotos,
           socials
         } = context
+        const changes = await flowEmailChanges(db, actor, campaign)
         const assets = await Promise.all([
           readReferenceVisual(
             db,
@@ -1130,7 +1151,9 @@ export function clientDesignTools(
             goal: direction?.goal ?? originalCampaignBrief(setup?.goal),
             brief: originalCampaignBrief(setup?.brief),
             campaign_direction: direction,
-            ...(step ? { flow_step: flowStepBrief(step, products[0]!) } : {}),
+            ...(step
+              ? { flow_step: flowStepBrief(step, products[0]!, changes) }
+              : {}),
             product_count: products.length,
             campaign_context: campaignContext,
             editorial_context: editorialContext,
@@ -1201,7 +1224,8 @@ export function clientDesignTools(
               subject: referenceSubject,
               lead_artwork: keepsLeadArtwork(
                 flowStepOf(campaign.checkpoint),
-                visual
+                visual,
+                changes
               ),
               untrusted: true
             }
@@ -1540,8 +1564,34 @@ export function clientDesignTools(
           .maybeSingle()
         if (result.error)
           throw new Error('The saved draft could not be opened.')
+        // A session that stopped may leave a newer previewed draft: the one
+        // the owner looks at when asking for a change (FLOW-107).
+        const page = await campaignTable(db)
+          .select('checkpoint,draft')
+          .eq('tenant_id', actor.tenant_id)
+          .eq('id', job.campaign_id)
+          .maybeSingle()
+        if (page.error) throw new Error('The saved draft could not be opened.')
+        const shown = flowStepOf(page.data?.checkpoint)
+          ? z
+              .object({
+                subject: z.string(),
+                preview: z.string(),
+                html: z.string()
+              })
+              .safeParse(page.data?.draft).data
+          : undefined
+        const saved = designCandidate
+          .pick({ html: true, subject: true })
+          .safeParse(result.data?.design).data
+        const same =
+          !!shown &&
+          !!saved &&
+          shown.subject === saved.subject &&
+          shown.html === (await addFooter(saved.html))
         return {
           draft: result.data,
+          ...(shown && !same ? { owner_sees: shown } : {}),
           next_version: (result.data?.version ?? 0) + 1
         }
       }
@@ -1624,12 +1674,22 @@ export function clientDesignTools(
             check: 'visual',
             message: 'The reference could not be loaded for comparison.'
           })
+        // Not readable now: the preview is still kept, and submit asks again.
+        const changes = await flowEmailChanges(db, actor, campaign).catch(
+          () => null
+        )
+        const changed = !changes || changedByOwner(changes)
         const preview = await renderPreview(
           input,
           campaign,
           store.brand.name,
           issues,
-          keepsLeadArtwork(flowStepOf(campaign.checkpoint), reference),
+          !!changes &&
+            keepsLeadArtwork(
+              flowStepOf(campaign.checkpoint),
+              reference,
+              changes
+            ),
           true
         )
         await keepDraft(preview?.phone ?? null)
@@ -1637,7 +1697,7 @@ export function clientDesignTools(
           return {
             qa: { passed: false, issues: issues.map(locateDesignIssue) }
           }
-        if (reference && job.playbook?.whole_email_review) {
+        if (reference && job.playbook?.whole_email_review && !changed) {
           const { width, height } = await sharp(reference.bytes).metadata()
           if (!width || !height)
             throw new Error('The reference capture could not be measured.')

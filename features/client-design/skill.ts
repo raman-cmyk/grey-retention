@@ -11,4 +11,4 @@ export const runStealSkill = (jobId: string) =>
 
 /** FLOW-102: the same skill, told that this job is one email of a flow. */
 export const flowClaudeUrl = (jobId: string) =>
-  `https://claude.ai/new?${new URLSearchParams({ q: `${runStealSkill(jobId)} This job is one email of an automated flow: read flow_step in get_job first and follow it.` })}`
+  `https://claude.ai/new?${new URLSearchParams({ q: `${runStealSkill(jobId)} This job is one email of an automated flow: read flow_step in get_job first and follow it, with any changes I asked for in flow_step.changes.` })}`

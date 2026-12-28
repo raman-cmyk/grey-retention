@@ -9,6 +9,7 @@
 - ANGLE-001 · Claude Code · Review. Pull the brand's angles (the reason to buy) from its sent emails and Meta ads, and let the owner approve them. Owned paths: features/angles, `/brand/angles`, internal angles route, email-angles workflow, `20261229100000`.
 - ANGLE-002 · Claude Code · Review. Use the owner's approved angles in planning and design: one per email, about 50/30/20, never twice in a row. Owned paths: features/angles; narrow changes in client-design, strategy, campaign-workspace setups, email-build reference choice and the GROS chat; `20261230190000`.
 - ANGLE-003 · Claude Code · Review. The past email reader gives each email its own reason to buy: after the first live run it had put most emails under one angle that joined two reasons. Owned paths: `features/angles/email-reader.ts`, `email-worker.ts`, `view.ts`. No migration.
+- ANGLE-004 · Claude Code · Review. The past email reader no longer sees the angles found before, because it copied one onto every email; a short second question brings the same reasons together. Owned paths: `features/angles/email-reader.ts`, `email-worker.ts`, `live.ts`. No migration.
 
 - ADM-EMAIL-CATALOG-010 · Claude Code · Review. Count library emails by source, niche and type, and filter by source (Milled, Really Good Emails, Email Donut, Figma). Owned paths: admin-email-catalog counts, filters, upload source, `20261226170000`.
 
@@ -335,6 +336,7 @@ BRAND-OFFERS-001 release verification: CI, Database and Browser passed on `31b6f
 | FLOW-104 | Claude Code | review | Turn on, Turn off and the Smart Sending setting (plan step 4): one typed client method that sets one flow live or draft, refused while another flow on the same event is on, said only once Klaviyo confirms it; the owner's Smart Sending switch in Settings. Behind `JOURNEY_TURN_ON=on` and the Klaviyo write lock; not yet run against a real account.                            |
 | FLOW-105 | Claude Code | review | The flow pages match the approved design: tabs Journey, Templates, Design pack and Setup; the journey arch with its three parts, message marks and Browse templates; twelve templates (Build works for the cart one only); six design packs, one chosen per store and pinned to each flow at Build; Setup with the first missing signal open and Check now                            |
 | FLOW-106 | Claude Code | review | Live flows: the store's live flows with messages sent, clicks and sales over 7, 30 or 90 days, and all of them together. Read only; not yet run against a real account                                                                                                                                                                                                                |
+| FLOW-107 | Claude Code | review | Change a flow email by chat: the owner says what to change, their own Claude makes it, Undo brings the design from before back. Words, photos and look only; no change yet to the time or to a flow that is in Klaviyo. Not yet run by a real Claude                                                                                                                                  |
 
 ## Shopify access
 
@@ -1024,6 +1026,7 @@ AUD-INSIGHTS-001 — review, Claude Code (owner request, 7 Dec 2026: Audiences o
 - UI-BRAND-6 (28 Dec 2026): the owner's own logo, colors and fonts win over what the website reader finds, and a later read never replaces them. `brand_kits.main_color` is the color the owner put first; `brandFromKit` takes an optional `own: { mainColor, font }` (read by `readOwnerLook`) and uses it before the roles it works out itself. A brand without its own choice looks as before. Uploaded logos live in the private bucket `brand-logos` and are served by `/api/brand/logo/<id>`. An edit the owner types himself on a brand that is approved stays approved; an edit by staff still waits for the owner's approval. A new website keeps the owner's logos and drops the choice among the old website's fonts. Offer days typed on Brand are whole days in the store's timezone.
 - FLOW-105: `journey_settings.design_pack` (clean, bold, classic, personal, colorful, photo; null: not chosen) is written only by the owner through `set_journey_design_pack`. `begin_journey_flow` keeps its signature and now also puts `pack` in each email's `journeyFlow` checkpoint, so a flow keeps the look it was built with. The packs live in `features/journey/packs.ts` and reach the owner's Claude as `flow_step.design_pack` in `get_job`; the flow email prompt (`client-claude-flow-email`) is version 2026-12-28.2. The journey map has a seventh stage, Lost: an order flow whose first message comes 180 days or later sits there instead of in Win back.
 - FLOW-106: `readFlowTotals` (`lib/providers/klaviyo/flow-totals.ts`) asks Klaviyo's read-only flow report for one range, emails and texts together. Klaviyo allows that report 2 times a minute and 225 times a day per account, so each range is remembered for 60 minutes per store (in the server's memory, not the database). `metricSourceRank` in `catalog.ts` is the one rule for which Placed Order is the store's own.
+- FLOW-107: `journey_flow_changes` keeps each request and the ready design from before it. `ask_journey_flow_change` opens the email's design job again (a new claim is always needed), `undo_journey_flow_change` puts the earlier design back as the newest version, and a trigger marks open requests done when a design passes. `get_job` returns `flow_step.changes` (`asked`, `earlier`), and `get_saved_design` adds `owner_sees` when the page shows a newer draft. Tenant, flow, job, campaign is the lock order.
 
 - ADM-EMAIL-CATALOG-010: generated column `admin_email_catalog.origin` reads `source_data.origin` (picked at upload), else the collector's file name, else null. `search_admin_email_catalog` takes an optional `from_origin`; the service-only `count_admin_email_catalog` returns totals per niche, type and source under the same filters. Migration `20261226170000`.
 
@@ -7472,6 +7475,20 @@ Owner request (21 Dec 2026): "make sure these are continuously flowing to GROS" 
 - After the deploy: the tags the first version wrote are cleared once in production (only GROS's own angle, offer and holiday tags), so those emails are read again.
 - Next consumer: ANGLE-002.
 
+### 2026-12-28 — ANGLE-004 — The reader cannot copy an angle found before
+
+- Status: review
+- Branch/worktree: `claude/angle-004-match`
+- Found on the second live run: shown the angles found before, the reader gave one of them, word for word, to six of seven emails that were about other things.
+- `email-angle-reader` is now `email-angles-v3`: it sees only the emails, and copies the line each reason rests on (kept in the run log only).
+- New agent `email-angle-matcher` (`angle-match-v1`), in the prompt library: for each new angle it says which known angle is the same reason, or none. It never sees an email. Code finds the same words first and never joins two angles that rest on different things. It is only asked when the brand has angles and a new one was found, and has 5 seconds.
+- When the matcher fails the emails count as not read, under the same rules as a failed read.
+- An email marked to be read again no longer keeps its old angle in the list of known ones.
+- Changed contracts: none. Migrations: none.
+- After the deploy: the emails read by the first two versions are marked once in production to be read again (only `angle_read_at`); no tag is erased, the new read writes over it.
+- Known issues: the wording was not tried on a real AI before the deploy.
+- Next consumer: ANGLE-002.
+
 ### 2026-12-28 — ANGLE-002 — Use approved angles in planning and design
 
 - Status: review
@@ -7573,3 +7590,15 @@ Owner request (21 Dec 2026): "make sure these are continuously flowing to GROS" 
 - After review: turning a flow on or off in GROS shows here at once; up to 500 flows are listed; one flow with a missing number no longer hides the numbers of the others (then there is no total); a live flow whose steps could not be read still shows; "No flow is live yet" appears only when Klaviyo gave its whole list; a number Klaviyo left out is unknown, not zero; a cut event list never reads as "no orders".
 - Known issues: never run against a real Klaviyo account. Klaviyo answers two of these questions a minute, so opening all three ranges at once for the first time shows "Try again" on the third.
 - Next consumer: FLOW-107 (change a flow by chat).
+
+### 2026-12-28 — FLOW-107 — Change a flow email by chat
+
+- Status: review
+- Branch/worktree: `claude/flow-107-change-by-chat-179842031822721` (on top of FLOW-106)
+- Delivered: the "What do you want to change?" panel beside the open email of a flow GROS built. The owner types a change or picks an idea; it waits for their own Claude, which reads it in `get_job` and starts from the saved design. Undo brings the design from before back.
+- Different from the design: GROS does not answer as if the change is made, because the owner's Claude makes it. Clicking a part of the email to talk about it, changing the time by chat and changing a flow that is already in Klaviyo are not built.
+- Changed contracts: see Global decisions FLOW-107. Prompt `client-claude-flow-email` is now `2026-12-28.3`.
+- Migrations: `20261230130000_journey_flow_changes.sql` (renumber at merge if main has moved).
+- Tests: `supabase/tests/journey_flow_changes.test.sql`, `features/journey/changes.test.tsx`, browser test in `tests/e2e/journey.spec.ts`.
+- Known issues: no real Claude has made a change yet.
+- Next consumer: updating a flow that is in Klaviyo; more kinds of flows.

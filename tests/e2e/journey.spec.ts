@@ -255,6 +255,63 @@ test('FLOW-102 the owner builds Left a cart, sees each email, and deletes it', a
     await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)
   ).toBe(false)
 
+  // FLOW-107: the owner asks for a change; their Claude makes it; it can be
+  // undone.
+  const box = page.getByLabel('Tell GROS what to change')
+  await page.getByRole('button', { name: 'Bigger photo' }).click()
+  await expect(box).toHaveValue('Bigger photo')
+  await page.getByRole('button', { name: 'Ask', exact: true }).click()
+  const asked = page.getByRole('list', { name: 'Changes' })
+  await expect(asked.getByText('Bigger photo')).toBeVisible()
+  await expect(asked.getByText('Waiting for your Claude')).toBeVisible()
+  await expect(box).toHaveValue('')
+  await expect(
+    page.getByRole('link', { name: 'Make the change in Claude' })
+  ).toBeVisible()
+  const again = randomUUID()
+  const reclaimed = await service.rpc(
+    'client_design_claim' as never,
+    {
+      ...job,
+      p_lease: again,
+      p_playbook: { version: 'test', text: 'Fixture' }
+    } as never
+  )
+  expect(reclaimed.error).toBeNull()
+  const changed = await service.rpc(
+    'client_design_submit' as never,
+    {
+      ...job,
+      p_lease: again,
+      p_version: 2,
+      p_digest: 'b'.repeat(64),
+      p_design: {},
+      p_qa: { passed: true, issues: [] },
+      p_draft: {
+        subject: 'Your mat, up close',
+        preview: 'Your cart is saved',
+        html: '<main><h1>Up close</h1></main>',
+        links: []
+      },
+      p_phone: `${tenant.id}/${first!.campaign_id}/phone-2.jpg`
+    } as never
+  )
+  expect(changed.error).toBeNull()
+  await page.reload()
+  await expect(
+    asked.getByText('New design saved', { exact: true })
+  ).toBeVisible()
+  await expect(
+    page.getByText('Your mat, up close', { exact: true }).last()
+  ).toBeVisible()
+  await page.getByRole('button', { name: 'Undo: Bigger photo' }).click()
+  await expect(asked.getByText('Taken back')).toBeVisible()
+  await expect(page.getByText('Your mat, up close')).toHaveCount(0)
+  await expect(page.getByText(subject, { exact: true }).last()).toBeVisible()
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)
+  ).toBe(false)
+
   // A flow email is never a campaign.
   await page.goto('/plan?view=list')
   await expect(

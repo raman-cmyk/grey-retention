@@ -18,6 +18,8 @@ import {
   type EmailState
 } from './built'
 import { cartMarker } from './cart-block'
+import { ChangePanel } from './change-panel'
+import type { FlowChange } from './changes'
 import styles from './journey.module.css'
 import { ChannelIcon, FlowStatus, journeyHref } from './parts'
 import { recipes } from './recipes'
@@ -40,6 +42,15 @@ const stateWords: Record<EmailState, string> = {
   waiting: 'Waiting for your Claude',
   designing: 'Claude is designing this',
   stopped: 'Claude stopped',
+  look: 'Needs your look',
+  ready: 'Ready'
+}
+
+/** The same in the narrow list beside the time. */
+const shortState: Record<EmailState, string> = {
+  waiting: 'Waiting',
+  designing: 'Designing',
+  stopped: 'Stopped',
   look: 'Needs your look',
   ready: 'Ready'
 }
@@ -162,7 +173,9 @@ export function BuiltFlowScreen({
   store,
   canSave = false,
   canTurnOn = false,
-  klaviyo
+  klaviyo,
+  changes,
+  request
 }: {
   flow: BuiltFlow
   asked: unknown
@@ -175,6 +188,10 @@ export function BuiltFlowScreen({
   canTurnOn?: boolean
   /** A saved flow as Klaviyo has it now; null when Klaviyo cannot say. */
   klaviyo?: FlowNow | 'gone' | null
+  /** What the owner asked to change (FLOW-107); null: not readable now. */
+  changes: FlowChange[] | null
+  /** A fresh key for this page's Ask click. */
+  request: string
 }) {
   const recipe = recipes[flow.kind]
   const open =
@@ -304,7 +321,7 @@ export function BuiltFlowScreen({
           ) : null}
         </div>
       </section>
-      <div className={styles.flow}>
+      <div className={cn(styles.flow, styles.withChat)}>
         <Card size="small">
           <h2 className="type-page-title">
             {recipe.startWords.replace(/^./, (c) => c.toUpperCase())}
@@ -328,7 +345,9 @@ export function BuiltFlowScreen({
                   <ChannelIcon channel="email" />
                   <span className="min-w-0 flex-1">
                     <span className="type-label flex justify-between gap-2 font-semibold">
-                      {atWords(e.waitHours)}
+                      <span className="whitespace-nowrap">
+                        {atWords(e.waitHours)}
+                      </span>
                       <span
                         className={
                           e.state === 'ready'
@@ -336,7 +355,7 @@ export function BuiltFlowScreen({
                             : 'text-[var(--stone)]'
                         }
                       >
-                        {stateWords[e.state]}
+                        {shortState[e.state]}
                       </span>
                     </span>
                     <span className="type-caption block truncate text-[var(--stone)]">
@@ -360,6 +379,15 @@ export function BuiltFlowScreen({
             store={store}
           />
         </Card>
+        <ChangePanel
+          flow={flow.id}
+          email={open}
+          changes={changes}
+          owner={owner}
+          save={flow.save}
+          gone={gone}
+          request={request}
+        />
       </div>
     </>
   )
