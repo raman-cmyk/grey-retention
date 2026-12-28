@@ -35,6 +35,8 @@
 
 - CAMP-UX-014 · Codex · Review. Route Competitors references through the shared Campaigns Steal workflow.
 
+- CAMP-UX-015 · Claude Code · Review. The window of one campaign shows the real email from Klaviyo and has a new layout. See [the handoff](handoffs/CAMP-UX-015.md).
+
 - CAMP-UX-013 · Codex · In progress. Verify the Campaigns release in Chrome and close gaps against the supplied HTML.
 
 - CAMP-UX-012 · Codex · Review. Align Campaigns with the supplied HTML export and support in-place design revisions with GROS.
