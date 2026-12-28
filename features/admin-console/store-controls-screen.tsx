@@ -193,19 +193,19 @@ export function StoreLimits({
           <>
             <dl className={styles.facts}>
               <div>
-                <dt>AI used</dt>
+                <dt>Free credits used</dt>
                 <dd>{dollars(c.usedMicro)}</dd>
               </div>
               <div>
-                <dt>AI reserved</dt>
+                <dt>On hold for running work</dt>
                 <dd>{dollars(c.reservedMicro)}</dd>
               </div>
               <div>
-                <dt>Cycle allowance</dt>
+                <dt>Free credits</dt>
                 <dd>{dollars(c.allocationMicro)}</dd>
               </div>
               <div>
-                <dt>Daily cap</dt>
+                <dt>A day at most</dt>
                 <dd>{dollars(c.dailyMicro)}</dd>
               </div>
               <div>
@@ -235,14 +235,14 @@ export function StoreLimits({
                     className={styles.formGrid}
                   >
                     <Field
-                      label="Cycle AI allowance, USD"
+                      label="Free credits this cycle, USD"
                       name="allocation"
                       inputMode="decimal"
                       required
                       defaultValue={(c.allocationMicro / 1_000_000).toFixed(2)}
                     />
                     <Field
-                      label="Daily AI cap, USD"
+                      label="Free credits a day at most, USD"
                       name="daily"
                       inputMode="decimal"
                       required

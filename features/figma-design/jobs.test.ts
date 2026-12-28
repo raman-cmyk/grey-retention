@@ -30,13 +30,7 @@ const job = {
 describe('shared native design queue', () => {
   it('keeps the budget-pause message stable when the ordinary consumer polls the queued job', () => {
     const request = {
-      cloneBudgetPause: {
-        ceilingMicro: 3000000,
-        actualMicro: 2000000,
-        heldMicro: 900000,
-        remainingMicro: 100000,
-        requiredMicro: 200000
-      }
+      cloneBudgetPause: { requiredMicro: 200000 }
     }
     expect(figmaOutcome({ ...job, request })).toEqual({
       kind: 'waiting',

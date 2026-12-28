@@ -539,7 +539,7 @@ export async function suggestReferenceCampaignCopy(input: unknown) {
     )
     if (!result.ok && result.code === 'cap_reached')
       throw new Error(
-        'This workspace has reached its AI allowance. You can edit the line directly.'
+        'This design reached its AI limit, or your GROS credits ran out. You can edit the line directly.'
       )
     const suggestion = z
       .strictObject({ text: campaignCopyText })
@@ -625,7 +625,7 @@ export async function suggestReferenceDraftRevision(input: unknown) {
     )
     if (!result.ok && result.code === 'cap_reached')
       throw new Error(
-        'This workspace has reached its AI allowance. You can edit the copy directly.'
+        'This design reached its AI limit, or your GROS credits ran out. You can edit the copy directly.'
       )
     const suggestion = draftRevisionSchema.safeParse(
       result.ok ? result.content : null

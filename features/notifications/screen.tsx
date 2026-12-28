@@ -2,6 +2,7 @@ import {
   CalendarDays,
   ChartColumn,
   CircleAlert,
+  Coins,
   Mail,
   Unplug
 } from 'lucide-react'
@@ -113,7 +114,8 @@ const kindIcons: Record<NoticeKind, typeof Mail> = {
   drafts_ready: Mail,
   results_in: ChartColumn,
   popup_alert: CircleAlert,
-  need_stopped: Unplug
+  need_stopped: Unplug,
+  credits: Coins
 }
 
 function KindThumb({ kind }: { kind: NoticeKind }) {

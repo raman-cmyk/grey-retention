@@ -365,7 +365,7 @@ export async function runGrosTurn(
           }
           await finishError(
             result.code === 'cap_reached'
-              ? 'Your workspace’s AI allowance has been reached. This question is saved; you can continue when the allowance is available.'
+              ? 'There are not enough GROS credits for this right now. Your question is saved. The owner can check Credits in Settings, then send it again.'
               : 'The assistant could not finish this reply just now. Your question is saved. Try again in a new message.'
           )
           return

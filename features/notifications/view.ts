@@ -14,7 +14,9 @@ export const noticeKinds = [
   // POP-AUTO-104: a live popup needs attention.
   'popup_alert',
   // ONB-201: something GROS needs was ready and stopped.
-  'need_stopped'
+  'need_stopped',
+  // GROS-CREDITS-001: credits running out, or added.
+  'credits'
 ] as const
 export type NoticeKind = (typeof noticeKinds)[number]
 

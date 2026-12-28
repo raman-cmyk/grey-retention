@@ -4,10 +4,17 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 vi.mock('./actions', () => ({
   savePlan: vi.fn(),
   setStorePlan: vi.fn(),
-  setStoreBilling: vi.fn()
+  setStoreBilling: vi.fn(),
+  setCreditRate: vi.fn(),
+  adjustCredits: vi.fn()
 }))
 import type { Plans } from './data'
-import { PlansScreen, StorePlanCard, price } from './plans-screen'
+import {
+  PlansScreen,
+  StoreCreditsCard,
+  StorePlanCard,
+  price
+} from './plans-screen'
 
 afterEach(cleanup)
 
@@ -44,10 +51,13 @@ const store = {
   emailsUsed: 4,
   emailsLimit: 30,
   aiUsedMicro: 1_500_000,
-  aiAllocationMicro: 20_000_000
+  aiAllocationMicro: 20_000_000,
+  boughtMicro: 12_000_000,
+  creditEntries: 2
 }
 const plans = (over: Partial<Plans> = {}): Plans => ({
   super: true,
+  credits: { markupPercent: 200, revision: 1, soldMinor: 7000 },
   plans: [
     growth,
     {
@@ -73,7 +83,9 @@ const plans = (over: Partial<Plans> = {}): Plans => ({
 
 describe('plans and billing (ADM-PLANS)', () => {
   it('lists plans, store use, and an ended trial', () => {
-    render(<PlansScreen plans={plans()} editing={null} now={now} />)
+    render(
+      <PlansScreen plans={plans()} editing={null} payments="off" now={now} />
+    )
     const table = screen.getByRole('table', { name: 'Plans' })
     expect(within(table).getAllByText('$149.00')).toHaveLength(2)
     expect(
@@ -88,7 +100,12 @@ describe('plans and billing (ADM-PLANS)', () => {
 
   it('opens the change form for ?edit=, and hides changes from plain admins', () => {
     const { unmount } = render(
-      <PlansScreen plans={plans()} editing={growth.id} now={now} />
+      <PlansScreen
+        plans={plans()}
+        editing={growth.id}
+        payments="off"
+        now={now}
+      />
     )
     const form = screen.getByRole('region', { name: 'Change Growth' })
     expect(within(form).getByLabelText('Name')).toHaveValue('Growth')
@@ -96,7 +113,13 @@ describe('plans and billing (ADM-PLANS)', () => {
       '149.00'
     )
     unmount()
-    render(<PlansScreen plans={plans({ super: false })} editing={growth.id} />)
+    render(
+      <PlansScreen
+        plans={plans({ super: false })}
+        editing={growth.id}
+        payments="off"
+      />
+    )
     expect(screen.queryByText('Create a plan')).toBeNull()
     expect(screen.queryByRole('link', { name: 'Change Growth' })).toBeNull()
   })
@@ -135,5 +158,58 @@ describe('plans and billing (ADM-PLANS)', () => {
   it('writes prices in dollars', () => {
     expect(price(0)).toBe('Free')
     expect(price(4900)).toBe('$49.00')
+  })
+})
+
+describe('GROS credits (GROS-CREDITS-001)', () => {
+  const show = (
+    over: Partial<Plans> = {},
+    payments: Parameters<typeof PlansScreen>[0]['payments'] = 'live'
+  ) =>
+    render(
+      <PlansScreen plans={plans(over)} editing={null} payments={payments} />
+    )
+
+  it('shows the rate, what was bought, and what the free credits cost', () => {
+    show()
+    expect(
+      screen.getByText(/\$1\.00 of real AI uses \$2\.00 of a store/)
+    ).toHaveTextContent('Stores can buy more by card on Stripe.')
+    expect(screen.getByText('$70.00')).toBeInTheDocument()
+    // Two stores with $12.00 each.
+    expect(screen.getByText('$24.00')).toBeInTheDocument()
+    expect(
+      screen.getAllByText('$10.00 of real AI, $2.00 a day at most')
+    ).toHaveLength(2)
+    expect(screen.getAllByText('$12.00 extra left')).toHaveLength(2)
+    expect(
+      screen.getByLabelText('Credits for $1.00 of real AI, US dollars')
+    ).toHaveValue('2.00')
+  })
+
+  it('says how buying is set up, and lets only super admins change credits', () => {
+    for (const [payments, words] of [
+      ['off', /Buying is off until Stripe is set up/],
+      ['test', /Stripe is in test mode/],
+      ['fake', /Sample payments: no card is charged/]
+    ] as const) {
+      show({ super: false }, payments)
+      expect(screen.getByText(words)).toBeInTheDocument()
+      expect(screen.queryByText('Change the rate')).toBeNull()
+      cleanup()
+    }
+    const card = (isSuper: boolean) =>
+      render(
+        <StoreCreditsCard
+          plans={plans({ super: isSuper })}
+          storeId={store.storeId}
+        />
+      )
+    card(false)
+    expect(screen.getByText(/\$12\.00 left/)).toBeInTheDocument()
+    expect(screen.queryByText('Add or remove credits')).toBeNull()
+    cleanup()
+    card(true)
+    expect(screen.getByText('Add or remove credits')).toBeInTheDocument()
   })
 })

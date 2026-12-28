@@ -8,6 +8,7 @@ import { after } from 'next/server'
 import { z } from 'zod'
 import { uploadCopyOn } from '@/features/email-uploads/switch'
 import { requireRequestContext } from '@/features/auth/application/request-context'
+import { creditRefusal } from '@/features/credits/data'
 import type { Database } from '@/lib/supabase/database.types'
 import { createClient } from '@/lib/supabase/server'
 import { createServiceClient } from '@/lib/supabase/service'
@@ -123,6 +124,8 @@ export async function createEmail(
     }
   const db = await createClient()
   if (!db) return { error: 'Creating emails is unavailable right now.' }
+  const credits = await outOfCredits(db, context)
+  if (credits) return { error: credits }
   // Scratch is the command's default: it is left out, so a Scratch click
   // reads the same before and after the migration that added the mode.
   const { data, error } = await db.rpc('create_email_build', {
@@ -226,6 +229,8 @@ export async function createEmailFromInspiration(
   }
   const db = await createClient()
   if (!db) return { error: 'Creating emails is unavailable right now.' }
+  const credits = await outOfCredits(db, context)
+  if (credits) return { error: credits }
   // The command's `reference` is newer than the generated types (UI-USE;
   // BUILD_LEDGER Known issues): named by hand here and in the read below.
   const args: CreateEmailBuildArgs & { reference: string } = {
@@ -313,6 +318,8 @@ export async function createEmailFromUpload(
   }
   const db = await createClient()
   if (!db) return { error: 'Creating emails is unavailable right now.' }
+  const credits = await outOfCredits(db, context)
+  if (credits) return { error: credits }
   const { data, error } = await db.rpc('create_email_build', {
     t: context.tenantId,
     run: parsed.data.run,
@@ -379,6 +386,8 @@ export async function createAllEmails(
   const pick = pickSlots(view.emails)
   const db = await createClient()
   if (!db) return { error: 'Creating emails is unavailable right now.' }
+  const credits = await outOfCredits(db, context)
+  if (credits) return { error: credits }
   const result = await queueAll(pick.create, async (slot) => {
     // Scratch, the command's default, as one click without a choice.
     const { data, error } = await db.rpc('create_email_build', {
@@ -392,10 +401,8 @@ export async function createAllEmails(
     buildSoon(started, ...result.queued.map((q) => q.build))
   revalidatePath('/plan')
   if (result.stopped && !result.queued.length) return { error: result.stopped }
-  const agents = result.queued.length > 0 && emailAgentsReady(process.env)
   const words = createAllWords(view.emails, pick, result, {
-    agents,
-    allowanceUsed: agents && (await allowanceUsed(db, context.tenantId))
+    agents: emailAgentsReady(process.env)
   })
   return result.queued.length || !result.refused.length
     ? { message: words }
@@ -424,24 +431,15 @@ function queueAnswer(
 }
 
 /**
- * The workspace's AI allowance is used up (its active cycle): the agents'
- * calls are refused before anything is sent and each email falls back to
- * code (D16). Owners read their own cycle (RLS). Unknown: not said.
+ * GROS-CREDITS-001: why the store's credits stop a new email, before it is
+ * queued: made without AI it would be a plain one. Only while the AI team
+ * writes them. A build that runs out on the way still finishes, in code.
  */
-async function allowanceUsed(
+async function outOfCredits(
   db: NonNullable<Awaited<ReturnType<typeof createClient>>>,
-  tenantId: string
+  context: Parameters<typeof creditRefusal>[1]
 ) {
-  const { data, error } = await db
-    .from('package_cycles')
-    .select('allocation_micro,used_micro,reserved_micro')
-    .eq('tenant_id', tenantId)
-    .eq('state', 'active')
-    .order('created_at', { ascending: false })
-    .limit(1)
-    .maybeSingle()
-  if (error || !data) return false
-  return data.used_micro + data.reserved_micro >= data.allocation_micro
+  return emailAgentsReady(process.env) ? creditRefusal(db, context) : null
 }
 
 const restoreForm = z.object({

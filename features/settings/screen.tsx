@@ -20,6 +20,7 @@ import {
   saveMaxDiscount
 } from '@/features/offers/actions'
 import { discountCap, marginCap } from '@/features/offers/cap'
+import { CreditsSection, type CreditsView } from '@/features/credits/section'
 import type { ManagedCode, ManagedOffers } from '@/features/offers/source'
 import { formatBrandDate } from '@/lib/brand-time'
 import type { SettingsPart, SettingsView } from './page-model'
@@ -49,9 +50,12 @@ export function SettingsScreen({
   view,
   connection,
   initialSection = 'general',
+  credits,
   assistant = defaultAssistant
 }: {
   view: SettingsView
+  /** GROS-CREDITS-001: the owner and managers only. */
+  credits?: CreditsView
   connection?: string
   initialSection?: SettingsSection
   /** The assistant's name (the white label may rename it). */
@@ -119,6 +123,14 @@ export function SettingsScreen({
         <TeamCard view={view} unread={<Unread view={view} part="team" />} />
       )
     },
+    ...(credits
+      ? [
+          {
+            id: 'credits' as const,
+            content: <CreditsSection {...credits} />
+          }
+        ]
+      : []),
     ...(view.editor
       ? [
           {

@@ -17,7 +17,13 @@ vi.mock('@/lib/env/server', () => ({
 vi.mock('./agents', () => ({ editableAgent: () => null }))
 vi.mock('./tiers', () => ({ tierModels: () => [] }))
 
-import { savePlan, setStoreBilling, setStorePlan } from './actions'
+import {
+  adjustCredits,
+  savePlan,
+  setCreditRate,
+  setStoreBilling,
+  setStorePlan
+} from './actions'
 import { planStop } from '@/features/email-build/plan-stop'
 
 const store = '00000000-0000-4000-8000-000000000102'
@@ -86,12 +92,12 @@ describe('savePlan (ADM-PLANS)', () => {
     )
   })
 
-  it('refuses part cents, a daily cap above the budget, and too many emails', async () => {
+  it('refuses part cents, a daily limit above the free credits, and too many emails', async () => {
     expect(
       (await savePlan({}, form({ ...growth, price: '1.005' }))).error
     ).toBe('Write the price in whole cents.')
     expect((await savePlan({}, form({ ...growth, daily: '30' }))).error).toBe(
-      'The daily AI cap cannot be above the AI budget.'
+      'The daily limit cannot be above the free credits.'
     )
     expect(
       (await savePlan({}, form({ ...growth, emails: '5000' }))).error
@@ -99,7 +105,7 @@ describe('savePlan (ADM-PLANS)', () => {
     expect(rpc).not.toHaveBeenCalled()
   })
 
-  it('refuses a comma, an empty price and an AI budget over $1,000', async () => {
+  it('refuses a comma, an empty price and free credits over $1,000', async () => {
     expect(
       (await savePlan({}, form({ ...growth, price: '49,99' }))).error
     ).toBe('Write the price in dollars with a dot, such as 49.00.')
@@ -108,7 +114,7 @@ describe('savePlan (ADM-PLANS)', () => {
     )
     expect(
       (await savePlan({}, form({ ...growth, budget: '1000.01' }))).error
-    ).toBe('The AI budget is at most $1,000.')
+    ).toBe('The free amount is at most $1,000.')
     expect(rpc).not.toHaveBeenCalled()
   })
 
@@ -219,5 +225,83 @@ describe('the owner hears why a plan stops an email (ADM-PLANS)', () => {
       /plan is cancelled/
     )
     expect(planStop({ code: 'PT409' })).toBeNull()
+  })
+})
+
+describe('GROS credits (GROS-CREDITS-001)', () => {
+  it('saves the rate as a percent of real cost, never below cost', async () => {
+    expect(
+      await setCreditRate({}, form({ rate: '2.50', revision: '3' }))
+    ).toEqual({ message: 'Rate saved. New AI work uses it from now on.' })
+    expect(rpc).toHaveBeenCalledExactlyOnceWith('admin_set_credit_markup', {
+      markup: 250,
+      shown_revision: 3
+    })
+    for (const [rate, words] of [
+      ['0.99', 'below it, GROS loses money'],
+      ['10.01', 'at most $10'],
+      ['2,5', 'with a dot'],
+      ['', 'with a dot']
+    ])
+      expect(
+        (await setCreditRate({}, form({ rate, revision: '3' }))).error
+      ).toContain(words)
+    expect(rpc).toHaveBeenCalledOnce()
+  })
+
+  it('adds or removes a store’s credits with a reason', async () => {
+    const asked = {
+      store,
+      direction: 'add',
+      amount: '$15.50',
+      reason: ' Sorry for the slow week ',
+      entries: '2'
+    }
+    expect(await adjustCredits({}, form(asked))).toEqual({
+      message: 'Credits added.'
+    })
+    expect(rpc).toHaveBeenLastCalledWith('admin_adjust_credits', {
+      store,
+      amount_micro: 15_500_000,
+      reason: 'Sorry for the slow week',
+      shown_entries: 2
+    })
+    await adjustCredits({}, form({ ...asked, direction: 'remove' }))
+    expect(rpc).toHaveBeenLastCalledWith(
+      'admin_adjust_credits',
+      expect.objectContaining({ amount_micro: -15_500_000 })
+    )
+    rpc.mockClear()
+    for (const wrong of [
+      { amount: '0' },
+      { amount: '-5' },
+      { amount: '1000.01' },
+      { reason: ' ' },
+      { direction: '' }
+    ])
+      expect(
+        (await adjustCredits({}, form({ ...asked, ...wrong }))).error
+      ).toBeTruthy()
+    expect(rpc).not.toHaveBeenCalled()
+  })
+
+  it('says why credits did not change', async () => {
+    const asked = {
+      store,
+      direction: 'remove',
+      amount: '5',
+      reason: 'Refund',
+      entries: '0'
+    }
+    for (const [message, words] of [
+      ['Not enough bought credits to remove', 'fewer extra credits'],
+      ['Credits changed elsewhere', 'Reload it']
+    ]) {
+      rpc.mockResolvedValueOnce({
+        data: null,
+        error: { code: 'PT409', message }
+      })
+      expect((await adjustCredits({}, form(asked))).error).toContain(words)
+    }
   })
 })

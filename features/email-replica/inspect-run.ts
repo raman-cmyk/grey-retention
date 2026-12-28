@@ -104,7 +104,7 @@ export async function inspectPhone(
     if (!result.ok)
       return unscored(
         result.code === 'cap_reached'
-          ? 'The design AI allowance was reached before the inspection.'
+          ? 'This design reached its AI limit, or your GROS credits ran out, before the inspection.'
           : 'The design inspector did not answer.'
       )
     const issues = inspectionIssues(result.output).slice(0, 6)
