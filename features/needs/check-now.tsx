@@ -15,9 +15,6 @@ export function CheckNow() {
     return { message: result.message }
   }
   return (
-    // The page is white, so its second action is mist.
-    <div className="[&_button]:bg-[var(--mist)] [&_button]:text-[var(--ink)]">
-      <ActionButton action={check} label="Check now" />
-    </div>
+    <ActionButton action={check} label="Check now" kind="outline" size="row" />
   )
 }

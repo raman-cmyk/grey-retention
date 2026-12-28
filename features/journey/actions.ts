@@ -31,7 +31,7 @@ import {
 import { goneWords } from './words'
 import { signalKeys, signals } from './map'
 import { packKeys, packOf } from './packs'
-import { checkJourney, journeyView } from './read'
+import { checkJourney, forgetFlows, journeyView } from './read'
 import { flowKinds, pickLooks, recipes } from './recipes'
 
 const ownerOnly = 'Only the workspace owner can do this.'
@@ -267,6 +267,7 @@ export async function turnBuiltFlow(
     client: live.client,
     ports: sendingPorts(service, context.tenantId, flow.id, context.userId)
   })
+  forgetFlows(context.tenantId)
   revalidatePath('/journey')
   revalidatePath(`/journey/built/${flow.id}`)
   switch (result.state) {
@@ -470,7 +471,7 @@ export async function checkSignal(
     : { error: 'Klaviyo did not give a clear answer. Try again soon.' }
 }
 
-/** Why a change was refused, in the owner's words (migration 20261230120000). */
+/** Why a change was refused, in the owner's words (migration 20261230130000). */
 const changeRefused = (
   error: { code?: string; details?: string | null },
   otherwise: string

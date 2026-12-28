@@ -38,9 +38,10 @@ vi.mock('@/features/popups/lists', () => ({
   liveKlaviyoClient: async () => world.client
 }))
 
+import { flowsPath } from '@/lib/providers/klaviyo/history'
 import { clickRate, liveFlows, rangeOf } from './live'
 import { LiveScreen } from './live-screen'
-import { forgetJourneys, liveView } from './read'
+import { forgetFlows, forgetJourneys, liveView } from './read'
 
 const owner = (tenantId = 'a') =>
   ({ kind: 'client', tenantId, tenantRole: 'owner' }) as ClientRequestContext
@@ -58,7 +59,11 @@ const store = (
     client: klaviyoClient(`pk_${'0'.repeat(34)}`, {
       maxWaits: 0,
       transport: async (r) => {
-        const answer = await recorded(r)
+        // The recorded store has one page; a later one is its first again.
+        const answer = await recorded({
+          ...r,
+          url: r.url.replace(/&page(\[|%5B)cursor(\]|%5D)=p$/, '')
+        })
         if (r.method === 'POST') {
           asked.push(JSON.parse(r.body!).data.attributes)
           return over.report?.(answer) ?? answer
@@ -200,6 +205,64 @@ describe('live flows (FLOW-106)', () => {
     expect(view.retry).toBe(false)
   })
 
+  it('shows a flow GROS just turned on or off at once', async () => {
+    expect((await shown()).live.rows).toHaveLength(3)
+    store({
+      all: (answer) => ({
+        ...answer,
+        body: answer.body.replaceAll('"live"', '"draft"')
+      })
+    })
+    // Remembered, also for another store's change.
+    forgetFlows('b')
+    expect((await shown()).live.rows).toHaveLength(3)
+    forgetFlows('a')
+    expect((await shown()).live.rows).toHaveLength(0)
+  })
+
+  it('reads the whole list of a store with many flows', async () => {
+    let pages = 0
+    store({
+      all: (answer, url) => {
+        if (!/\/api\/flows\/?\?/.test(url)) return answer
+        pages++
+        if (pages === 4) return answer
+        return {
+          ...answer,
+          body: JSON.stringify({
+            ...JSON.parse(answer.body),
+            data: [],
+            links: { next: `https://a.klaviyo.com${flowsPath}&page[cursor]=p` }
+          })
+        }
+      }
+    })
+    const { live, notes } = await shown()
+    expect(pages).toBe(4)
+    expect(live.rows).toHaveLength(3)
+    expect(notes).toEqual([])
+  })
+
+  it('keeps the numbers of the other flows when one has a hole', () => {
+    const flow = (id: string) => ({
+      id,
+      name: id,
+      status: 'live' as const,
+      channels: []
+    })
+    const one = { sent: 9, delivered: 9, clicked: 1, sales: 5 }
+    const { rows, total } = liveFlows(
+      { stages: [], other: [flow('x'), flow('y')] },
+      new Map([
+        ['x', one],
+        ['y', { ...one, sales: 0 }]
+      ]),
+      new Set(['y'])
+    )
+    expect(rows.map((r) => r.total)).toEqual([one, null])
+    expect(total).toBeNull()
+  })
+
   it('does not call a number Klaviyo left out zero', async () => {
     store({
       report: (answer) => ({
@@ -210,7 +273,10 @@ describe('live flows (FLOW-106)', () => {
         )
       })
     })
-    expect((await shown()).live.total).toBeNull()
+    const { live, notes } = await shown()
+    expect(live.total).toBeNull()
+    expect(live.rows.filter((r) => r.total === null)).toHaveLength(1)
+    expect(notes[0]).toContain('did not give every number')
   })
 
   it('does not call an answer whole when it has numbers of no flow', async () => {

@@ -91,6 +91,23 @@ describe('brandFromKit (roles from an unordered scraped list)', () => {
     })
   })
 
+  it('puts the owner’s own main color and font first', () => {
+    const kit = {
+      name: 'Kit',
+      fonts: ['Inter'],
+      colors: ['#1d4ed8', '#ff0000', '#ffffff']
+    }
+    const own = (mainColor: string | null, font: string | null = null) =>
+      brandFromKit({ ...kit, own: { mainColor, font } })
+    expect(own('#1d4ed8', 'Lora')).toMatchObject({
+      accent: '#1d4ed8',
+      font: 'Lora'
+    })
+    expect(own('#ff0000')).toMatchObject({ accent: '#ff0000', font: 'Inter' })
+    // White cannot carry a button on a light email.
+    expect(own('#ffffff').accent).toBe(brandFromKit(kit).accent)
+  })
+
   it('falls back calmly when the kit is thin', () => {
     expect(
       brandFromKit({ name: '', colors: ['nope'], fonts: [] })

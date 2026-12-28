@@ -13,12 +13,12 @@ While locked, the app sends Klaviyo only two kinds of requests:
 1. A `GET` (a read) to `https://a.klaviyo.com`, including the next page of a list Klaviyo itself links to.
 2. A `POST` of one of these read-only report questions, at exactly this address:
 
-| Address                        | What it reads                       | Used by                                                                                    |
-| ------------------------------ | ----------------------------------- | ------------------------------------------------------------------------------------------ |
-| `/api/campaign-values-reports` | A campaign's opens, clicks, orders  | `lib/providers/klaviyo/history.ts` (ONB-103), `lib/providers/klaviyo/results.ts` (LRN-001) |
-| `/api/flow-values-reports`     | A flow's numbers                    | `lib/providers/klaviyo/history.ts` (ONB-103)                                               |
-| `/api/metric-aggregates`       | A metric's counts (link clicks)     | `lib/providers/klaviyo/results.ts` (LRN-001)                                               |
-| `/api/form-values-reports`     | A sign-up form's views and sign-ups | `features/popups/form-stats.ts` (POP-001)                                                  |
+| Address                        | What it reads                       | Used by                                                                                         |
+| ------------------------------ | ----------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `/api/campaign-values-reports` | A campaign's opens, clicks, orders  | `lib/providers/klaviyo/history.ts` (ONB-103), `lib/providers/klaviyo/results.ts` (LRN-001)      |
+| `/api/flow-values-reports`     | A flow's numbers                    | `lib/providers/klaviyo/history.ts` (ONB-103), `lib/providers/klaviyo/flow-totals.ts` (FLOW-106) |
+| `/api/metric-aggregates`       | A metric's counts (link clicks)     | `lib/providers/klaviyo/results.ts` (LRN-001)                                                    |
+| `/api/form-values-reports`     | A sign-up form's views and sign-ups | `features/popups/form-stats.ts` (POP-001)                                                       |
 
 Klaviyo's API (revision 2026-10-15, the one the client speaks) documents each of these as a report query that only reads. The list is exact names, never a prefix or a pattern: a name such as `segment-…` could also cover a change.
 

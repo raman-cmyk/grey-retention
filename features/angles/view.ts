@@ -148,7 +148,10 @@ export function emailProofs(tags: readonly EmailTag[]) {
   return out
 }
 
-/** Approved first, then the best proven; refused ones never. */
+/**
+ * Approved first, then the best proven; refused ones never, nor a suggestion
+ * no email or ad uses any more.
+ */
 export function rankedAngles(
   rows: readonly AngleRow[],
   tags: readonly EmailTag[],
@@ -157,7 +160,8 @@ export function rankedAngles(
   const proofs = emailProofs(tags)
   return rows
     .flatMap((a): Angle[] =>
-      a.state === 'rejected'
+      a.state === 'rejected' ||
+      (a.state === 'suggested' && !a.ad_source && !proofs.has(a.id))
         ? []
         : [
             {
