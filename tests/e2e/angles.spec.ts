@@ -39,8 +39,9 @@ test('ANGLE-001 the owner approves, edits and refuses angles from emails and ads
   await identity.getByRole('button', { name: 'Save brand identity' }).click()
   await expect(identity.getByText(/^Saved\./)).toBeVisible()
 
-  // Two sent emails and what the reader found in them.
-  const sent = ['One', 'Two'].map((n) => ({
+  // Sent emails and what the reader found in them. The third is to be read
+  // again (ANGLE-005): what an earlier read said of it is not offered.
+  const sent = ['One', 'Two', 'Three'].map((n) => ({
     tenant_id: tenant,
     message_id: `Angle${n}`,
     campaign_id: `Campaign${n}`,
@@ -68,9 +69,19 @@ test('ANGLE-001 the owner approves, edits and refuses angles from emails and ads
             id: 'AngleTwo',
             words: 'Made from one block of steel',
             offer: '10%'
-          }
+          },
+          { id: 'AngleThree', words: 'A reason from an earlier read' }
         ]
       })
+    ).error
+  ).toBeNull()
+  expect(
+    (
+      await service
+        .from('klaviyo_campaigns')
+        .update({ angle_read_at: null })
+        .eq('tenant_id', tenant)
+        .eq('message_id', 'AngleThree')
     ).error
   ).toBeNull()
 
@@ -87,6 +98,7 @@ test('ANGLE-001 the owner approves, edits and refuses angles from emails and ads
   await expect(
     list.getByText('1 past email · 620 in sales · it had an offer')
   ).toBeVisible()
+  await expect(page.getByText('A reason from an earlier read')).toHaveCount(0)
 
   // Claude opens with the prompt for this brand.
   const ads = card(page, 'Learn from my ads')
