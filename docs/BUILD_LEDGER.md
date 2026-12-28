@@ -7580,7 +7580,7 @@ Owner request (21 Dec 2026): "make sure these are continuously flowing to GROS" 
 - Delivered: Build now works for three places on the journey. Left checkout: 1 hour and 1 day after someone starts checkout, stops on an order, and the links open the reader's own checkout when the store sends that link. Browsed and left: 2 hours and 2 days after someone views a product, stops on add to cart, checkout or order. Everything after Build (design by the owner's Claude, changes by chat, Save, Turn on) is the same as for Left a cart.
 - Different from the design: the design's "Checkout, text first" needs texts, which GROS cannot make yet. It stays "Not ready yet", and "Checkout, quick reminder" with two emails is new beside it.
 - Changed contracts: see Global decisions FLOW-108. Prompt `client-claude-flow-email` is now `2026-12-28.4`, with its execution guide.
-- Migrations: `20261230130000_journey_more_flows.sql` (renumber at merge if main has moved).
+- Migrations: `20261230140000_journey_more_flows.sql` (renumber at merge if main has moved).
 - Tests: `supabase/tests/journey_more_flows.test.sql`; `save`, `step`, `packs` and `built` tests in `features/journey`; browser test in `tests/e2e/journey.spec.ts`.
 - Known issues: which product fields a real Checkout Started or Viewed Product event carries is read from the store at save time and has not been proved on a real account. A checkout with several products shows the first one. A store without designs of these kinds in the email library is told so and nothing is made.
 - Next consumer: Welcome (starts from a list, no product), then the flows that start with an order.
