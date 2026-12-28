@@ -10,7 +10,12 @@ import {
 import { ownStoreSource } from '@/features/onboarding/store-source'
 import { offersAt } from '@/features/email-build/ports'
 import { SupabaseOfferSource } from '@/features/offers/source'
-import { readKlaviyoHistory } from '@/features/onboarding/history/read'
+import {
+  readKlaviyoHistory,
+  weeklySendLimit
+} from '@/features/onboarding/history/read'
+import { sendParts } from '@/features/onboarding/history/facts'
+import { readMirrorCampaigns } from '@/features/klaviyo-mirror/read'
 import {
   readCampaignMessages,
   readAudiences
@@ -22,7 +27,6 @@ import { editedCampaign } from './campaign-content'
 import { localDateTime } from '@/lib/local-time'
 import { sendInstant, type ReferenceCampaign } from './campaign-contract'
 import { createImageFetcher } from '@/features/inbox/image-fetch'
-import { onboardedStrategyData } from '@/features/onboarding/strategy-data'
 import { emailLinks } from '@/features/release-qa/checks'
 import type { CampaignDb } from './campaign-store'
 import { brandPhotoAssets, storagePath } from './photo-assets'
@@ -263,7 +267,17 @@ export async function schedulePreflight(
   return { ...checked, client }
 }
 
-/** Shared current-audience, occupied-date, blackout and exposure checks. */
+/** Sent campaigns are asked for by when they were made, not sent: one made
+ * this long before the week still counts. Older ones come from the mirror. */
+const sentLeadDays = 30
+const dayMs = 86400000
+
+/**
+ * SEND-CHECK-001: the audience, occupied-date and weekly-limit checks of
+ * every send. Scheduled and recently sent campaigns and the segments are
+ * asked from Klaviyo now. The saved history gives only the store's usual
+ * pace, so one that is days old or was cut short never stops a send.
+ */
 export async function checkSendWindow(
   db: CampaignDb,
   tenant: string,
@@ -277,26 +291,38 @@ export async function checkSendWindow(
   if (!client)
     throw new Error('Reconnect Klaviyo before scheduling this campaign.')
   const day = localDateTime(at, timezone).slice(0, 10)
+  // The seven days that end on the send day.
+  const weekStart = Date.parse(`${day}T00:00:00Z`) - 6 * dayMs
+  const firstDay = new Date(weekStart).toISOString().slice(0, 10)
   const deadline = Date.now() + 25000
-  const [scheduled, audiences, strategy] = await Promise.all([
+  const more = () => Date.now() < deadline
+  const [scheduled, audiences, sent, mirrored, saved] = await Promise.all([
+    readCampaignMessages(client, 'scheduled', null, more),
+    readAudiences(client, 'segment', more),
     readCampaignMessages(
       client,
-      'scheduled',
-      null,
-      () => Date.now() < deadline
+      'sent',
+      new Date(weekStart - sentLeadDays * dayMs),
+      more
     ),
-    readAudiences(client, 'segment', () => Date.now() < deadline),
-    onboardedStrategyData(db).load({ tenantId: tenant, start: day })
+    readMirrorCampaigns(db, tenant, ['sent', 'sending']),
+    readKlaviyoHistory(db, tenant)
   ])
-  if (
-    !scheduled.complete ||
-    scheduled.skipped ||
-    !audiences.complete ||
-    audiences.skipped ||
-    strategy.sample
-  )
+  if (!audiences.complete || audiences.skipped)
     throw new Error(
-      'Current Klaviyo audiences and scheduled campaigns could not be checked completely. Refresh the connection and try again.'
+      'Klaviyo did not give GROS all your segments. Nothing was scheduled. Try again in a minute.'
+    )
+  if (!scheduled.complete || scheduled.skipped)
+    throw new Error(
+      'Klaviyo did not give GROS all your scheduled campaigns. Nothing was scheduled. Try again in a minute.'
+    )
+  if (!sent.complete || sent.skipped)
+    throw new Error(
+      'Klaviyo did not give GROS all your recent campaigns. Nothing was scheduled. Try again in a minute.'
+    )
+  if (!saved?.live)
+    throw new Error(
+      'GROS has not read your past campaigns yet. Open Brand, choose Refresh brand, then try again.'
     )
   const audience = audiences.records.find((a) => a.id === audienceId)
   if (!audience || !safeEngagedName(audience.name))
@@ -314,16 +340,36 @@ export async function checkSendWindow(
     throw new Error(
       'Another campaign already sends on that date. Choose a free day.'
     )
-  if (strategy.plan.blackouts.includes(day))
-    throw new Error('That date is blocked in your campaign rules.')
-  const weekStart = Date.parse(`${day}T00:00:00Z`) - 6 * 86400000
-  if (
-    strategy.plan.existing.filter(
-      (s) => Date.parse(`${s.date}T00:00:00Z`) >= weekStart && s.date <= day
-    ).length >= strategy.plan.sendsPerWeek
-  )
+  // One entry per message: Klaviyo's answer now wins over the mirror's.
+  const sends = new Map<string, string>()
+  const count = (
+    id: string,
+    m: {
+      sendAt: string | null
+      strategy: 'static' | 'local' | 'optimized'
+      channel: string | null
+    }
+  ) => {
+    // An unknown channel counts as an email: never one send too many.
+    if (!m.sendAt || (m.channel !== null && m.channel !== 'email')) return
+    sends.set(id, sendParts(m.sendAt, m.strategy, timezone).date)
+  }
+  for (const r of mirrored)
+    count(r.message_id, {
+      sendAt: r.send_at,
+      strategy: r.strategy,
+      channel: r.channel
+    })
+  for (const m of sent.records) count(m.id, m)
+  for (const m of scheduled.records) if (!m.archived) count(m.id, m)
+  if (ownMessage) sends.delete(ownMessage)
+  const limit = weeklySendLimit(saved.history)
+  const inWeek = [...sends.values()].filter(
+    (date) => date >= firstDay && date <= day
+  ).length
+  if (inWeek >= limit)
     throw new Error(
-      'That week has reached your campaign frequency limit. Choose a later date.'
+      `That week already has ${inWeek} campaigns and your limit is ${limit}. Choose a later date.`
     )
   return client
 }
