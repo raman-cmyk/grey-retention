@@ -1,5 +1,6 @@
 'use client'
 
+import Link from 'next/link'
 import { useEffect, useRef, useState } from 'react'
 import { Check, ImagePlus, X } from 'lucide-react'
 import type { PopupContent } from './content'
@@ -154,7 +155,7 @@ export function ChatPhotoPicker({
             <p className={styles.hint}>
               No brand photos without words on them yet. Photos with text,
               badges or watermarks are left out.{' '}
-              <a href="/brand">Add a photo</a>
+              <Link href="/brand/photos">Add a photo</Link>
             </p>
           ) : null}
           <form
