@@ -246,6 +246,22 @@ describe('the journey flow GROS makes in Klaviyo (FLOW-103)', () => {
       expect(() => who({ subscription })).toThrow('Not a journey flow')
   })
 
+  it('does not trust a test, whose other versions it does not read', async () => {
+    const flow = await readBack((d) => {
+      const definition = JSON.parse(d)
+      const email = definition.actions[1]
+      definition.actions[1] = {
+        id: email.id,
+        type: 'ab-test',
+        links: email.links,
+        data: { status: 'draft', main_action: { ...email, links: {} } }
+      }
+      return JSON.stringify(definition)
+    })
+    expect(flow.actions.get('gros-email-1')).toMatchObject({ kind: 'message' })
+    expect(onlyWhoAgreed(flow)).toBe(false)
+  })
+
   /** The flow as Klaviyo gives it back, read by GROS's own reader. */
   const readBack = (change: (definition: string) => string = (d) => d) => {
     const { definition } = journeyFlowBody(input).data.attributes

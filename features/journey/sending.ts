@@ -354,7 +354,7 @@ export async function setFlowSending(input: {
       // FLOW-113: nor one that writes to people who never signed up.
       if (!onlyWhoAgreed(flowNow))
         return refused(
-          'In Klaviyo this flow also writes to people who did not agree to marketing emails, so GROS did not turn it on. Nothing was changed. Set each of its emails in Klaviyo to people who are subscribed, then turn it on again.'
+          'In Klaviyo, not every email of this flow is only for people who agreed to marketing emails, or one of them is in a test, so GROS did not turn it on. Nothing was changed. Set each of its emails in Klaviyo to people who are subscribed, then turn it on again.'
         )
     }
 

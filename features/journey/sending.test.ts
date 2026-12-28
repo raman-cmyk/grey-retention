@@ -907,7 +907,7 @@ describe('a flow for people who never agreed to marketing (FLOW-113)', () => {
     const a = account({ flows: [{ ...mine(), agreed: false }] })
     expect(await turn(a, record(), 'live')).toMatchObject({
       state: 'refused',
-      note: expect.stringContaining('did not agree to marketing')
+      note: expect.stringContaining('only for people who agreed to marketing')
     })
     expect(a.sent.every((s) => s.method === 'GET')).toBe(true)
     const on = account({

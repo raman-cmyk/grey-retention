@@ -48,6 +48,8 @@ export type FlowAction =
       templateId: string | null
       /** Klaviyo is testing versions of it now: this is the main one. */
       testing: boolean
+      /** Part of a test, running or not: its other versions are not read. */
+      versions?: true
       next: string | null
     }
   | {
@@ -156,6 +158,7 @@ function actionOf(raw: unknown): FlowAction | null {
     return main?.kind === 'message'
       ? {
           ...main,
+          versions: true,
           testing: data.experiment_status === 'live',
           status: text(data.status) ? statusOf(data.status) : main.status,
           next

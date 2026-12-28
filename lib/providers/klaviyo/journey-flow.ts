@@ -191,7 +191,10 @@ export function onlyWhoAgreed(flow: FlowDefinition) {
   return (
     asksWhoAgreed(flow.filters) ||
     (emails.length > 0 &&
-      emails.every((a) => a.kind === 'message' && asksWhoAgreed(a.filters)))
+      emails.every(
+        // Another version of an email in a test may ask nobody (not read).
+        (a) => a.kind === 'message' && !a.versions && asksWhoAgreed(a.filters)
+      ))
   )
 }
 
