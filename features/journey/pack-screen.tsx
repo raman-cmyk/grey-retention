@@ -1,6 +1,6 @@
 import type { CSSProperties } from 'react'
 import { Lock } from 'lucide-react'
-import { ActionButton } from '@/components/gros/action'
+import { ActionAnswers, ActionButton } from '@/components/gros/action'
 import { ButtonLink } from '@/components/gros/button'
 import { cn } from '@/lib/utils'
 import { chooseDesignPack } from './actions'
@@ -37,7 +37,7 @@ export function PackScreen({
           <div>
             <h1 className="type-title">Your style is {chosen.name}</h1>
             <div className="mt-[var(--space-4)] flex flex-wrap items-center gap-[var(--space-2)]">
-              <p className="type-body mr-1.5">GROS learned you like</p>
+              <p className="type-body mr-1.5">Your flow emails get</p>
               {chosen.likes.map((like) => (
                 <span
                   key={like}
@@ -62,38 +62,40 @@ export function PackScreen({
           </p>
         </div>
       )}
-      <ul className={styles.cards}>
-        {packs.map((pack) => {
-          const mine = pack === chosen
-          return (
-            <li key={pack.key} className={styles.pack} data-mine={mine}>
-              <Sample pack={pack} store={store} />
-              <div className="flex items-start justify-between gap-[var(--space-3)] px-1.5 pb-1">
-                <div className="min-w-0">
-                  <h2 className="type-heading">{pack.name}</h2>
-                  <p className="type-caption mt-0.5 text-[var(--stone)]">
-                    {pack.likes.slice(0, 2).join(', ')}
-                  </p>
+      <ActionAnswers first>
+        <ul className={styles.cards}>
+          {packs.map((pack) => {
+            const mine = pack === chosen
+            return (
+              <li key={pack.key} className={styles.pack} data-mine={mine}>
+                <Sample pack={pack} store={store} />
+                <div className="flex items-start justify-between gap-[var(--space-3)] px-1.5 pb-1">
+                  <div className="min-w-0">
+                    <h2 className="type-heading">{pack.name}</h2>
+                    <p className="type-caption mt-0.5 text-[var(--stone)]">
+                      {pack.likes.slice(0, 2).join(', ')}
+                    </p>
+                  </div>
+                  {mine ? (
+                    <p className="type-body-strong flex h-[var(--control-sm)] shrink-0 items-center gap-[var(--space-2)]">
+                      <Lock aria-hidden size={18} strokeWidth={2.2} />
+                      Your pack
+                    </p>
+                  ) : owner && !failed ? (
+                    <ActionButton
+                      action={chooseDesignPack}
+                      label="Choose"
+                      spokenLabel={pack.name}
+                      size="row"
+                      fields={{ pack: pack.key }}
+                    />
+                  ) : null}
                 </div>
-                {mine ? (
-                  <p className="type-body-strong flex h-[var(--control-sm)] shrink-0 items-center gap-[var(--space-2)]">
-                    <Lock aria-hidden size={18} strokeWidth={2.2} />
-                    Your pack
-                  </p>
-                ) : owner && !failed ? (
-                  <ActionButton
-                    action={chooseDesignPack}
-                    label="Choose"
-                    spokenLabel={pack.name}
-                    size="row"
-                    fields={{ pack: pack.key }}
-                  />
-                ) : null}
-              </div>
-            </li>
-          )
-        })}
-      </ul>
+              </li>
+            )
+          })}
+        </ul>
+      </ActionAnswers>
     </>
   )
 }

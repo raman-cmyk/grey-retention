@@ -39,6 +39,11 @@ export type Pack = {
   sample: { title: string; body: string }
   look: PackLook
   guide: string
+  /**
+   * This look has no large picture at the top, so a design is not asked to
+   * keep the reference's one (features/client-design/engine.ts).
+   */
+  smallPictures?: true
 }
 
 export const packs: Pack[] = [
@@ -112,7 +117,7 @@ export const packs: Pack[] = [
   {
     key: 'personal',
     name: 'Personal',
-    likes: ['Plain letters', 'No photos', 'Friendly words'],
+    likes: ['Plain letters', 'Few photos', 'Friendly words'],
     sample: {
       title: 'Hi, glad you are here',
       body: 'Not sure where to start? Tell me what you are looking for and I will help you pick your first order.'
@@ -132,7 +137,8 @@ export const packs: Pack[] = [
       buttonRadius: 6
     },
     guide:
-      'Reads like a letter from one person at the store. White ground, plain left-aligned text at reading size, a small headline and no hero, banner or lifestyle picture. Show only the product picture the flow asks for, small. A quiet, light button. Write in a friendly first person, and never invent a name, a founder story or a fact about the sender.'
+      'Reads like a letter from one person at the store. White ground, plain left-aligned text at reading size, a small headline and no hero, banner or lifestyle picture. Show only the product picture the flow asks for, small. A quiet, light button. Write in a friendly first person, and never invent a name, a founder story or a fact about the sender.',
+    smallPictures: true
   },
   {
     key: 'colorful',

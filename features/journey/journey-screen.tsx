@@ -157,8 +157,8 @@ export function JourneyScreen({
               {!open.slots.length
                 ? open.name
                 : journey.complete
-                  ? `flows live for ${open.name.toLowerCase()}`
-                  : `live found for ${open.name.toLowerCase()}`}
+                  ? `flows live for ${open.people}`
+                  : `live found for ${open.people}`}
             </p>
             <p className="type-body text-[var(--stone)]">{open.who}</p>
           </div>
@@ -212,9 +212,7 @@ function Stage({
     <Card>
       <div className="flex flex-wrap items-center justify-between gap-[var(--space-3)]">
         <h2 className="type-number-md">
-          {stage.slots.length
-            ? `Flows for ${stage.name.toLowerCase()}`
-            : stage.name}
+          {stage.slots.length ? `Flows for ${stage.people}` : stage.name}
         </h2>
         {stage.slots.length ? (
           <ButtonLink
@@ -417,20 +415,20 @@ function EmptySlot({
 }) {
   const missing = slot.state === 'missing'
   const plan = templateFor(slot.key)
-  const channels = plan?.messages.map((m) => m.channel) ?? []
   return (
     <Row
       title={slot.name}
       line={slot.when}
       sends={
         missing ? (
-          <Sends channels={channels} words="No signal yet" />
+          'No signal yet'
         ) : slot.state === 'quiet' ? (
-          <Sends channels={channels} words="No recent signal" />
+          'No recent signal'
         ) : !complete ? (
           'None found'
-        ) : plan ? (
-          <Sends channels={channels} />
+        ) : build ? (
+          // What Build makes. Without Build nothing looks like a flow.
+          <Sends channels={plan?.messages.map((m) => m.channel) ?? []} />
         ) : (
           'No flow yet'
         )
@@ -451,8 +449,13 @@ function EmptySlot({
           spokenLabel={`Build: ${slot.name}`}
           fields={build}
         />
-      ) : plan && !plan.kind ? (
-        <span className="type-caption text-[var(--stone)]">Not ready yet</span>
+      ) : plan ? (
+        <ButtonLink
+          href={`${templatesHref}?kind=${plan.group}` as Route}
+          label="See template"
+          kind="outline"
+          size="row"
+        />
       ) : null}
     </Row>
   )

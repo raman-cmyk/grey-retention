@@ -69,8 +69,15 @@ function AnswerLine({
  * One place for the answers of a card's buttons, after its content. The
  * line is always there (a live region that comes and goes may not be read
  * out); the cursor moves to it when the button that answered has gone.
+ * `first` puts the line above the content, for a list longer than a screen.
  */
-export function ActionAnswers({ children }: { children: ReactNode }) {
+export function ActionAnswers({
+  children,
+  first = false
+}: {
+  children: ReactNode
+  first?: boolean
+}) {
   const id = useId()
   const [answer, say] = useState<Answer>({})
   const line = useRef<HTMLParagraphElement>(null)
@@ -98,7 +105,7 @@ export function ActionAnswers({ children }: { children: ReactNode }) {
   )
   return (
     <Answers value={{ id, answer, say, here }}>
-      {children}
+      {first ? null : children}
       <p
         ref={line}
         id={id}
@@ -106,11 +113,13 @@ export function ActionAnswers({ children }: { children: ReactNode }) {
         aria-live="polite"
         className={cn(
           'type-caption',
+          first && 'empty:hidden',
           answer.error ? 'text-[var(--signal-ink)]' : 'text-[var(--ink)]'
         )}
       >
         {words(answer) ?? ''}
       </p>
+      {first ? children : null}
     </Answers>
   )
 }

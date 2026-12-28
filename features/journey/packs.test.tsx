@@ -26,7 +26,7 @@ import { chosenPack } from './pack-store'
 import { packKeys, packOf, packs } from './packs'
 import { readJourney, type JourneyView } from './read'
 import { flowStepSchema, recipes } from './recipes'
-import { flowStepBrief } from './step'
+import { flowStepBrief, keepsLeadArtwork } from './step'
 import { templateFor, templates } from './templates'
 import { templateNext, TemplatesScreen } from './templates-screen'
 
@@ -82,6 +82,24 @@ describe('design packs (FLOW-105)', () => {
     expect(brief({}).design_pack).toBeNull()
     expect(brief({ pack: null }).design_pack).toBeNull()
     expect(brief({ pack: 'retired' }).design_pack).toBeNull()
+  })
+
+  it('does not ask a small-picture look for the reference’s large one', () => {
+    const step = (pack: string | null) =>
+      flowStepSchema.parse({
+        flow: tenant,
+        kind: 'cart',
+        position: 1,
+        of: 2,
+        waitHours: 1,
+        pack
+      })
+    const reference = { leadArtwork: true }
+    expect(keepsLeadArtwork(step('personal'), reference)).toBe(false)
+    expect(keepsLeadArtwork(step('bold'), reference)).toBe(true)
+    expect(keepsLeadArtwork(step(null), reference)).toBe(true)
+    expect(keepsLeadArtwork(null, reference)).toBe(true)
+    expect(keepsLeadArtwork(step('bold'), { leadArtwork: false })).toBe(false)
   })
 
   it('asks for a choice, then shows it as the owner’s own', () => {
@@ -161,6 +179,7 @@ describe('flow templates (FLOW-105)', () => {
   const context = (view: JourneyView, request: string | null = 'key') => ({
     view,
     flows: [],
+    buildOn: true,
     request
   })
 
@@ -182,8 +201,15 @@ describe('flow templates (FLOW-105)', () => {
     })
     for (const t of templates.filter((x) => !x.kind))
       expect(templateNext(t, context(view)).do).toBe('later')
-    // The switch is off, or the person is not the owner.
-    expect(templateNext(cart, context(view, null)).do).toBe('nothing')
+    // Never an empty card: someone else, the switch off, a read with holes.
+    expect(templateNext(cart, context(view, null))).toEqual({
+      do: 'wait',
+      why: 'The owner can build it'
+    })
+    expect(
+      templateNext(cart, { ...context(view, null), buildOn: false }).do
+    ).toBe('later')
+    expect(templateNext(cart, context({ state: 'reconnect' })).do).toBe('wait')
     expect(
       templateNext(cart, context({ state: 'not_connected' }))
     ).toMatchObject({ label: 'Connect Klaviyo' })
@@ -243,8 +269,22 @@ describe('Check now (FLOW-105)', () => {
     expect((await click('delivered')).error).toContain('Not in Klaviyo yet')
     expect((await click('nonsense')).error).toContain('Reload')
   })
-  it('never calls a failed read missing', async () => {
-    mocks.check.mockResolvedValue({ state: 'unavailable' })
-    expect((await click('cart')).error).toContain('could not be read')
+  it('does not call an event that never came arriving', async () => {
+    const journey = await readJourney(client, now)
+    journey.signals.find((s) => s.key === 'cart')!.state = 'quiet'
+    const say = async (last: string | null) => {
+      journey.signals.find((s) => s.key === 'cart')!.last = last
+      mocks.check.mockResolvedValue({ state: 'ready', sample: false, journey })
+      return (await click('cart')).message
+    }
+    expect(await say(null)).toContain('none has arrived yet')
+    expect(await say('2026-10-01T00:00:00Z')).toContain('last 30 days')
+  })
+  it('never calls a failed read missing, and gives its reason', async () => {
+    const reason = 'Klaviyo asked GROS to slow down. Try again in a minute.'
+    mocks.check.mockResolvedValue({ state: 'unavailable', reason })
+    expect((await click('cart')).error).toBe(reason)
+    mocks.check.mockResolvedValue({ state: 'reconnect' })
+    expect((await click('cart')).error).toContain('Connect it again')
   })
 })

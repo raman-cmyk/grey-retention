@@ -445,15 +445,23 @@ export async function checkSignal(
   const parsed = signalForm.safeParse(Object.fromEntries(form))
   if (!parsed.success) return { error: 'Reload the page and try again.' }
   const view = await checkJourney(context)
+  if (view.state === 'unavailable') return { error: view.reason }
   if (view.state !== 'ready')
-    return { error: 'Klaviyo could not be read just now. Try again soon.' }
+    return {
+      error: 'Klaviyo is not connected any more. Connect it again in Settings.'
+    }
   revalidatePath('/journey/setup')
   const { name } = signals[parsed.data.signal]
-  const state = view.journey.signals.find(
-    (s) => s.key === parsed.data.signal
-  )?.state
-  if (state === 'arriving' || state === 'quiet')
-    return { message: `“${name}” reaches Klaviyo now.` }
+  const found = view.journey.signals.find((s) => s.key === parsed.data.signal)
+  const state = found?.state
+  if (state === 'arriving') return { message: `“${name}” reaches Klaviyo now.` }
+  // Klaviyo knows the event, but none came in the last 30 days.
+  if (state === 'quiet')
+    return {
+      message: found?.last
+        ? `“${name}” is in Klaviyo, but none arrived in the last 30 days.`
+        : `“${name}” is in Klaviyo, but none has arrived yet.`
+    }
   return state === 'missing'
     ? {
         error:

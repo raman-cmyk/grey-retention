@@ -29,7 +29,8 @@ export type TemplateNext =
   | { do: 'build'; request: string }
   | { do: 'open'; label: string; href: Route }
   | { do: 'later' }
-  | { do: 'nothing' }
+  /** GROS can make this one, but not here and now. */
+  | { do: 'wait'; why: string }
 
 /** The one thing an owner can do with a template right now. */
 export function templateNext(
@@ -37,11 +38,14 @@ export function templateNext(
   {
     view,
     flows,
+    buildOn,
     request
   }: {
     view: JourneyView
     flows: BuiltFlow[]
-    /** A fresh key for this page's Build click; null: not offered here. */
+    /** GROS's own switch for building flows. */
+    buildOn: boolean
+    /** A fresh key for the owner's Build click; null for anyone else. */
     request: string | null
   }
 ): TemplateNext {
@@ -50,7 +54,8 @@ export function templateNext(
   if (built) return { do: 'open', label: 'Open', href: builtHref(built.id) }
   if (view.state === 'not_connected')
     return { do: 'open', label: 'Connect Klaviyo', href: connectHref }
-  if (view.state !== 'ready') return { do: 'nothing' }
+  // The page itself says what is wrong and what to do.
+  if (view.state !== 'ready') return { do: 'wait', why: 'Not available' }
   const slot = view.journey.stages
     .flatMap((s) => s.slots)
     .find((s) => s.key === template.slot)
@@ -62,9 +67,11 @@ export function templateNext(
       label: 'Connect',
       href: `${setupHref}?signal=${slot.signal}` as Route
     }
-  return request && view.journey.complete
+  if (!buildOn) return { do: 'later' }
+  if (!request) return { do: 'wait', why: 'The owner can build it' }
+  return view.journey.complete
     ? { do: 'build', request }
-    : { do: 'nothing' }
+    : { do: 'wait', why: 'Some flows could not be read' }
 }
 
 /** FLOW-105: every flow the owner can browse, and Build where GROS can. */
@@ -164,13 +171,11 @@ function Next({
           size="row"
         />
       )
-    case 'later':
+    default:
       return (
         <p className="type-caption flex h-[var(--control-sm)] shrink-0 items-center text-[var(--stone)]">
-          Not ready yet
+          {next.do === 'wait' ? next.why : 'Not ready yet'}
         </p>
       )
-    default:
-      return null
   }
 }

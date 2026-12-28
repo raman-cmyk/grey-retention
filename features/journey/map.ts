@@ -135,6 +135,8 @@ type Stage = {
   name: string
   part: PartKey
   who: string
+  /** Its customers inside a sentence: flows for `people`. */
+  people: string
   slots: Slot[]
 }
 export const stages: Stage[] = [
@@ -143,6 +145,7 @@ export const stages: Stage[] = [
     name: 'Visitors',
     part: 'before',
     who: 'On your site, not on your list',
+    people: 'visitors',
     slots: []
   },
   {
@@ -150,6 +153,7 @@ export const stages: Stage[] = [
     name: 'Signed up',
     part: 'before',
     who: 'On your list, no order yet',
+    people: 'new sign-ups',
     slots: [
       { key: 'welcome', name: 'Welcome', when: 'Joins a list', signal: null }
     ]
@@ -159,6 +163,7 @@ export const stages: Stage[] = [
     name: 'Abandoners',
     part: 'before',
     who: 'Looked, added or almost paid, then left',
+    people: 'abandoners',
     slots: [
       {
         key: 'checkout',
@@ -197,6 +202,7 @@ export const stages: Stage[] = [
     name: 'Buyers',
     part: 'bought',
     who: 'Ordered at least once',
+    people: 'buyers',
     slots: [
       {
         key: 'order',
@@ -229,6 +235,7 @@ export const stages: Stage[] = [
     name: 'Subscribers',
     part: 'bought',
     who: 'Get a box again and again',
+    people: 'subscribers',
     slots: [
       {
         key: 'subStarted',
@@ -261,6 +268,7 @@ export const stages: Stage[] = [
     name: 'Slipping away',
     part: 'leaving',
     who: 'No order for 45 days or more',
+    people: 'customers slipping away',
     slots: [
       {
         key: 'winBack',
@@ -275,6 +283,7 @@ export const stages: Stage[] = [
     name: 'Lost',
     part: 'leaving',
     who: 'No order for 180 days or more',
+    people: 'lost customers',
     slots: [
       {
         key: 'lost',
@@ -339,7 +348,10 @@ export type FlowCard = {
   channels: Message['channel'][]
 }
 export type SlotView = Slot & { flows: FlowCard[]; state: SignalState | null }
-export type StageView = Pick<Stage, 'key' | 'name' | 'part' | 'who'> & {
+export type StageView = Pick<
+  Stage,
+  'key' | 'name' | 'part' | 'who' | 'people'
+> & {
   slots: SlotView[]
   /** Slots with a flow that is on. */
   live: number
@@ -409,6 +421,7 @@ export function journeyMap(input: {
           name: stage.name,
           part: stage.part,
           who: stage.who,
+          people: stage.people,
           slots,
           live: slots.filter((s) => s.flows.some((f) => f.status === 'live'))
             .length

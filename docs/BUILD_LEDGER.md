@@ -7480,5 +7480,6 @@ Owner request (21 Dec 2026): "make sure these are continuously flowing to GROS" 
 - Changed contracts: see Global decisions FLOW-105. Migration: `20261230110000_journey_design_pack.sql`.
 - Tests: `features/journey/packs.test.tsx`, `journey.test.tsx`, `read.test.ts`, pgTAP `journey_design_pack.test.sql`, browser test in `tests/e2e/journey.spec.ts`.
 - Left out on purpose: how many customers are in each stage (the design shows invented numbers and GROS does not read them yet, so the arch counts live flows); texts; the Live flows tab.
+- After review: a flow in the Personal pack no longer has to keep the reference's large picture (`keepsLeadArtwork`), or it could never be finished; the pack wins over the reference in one clear rule and its differences take no points off; Check now says when an event exists but none arrived; an empty place on the journey never looks like a flow; a template that cannot be built says why.
 - Known issues: no email has been designed with a pack by a real Claude yet, so how closely a design follows its pack is unproved.
 - Next consumer: FLOW-106 (Live flows with sales and dates), FLOW-107 (change a flow by chat).

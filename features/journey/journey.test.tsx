@@ -512,9 +512,11 @@ describe('the screens', () => {
       'href',
       '/journey/setup?signal=backInStock'
     )
-    // A planned flow says what it will send, and that it cannot start yet.
-    expect(screen.getByText('Not ready yet')).toBeVisible()
-    expect(screen.getAllByText('No flow yet')).toHaveLength(1)
+    // A place without a flow never looks like it has one.
+    expect(screen.getAllByText('No flow yet')).toHaveLength(3)
+    expect(screen.getAllByRole('link', { name: 'See template' })).toHaveLength(
+      2
+    )
     expect(
       screen.getByRole('link', { name: 'Browse templates' })
     ).toHaveAttribute('href', '/journey/templates')
@@ -561,7 +563,7 @@ describe('the screens', () => {
     expect(screen.getAllByRole('button', { name: /^Check now/ })).toHaveLength(
       1
     )
-    expect(row('Places an order')).toHaveTextContent('Starts 4 flows')
+    expect(row('Places an order')).toHaveTextContent('Can start 4 flows')
     expect(row('Order shipped')).toHaveTextContent('Quiet')
     expect(row('Starts checkout')).toHaveTextContent('Arriving')
   })
