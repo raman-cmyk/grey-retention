@@ -53,6 +53,8 @@ const ready = (
 
 export const templates: FlowTemplate[] = [
   ready('cart', 'Cart, quick reminder', 'cart'),
+  ready('checkout', 'Checkout, quick reminder', 'checkout'),
+  ready('browse', 'Browse, same product', 'browse'),
   planned('welcome-story', 'Welcome, brand story', 'welcome', 'welcome', [
     email('Now'),
     email('Day 2'),
@@ -74,10 +76,6 @@ export const templates: FlowTemplate[] = [
     email('1 hour'),
     text('4 hours'),
     email('Day 1')
-  ]),
-  planned('browse', 'Browse, same product', 'browse', 'viewed', [
-    email('2 hours'),
-    email('Day 2')
   ]),
   planned('order-use', 'After order, how to use it', 'order', 'order', [
     email('Now'),

@@ -91,11 +91,12 @@ test('FLOW-105 the owner browses templates and chooses a design pack', async ({
 }) => {
   const owner = await newOwner(page, { prefix: 'packs', name: 'Pack studio' })
   await page.goto('/journey/templates')
-  await expect(page.getByRole('heading', { level: 2 })).toHaveCount(12)
-  // Without Klaviyo there is nothing to build into.
-  await expect(
-    page.getByRole('link', { name: 'Connect Klaviyo' })
-  ).toBeVisible()
+  await expect(page.getByRole('heading', { level: 2 })).toHaveCount(13)
+  // Without Klaviyo there is nothing to build into: the three flows GROS can
+  // make ask for it.
+  await expect(page.getByRole('link', { name: 'Connect Klaviyo' })).toHaveCount(
+    3
+  )
   await page
     .getByRole('navigation', { name: 'Kind of flow' })
     .getByRole('link', { name: 'Welcome' })
@@ -327,5 +328,31 @@ test('FLOW-102 the owner builds Left a cart, sees each email, and deletes it', a
   await page.goto(`/journey/built/${flow}`)
   await expect(
     page.getByText(/could not be found|not found/i).first()
+  ).toBeVisible()
+
+  // FLOW-108: another kind of flow, with its own words and times.
+  const browse = await owner.rpc(
+    'begin_journey_flow' as never,
+    {
+      t: tenant.id,
+      request: randomUUID(),
+      flow_kind: 'browse',
+      steps: [
+        { reference: randomUUID(), waitHours: 2 },
+        { reference: randomUUID(), waitHours: 48 }
+      ]
+    } as never
+  )
+  expect(browse.error).toBeNull()
+  await page.goto(`/journey/built/${browse.data as unknown as string}`)
+  await expect(
+    page.getByRole('heading', { name: 'Browsed and left', level: 1 })
+  ).toBeVisible()
+  await expect(page.getByText('Someone views a product')).toBeVisible()
+  await expect(
+    steps.getByRole('link', { name: /2 hours: The product they looked at/ })
+  ).toBeVisible()
+  await expect(
+    steps.getByRole('link', { name: /Day 2: Why people choose this store/ })
   ).toBeVisible()
 })

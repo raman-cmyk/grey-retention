@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { cartParts, fillCartBlock, scanCart } from './cart-block'
-import { flowStepOf } from './recipes'
+import { flowKinds, flowStepOf, recipes } from './recipes'
 import { campaignDirectionIssues } from '@/features/client-design/campaign-direction'
 import { checkFlowStep, flowStepBrief, flowStepDirection } from './step'
 
@@ -61,6 +61,98 @@ describe('a flow email’s place in its flow', () => {
       lead_product_id: lead.id,
       offer: { kind: 'none' }
     })
+  })
+})
+
+describe('the other flows about the reader’s own product (FLOW-108)', () => {
+  const at = (kind: 'checkout' | 'browse', position = 1) => ({
+    ...step,
+    kind,
+    position,
+    waitHours: recipes[kind].steps[position - 1]!.waitHours
+  })
+
+  it('tell Claude what this reader did and where the links lead', () => {
+    expect(flowStepBrief(at('checkout'), lead)).toMatchObject({
+      flow: 'Left checkout',
+      sent: '1 hour after someone starts checkout, unless they place an order first',
+      reader: {
+        did: expect.stringContaining('left before paying'),
+        links_to: expect.stringContaining('their own checkout')
+      }
+    })
+    expect(flowStepBrief(at('browse', 2), lead)).toMatchObject({
+      flow: 'Browsed and left',
+      sent: '2 days after someone views a product, unless they add to cart, start checkout or place an order first',
+      // They never added it: "your cart" would not be true.
+      reader: { avoid: expect.stringContaining('in their cart') }
+    })
+    expect(recipes.browse.reader.say.join()).not.toContain('cart')
+  })
+
+  it('stop when the reader goes on, and do not start for one who is further', () => {
+    const { cart, checkout, browse } = recipes
+    expect(browse.recentStops.signals).toEqual(['cart', 'checkout'])
+    expect(cart.recentStops.signals).toEqual(['checkout'])
+    expect(checkout.recentStops.signals).toEqual([])
+    const last = (kind: keyof typeof recipes) =>
+      recipes[kind].steps.at(-1)!.waitHours
+    for (const kind of flowKinds) {
+      const { stops, recentStops, starts } = recipes[kind]
+      expect([...stops, ...recentStops.signals]).not.toContain(starts)
+      expect(stops).toContain('order')
+      // Long enough for this flow's own last email and the other flow's.
+      for (const other of [kind, ...recentStops.signals] as (typeof kind)[])
+        expect(recentStops.days * 24).toBeGreaterThan(last(other))
+      const waits = recipes[kind].steps.map((s) => s.waitHours)
+      expect(waits).toEqual([...new Set(waits)].sort((a, b) => a - b))
+    }
+  })
+
+  it('need the marked product too, in their own words', () => {
+    for (const [kind, words] of [
+      ['checkout', 'left at checkout'],
+      ['browse', 'looked at']
+    ] as const) {
+      const mine = {
+        html: email.replace('Back to your cart', 'See it again'),
+        subject: 'Still thinking it over?',
+        preview_text: 'One tap and you are there'
+      }
+      const issues = (d: typeof mine = mine) =>
+        checkFlowStep(d, { step: at(kind), lead, leadImages: [picture] })
+      expect(issues()).toEqual([])
+      expect(issues({ ...mine, html: '<p>Hello</p>' })[0]!.message).toContain(
+        `Show the product the reader ${words}`
+      )
+      expect(
+        issues({ ...mine, subject: 'Your Bench mat is waiting' })[0]!.allowed
+      ).toContain(recipes[kind].reader.say[0])
+    }
+  })
+})
+
+describe('a browse email', () => {
+  const issues = (subject: string) =>
+    checkFlowStep(draft(email, subject), {
+      step: { ...step, kind: 'browse', waitHours: 2 },
+      lead,
+      leadImages: [picture]
+    })
+  it('never says the product is in the cart of someone who only looked', () => {
+    for (const subject of [
+      'Your cart is waiting',
+      'Still in your bag',
+      'You left this in your cart',
+      'We saved it for you, back to your cart'
+    ])
+      expect(issues(subject)[0]!.message).toContain('they only looked at it')
+    for (const subject of ['Add it to your cart', 'Take a second look'])
+      expect(
+        issues(subject).filter((i) => i.message.includes('the subject'))
+      ).toEqual([])
+    // The same words are true in the cart flow.
+    expect(check(draft(email, 'Your cart is waiting'))).toEqual([])
   })
 })
 

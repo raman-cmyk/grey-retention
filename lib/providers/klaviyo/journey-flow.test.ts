@@ -114,6 +114,26 @@ describe('the journey flow GROS makes in Klaviyo (FLOW-103)', () => {
     expect(JSON.stringify(journeyFlowBody(input))).not.toContain('"live"')
   })
 
+  it('keeps out who is in the next flow along already (FLOW-108)', () => {
+    const { definition } = journeyFlowBody({
+      ...input,
+      stopMetricIds: ['MtrOrd'],
+      recentStops: { metricIds: ['MtrChk'], days: 2 }
+    }).data.attributes
+    expect(
+      definition.profile_filter?.condition_groups.map(({ conditions: [c] }) => [
+        c!.metric_id,
+        c!.timeframe_filter
+      ])
+    ).toEqual([
+      ['MtrOrd', { type: 'date', operator: 'flow-start' }],
+      [
+        'MtrChk',
+        { type: 'date', operator: 'in-the-last', quantity: 2, unit: 'day' }
+      ]
+    ])
+  })
+
   it('writes whole days as days, and an email at once with no wait before it', () => {
     const { definition } = journeyFlowBody({
       ...input,
@@ -137,6 +157,14 @@ describe('the journey flow GROS makes in Klaviyo (FLOW-103)', () => {
     ['another name', { name: 'My flow' }],
     ['a start that is not an id', { startMetricId: '../lists' }],
     ['a stop that is the start', { stopMetricIds: ['MtrCart'] }],
+    [
+      'a recent stop that is a stop already',
+      { recentStops: { metricIds: ['MtrOrd'], days: 2 } }
+    ],
+    [
+      'recent days that end before the last email',
+      { recentStops: { metricIds: ['MtrNew'], days: 1 } }
+    ],
     ['a stop named twice', { stopMetricIds: ['MtrOrd', 'MtrOrd'] }],
     ['no way back in', { reentryDays: 0 }],
     ['no emails', { emails: [] }],

@@ -3,7 +3,8 @@ import { hiddenChars } from '@/features/assembly/assemble'
 import { klaviyoUtilityTag } from '@/features/blocks/klaviyo-tags'
 
 /**
- * FLOW-102: the product a reader left in their cart. Claude designs the
+ * FLOW-102: the product a reader left (in their cart, at checkout, or only
+ * looked at: the marks are the same for every flow). Claude designs the
  * email with one real catalog product as a stand-in and marks the parts that
  * change per reader with `data-gros-cart`. GROS then fills those parts: the
  * stand-in for a preview, or plain words when nothing is known about the
@@ -177,10 +178,20 @@ export function fillCartBlock(
   return out
 }
 
-/** The cart event's own field for each part, as the store sends it. */
-export type CartTags = Partial<Record<CartField, string>>
-/** An event field GROS may name in a tag: letters, digits, spaces, "_". */
-export const cartKey = /^[A-Za-z0-9_][A-Za-z0-9_ ]{0,59}$/
+/**
+ * The event's own field for each part, as the store sends it. `price` is a
+ * number; `priceText` is a price already written out, such as "$48.00".
+ */
+export type CartTags = Partial<Record<CartField | 'priceText', string>>
+/**
+ * An event field GROS may name in a tag: letters, digits, spaces, "_"; or
+ * (FLOW-108) a place inside the event, such as `extra.line_items.0.title`.
+ */
+const plainKey = /^[A-Za-z0-9_][A-Za-z0-9_ ]{0,59}$/
+const pathKey =
+  /^[A-Za-z][A-Za-z0-9_]{0,39}(?:\.(?:\d|[A-Za-z][A-Za-z0-9_]{0,39})){1,6}$/
+export const isEventKey = (key: string) =>
+  plainKey.test(key) || pathKey.test(key)
 const plainName = /^[A-Za-z0-9 ]{1,40}$/
 /** A link that can sit inside a tag: https, nothing a tag could end on. */
 export const tagLink = (link: string) => {
@@ -192,7 +203,8 @@ export const tagLink = (link: string) => {
     return false
   }
 }
-const field = (key: string) => `event|lookup:'${key}'`
+const field = (key: string) =>
+  pathKey.test(key) ? `event.${key}` : `event|lookup:'${key}'`
 /** A price as the design writes it: "$48.00", "48,00 €", "USD 48". */
 const priceShape = /^([^\d{}<>%]{0,6}?)\d[\d.,\u00a0 ]*?\d?([^\d{}<>%]{0,6})$/u
 
@@ -216,7 +228,7 @@ export function tagCartBlock(
   if (
     !plainName.test(fill.name) ||
     !tagLink(fill.link) ||
-    Object.values(fields).some((key) => !cartKey.test(key))
+    !Object.values(fields).every(isEventKey)
   )
     return null
   const nameTag = fields.name
@@ -248,7 +260,10 @@ export function tagCartBlock(
       )
     else if (part.field === 'price' && part.inner && part.textOnly) {
       const shape = fields.price ? priceShape.exec(part.text) : null
-      if (!fields.price || !shape) put(part, '')
+      if (fields.priceText && !fields.price) {
+        put(part.inner, `{{ ${field(fields.priceText)} }}`)
+        only(fields.priceText, part)
+      } else if (!fields.price || !shape) put(part, '')
       else {
         put(
           part.inner,
@@ -295,10 +310,12 @@ export function tagCartBlock(
  * the ones `tagCartBlock` writes for `fields`. Empty: none.
  */
 export function strangeTags(html: string, fields: CartTags) {
-  const keys = Object.values(fields).filter((key) => cartKey.test(key))
-  const key = `(?:${keys.join('|') || '(?!)'})`
+  const refs = Object.values(fields)
+    .filter(isEventKey)
+    .map((key) => field(key).replace(/[.|]/g, '\\$&'))
+  const ref = `(?:${refs.join('|') || '(?!)'})`
   const ours = new RegExp(
-    `^(?:\\{\\{ event\\|lookup:'${key}'(?:\\|default:'[^'{}%<>"\\s\\\\]{1,300}'|\\|floatformat:2)? \\}\\}|\\{\\{ event\\|lookup:'${key}'\\|default:'[A-Za-z0-9 ]{1,40}' \\}\\}|\\{% if event\\|lookup:'${key}' %\\}|\\{% endif %\\})$`
+    `^(?:\\{\\{ ${ref}(?:\\|default:'[^'{}%<>"\\s\\\\]{1,300}'|\\|floatformat:2)? \\}\\}|\\{\\{ ${ref}\\|default:'[A-Za-z0-9 ]{1,40}' \\}\\}|\\{% if ${ref} %\\}|\\{% endif %\\})$`
   )
   const known = (tag: string) =>
     ours.test(tag) || klaviyoUtilityTag.test(tag) || footerTag.test(tag)
