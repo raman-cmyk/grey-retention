@@ -706,3 +706,62 @@ describe('offers for other shoppers', () => {
     expect(answer.body).toMatchObject({ code: 'WELCOME10' })
   })
 })
+
+/** POP-VISIT-301: the same popup and offer, in another visitor's words. */
+describe('words for other visitors', () => {
+  const versions = {
+    returning: { markup: '<p>Still thinking?</p>', styles: 'p{}' },
+    leaving: { markup: '<p>Before you go</p>', styles: 'p{}' }
+  }
+  const test = (challenger: object) => ({
+    id: '00000000-0000-4000-8000-0000000000aa',
+    challenger: {
+      markup: '<p>B</p>',
+      styles: 'p{}',
+      display: {},
+      ...challenger
+    }
+  })
+  const config = (extra: object = {}, running?: object) => {
+    const base = live({ versions, ...extra }) as Record<string, unknown>
+    return fakeDb({
+      config: (running ? { ...base, test: running } : base) as never
+    })
+  }
+  const groupsOf = async (db: ReturnType<typeof fakeDb>) =>
+    ((await popupConfig(db, id, shop)).body as { groups: unknown }).groups
+
+  it('tells the embed only that the words differ, and serves each', async () => {
+    expect(await groupsOf(config())).toEqual({
+      returning: { words: true },
+      leaving: { words: true }
+    })
+    const { body } = await popupConfig(config(), id, shop, {
+      group: groupParam('returning'),
+      arm: 'a'
+    })
+    expect((body as { document: string }).document).toContain('Still thinking?')
+  })
+
+  it('a group’s own offer wins over the words', async () => {
+    const groups = {
+      leaving: { markup: '<p>20% off</p>', styles: 'p{}', reward: null }
+    }
+    expect(await groupsOf(config({ groups }))).toEqual({
+      returning: { words: true },
+      leaving: {}
+    })
+  })
+
+  it('a headline test shows everyone what is tested; others keep the words', async () => {
+    expect(await groupsOf(config({}, test({})))).toBeNull()
+    const photo = test({
+      versions: { returning: { markup: '<p>Again, B</p>', styles: 'p{}' } }
+    })
+    const b = await popupConfig(config({}, photo), id, shop, {
+      group: 'returning',
+      arm: 'b'
+    })
+    expect((b.body as { document: string }).document).toContain('Again, B')
+  })
+})
