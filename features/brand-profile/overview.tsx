@@ -214,13 +214,10 @@ const inBook: readonly FactGroupKey[] = [
 
 export function Overview({
   view,
-  angles,
-  children
+  angles
 }: {
   view: Ready
   angles: { approved: number; waiting: number } | null
-  /** The sample email, beside the brand at a glance. */
-  children?: ReactNode
 }) {
   const { known, owner } = view
   const { winners } = splitProducts(known.products)
@@ -254,85 +251,76 @@ export function Overview({
         </div>
       </Card>
 
-      <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] items-start gap-[var(--space-5)] max-xl:grid-cols-1">
-        {children}
-        <Section title="At a glance">
-          <ul className="flex flex-col">
-            <Glance label="Voice" href={brandTabHref('voice')}>
-              {firstLine(facts('voice')) || (
-                <span className="text-[var(--stone)]">Not written yet</span>
-              )}
-            </Glance>
-            <Glance label="Look" href={brandTabHref('look')}>
-              {known.colors.length ? (
-                <Swatches colors={known.colors.slice(0, 5)} />
-              ) : (
-                <span className="text-[var(--stone)]">No colors yet</span>
-              )}
-            </Glance>
-            <Glance label="Products" href={brandTabHref('products')}>
-              {known.products.length ? (
-                <>
-                  {winners.slice(0, 3).map((p) => (
-                    <span
-                      key={p.id}
-                      className="block size-[44px] shrink-0 overflow-hidden rounded-[var(--radius-sm)] bg-[var(--mist)]"
-                    >
-                      {p.image ? (
-                        <Picture image={{ url: p.image, alt: '' }} />
-                      ) : null}
-                    </span>
-                  ))}
-                  {number(known.products.length)}{' '}
-                  {known.products.length === 1 ? 'product' : 'products'}
-                </>
-              ) : (
-                <span className="text-[var(--stone)]">
-                  {known.catalog
-                    ? 'No products in Klaviyo yet'
-                    : 'They come from Klaviyo once it is connected'}
-                </span>
-              )}
-            </Glance>
-            <Glance label="Photos" href={brandTabHref('photos')}>
-              {images.length ? (
-                `${number(images.length)} ${images.length === 1 ? 'photo' : 'photos'}`
+      <Section title="At a glance">
+        <ul className="flex flex-col">
+          <Glance label="Voice" href={brandTabHref('voice')}>
+            {firstLine(facts('voice')) || (
+              <span className="text-[var(--stone)]">Not written yet</span>
+            )}
+          </Glance>
+          <Glance label="Look" href={brandTabHref('look')}>
+            {known.colors.length ? (
+              <Swatches colors={known.colors.slice(0, 5)} />
+            ) : (
+              <span className="text-[var(--stone)]">No colors yet</span>
+            )}
+          </Glance>
+          <Glance label="Products" href={brandTabHref('products')}>
+            {known.products.length ? (
+              <>
+                {winners.slice(0, 3).map((p) => (
+                  <span
+                    key={p.id}
+                    className="block size-[44px] shrink-0 overflow-hidden rounded-[var(--radius-sm)] bg-[var(--mist)]"
+                  >
+                    {p.image ? (
+                      <Picture image={{ url: p.image, alt: '' }} />
+                    ) : null}
+                  </span>
+                ))}
+                {number(known.products.length)}{' '}
+                {known.products.length === 1 ? 'product' : 'products'}
+              </>
+            ) : (
+              <span className="text-[var(--stone)]">
+                {known.catalog
+                  ? 'No products in Klaviyo yet'
+                  : 'They come from Klaviyo once it is connected'}
+              </span>
+            )}
+          </Glance>
+          <Glance label="Photos" href={brandTabHref('photos')}>
+            {images.length ? (
+              `${number(images.length)} ${images.length === 1 ? 'photo' : 'photos'}`
+            ) : (
+              <span className="text-[var(--stone)]">None found yet</span>
+            )}
+          </Glance>
+          <Glance label="Offers" href={brandTabHref('offers')}>
+            {known.maxDiscount === null ? (
+              <span className="text-[var(--stone)]">No limit set yet</span>
+            ) : known.maxDiscount === 0 ? (
+              'No discounts'
+            ) : (
+              `Never above ${known.maxDiscount}% off`
+            )}
+          </Glance>
+          {angles ? (
+            <Glance label="Angles" href={brandTabHref('angles')}>
+              {angles.approved || angles.waiting ? (
+                [
+                  angles.approved ? `${angles.approved} in use` : '',
+                  angles.waiting ? `${angles.waiting} new to check` : ''
+                ]
+                  .filter(Boolean)
+                  .join(', ')
               ) : (
                 <span className="text-[var(--stone)]">None found yet</span>
               )}
             </Glance>
-            <Glance label="Offers" href={brandTabHref('offers')}>
-              {known.maxDiscount === null ? (
-                <span className="text-[var(--stone)]">No limit set yet</span>
-              ) : known.maxDiscount === 0 ? (
-                'No discounts'
-              ) : (
-                `Never above ${known.maxDiscount}% off`
-              )}
-            </Glance>
-            {angles ? (
-              <Glance label="Angles" href={brandTabHref('angles')}>
-                {angles.approved || angles.waiting ? (
-                  [
-                    angles.approved ? `${angles.approved} in use` : '',
-                    angles.waiting ? `${angles.waiting} new to check` : ''
-                  ]
-                    .filter(Boolean)
-                    .join(', ')
-                ) : (
-                  <span className="text-[var(--stone)]">None found yet</span>
-                )}
-              </Glance>
-            ) : null}
-          </ul>
-        </Section>
-      </div>
-
-      <FreshnessCard
-        freshness={view.freshness}
-        owner={owner}
-        timezone={view.timezone}
-      />
+          ) : null}
+        </ul>
+      </Section>
     </>
   )
 }

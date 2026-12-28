@@ -42,7 +42,7 @@ export async function BrandPartPage({
       needs={needs}
       needsRole={role === 'owner' || role === 'admin' ? role : 'staff'}
       extraLook={
-        part === 'look' ? (
+        part === 'footer' ? (
           <BrandExtraLook tenantId={context.tenantId} owner={owner} />
         ) : null
       }

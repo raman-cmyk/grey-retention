@@ -2,7 +2,6 @@ import { render, screen, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { needsOf } from '@/tests/fixtures/needs'
 import { BrandFrame, partsThatWait } from './frame'
-import { textOn } from './sample-email'
 
 describe('the Brand menu (UI-BRAND-8)', () => {
   it('points at the parts that wait for this person only', () => {
@@ -58,13 +57,5 @@ describe('the Brand menu (UI-BRAND-8)', () => {
       )
     ).toHaveLength(9)
     expect(screen.getByText('It did not open')).toBeVisible()
-  })
-})
-
-describe('the sample email', () => {
-  it('picks words that can be read on the main color', () => {
-    expect(textOn('#14401F')).toBe('#FFFFFF')
-    expect(textOn('#B9F26C')).not.toBe('#FFFFFF')
-    expect(textOn('not a color')).toBe('#FFFFFF')
   })
 })

@@ -1,6 +1,6 @@
 begin;
 select no_plan();
--- ONB-NEW-001 (migration 20261230190000). Tenant 101: owner ...001, staff
+-- ONB-NEW-001 (migration 20261230200000). Tenant 101: owner ...001, staff
 -- ...005, admin ...006; tenant 102: owner ...004. Synthetic seed only.
 insert into public.products(id,tenant_id,title,url,stock_observed_at,source,synthetic) values
   ('00000000-0000-4000-8000-0000000fa101','00000000-0000-4000-8000-000000000101','Cedar tote','https://cedar-lane.example/tote',now(),'fixture',true),
@@ -32,27 +32,29 @@ select throws_ok($$select public.save_setup_choice('00000000-0000-4000-8000-0000
 select throws_ok($$select public.save_setup_choice('00000000-0000-4000-8000-000000000101','growth',pg_temp.direction('{"offer":-1,"product":6,"education":0,"story":5}'))$$,'23514',null,'none below zero');
 select throws_ok($$select public.save_setup_choice('00000000-0000-4000-8000-000000000101','growth',pg_temp.direction('{"offer":0,"product":5,"education":0,"story":5}','{"goal":"rich"}'))$$,'23514',null,'an unknown goal');
 
-select lives_ok($$select public.set_product_choice('00000000-0000-4000-8000-000000000101','00000000-0000-4000-8000-0000000fa101','never')$$,'never promote this product');
-select lives_ok($$select public.set_product_choice('00000000-0000-4000-8000-000000000101','00000000-0000-4000-8000-0000000fa101','sold_out_ok')$$,'changed to promote it anyway');
-select is((select choice from public.brand_product_choices),'sold_out_ok','one choice a product');
-select throws_ok($$select public.set_product_choice('00000000-0000-4000-8000-000000000101','00000000-0000-4000-8000-0000000fa102','never')$$,'23514',null,'not another workspace''s product');
-select throws_ok($$select public.set_product_choice('00000000-0000-4000-8000-000000000101','00000000-0000-4000-8000-0000000fa101','hide')$$,'23514',null,'an unknown choice');
-select lives_ok($$select public.set_product_choice('00000000-0000-4000-8000-000000000101','00000000-0000-4000-8000-0000000fa101',null)$$,'taken back');
-select is((select count(*) from public.brand_product_choices),0::bigint,'no choice left');
-select lives_ok($$select public.set_product_choice('00000000-0000-4000-8000-000000000101','00000000-0000-4000-8000-0000000fa101','never')$$,'never again');
+select lives_ok($$select public.save_setup_product_choice('00000000-0000-4000-8000-000000000101','00000000-0000-4000-8000-0000000fa101','never')$$,'never promote this product');
+select ok((select owner_hidden_at is not null and not featurable and hidden_reason='owner_hidden' from public.products where id='00000000-0000-4000-8000-0000000fa101'),'hidden the way Brand hides it');
+select lives_ok($$select public.save_setup_product_choice('00000000-0000-4000-8000-000000000101','00000000-0000-4000-8000-0000000fa101','sold_out_ok')$$,'changed to promote it anyway');
+select ok((select owner_hidden_at is null and hidden_reason is distinct from 'owner_hidden' from public.products where id='00000000-0000-4000-8000-0000000fa101') and exists (select 1 from public.sold_out_promotions),'shown again, and promoted while sold out');
+select throws_ok($$select public.save_setup_product_choice('00000000-0000-4000-8000-000000000101','00000000-0000-4000-8000-0000000fa102','never')$$,'23514',null,'not another workspace''s product');
+select throws_ok($$select public.save_setup_product_choice('00000000-0000-4000-8000-000000000101','00000000-0000-4000-8000-0000000fa101','hide')$$,'23514',null,'an unknown choice');
+select lives_ok($$select public.save_setup_product_choice('00000000-0000-4000-8000-000000000101','00000000-0000-4000-8000-0000000fa101',null)$$,'taken back');
+select is((select count(*) from public.sold_out_promotions),0::bigint,'no choice left');
+select lives_ok($$select public.save_setup_product_choice('00000000-0000-4000-8000-000000000101','00000000-0000-4000-8000-0000000fa101','never')$$,'never again');
+select is((select count(*) from public.sold_out_promotions),0::bigint,'never clears promote anyway');
 select throws_ok($$update public.setup_choices set letter=null$$,'42501',null,'no direct update');
-select throws_ok($$delete from public.brand_product_choices$$,'42501',null,'no direct delete');
+select throws_ok($$delete from public.sold_out_promotions$$,'42501',null,'no direct delete');
 
 -- Staff read; staff, admins and other workspaces write nothing.
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000005","role":"authenticated"}',true);
 select is((select count(*) from public.setup_choices),1::bigint,'staff read the choices');
 select throws_ok($$select public.save_setup_choice('00000000-0000-4000-8000-000000000101','products')$$,'42501',null,'staff save no step');
-select throws_ok($$select public.set_product_choice('00000000-0000-4000-8000-000000000101','00000000-0000-4000-8000-0000000fa101','never')$$,'42501',null,'staff choose no product');
+select throws_ok($$select public.save_setup_product_choice('00000000-0000-4000-8000-000000000101','00000000-0000-4000-8000-0000000fa101','never')$$,'42501',null,'staff choose no product');
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000006","role":"authenticated"}',true);
 select throws_ok($$select public.save_setup_choice('00000000-0000-4000-8000-000000000101','products')$$,'42501',null,'an admin saves no step');
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000004","role":"authenticated"}',true);
 select is((select count(*) from public.setup_choices),0::bigint,'another workspace sees no choices');
-select is((select count(*) from public.brand_product_choices),0::bigint,'nor any product choices');
+select is((select count(*) from public.sold_out_promotions),0::bigint,'nor any product choices');
 select throws_ok($$select public.save_setup_choice('00000000-0000-4000-8000-000000000101','products')$$,'42501',null,'nor saves a step');
 
 reset role;

@@ -219,7 +219,7 @@ describe('SetupScreen (ONB-NEW-001)', () => {
           place={place}
           extras={{
             known,
-            products: new Map(),
+            products: new Set<string>(),
             customers: { who: ['New parents'], love: [], worries: [] },
             needs: []
           }}
@@ -534,17 +534,13 @@ describe('Products (ONB-NEW-001)', () => {
           product('a', 'Oak tray', { rank: 1 }),
           product('b', 'Linen runner', { stock: 0 }),
           product('c', 'Walnut box', { image: null, hiddenReason: 'no_image' }),
-          product('d', 'Olive spoon'),
+          product('d', 'Olive spoon', { hiddenReason: 'owner_hidden' }),
           product('e', 'Beeswax oil', { stock: null }),
           product('f', 'Salt box')
         ]
       }),
-      products: new Map([
-        ['d', 'never'],
-        ['e', 'sold_out_ok'],
-        // Back in stock since: an ordinary product again.
-        ['f', 'sold_out_ok']
-      ])
+      // f is back in stock since: an ordinary product again.
+      products: new Set(['e', 'f'])
     })
     expect(screen.getByText('2 left')).toBeVisible()
     expect(row('Oak tray')).toHaveTextContent('$20 · Best seller')
@@ -561,9 +557,9 @@ describe('Products (ONB-NEW-001)', () => {
 
   it('never says none when they could not be read', () => {
     for (const extras of [
-      { known: null, products: new Map() },
+      { known: null, products: new Set<string>() },
       { known: known(), products: null },
-      { known: known({ unread: ['products'] }), products: new Map() }
+      { known: known({ unread: ['products'] }), products: new Set<string>() }
     ]) {
       show(extras)
       expect(screen.getByText(/Your products could not be read/)).toBeVisible()
@@ -573,7 +569,7 @@ describe('Products (ONB-NEW-001)', () => {
   })
 
   it('says why a sample connection has none', () => {
-    show({ known: known(), products: new Map() })
+    show({ known: known(), products: new Set<string>() })
     expect(
       screen.getByText(/^Sample connection\. Your products show/)
     ).toBeVisible()

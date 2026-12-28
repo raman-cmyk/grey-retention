@@ -84,8 +84,8 @@ type ChoiceDatabase = {
         Update: never
         Relationships: []
       }
-      brand_product_choices: {
-        Row: { tenant_id: string; product_id: string; choice: ProductChoice }
+      sold_out_promotions: {
+        Row: { tenant_id: string; product_id: string }
         Insert: never
         Update: never
         Relationships: []
@@ -97,7 +97,7 @@ type ChoiceDatabase = {
         Args: { t: string; step: ConfirmedStep; answer?: unknown }
         Returns: undefined
       }
-      set_product_choice: {
+      save_setup_product_choice: {
         Args: { t: string; product: string; p_choice: ProductChoice | null }
         Returns: undefined
       }
@@ -133,16 +133,19 @@ export async function readSetupChoices(
   }
 }
 
-/** The owner's choices about single products, by product id. */
-export async function readProductChoices(
+/**
+ * The sold out products the owner promotes anyway, by product id. A product
+ * he never promotes is `hiddenReason: 'owner_hidden'` in the catalog itself.
+ */
+export async function readSoldOutPromotions(
   db: Db,
   tenantId: string
-): Promise<Map<string, ProductChoice>> {
+): Promise<Set<string>> {
   const { data, error } = await choicesDb(db)
-    .from('brand_product_choices')
-    .select('product_id,choice')
+    .from('sold_out_promotions')
+    .select('product_id')
     .eq('tenant_id', tenantId)
     .limit(1000)
   if (error) throw error
-  return new Map((data ?? []).map((row) => [row.product_id, row.choice]))
+  return new Set((data ?? []).map((row) => row.product_id))
 }

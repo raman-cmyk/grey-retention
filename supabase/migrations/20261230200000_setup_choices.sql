@@ -5,8 +5,9 @@
 --   his text emails read (`letter`) and where his brand is going
 --   (`direction`). One row per workspace; no row means nothing chosen, and
 --   emails and plans are made as before.
--- * brand_product_choices: products never to promote, and sold out products
---   he wants in his emails anyway.
+-- * sold_out_promotions: sold out products he wants in his emails anyway.
+--   A product he never wants promoted is hidden the way Brand hides it
+--   (products.owner_hidden_at, UI-BRAND-9), so there is one record of it.
 -- * save_onboarding_step: Finish also asks for the five new marks.
 --
 -- Members read their own workspace's rows; only the owner writes, through
@@ -29,20 +30,19 @@ create policy member_read on public.setup_choices for select to authenticated
 revoke all on public.setup_choices from public, anon, authenticated, service_role;
 grant select on public.setup_choices to authenticated, service_role;
 
-create table public.brand_product_choices (
+create table public.sold_out_promotions (
   tenant_id uuid not null references public.tenants(id) on delete cascade,
   product_id uuid not null,
-  choice text not null check (choice in ('never','sold_out_ok')),
   updated_by uuid references public.profiles(id) on delete set null,
   updated_at timestamptz not null default now(),
   primary key (tenant_id, product_id),
   foreign key (tenant_id, product_id) references public.products(tenant_id, id) on delete cascade
 );
-alter table public.brand_product_choices enable row level security;
-create policy member_read on public.brand_product_choices for select to authenticated
+alter table public.sold_out_promotions enable row level security;
+create policy member_read on public.sold_out_promotions for select to authenticated
   using (private.is_active_member(tenant_id));
-revoke all on public.brand_product_choices from public, anon, authenticated, service_role;
-grant select on public.brand_product_choices to authenticated, service_role;
+revoke all on public.sold_out_promotions from public, anon, authenticated, service_role;
+grant select on public.sold_out_promotions to authenticated, service_role;
 
 -- How text emails read: exactly these six answers.
 create function private.valid_letter_choice(v jsonb) returns boolean
@@ -111,29 +111,38 @@ end $$;
 revoke all on function public.save_setup_choice(uuid, text, jsonb) from public, anon, service_role;
 grant execute on function public.save_setup_choice(uuid, text, jsonb) to authenticated;
 
--- A product never to promote, or a sold out one to promote anyway; a null
--- choice takes it back.
-create function public.set_product_choice(t uuid, product uuid, p_choice text)
+-- A product never to promote ('never'), or a sold out one to promote anyway
+-- ('sold_out_ok'); a null choice takes both back. Hiding and showing go
+-- through the same column as Brand, whose trigger keeps what the catalog
+-- read says.
+create function public.save_setup_product_choice(t uuid, product uuid, p_choice text)
 returns void language plpgsql security definer set search_path = '' as $$
 begin
   perform private.require_member(t, true);
   if product is null or (p_choice is not null and p_choice not in ('never','sold_out_ok')) then
     raise exception 'Unknown product choice' using errcode = '23514';
   end if;
-  if not exists (select 1 from public.products p where p.tenant_id = t and p.id = product) then
+  perform 1 from public.products p
+    where p.tenant_id = t and p.id = product and p.retired_at is null for update;
+  if not found then
     raise exception 'Unknown product' using errcode = '23514';
   end if;
-  if p_choice is null then
-    delete from public.brand_product_choices c where c.tenant_id = t and c.product_id = product;
-    return;
+  update public.products p set
+      owner_hidden_at = case when p_choice = 'never' then coalesce(p.owner_hidden_at, now()) end,
+      updated_at = now()
+    where p.tenant_id = t and p.id = product
+      and (p.owner_hidden_at is not null) is distinct from coalesce(p_choice = 'never', false);
+  if p_choice = 'sold_out_ok' then
+    insert into public.sold_out_promotions as s (tenant_id, product_id, updated_by)
+      values (t, product, auth.uid())
+      on conflict (tenant_id, product_id) do update
+        set updated_by = excluded.updated_by, updated_at = now();
+  else
+    delete from public.sold_out_promotions s where s.tenant_id = t and s.product_id = product;
   end if;
-  insert into public.brand_product_choices as c (tenant_id, product_id, choice, updated_by)
-    values (t, product, p_choice, auth.uid())
-    on conflict (tenant_id, product_id) do update
-      set choice = excluded.choice, updated_by = excluded.updated_by, updated_at = now();
 end $$;
-revoke all on function public.set_product_choice(uuid, uuid, text) from public, anon, service_role;
-grant execute on function public.set_product_choice(uuid, uuid, text) to authenticated;
+revoke all on function public.save_setup_product_choice(uuid, uuid, text) from public, anon, service_role;
+grant execute on function public.save_setup_product_choice(uuid, uuid, text) to authenticated;
 
 -- Finish asks for the new steps too, in the order setup shows them. The
 -- same command as before otherwise; its grants stay as they are. A

@@ -15,18 +15,20 @@ describe('the Brand parts', () => {
       'about',
       'voice',
       'look',
+      'footer',
       'products',
       'photos',
       'offers',
-      'angles',
-      'changes'
+      'angles'
     ])
-    expect(new Set(brandParts.map((p) => p.group)).size).toBe(4)
+    expect(new Set(brandParts.map((p) => p.group)).size).toBe(3)
   })
 
   it('reads the part an address names', () => {
     expect(brandPart('voice')).toBe('voice')
-    expect(brandPart('changes')).toBe('changes')
+    expect(brandPart('footer')).toBe('footer')
+    // Changes is gone from Brand (his list, 28 Dec).
+    expect(brandPart('changes')).toBeNull()
     expect(brandPart('overview')).toBeNull()
     expect(brandPart('nope')).toBeNull()
     expect(brandPart(undefined)).toBeNull()

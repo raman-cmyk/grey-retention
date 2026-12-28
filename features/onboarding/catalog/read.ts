@@ -1,7 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@/lib/supabase/database.types'
 import type { CatalogProduct } from '@/features/assembly/inputs'
-import { readProductChoices } from '../choices'
+import { readSoldOutPromotions } from '../choices'
 import { maxProducts, minorUnits } from './clean'
 import { isNonProduct } from './non-product'
 
@@ -27,7 +27,7 @@ export type CatalogEntry = {
   compareAt: string | null
   image: string | null
   featurable: boolean
-  /** Why it is not featurable (no photo, a duplicate, `owner`…), or null. */
+  /** Why it is not featurable (no photo, a duplicate, `owner_hidden`…), or null. */
   hiddenReason: string | null
   unitsSold30d: number
   unitsSold90d: number
@@ -41,6 +41,8 @@ export type CatalogEntry = {
    * is sold out and the owner wants it in his emails anyway.
    */
   stock: number | null
+  /** The owner pushed it first on Brand (UI-BRAND-9): it leads the ranks. */
+  pushedFirst?: boolean
 }
 
 const money = (minor: number, currency: string) => {
@@ -65,10 +67,7 @@ const addOnRoom = 100
  * The workspace's current Klaviyo products (retired ones left out), best
  * sellers first. With `featurableOnly`, only those emails may feature.
  * Add-ons (package protection, gift cards, tips) are never among them, also
- * when the last catalog read still stored one as featurable (ONB-202). Nor
- * are the products the owner never wants promoted (ONB-NEW-001), except in
- * an email that already exists (`keep`). His choices that cannot be read
- * fail the read: a product he ruled out is never featured by accident.
+ * when the last catalog read still stored one as featurable (ONB-202).
  */
 export async function listCatalog(
   db: SupabaseClient<Database>,
@@ -114,10 +113,12 @@ export async function listCatalog(
       addOns = addOns.eq('synthetic', options.synthetic)
     return addOns
   }
-  const [{ data, error }, extra, choices] = await Promise.all([
+  const [{ data, error }, extra, pushed, stillPromoted] = await Promise.all([
     query,
     kept ? addOnRows() : { data: [], error: null },
-    readProductChoices(db, tenantId)
+    pushedFirst(db, tenantId),
+    // Not readable: a sold out product waits for stock, as without a choice.
+    readSoldOutPromotions(db, tenantId).catch(() => new Set<string>())
   ])
   if (error) throw error
   if (extra.error) throw extra.error
@@ -127,11 +128,23 @@ export async function listCatalog(
       .filter((p) => isNonProduct(p))
       .map((p) => ({ ...p, featurable: true, hidden_reason: null }))
   ]
-  const ruledOut = (id: string) =>
-    choices.get(id) === 'never' && keep !== 'all' && !keep?.includes(id)
-  return products.flatMap((p) => {
-    const never = ruledOut(p.id)
-    if (never && options.featurableOnly) return []
+  // The owner's pushes lead (UI-BRAND-9): they take ranks 1, 2, … in the
+  // order he pushed them, and every best seller moves down behind them.
+  const lead = pushed.filter((id) =>
+    products.some((p) => p.id === id && p.featurable)
+  )
+  const rankOf = (p: { id: string; bestseller_rank: number | null }) => {
+    const at = lead.indexOf(p.id)
+    if (at >= 0) return at + 1
+    return p.bestseller_rank === null ? null : p.bestseller_rank + lead.length
+  }
+  const ordered = lead.length
+    ? [
+        ...lead.map((id) => products.find((p) => p.id === id)!),
+        ...products.filter((p) => !lead.includes(p.id))
+      ]
+    : products
+  return ordered.map((p) => {
     const price = money(p.price_minor, p.currency)
     return {
       id: p.id,
@@ -146,19 +159,50 @@ export async function listCatalog(
           ? money(p.compare_at_minor, p.currency).text
           : null,
       image: p.image_url,
-      featurable: p.featurable && !never,
-      hiddenReason: never ? 'owner' : p.hidden_reason,
+      featurable: p.featurable,
+      hiddenReason: p.hidden_reason,
       unitsSold30d: p.units_30d ?? 0,
       unitsSold90d: p.units_90d ?? 0,
-      bestsellerRank: p.bestseller_rank,
+      bestsellerRank: rankOf(p),
       launchedAt: p.launched_at,
       newArrival: p.new_arrival,
       stock:
-        !p.stock_known || (p.stock === 0 && choices.get(p.id) === 'sold_out_ok')
+        !p.stock_known || (p.stock === 0 && stillPromoted.has(p.id))
           ? null
-          : p.stock
+          : p.stock,
+      ...(lead.includes(p.id) ? { pushedFirst: true } : {})
     }
   })
+}
+
+/**
+ * The products the owner pushed first, earliest push first. Read apart from
+ * the catalog so a failed read only loses the order, never the products.
+ */
+async function pushedFirst(
+  db: SupabaseClient<Database>,
+  tenantId: string
+): Promise<string[]> {
+  // `owner_first_at` is newer than the generated types (UI-BRAND-9).
+  try {
+    const { data, error } = await (db as unknown as SupabaseClient)
+      .from('products')
+      .select('id,owner_first_at')
+      .eq('tenant_id', tenantId)
+      .is('retired_at', null)
+      .not('owner_first_at', 'is', null)
+      .order('owner_first_at')
+      .limit(50)
+    if (error) return []
+    // Only rows that really carry a push, each once.
+    return [
+      ...new Set(
+        (data ?? []).filter((p) => p.owner_first_at).map((p) => String(p.id))
+      )
+    ]
+  } catch {
+    return []
+  }
 }
 
 /**

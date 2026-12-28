@@ -364,8 +364,11 @@ describe('setup actions (UI-ONBb)', () => {
       message: 'Saved.'
     })
     expect(calls.rpc).toEqual([
-      ['set_product_choice', { t: 'tenant-1', product, p_choice: 'never' }],
-      ['set_product_choice', { t: 'tenant-1', product, p_choice: null }]
+      [
+        'save_setup_product_choice',
+        { t: 'tenant-1', product, p_choice: 'never' }
+      ],
+      ['save_setup_product_choice', { t: 'tenant-1', product, p_choice: null }]
     ])
     expect(
       await chooseProduct({}, form({ product: 'p1', choice: 'never' }))

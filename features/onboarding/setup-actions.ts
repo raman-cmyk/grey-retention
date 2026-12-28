@@ -241,7 +241,7 @@ export async function chooseProduct(
   const session = await ownerSession()
   if ('error' in session) return { error: session.error }
   const { product, choice } = input.data
-  const saved = await choicesDb(session.db).rpc('set_product_choice', {
+  const saved = await choicesDb(session.db).rpc('save_setup_product_choice', {
     t: session.context.tenantId,
     product,
     p_choice: choice === 'none' ? null : choice

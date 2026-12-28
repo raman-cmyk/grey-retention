@@ -12,7 +12,6 @@ import {
 } from '@/features/brand-look/editors'
 import type { KnownProduct } from '@/features/brand-profile/known'
 import { controlClass, LogoBox, Picture } from '@/features/brand-profile/parts'
-import { textOn } from '@/features/brand-profile/sample-email'
 import { KeepFresh } from '@/features/strategy/refresh'
 import type { ProductChoice } from './choices'
 import type { SetupView } from './flow'
@@ -35,6 +34,17 @@ import {
 } from './setup-parts'
 import { readerReason } from './setup-readers'
 import styles from './setup.module.css'
+
+/** White or ink, whichever reads on `hex` (WCAG relative luminance). */
+function textOn(hex: string) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim())
+  if (!m?.[1]) return '#FFFFFF'
+  const [r = 0, g = 0, b = 0] = [0, 2, 4].map((i) => {
+    const c = parseInt(m[1]!.slice(i, i + 2), 16) / 255
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+  })
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.4 ? '#0F1410' : '#FFFFFF'
+}
 
 /**
  * What GROS found about the brand, one page each (ONB-NEW-001): Look,
@@ -287,7 +297,7 @@ export function ProductsStep({
   view: SetupView
   extras: SetupExtras
 }) {
-  const { known, products: choices } = extras
+  const { known, products: stillPromoted } = extras
   if (waits(view, 'products'))
     return (
       <>
@@ -295,7 +305,7 @@ export function ProductsStep({
         <Reading view={view} what="products" />
       </>
     )
-  const readable = known && choices && !known.unread.includes('products')
+  const readable = known && stillPromoted && !known.unread.includes('products')
   if (!readable)
     return (
       <>
@@ -307,7 +317,13 @@ export function ProductsStep({
   const all = [...known.products].sort(
     (a, b) => (a.rank ?? 1e9) - (b.rank ?? 1e9)
   )
-  const choice = (p: KnownProduct) => choices.get(p.id)
+  // Hidden here or on Brand: the same record.
+  const choice = (p: KnownProduct): ProductChoice | undefined =>
+    p.hiddenReason === 'owner_hidden'
+      ? 'never'
+      : stillPromoted.has(p.id)
+        ? 'sold_out_ok'
+        : undefined
   const never = all.filter((p) => choice(p) === 'never')
   const rest = all.filter((p) => choice(p) !== 'never')
   const soldOut = rest.filter((p) => !p.hiddenReason && p.stock === 0)

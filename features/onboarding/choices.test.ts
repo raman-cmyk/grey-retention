@@ -5,7 +5,7 @@ import {
   defaultLetter,
   directionSchema,
   letterChoiceSchema,
-  readProductChoices,
+  readSoldOutPromotions,
   readSetupChoices
 } from './choices'
 
@@ -62,17 +62,15 @@ describe('what the owner chose in setup (ONB-NEW-001)', () => {
       readSetupChoices(database(down).db, 't')
     ).rejects.toMatchObject({ code: '42501' })
     await expect(
-      readProductChoices(database(down).db, 't')
+      readSoldOutPromotions(database(down).db, 't')
     ).rejects.toMatchObject({ code: '42501' })
   })
-  it('gives the product choices by product, the workspace’s own', async () => {
+  it('gives the sold out products he still promotes, the workspace’s own', async () => {
     const { db, filters } = database({
-      data: [{ product_id: 'p1', choice: 'never' }],
+      data: [{ product_id: 'p1' }],
       error: null
     })
-    expect([...(await readProductChoices(db, 'tenant-1'))]).toEqual([
-      ['p1', 'never']
-    ])
+    expect([...(await readSoldOutPromotions(db, 'tenant-1'))]).toEqual(['p1'])
     expect(filters).toEqual([['tenant_id', 'tenant-1']])
   })
 })

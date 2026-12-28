@@ -24,7 +24,7 @@ import { createClient } from '@/lib/supabase/server'
 import { createServiceClient } from '@/lib/supabase/service'
 import { applyCorrections, listCorrections } from './brand-book-corrections'
 import { brandTokens } from './brand-tokens'
-import { readProductChoices, type ProductChoice } from './choices'
+import { readSoldOutPromotions } from './choices'
 import type { SetupPlace } from './flow-model'
 import { setupRivals, type SetupRivals } from './rivals'
 
@@ -47,7 +47,8 @@ export type SetupExtras = {
   /** The corner radius of the website's own buttons, in px. */
   buttonRadius?: number | null
   footer?: FooterBrandView | null
-  products?: Map<string, ProductChoice> | null
+  /** Sold out products he still promotes, by id. */
+  products?: Set<string> | null
   customers?: CustomerLines | null
   /** What the store's own orders say about its customers. */
   orders?: { label: string; value: string }[]
@@ -203,7 +204,7 @@ export async function setupExtras(
     case 'products': {
       const [catalog, products] = await Promise.all([
         known(),
-        settle('product choices', readProductChoices(db, t))
+        settle('product choices', readSoldOutPromotions(db, t))
       ])
       return { known: catalog, products }
     }
