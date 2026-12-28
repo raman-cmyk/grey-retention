@@ -2,7 +2,7 @@ import { anglesSummary } from '@/features/angles/page-model'
 import { requireRequestContext } from '@/features/auth/application/request-context'
 import { needsPage } from '@/features/needs/page-read'
 import { offersView } from '@/features/offers/page'
-import { BrandExtraLook, BrandExtraVoice } from './extra'
+import { BrandExtraLook } from './extra'
 import { brandPage } from './page-model'
 import { BrandScreen } from './screen'
 import { sectionSpec } from './sections'
@@ -44,11 +44,6 @@ export async function BrandPartPage({
       extraLook={
         part === 'look' ? (
           <BrandExtraLook tenantId={context.tenantId} owner={owner} />
-        ) : null
-      }
-      extraVoice={
-        part === 'about' ? (
-          <BrandExtraVoice tenantId={context.tenantId} owner={owner} />
         ) : null
       }
     />
