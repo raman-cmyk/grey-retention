@@ -271,6 +271,30 @@ describe('the Klaviyo draft writes', () => {
     ).toBe('ambiguous')
   })
 
+  it('makes a single channel campaign, never an omnichannel one (KLV-SINGLE-001)', async () => {
+    const account = fakeDraftAccount()
+    const bodies: unknown[] = []
+    const transport: KlaviyoTransport = async (request) => {
+      if (request.body) bodies.push(JSON.parse(request.body))
+      return account.transport(request)
+    }
+    await createCampaign(klaviyoClient(key, { transport }), {
+      name: 'N',
+      description: 'GROS draft k1',
+      audienceId: 'SegEng90',
+      timezone: 'UTC'
+    })
+    expect(bodies).toHaveLength(1)
+    expect(bodies[0]).toMatchObject({
+      data: {
+        attributes: {
+          definition: { builder: 'wizard' },
+          audiences: [{ included: ['SegEng90'] }]
+        }
+      }
+    })
+  })
+
   it('finds a lost template by its exact name, the first made, never one known deleted', async () => {
     const account = fakeDraftAccount()
     const client = klaviyoClient(key, { transport: account.transport })
