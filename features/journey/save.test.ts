@@ -465,19 +465,27 @@ describe('what stops a save before anything is asked of Klaviyo', () => {
     expect(saveProblem(flow, { site: store })).toContain(words)
   })
 
-  it('writes nothing when an email was changed or undone after the click read it', async () => {
-    const a = account({ events: [cartEvent] })
-    const r = row()
-    r.state.changed = built().emails.map((e) =>
-      e.position === 2 ? { ...e, html: `${e.html}<p>Before</p>` } : e
-    )
-    expect(await save(a, r)).toMatchObject({
-      state: 'paused',
-      note: 'An email changed while you clicked. Click Save again.'
-    })
-    expect(a.made.templates).toEqual([])
-    expect(a.made.flows).toEqual([])
-  })
+  it.each([
+    ['the design', { html: '<p>Before</p>' }],
+    ['only the subject', { subject: 'The subject from before' }],
+    ['only the preview', { preview: 'The preview from before' }],
+    ['a change asked for just now', { state: 'waiting' as const }]
+  ])(
+    'writes nothing when %s changed after the click',
+    async (_what, change) => {
+      const a = account({ events: [cartEvent] })
+      const r = row()
+      r.state.changed = built().emails.map((e) =>
+        e.position === 2 ? { ...e, ...change } : e
+      )
+      expect(await save(a, r)).toMatchObject({
+        state: 'paused',
+        note: 'An email changed while you clicked. Click Save again.'
+      })
+      expect(a.made.templates).toEqual([])
+      expect(a.made.flows).toEqual([])
+    }
+  )
 
   it('claims nothing then', async () => {
     const a = account()
