@@ -19,10 +19,10 @@ export function formReportBody(formIds: string[]) {
     data: {
       type: 'form-values-report',
       attributes: {
-        statistics: ['viewed_form', 'submitted_form'],
+        statistics: ['viewed_form', 'submits'],
         timeframe: { key: 'last_30_days' },
         group_by: ['form_id'],
-        filter: `contains-any(form_id,[${formIds.map((id) => JSON.stringify(id)).join(',')}])`
+        filter: `any(form_id,[${formIds.map((id) => JSON.stringify(id)).join(',')}])`
       }
     }
   }
@@ -43,7 +43,7 @@ export function parseFormReport(body: unknown): Map<string, FormStats> {
       typeof v === 'number' && Number.isFinite(v)
         ? Math.max(0, Math.round(v))
         : 0
-    out.set(id, { views: n(s.viewed_form), submissions: n(s.submitted_form) })
+    out.set(id, { views: n(s.viewed_form), submissions: n(s.submits) })
   }
   return out
 }
