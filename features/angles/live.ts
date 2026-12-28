@@ -20,6 +20,8 @@ type Db = SupabaseClient<Database>
 
 /** One AI call reads at most this long; one Klaviyo request at most that. */
 const aiCallMs = 18_000
+/** The second question compares a few short lines. */
+const matchCallMs = 5_000
 const klaviyoCallMs = 6_000
 /** No batch starts that could pass the route's 60 s. */
 export const angleRunMs = 54_000
@@ -31,16 +33,17 @@ export const angleRunMs = 54_000
  */
 const deps = (db: Db, env: NodeJS.ProcessEnv): AngleReadDeps => {
   const capped = cappedAiEnv('review', env, aiCallMs)
+  const short = cappedAiEnv('review', env, matchCallMs)
   const real = aiSetup('review', capped).provider !== 'fake'
   return {
     sourceFor: (t) => resultsSourceFor(db, t, env, klaviyoCallMs),
-    askFor: (tenantId) =>
+    askFor: (tenantId, match) =>
       real
         ? agentAsk({
             ai: (call) =>
               runAi(call, {
                 ledger: new SupabaseBudgetLedger(db),
-                env: capped
+                env: match ? short : capped
               }),
             memory: new SupabaseMemoryStore(db),
             log: new SupabaseRunLog(db),

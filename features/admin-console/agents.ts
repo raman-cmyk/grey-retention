@@ -24,7 +24,10 @@ import {
   learnFromAdsKey,
   learnFromAdsVersion
 } from '@/features/angles/ads-prompt'
-import { emailAngleReader } from '@/features/angles/email-reader'
+import {
+  emailAngleMatcher,
+  emailAngleReader
+} from '@/features/angles/email-reader'
 import { cloneObjectSegmenter } from '@/features/figma-design/clone-object-segmenter'
 import { measuredFigmaDesigner } from '@/features/figma-design/clone-designer-agent'
 import {
@@ -178,6 +181,7 @@ const tierSetPerCall = new Set([
   'ads-analyst',
   'klaviyo-historian',
   'email-angle-reader',
+  'email-angle-matcher',
   'variant-maker',
   'email-classifier',
   'section-tagger'
@@ -349,6 +353,12 @@ const entries: AgentEntry[] = [
     d(emailAngleReader),
     'Past email angle reader',
     'Gives each sent email its reason to buy, and keeps its offer and holiday apart.',
+    'Learning the brand'
+  ),
+  from(
+    d(emailAngleMatcher),
+    'Past email angle matcher',
+    'Sees which newly found angles the brand already has in other words, so no reason is suggested twice.',
     'Learning the brand'
   ),
   {

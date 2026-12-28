@@ -37,6 +37,10 @@ function fakeDb(tables: Record<string, Row[]>) {
         filters.push((r) => (r[k] ?? null) === v),
         b
       ),
+      not: (k: string, _: 'is', v: null) => (
+        filters.push((r) => (r[k] ?? null) !== v),
+        b
+      ),
       or: (e: string) => {
         const at = /angles_lease_until\.lt\.(.+)$/.exec(e)?.[1]
         filters.push((r) =>
@@ -139,13 +143,17 @@ const klaviyo = () => ({
         : variation(`T${/M\d+/.exec(path)![0]}`)
   )
 })
-/** Answers for every email it was given, with one angle. */
+/**
+ * Answers for every email it was given, with one angle. Asked which angles
+ * are the same (that question has no emails), it says none.
+ */
 const reader = () =>
-  vi.fn(async (_: unknown, input: { emails: { ref: string }[] }) => ({
+  vi.fn(async (_: unknown, input: { emails?: { ref: string }[] }) => ({
     ok: true,
     provider: 'gemini',
     model: 'm',
     content: {
+      matches: [],
       newAngles: [
         {
           ref: 'N1',
@@ -154,7 +162,7 @@ const reader = () =>
           onlyFor: null
         }
       ],
-      emails: input.emails.map((e) => ({
+      emails: (input.emails ?? []).map((e) => ({
         ref: e.ref,
         angle: 'N1',
         offer: null,
@@ -195,11 +203,12 @@ describe('reading the angles of past emails (ANGLE-001)', () => {
     expect(await readTenantAngles(db, T, deps())).toEqual({ state: 'nothing' })
   })
 
-  it('offers the reader only angles that are used or decided on', async () => {
+  it('compares with angles that are used or decided on only', async () => {
     const angle = (id: string, over: Row = {}) => ({
       tenant_id: T,
       id,
       words: `Reason ${id}`,
+      kind: 'other',
       state: 'suggested',
       ad_source: null,
       ...over
@@ -207,11 +216,14 @@ describe('reading the angles of past emails (ANGLE-001)', () => {
     const { db } = fakeDb({
       klaviyo_campaigns: [
         ...sent(1),
-        { ...sent(2)[1]!, angle_read_at: 'before', angle_id: 'used' }
+        { ...sent(2)[1]!, angle_read_at: 'before', angle_id: 'used' },
+        // To be read again: it does not hold on to the angle it had.
+        { ...sent(3)[2]!, angle_id: 'stale', angle_tries: 1 }
       ],
       brand_angles: [
         angle('used'),
         angle('unused'),
+        angle('stale'),
         angle('ads', { ad_source: 'ads_manager' }),
         angle('approved', { state: 'approved' }),
         angle('refused', { state: 'rejected' })
@@ -219,7 +231,8 @@ describe('reading the angles of past emails (ANGLE-001)', () => {
     })
     const ask = reader()
     await readTenantAngles(db, T, deps(klaviyo(), ask))
-    expect(ask.mock.calls[0]![1]).toMatchObject({
+    expect(ask.mock.calls[0]![1]).not.toHaveProperty('knownAngles')
+    expect(ask.mock.calls[1]![1]).toMatchObject({
       knownAngles: ['used', 'ads', 'approved', 'refused'].map((id, i) => ({
         ref: `A${i + 1}`,
         angle: `Reason ${id}`
