@@ -471,7 +471,7 @@ export async function checkSignal(
     : { error: 'Klaviyo did not give a clear answer. Try again soon.' }
 }
 
-/** Why a change was refused, in the owner's words (migration 20261230120000). */
+/** Why a change was refused, in the owner's words (migration 20261230130000). */
 const changeRefused = (
   error: { code?: string; details?: string | null },
   otherwise: string

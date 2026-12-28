@@ -7566,7 +7566,7 @@ Owner request (21 Dec 2026): "make sure these are continuously flowing to GROS" 
 - Delivered: the "What do you want to change?" panel beside the open email of a flow GROS built. The owner types a change or picks an idea; it waits for their own Claude, which reads it in `get_job` and starts from the saved design. Undo brings the design from before back.
 - Different from the design: GROS does not answer as if the change is made, because the owner's Claude makes it. Clicking a part of the email to talk about it, changing the time by chat and changing a flow that is already in Klaviyo are not built.
 - Changed contracts: see Global decisions FLOW-107. Prompt `client-claude-flow-email` is now `2026-12-28.3`.
-- Migrations: `20261230120000_journey_flow_changes.sql` (renumber at merge if main has moved).
+- Migrations: `20261230130000_journey_flow_changes.sql` (renumber at merge if main has moved).
 - Tests: `supabase/tests/journey_flow_changes.test.sql`, `features/journey/changes.test.tsx`, browser test in `tests/e2e/journey.spec.ts`.
 - Known issues: no real Claude has made a change yet.
 - Next consumer: updating a flow that is in Klaviyo; more kinds of flows.
