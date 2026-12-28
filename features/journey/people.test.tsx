@@ -1,5 +1,5 @@
-import { render, screen, within } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
+import { cleanup, render, screen, within } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { klaviyoClient } from '@/lib/providers/klaviyo/client'
 import { recordedFlowsTransport } from '@/lib/providers/klaviyo/recorded-flows'
 import { JourneyScreen } from './journey-screen'
@@ -47,6 +47,8 @@ const orders = [
   order('quiet', 45),
   order('gone', 180)
 ]
+
+afterEach(cleanup)
 
 describe('how many people are in each group (FLOW-112)', () => {
   it('puts everyone who ordered in exactly one group', () => {
