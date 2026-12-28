@@ -58,6 +58,8 @@ export async function readAngles(db: Db, tenantId: string) {
         .eq('tenant_id', tenantId)
         .eq('status', 'sent')
         .not('angle_id', 'is', null)
+        // ANGLE-005: an email that is to be read again proves nothing yet.
+        .not('angle_read_at', 'is', null)
         .order('message_id')
         .range(from, to)
     ),

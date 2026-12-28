@@ -11,6 +11,7 @@
 - ANGLE-001 · Claude Code · Review. Pull the brand's angles (the reason to buy) from its sent emails and Meta ads, and let the owner approve them. Owned paths: features/angles, `/brand/angles`, internal angles route, email-angles workflow, `20261229100000`.
 - ANGLE-003 · Claude Code · Review. The past email reader gives each email its own reason to buy: after the first live run it had put most emails under one angle that joined two reasons. Owned paths: `features/angles/email-reader.ts`, `email-worker.ts`, `view.ts`. No migration.
 - ANGLE-004 · Claude Code · Review. The past email reader no longer sees the angles found before, because it copied one onto every email; a short second question brings the same reasons together. Owned paths: `features/angles/email-reader.ts`, `email-worker.ts`, `live.ts`. No migration.
+- ANGLE-005 · Claude Code · Review. Google refused the past email reader's new answer format, so no email was read; the format no longer carries list limits. An email to be read again no longer shows or keeps its earlier angle. Owned paths: `features/angles/email-reader.ts`, `page-model.ts`, the angles part of `features/needs/read.ts`, `20261230170000`.
 
 - ADM-EMAIL-CATALOG-010 · Claude Code · Review. Count library emails by source, niche and type, and filter by source (Milled, Really Good Emails, Email Donut, Figma). Owned paths: admin-email-catalog counts, filters, upload source, `20261226170000`.
 
@@ -340,6 +341,7 @@ BRAND-OFFERS-001 release verification: CI, Database and Browser passed on `31b6f
 | FLOW-107 | Claude Code | review | Change a flow email by chat: the owner says what to change, their own Claude makes it, Undo brings the design from before back. Words, photos and look only; no change yet to the time or to a flow that is in Klaviyo. Not yet run by a real Claude                                                                                                                                  |
 | FLOW-108 | Claude Code | review | Build two more flows: Left checkout and Browsed and left, each two emails with the reader’s own product from the store’s own event. Not yet run by a real Claude or against a real Klaviyo account                                                                                                                                                                                    |
 | FLOW-109 | Claude Code | review | Build the Welcome flow: three emails about the brand, started when someone joins the Klaviyo list the owner picks. Not yet run by a real Claude or against a real Klaviyo account                                                                                                                                                                                                     |
+| FLOW-110 | Claude Code | review | The Visitors step on Flows shows the popup that is live on the store's website (from Klaviyo or GROS), or says plainly that there is none                                                                                                                                                                                                                                             |
 
 ## Shopify access
 
@@ -1032,6 +1034,8 @@ AUD-INSIGHTS-001 — review, Claude Code (owner request, 7 Dec 2026: Audiences o
 - FLOW-106: `readFlowTotals` (`lib/providers/klaviyo/flow-totals.ts`) asks Klaviyo's read-only flow report for one range, emails and texts together. Klaviyo allows that report 2 times a minute and 225 times a day per account, so each range is remembered for 60 minutes per store (in the server's memory, not the database). `metricSourceRank` in `catalog.ts` is the one rule for which Placed Order is the store's own.
 - FLOW-107: `journey_flow_changes` keeps each request and the ready design from before it. `ask_journey_flow_change` opens the email's design job again (a new claim is always needed), `undo_journey_flow_change` puts the earlier design back as the newest version, and a trigger marks open requests done when a design passes. `get_job` returns `flow_step.changes` (`asked`, `earlier`), and `get_saved_design` adds `owner_sees` when the page shows a newer draft. Tenant, flow, job, campaign is the lock order.
 - FLOW-108: `flowKinds` is `cart`, `checkout`, `browse`; adding one means a recipe, a template and a migration for the `journey_flows.kind` check. A flow's request key counts per kind (`journey_flows_request_key`), because one page offers several Build buttons. `cartEventFields(events, kind)` reads the product from the event that starts the flow; a field may be a place inside the event (`extra.line_items.0.title`), and `priceText` is a price the store already wrote out. `flow_step.reader` tells Claude what the reader did, where the marked links lead and what not to say. `recentStops` keeps a person out of an earlier flow while they are in a later one: Browsed and left skips anyone who added to cart or started checkout in the last 3 days, Left a cart anyone who started checkout in the last 2. A browse email that says the product is in the reader's cart is refused.
+- FLOW-110: the reader in `features/journey/read.ts` exports `open`, `patient`, `remember` and `storeKey` for `site-popups-read.ts`. `form-stats.ts` asks Klaviyo's form report for `submits` with an `any(...)` filter: the old names (`submitted_form`, `contains-any`) are not in revision 2026-10-15, so its numbers never came back. The steps for a new Klaviyo key now ask for read access to Forms.
+
 - FLOW-109: `flowKinds` gains `welcome`. A recipe's `starts` may be null: the flow starts from a Klaviyo list, chosen by the owner when saving and kept in the save's progress. `reader.product` may be null: the flow knows no product of the reader, so `flow_step.cart_block` is null, marks are refused, prices are left out and a step may show a few of the store's products (`products`). Those products are kept in the claim as `campaign_direction.product_ids`, and `checkClientDesign` takes `showProducts` (`some` or `none`) because a brand email may do without a product. `JourneyFlowInput.start` is a metric or a list (was `startMetricId`), and `reentryDays: null` means never a second time (Klaviyo's `alltime`, 1). Welcome skips anyone with an order in the last 5 days.
 
 - ADM-EMAIL-CATALOG-010: generated column `admin_email_catalog.origin` reads `source_data.origin` (picked at upload), else the collector's file name, else null. `search_admin_email_catalog` takes an optional `from_origin`; the service-only `count_admin_email_catalog` returns totals per niche, type and source under the same filters. Migration `20261226170000`.
@@ -7495,6 +7499,19 @@ Owner request (21 Dec 2026): "make sure these are continuously flowing to GROS" 
 - Known issues: the wording was not tried on a real AI before the deploy.
 - Next consumer: ANGLE-002.
 
+### 2026-12-28 — ANGLE-005 — The reader's answer format is one Google accepts
+
+- Status: review
+- Branch/worktree: `claude/angle-005-format`
+- Found on the first live run of `email-angles-v3`: Google answered `http_400` with `schema_rejected` before reading anything, at no cost. The version before it, with one nullable line less per email, was accepted. Google turns the format into a grammar, and long counted lists (`maxItems`) make it too large. The Site reader met the same refusal and was fixed the same way.
+- `email-angle-reader` is now `email-angles-v4`, and it and `email-angle-matcher` send no `maxItems`. The prompt words are unchanged. `emailReaderOutput` and `angleMatcherOutput` already cut every list to its limit in code, and a test holds both facts.
+- The Angles page builds its proof only from emails that are read (`angle_read_at` set). A suggestion that only emails waiting to be read again had is not offered, so the owner cannot approve one from an earlier, worse read. The count in "What GROS needs" (Home and Brand) follows the same rule.
+- `miss_email_angles`: the third miss now also clears the angle, offer and holiday an earlier read left on the email. Before, it was "read for good without an angle" in name only.
+- Changed contracts: none. Migrations: `20261230170000_angle_missed_reads.sql` (same function, same rights; renumber at merge if main has moved).
+- After the deploy: the test brand's emails that lost a try to the refusal get it back once in production (only `angle_tries`). Whoever marks emails to be read again later sets `angle_tries` to 0 too.
+- Known issues: a refused request still counts as one of an email's three tries, as before. The format was not tried on the real AI before the deploy: no paid AI from the build session.
+- Next consumer: ANGLE-002.
+
 ### 2026-12-28 — FLOW-102 — Build for Left a cart (design job)
 
 - Status: review
@@ -7628,6 +7645,17 @@ Owner request (21 Dec 2026): "make sure these are continuously flowing to GROS" 
 - Tests: `supabase/tests/journey_welcome.test.sql`; `save`, `sending`, `step`, `built` and `start-lists` tests in `features/journey`; `lib/providers/klaviyo/journey-flow.test.ts`; browser test in `tests/e2e/journey.spec.ts`.
 - Known issues: a list trigger with "only once" follows Klaviyo's own schema and has not been tried on a real account. A store with GROS's popup code email already counts as having a Welcome flow, because both start from the same list, so Build is not offered there. Turning on that popup email does not check for other flows on its list, so an owner who turns on both sends both (follow-up). A store's own welcome flow that starts from a "Subscribed to List" event is not seen by the check on the list.
 - Next consumer: the flows that start with an order (Thank you, Reorder, Win back).
+
+### 2026-12-28 — FLOW-110 — Popups on the Visitors step
+
+- Status: review
+- Branch/worktree: `claude/project-thread-gi5ace`
+- Delivered: the Visitors step was a fixed line and a link; it never looked for a popup. It now lists the store's live Klaviyo popups (first words, name, views and sign-ups in 30 days), the live GROS popup, and popup apps the home page loads. With none it says "No popup is live" and how many Klaviyo forms are off. A back in stock form is listed on its own, not counted as a visitor popup. What could not be read is said, never shown as "no popup".
+- Changed contracts: see Global decisions FLOW-110.
+- Migrations: none.
+- Tests: `features/journey/site-popups.test.tsx`; browser test in `tests/e2e/journey.spec.ts`.
+- Known issues: a popup's picture is not shown, only its words. Popups added by custom code or an app GROS does not know are not seen. The Go live check (`livePopupForms`) still counts a back in stock form as another popup.
+- Next consumer: the redesign of popups for new and existing visitors.
 
 ### 2026-12-28 — NAV-STATUS-001 — Klaviyo and Claude status in the top bar
 
