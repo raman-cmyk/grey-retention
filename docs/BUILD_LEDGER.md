@@ -356,6 +356,7 @@ BRAND-OFFERS-001 release verification: CI, Database and Browser passed on `31b6f
 | FLOW-109     | Claude Code | review | Build the Welcome flow: three emails about the brand, started when someone joins the Klaviyo list the owner picks. Not yet run by a real Claude or against a real Klaviyo account                                                                                                                                                                                                     |
 | FLOW-110     | Claude Code | review | The Visitors step on Flows shows the popup that is live on the store's website (from Klaviyo or GROS), or says plainly that there is none                                                                                                                                                                                                                                             |
 | KLV-LIVE-001 | Claude Code | review | A store connected live is never shown sample Klaviyo data or told "Not connected"                                                                                                                                                                                                                                                                                                     |
+| KLV-LIVE-002 | Claude Code | review | Popup sign-ups go to the plain "Email List" before one with more words in its name                                                                                                                                                                                                                                                                                                    |
 
 ## Shopify access
 
@@ -7765,3 +7766,13 @@ Owner request (21 Dec 2026): "make sure these are continuously flowing to GROS" 
 - Tests: `lib/providers/klaviyo/drafts.test.ts`.
 - Known issues: campaigns made before this stay omnichannel. GROS still makes the campaign first and its message second; that order has not been tried on a real account with the single channel type. SMS drafts are still omnichannel.
 - Next consumer: the first email pushed to a real store after the deploy.
+
+### 2026-12-29 — KLV-LIVE-002 — The plain list wins
+
+- Status: review
+- Branch/worktree: `claude/klv-live-002-main-list`
+- Delivered: a popup without a list took the first name that matched, so "Email List (Sunscreen)" won over "Email List". The plain name now wins.
+- Changed contracts: none. Migrations: none.
+- Tests: `features/popups/main-list.test.ts`.
+- Known issues: none.
+- Next consumer: none.
