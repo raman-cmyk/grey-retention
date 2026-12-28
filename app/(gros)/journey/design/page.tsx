@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import { AppPage } from '@/components/gros/nav'
 import { requireRequestContext } from '@/features/auth/application/request-context'
-import { builtStore } from '@/features/journey/built'
+import { builtStore, journeyBuildOn } from '@/features/journey/built'
 import { PackScreen } from '@/features/journey/pack-screen'
 import { chosenPack } from '@/features/journey/pack-store'
 import { Tabs } from '@/features/journey/parts'
@@ -29,6 +29,7 @@ export default async function DesignPackPage() {
         failed={choice.failed}
         owner={context.tenantRole === 'owner'}
         store={store.name ?? 'Your store'}
+        buildOn={journeyBuildOn()}
       />
     </AppPage>
   )
