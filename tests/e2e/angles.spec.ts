@@ -31,7 +31,7 @@ test('ANGLE-001 the owner approves, edits and refuses angles from emails and ads
   const tenant = membership.data!.tenant_id as string
 
   // The brand's identity, saved as the owner does on Brand.
-  await page.goto('/brand#voice')
+  await page.goto('/brand/about')
   const identity = card(page, 'Brand identity')
   await identity.getByRole('button', { name: 'Edit Brand identity' }).click()
   await identity.getByLabel('Brand name', { exact: true }).fill('North Pan')
@@ -94,10 +94,11 @@ test('ANGLE-001 the owner approves, edits and refuses angles from emails and ads
     page.getByRole('region', { name: 'Campaign dates' })
   ).toBeVisible()
 
-  // Brand leads there while nothing is approved.
+  // Brand's menu leads there, from any part (UI-BRAND-8).
   await page.goto('/brand')
-  await card(page, 'Angles')
-    .getByRole('link', { name: 'Approve your angles' })
+  await page
+    .getByRole('navigation', { name: 'Brand', exact: true })
+    .getByRole('link', { name: /^Angles/ })
     .click()
   await expect(page).toHaveURL(/\/brand\/angles$/)
   const list = card(page, 'Approve your angles')
@@ -199,9 +200,7 @@ test('ANGLE-001 the owner approves, edits and refuses angles from emails and ads
     .click()
   await expect(approved.getByText('One solid block of steel')).toHaveCount(0)
   await page.goto('/brand')
-  await expect(
-    card(page, 'Angles').getByText(/^1 angle approved/)
-  ).toBeVisible()
+  await expect(card(page, 'At a glance').getByText(/1 in use/)).toBeVisible()
 
   await page.goto('/plan')
   await expect(

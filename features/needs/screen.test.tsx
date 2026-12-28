@@ -70,7 +70,7 @@ describe('What GROS needs (ONB-203)', () => {
     // A ready one can still be changed.
     expect(rest.getByRole('link', { name: 'Brand colors' })).toHaveAttribute(
       'href',
-      '/brand#colors'
+      '/brand/look#colors'
     )
   })
 

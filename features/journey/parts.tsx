@@ -5,6 +5,7 @@ import { NavigationLink as Link } from '@/components/gros/navigation-link'
 import { EmptyState, ErrorState } from '@/components/gros/states'
 import { cn } from '@/lib/utils'
 import type { FlowDefinition } from '@/lib/providers/klaviyo/flow-definitions'
+import styles from './journey.module.css'
 import type { ReadProblem } from './read'
 import type { Message } from './sequence'
 
@@ -146,5 +147,54 @@ export function Problem({
           : link('Open Settings', connectHref)
       }
     />
+  )
+}
+
+/** One flow: what it is, what it sends, and the one thing to do. */
+export function Row({
+  title,
+  line,
+  on = false,
+  mark,
+  sends,
+  children
+}: {
+  title: string
+  line?: string
+  on?: boolean
+  mark?: React.ReactNode
+  sends?: React.ReactNode
+  children?: React.ReactNode
+}) {
+  return (
+    <li
+      className={cn(styles.row, on ? 'bg-[var(--lime)]' : 'bg-[var(--mist)]')}
+    >
+      <div>
+        <p className="type-body-strong flex flex-wrap items-center gap-[var(--space-3)] break-words">
+          {title}
+          {mark}
+        </p>
+        {line ? (
+          <p
+            className={cn(
+              'type-caption mt-0.5 break-words',
+              on ? 'text-[var(--forest)]' : 'text-[var(--stone)]'
+            )}
+          >
+            {line}
+          </p>
+        ) : null}
+      </div>
+      <div
+        className={cn(
+          'type-caption flex flex-wrap items-center gap-[var(--space-3)]',
+          on ? 'text-[var(--forest)]' : 'text-[var(--stone)]'
+        )}
+      >
+        {sends}
+      </div>
+      <div className={styles.rowEnd}>{children}</div>
+    </li>
   )
 }

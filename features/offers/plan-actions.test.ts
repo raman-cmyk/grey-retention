@@ -99,7 +99,7 @@ describe('confirming the offers (POP-OFFER-202)', () => {
     })
     await expect(
       saveOfferPlan({}, form({ ...base, from: 'brand', visitor: 'none' }))
-    ).rejects.toMatchObject({ to: '/brand#offers' })
+    ).rejects.toMatchObject({ to: '/brand/offers' })
     expect(mocks.rpc).toHaveBeenLastCalledWith(
       'save_offer_plan',
       expect.objectContaining({ visitor: 'none', visitor_id: null })
