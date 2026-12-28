@@ -338,15 +338,15 @@ export function blockedFromAgent(result: {
       : {}),
     message:
       result.billing === 'unknown'
-        ? 'The design model did not return a confirmed result. Its reserved AI allowance remains held until usage is confirmed, and the request was not repeated.'
+        ? 'The design model did not return a confirmed result. Its GROS credits stay on hold for up to an hour, and the request was not repeated.'
         : result.billing === 'none'
           ? 'The design model rejected this request before billable work. Your request is saved.'
           : result.code === 'timeout'
-            ? 'The design model timed out before returning an email. This request may have used AI allowance and was not repeated.'
+            ? 'The design model timed out before returning an email. This request may have used GROS credits and was not repeated.'
             : result.code === 'unavailable'
-              ? 'The design model did not return a confirmed result. This request may have used AI allowance and was not repeated.'
+              ? 'The design model did not return a confirmed result. This request may have used GROS credits and was not repeated.'
               : result.code === 'cap_reached'
-                ? 'The design or workspace AI allowance was reached. Your request is saved; no additional AI call was sent.'
+                ? 'This design reached its AI limit, or your GROS credits ran out. Your request is saved; no additional AI call was sent.'
                 : 'The replication agent could not finish this design. Your request is saved; try again.'
   }
 }

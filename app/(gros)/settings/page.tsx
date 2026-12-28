@@ -1,5 +1,7 @@
 import type { Metadata } from 'next'
 import { requireRequestContext } from '@/features/auth/application/request-context'
+import { buyingFor } from '@/features/credits/buying'
+import { readCredits } from '@/features/credits/data'
 import { flowSendingView } from '@/features/journey/sending'
 import { settingsPageModel } from '@/features/settings/page-model'
 import { SettingsScreen } from '@/features/settings/screen'
@@ -16,16 +18,27 @@ export default async function SettingsPage({
     support?: string | string[]
     requests?: string | string[]
     connection?: string | string[]
+    credits?: string | string[]
+    session?: string | string[]
   }>
 }) {
-  const [context, { section, support, requests, connection }] =
-    await Promise.all([requireRequestContext('client'), searchParams])
+  const [context, params] = await Promise.all([
+    requireRequestContext('client'),
+    searchParams
+  ])
+  const { section, support, requests, connection, session } = params
+  const notice = params.credits
   // FLOW-104: the Smart Sending switch shows once GROS saves flows in
   // Klaviyo (the owner's switch); before that the page is as it was.
-  const flows = await flowSendingView(
-    context.tenantId,
-    context.tenantRole === 'owner'
-  )
+  const [view, credits, buying, flows] = await Promise.all([
+    settingsPageModel(context, new Date(), {
+      allSupport: support === 'all',
+      allRequests: requests === 'all'
+    }),
+    readCredits(context),
+    buyingFor(context),
+    flowSendingView(context.tenantId, context.tenantRole === 'owner')
+  ])
   // Show older (UI-SETd): ?support=all lists every support thread, and
   // ?requests=all every feature request.
   return (
@@ -40,10 +53,19 @@ export default async function SettingsPage({
             : 'general')
       }
       connection={typeof connection === 'string' ? connection : undefined}
-      view={await settingsPageModel(context, new Date(), {
-        allSupport: support === 'all',
-        allRequests: requests === 'all'
-      })}
+      view={view}
+      // Credits (GROS-CREDITS-001) are for the owner and managers.
+      credits={
+        context.tenantRole === 'staff' || view.demo
+          ? undefined
+          : {
+              credits,
+              buying,
+              timezone: context.timezone,
+              notice: typeof notice === 'string' ? notice : undefined,
+              session: typeof session === 'string' ? session : undefined
+            }
+      }
     />
   )
 }

@@ -370,6 +370,14 @@ export const billingStatuses = [
 export type BillingStatus = (typeof billingStatuses)[number]
 export const plansSchema = z.object({
   super: z.boolean(),
+  /** GROS-CREDITS-001: what stores pay for AI, and what they bought. */
+  credits: z.object({
+    /** Credits charged per 100 of real AI cost: 200 is twice. */
+    markupPercent: z.number(),
+    revision: z.number(),
+    /** Real card payments in the last 30 days, in cents. */
+    soldMinor: z.number()
+  }),
   plans: z.array(
     z.object({
       id: z.uuid(),
@@ -404,8 +412,13 @@ export const plansSchema = z.object({
       cycleEnds: z.string().nullable(),
       emailsUsed: z.number(),
       emailsLimit: z.number().nullable(),
+      /** The cycle's free credits. */
       aiUsedMicro: micro.nullable(),
-      aiAllocationMicro: micro.nullable()
+      aiAllocationMicro: micro.nullable(),
+      /** Bought and added credits left. */
+      boughtMicro: micro,
+      /** Times credits were added or removed: refuses a stale page. */
+      creditEntries: z.number()
     })
   )
 })

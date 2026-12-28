@@ -5,17 +5,25 @@ import { Card, Tile } from '@/components/gros/card'
 import { Field } from '@/components/gros/input'
 import { NavigationLink as Link } from '@/components/gros/navigation-link'
 import { SelectField } from '@/features/admin/fields'
-import { savePlan, setStoreBilling, setStorePlan } from './actions'
+import {
+  adjustCredits,
+  savePlan,
+  setCreditRate,
+  setStoreBilling,
+  setStorePlan
+} from './actions'
 import { dollars } from './ai-screen'
 import type { BillingStatus, Plans } from './data'
+import type { PaymentsSetup } from '@/lib/providers/payments'
 import { AdminTable, ClosedForm, NotOpened, Two, day } from './ui'
 import { billingName } from './words'
 
 /**
- * ADM-PLANS (owner pick 10): the plans (price, emails a month, AI budget,
- * trial) and each store's plan, billing status and use this cycle.
- * Payments are not connected: nobody is charged, and a super admin sets
- * each store's billing status by hand.
+ * ADM-PLANS (owner pick 10): the plans (price, emails a month, free GROS
+ * credits, trial) and each store's plan, billing status and use this cycle.
+ * Plan payments are not connected: nobody is charged for a plan, and a
+ * super admin sets each store's billing status by hand. Extra credits are
+ * paid by card (GROS-CREDITS-001).
  */
 type Plan = Plans['plans'][number]
 type StorePlan = Plans['stores'][number]
@@ -37,6 +45,10 @@ const billingOptions: { value: BillingStatus; label: string }[] = [
   { value: 'free', label: 'Free' },
   { value: 'cancelled', label: 'Cancelled (no new emails)' }
 ]
+
+/** What these credits are in real AI cost, at the rate of today. */
+const realAi = (micro: number, credits: Plans['credits']) =>
+  dollars(Math.round((micro * 100) / credits.markupPercent))
 
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 
@@ -108,7 +120,7 @@ function PlanForm({ plan }: { plan?: Plan }) {
           required
         />
         <Field
-          label="AI budget a cycle, US dollars"
+          label="Free GROS credits a cycle, US dollars"
           name="budget"
           inputMode="decimal"
           defaultValue={
@@ -117,7 +129,7 @@ function PlanForm({ plan }: { plan?: Plan }) {
           required
         />
         <Field
-          label="Daily AI cap, US dollars"
+          label="Free credits a day at most, US dollars"
           name="daily"
           inputMode="decimal"
           defaultValue={plan ? (plan.dailyMicro / 1_000_000).toFixed(2) : ''}
@@ -139,13 +151,78 @@ function PlanForm({ plan }: { plan?: Plan }) {
   )
 }
 
+const buyingWords: Record<PaymentsSetup['mode'], string> = {
+  live: 'Stores can buy more by card on Stripe.',
+  test: 'Stripe is in test mode: only a super admin who owns a store can try buying, and no money moves.',
+  fake: 'Sample payments: no card is charged.',
+  off: 'Buying is off until Stripe is set up.'
+}
+
+function CreditsCard({
+  plans,
+  payments
+}: {
+  plans: Plans
+  payments: PaymentsSetup['mode']
+}) {
+  const { credits } = plans
+  const rate = (credits.markupPercent / 100).toFixed(2)
+  return (
+    <Card label="GROS credits">
+      <div className="flex flex-col gap-[var(--space-6)]">
+        <div className="flex flex-wrap items-start justify-between gap-[var(--space-4)]">
+          <div className="flex flex-col gap-[var(--space-1)]">
+            <h2 className="type-heading">GROS credits</h2>
+            <p className="type-body text-[var(--stone)]">
+              $1.00 of real AI uses ${rate} of a store&apos;s credits.{' '}
+              {buyingWords[payments]}
+            </p>
+          </div>
+          {plans.super ? (
+            <ClosedForm label="Change the rate">
+              <ActionButton
+                action={setCreditRate}
+                label="Save rate"
+                fields={{ revision: String(credits.revision) }}
+                confirm="New AI work uses this rate from now on, in every store. Save it?"
+              >
+                <Field
+                  label="Credits for $1.00 of real AI, US dollars"
+                  name="rate"
+                  inputMode="decimal"
+                  defaultValue={rate}
+                  required
+                />
+              </ActionButton>
+            </ClosedForm>
+          ) : null}
+        </div>
+        <div className="grid grid-cols-2 gap-[var(--space-3)] lg:grid-cols-4">
+          <Tile
+            label="Bought in 30 days"
+            value={dollars(credits.soldMinor * 10_000)}
+          />
+          <Tile
+            label="Extra credits not used yet"
+            value={dollars(
+              plans.stores.reduce((sum, s) => sum + s.boughtMicro, 0)
+            )}
+          />
+        </div>
+      </div>
+    </Card>
+  )
+}
+
 /** The plans, and every store's plan and use this cycle. */
 export function PlansScreen({
   plans,
   editing,
+  payments,
   now = new Date()
 }: {
   plans: Plans | null
+  payments: PaymentsSetup['mode']
   /** The plan asked for with ?edit=, its change form open. */
   editing: string | null
   now?: Date
@@ -161,8 +238,9 @@ export function PlansScreen({
           <div className="flex flex-col gap-[var(--space-1)]">
             <h2 className="type-heading">Billing</h2>
             <p className="type-body text-[var(--stone)]">
-              Payments are not connected, so no card is charged. Set each
-              store&apos;s billing status by hand on the store&apos;s page.
+              Plan payments are not connected, so no card is charged for a plan.
+              Set each store&apos;s billing status by hand on the store&apos;s
+              page.
             </p>
           </div>
           <div className="grid grid-cols-2 gap-[var(--space-3)] lg:grid-cols-4">
@@ -173,14 +251,15 @@ export function PlansScreen({
           </div>
         </div>
       </Card>
+      <CreditsCard plans={plans} payments={payments} />
       <Card label="Plans">
         <div className="flex flex-col gap-[var(--space-6)]">
           <div className="flex flex-wrap items-start justify-between gap-[var(--space-4)]">
             <div className="flex flex-col gap-[var(--space-1)]">
               <h2 className="type-heading">Plans</h2>
               <p className="type-body text-[var(--stone)]">
-                A store on a plan can start this many emails a cycle and spend
-                this much AI. A change reaches stores at their next cycle.
+                A store on a plan can start this many emails a cycle and gets
+                these free credits. A change reaches stores at their next cycle.
               </p>
             </div>
             {plans.super ? (
@@ -199,7 +278,7 @@ export function PlansScreen({
               { label: 'Plan', width: 'minmax(0,3fr)' },
               { label: 'Price', width: 'minmax(0,2fr)' },
               { label: 'Emails a cycle' },
-              { label: 'AI budget', width: 'minmax(0,2fr)' },
+              { label: 'Free credits', width: 'minmax(0,2fr)' },
               { label: 'Trial' },
               { label: 'Stores' },
               { label: '', width: '96px' }
@@ -229,7 +308,7 @@ export function PlansScreen({
                 <Two
                   key="a"
                   main={dollars(p.allocationMicro)}
-                  sub={`${dollars(p.dailyMicro)} a day at most`}
+                  sub={`${realAi(p.allocationMicro, plans.credits)} of real AI, ${dollars(p.dailyMicro)} a day at most`}
                 />,
                 p.trialDays ? `${p.trialDays} days` : 'None',
                 String(p.stores),
@@ -284,7 +363,7 @@ export function PlansScreen({
               { label: 'Plan', width: 'minmax(0,2fr)' },
               { label: 'Billing', width: 'minmax(0,2fr)' },
               { label: 'Emails this cycle', width: 'minmax(0,2fr)' },
-              { label: 'AI this cycle', width: 'minmax(0,2fr)' },
+              { label: 'Free credits used', width: 'minmax(0,2fr)' },
               { label: 'Cycle ends', width: '120px' }
             ]}
             rows={plans.stores.map((s) => {
@@ -311,9 +390,19 @@ export function PlansScreen({
                   />,
                   <Two key="b" main={b.main} sub={b.sub} />,
                   s.plan ? used(s.emailsUsed, s.emailsLimit) : '',
-                  s.aiAllocationMicro !== null
-                    ? `${dollars(s.aiUsedMicro ?? 0)} of ${dollars(s.aiAllocationMicro)}`
-                    : '',
+                  <Two
+                    key="c"
+                    main={
+                      s.aiAllocationMicro !== null
+                        ? `${dollars(s.aiUsedMicro ?? 0)} of ${dollars(s.aiAllocationMicro)}`
+                        : 'None'
+                    }
+                    sub={
+                      s.boughtMicro
+                        ? `${dollars(s.boughtMicro)} extra left`
+                        : undefined
+                    }
+                  />,
                   day(s.cycleEnds, '')
                 ]
               }
@@ -357,8 +446,8 @@ export function StorePlanCard({
         <div className="flex flex-col gap-[var(--space-1)]">
           <h2 className="type-heading">Plan and billing</h2>
           <p className="type-body text-[var(--stone)]">
-            Payments are not connected: set the billing status by hand. A
-            cancelled plan or an ended trial stops new emails.
+            Plan payments are not connected: set the billing status by hand. A
+            cancelled plan or an ended trial stops new emails and free credits.
           </p>
         </div>
         <div className="grid grid-cols-2 gap-[var(--space-3)] lg:grid-cols-4">
@@ -381,7 +470,7 @@ export function StorePlanCard({
                 value={s.plan ? used(s.emailsUsed, s.emailsLimit) : 'None'}
               />
               <Tile
-                label={`AI this cycle${s.cycleEnds ? `, ends ${day(s.cycleEnds)}` : ''}`}
+                label={`Free credits used${s.cycleEnds ? `, ends ${day(s.cycleEnds)}` : ''}`}
                 value={
                   s.aiAllocationMicro !== null
                     ? `${dollars(s.aiUsedMicro ?? 0)} of ${dollars(s.aiAllocationMicro)}`
@@ -402,7 +491,7 @@ export function StorePlanCard({
                   action={setStorePlan}
                   label="Start this plan now"
                   fields={{ store: s.storeId, cycle: s.cycleId ?? '' }}
-                  confirm="A new cycle starts now, with fresh email and AI limits. Go on?"
+                  confirm="A new cycle starts now, with fresh emails and free credits. Go on?"
                 >
                   <SelectField
                     label="Plan"
@@ -464,6 +553,64 @@ export function StorePlanCard({
               </ActionButton>
             </ClosedForm>
           </div>
+        ) : null}
+      </div>
+    </Card>
+  )
+}
+
+/** The store page's extra credits: a super admin adds or removes some. */
+export function StoreCreditsCard({
+  plans,
+  storeId
+}: {
+  plans: Plans | null
+  storeId: string
+}) {
+  const s = plans?.stores.find((x) => x.storeId === storeId)
+  // The plan card says when plans did not open.
+  if (!plans || !s) return null
+  return (
+    <Card label="Extra credits">
+      <div className="flex flex-col gap-[var(--space-6)]">
+        <div className="flex flex-col gap-[var(--space-1)]">
+          <h2 className="type-heading">Extra credits</h2>
+          <p className="type-body text-[var(--stone)]">
+            {dollars(s.boughtMicro)} left, bought or added here. They are used
+            after the free ones and never end.
+          </p>
+        </div>
+        {plans.super ? (
+          <ClosedForm label="Add or remove credits">
+            <ActionButton
+              action={adjustCredits}
+              label="Save credits"
+              fields={{ store: s.storeId, entries: String(s.creditEntries) }}
+            >
+              <SelectField
+                label="What to do"
+                name="direction"
+                defaultValue="add"
+                options={[
+                  { value: 'add', label: 'Add credits' },
+                  { value: 'remove', label: 'Remove credits (after a refund)' }
+                ]}
+              />
+              <Field
+                label="Amount in US dollars"
+                name="amount"
+                inputMode="decimal"
+                required
+              />
+              <Field
+                label="Reason (only admins see it)"
+                name="reason"
+                minLength={3}
+                maxLength={300}
+                required
+              />
+            </ActionButton>
+          </ClosedForm>
         ) : null}
       </div>
     </Card>

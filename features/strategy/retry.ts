@@ -98,7 +98,8 @@ export const failedWords: Record<
   'agent_failed' | 'answer_invalid' | 'check_failed',
   string
 > = {
-  agent_failed: 'could not answer (AI unavailable or the allowance is used up)',
+  agent_failed:
+    'could not answer (AI unavailable or your GROS credits ran out)',
   answer_invalid: 'kept answering in the wrong shape',
   check_failed: 'kept failing the facts check'
 }

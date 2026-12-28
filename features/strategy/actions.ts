@@ -6,12 +6,17 @@ import { redirect } from 'next/navigation'
 import { after } from 'next/server'
 import { z } from 'zod'
 import { requireRequestContext } from '@/features/auth/application/request-context'
+import { planningRefusal } from '@/features/credits/data'
 import { createClient } from '@/lib/supabase/server'
 import { createServiceClient } from '@/lib/supabase/service'
 import { logger } from '@/lib/logger'
 import { onboardedStrategyData } from '@/features/onboarding/strategy-data'
 import { runStrategyRuns } from './worker'
-import { strategyAgentsFor, strategyBudgetMs } from './agents'
+import {
+  strategyAgentsFor,
+  strategyAgentsReady,
+  strategyBudgetMs
+} from './agents'
 
 export type PlanFormState = { error?: string }
 
@@ -39,6 +44,14 @@ function runSoon(run: string) {
   })
 }
 
+/** GROS-CREDITS-001: only while the AI team makes the plan. */
+async function refusal(
+  db: Parameters<typeof planningRefusal>[0],
+  context: Parameters<typeof planningRefusal>[1]
+) {
+  return strategyAgentsReady() ? planningRefusal(db, context) : null
+}
+
 function showPlan(): never {
   revalidatePath('/plan')
   revalidatePath('/plan/strategy')
@@ -51,6 +64,8 @@ export async function startPlan(): Promise<PlanFormState> {
   if (context.tenantRole !== 'owner') return { error: ownerOnly }
   const db = await createClient()
   if (!db) return { error: 'Planning is unavailable right now.' }
+  const refused = await refusal(db, context)
+  if (refused) return { error: refused }
   const { data, error } = await db.rpc('start_strategy_run', {
     t: context.tenantId
   })
@@ -93,6 +108,8 @@ export async function pickOffers(
     }
   const db = await createClient()
   if (!db) return { error: 'Planning is unavailable right now.' }
+  const refused = await refusal(db, context)
+  if (refused) return { error: refused }
   const { error } = await db.rpc('pick_strategy_offers', {
     t: context.tenantId,
     run,

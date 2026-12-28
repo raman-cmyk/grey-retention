@@ -159,7 +159,7 @@ export function PopupOptimization({
             : 'Create alternative'}
       </button>
       <p className={styles.hint}>
-        Uses your AI allowance. Live A/B testing isn’t connected.
+        Uses your GROS credits. Live A/B testing isn’t connected.
       </p>
       {error ? (
         <p role="alert" className={styles.error}>

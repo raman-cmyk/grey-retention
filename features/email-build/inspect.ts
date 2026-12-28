@@ -712,7 +712,7 @@ const causeWords: Record<PlainCause, (rounds: readonly Round[]) => string> = {
     return `The copy still failed after ${rounds.length} ${rounds.length === 1 ? 'try' : 'tries'}: ${rules.length ? rules.join(', ').replace(/_/g, ' ') : 'the inspectors kept finding problems'}.`
   },
   allowance_used: () =>
-    'The writer could not run: the AI allowance is used up or the AI is not set up.',
+    'The writer could not run: the design reached its AI limit, your GROS credits ran out or the AI is not set up.',
   no_live_writer: () => 'No live writer is switched on (sample mode).',
   out_of_time: (rounds) =>
     `The copy ran out of time after ${rounds.length} ${rounds.length === 1 ? 'round' : 'rounds'}.`,

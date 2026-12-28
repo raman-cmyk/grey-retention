@@ -567,7 +567,7 @@ describe('durable GROS investigation', () => {
     ) as unknown as [string, { answer: string; failed: boolean }][]
     expect(saved.at(-1)![1]).toMatchObject({
       failed: true,
-      answer: expect.stringContaining('allowance')
+      answer: expect.stringContaining('not enough GROS credits')
     })
     expect(saved.at(-1)![1].answer.startsWith('{')).toBe(false)
   })

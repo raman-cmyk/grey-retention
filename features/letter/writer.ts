@@ -494,7 +494,7 @@ const causes = {
   check_failed: 'The letter still failed the checks after every rewrite.',
   answer_invalid: 'The Letter writer kept answering in the wrong shape.',
   agent_failed:
-    'The Letter writer could not answer (AI unavailable or the allowance is used up).',
+    'The Letter writer could not answer (AI unavailable or your GROS credits ran out).',
   ai_busy: 'The AI was busy or could not be reached.',
   out_of_time: 'There was no time for another try in this step.'
 } as const

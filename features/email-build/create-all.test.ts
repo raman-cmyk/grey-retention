@@ -173,17 +173,12 @@ describe('what the owner is told (PICK-102)', () => {
     )
   })
 
-  it('says when the AI allowance is used up, or the AI team takes turns', () => {
+  it('says when the AI team takes turns', () => {
     const one = {
       queued: [{ slot: 0, build: 'b0' }],
       refused: [],
       stopped: null
     }
-    expect(
-      createAllWords(emails, pick, one, { agents: true, allowanceUsed: true })
-    ).toContain(
-      'Your AI allowance is used up, so these emails are made by code only'
-    )
     expect(createAllWords(emails, pick, one, { agents: true })).toContain(
       'The AI team makes them one at a time'
     )

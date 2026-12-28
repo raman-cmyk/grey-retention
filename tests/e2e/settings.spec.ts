@@ -414,6 +414,7 @@ test('UI-SETa Settings fits 375px', async ({ page }, info) => {
     'Campaign rules',
     'Connections',
     'Team & access',
+    'Credits',
     'Activity',
     'Help & feedback'
   ]) {

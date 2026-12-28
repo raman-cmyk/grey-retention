@@ -1369,7 +1369,7 @@ export function ReferenceCampaignModal({
                     }}
                   >
                     {state === 'unknown'
-                      ? 'Try again · uses AI allowance'
+                      ? 'Try again · uses GROS credits'
                       : 'Retry design'}
                   </button>
                 ) : null}

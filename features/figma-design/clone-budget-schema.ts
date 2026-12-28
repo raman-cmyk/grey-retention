@@ -5,7 +5,8 @@ export const cloneDesignBudgetSchema = z.strictObject({
   heldMicro: z.int().nonnegative(),
   remainingMicro: z.int().nonnegative()
 })
-export const cloneDesignBudgetPauseSchema = cloneDesignBudgetSchema.extend({
+/** Saved on the job its starter can read, so it holds no real cost. */
+export const cloneDesignBudgetPauseSchema = z.object({
   requiredMicro: z.int().positive()
 })
 export const cloneBudgetPauseMessage =

@@ -18,6 +18,7 @@ select public.finish_figma_clone_stage(current_setting('test.pause_job')::uuid,c
 select set_config('test.pause_hold',public.reserve_reference_design_usage('00000000-0000-4000-8000-000000000101',current_setting('test.pause_design')::uuid,'ai:pause-held','design',900000)::text,true);
 select ok(public.pause_figma_design_budget(current_setting('test.pause_job')::uuid,current_setting('test.pause_lease')::uuid,200000),'insufficient headroom pauses the same leased job');
 select is((select state from public.figma_design_jobs where id=current_setting('test.pause_job')::uuid),'queued','pause releases the lease');
+select is((select request->'cloneBudgetPause' from public.figma_design_jobs where id=current_setting('test.pause_job')::uuid),'{"requiredMicro":200000}'::jsonb,'the job its starter can read holds no real cost');
 select ok((select lease_token is null and lease_until is null from public.figma_design_jobs where id=current_setting('test.pause_job')::uuid),'paused jobs retain no stale worker token');
 select is(public.claim_figma_design(current_setting('test.pause_job')::uuid),null::jsonb,'unfunded work is not reclaimed');
 select public.approve_reference_design_budget('00000000-0000-4000-8000-000000000101',current_setting('test.pause_design')::uuid,'00000000-0000-4000-8000-000000000001',3000000);
