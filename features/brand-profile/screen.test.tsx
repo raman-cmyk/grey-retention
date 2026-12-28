@@ -8,6 +8,9 @@ vi.mock('./actions', () => ({
   redoBrandSection: vi.fn(async () => ({})),
   redoAllBrandSections: vi.fn(async () => ({}))
 }))
+vi.mock('./product-actions', () => ({
+  setProductChoice: vi.fn(async () => ({ message: 'Saved.' }))
+}))
 vi.mock('./check-now-action', () => ({
   checkBrandNowAction: vi.fn(async () => ({ message: 'Checking.' }))
 }))
@@ -37,6 +40,7 @@ vi.mock('@/features/onboarding/actions', () => ({
 
 import { brandAction } from '@/features/brand/actions'
 import { saveBrandSection } from './actions'
+import { setProductChoice } from './product-actions'
 import type { BrandPageView } from './page-model'
 import { needsOf } from '@/tests/fixtures/needs'
 import { FreshnessCard } from './overview'
@@ -531,8 +535,47 @@ describe('BrandScreen', () => {
     expect(card('Winning products')).toHaveTextContent('Sample catalog')
   })
 
+  it('lets the owner push a product first or hide it, and take either back (UI-BRAND-9)', async () => {
+    const products = [
+      { ...product('p1', 'Field jacket', 420) },
+      { ...product('p3', 'Trail cap', 0), rank: null, pushedFirst: true },
+      { ...product('p2', 'Quiet tote', 90), hiddenReason: 'owner_hidden' },
+      { ...product('p4', 'Bare mug', 0), image: null, hiddenReason: 'no_image' }
+    ]
+    render(
+      <BrandScreen
+        part="products"
+        view={view({ known: { ...known, products } })}
+      />
+    )
+    const rows = within(
+      screen.getByRole('table', { name: 'Winning products' })
+    ).getAllByRole('row')
+    // What he pushed leads, whatever it sold.
+    expect(rows.slice(1).map((r) => r.textContent)).toEqual([
+      'Trail capPushed first by you$89.0000UnknownUndo firstHide',
+      'Field jacketBest seller 1$89.0014042012Push firstHide',
+      'Quiet toteBest seller 1 · Hidden by you$89.00309012Show again'
+    ])
+    // A product emails cannot show is not offered first place.
+    const bare = screen.getByRole('row', { name: /Bare mug/ })
+    expect(bare).toHaveTextContent('Not in emails: no photo')
+    expect(
+      within(bare).queryByRole('button', { name: /Push first/ })
+    ).toBeNull()
+    const push = screen.getByRole('button', {
+      name: 'Push first: Field jacket'
+    })
+    expect(formOf(push)).toEqual({ product: 'p1', choice: 'first' })
+    expect(
+      formOf(screen.getByRole('button', { name: 'Show again: Quiet tote' }))
+    ).toEqual({ product: 'p2', choice: 'none' })
+    await userEvent.click(push)
+    expect(setProductChoice).toHaveBeenCalledTimes(1)
+  })
+
   it('shows the Klaviyo catalog with units sold, winners first, and no form', () => {
-    render(<BrandScreen part="products" view={view()} />)
+    render(<BrandScreen part="products" view={view({ owner: false })} />)
     const winners = card('Winning products')
     expect(winners).toHaveTextContent('Synced from Klaviyo')
     const rows = within(

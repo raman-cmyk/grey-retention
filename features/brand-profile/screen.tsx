@@ -47,6 +47,7 @@ import {
   Rows,
   Section
 } from './parts'
+import { ProductButtons } from './product-buttons'
 import { ProfileSections } from './section-cards'
 import type { SectionKey } from './sections'
 import { SampleEmail } from './sample-email'
@@ -226,7 +227,11 @@ export function BrandScreen({
           </div>
         </div>
       ) : part === 'products' ? (
-        <Products known={view.known} timezone={view.timezone} />
+        <Products
+          known={view.known}
+          timezone={view.timezone}
+          owner={view.owner}
+        />
       ) : part === 'photos' ? (
         <Images known={view.known} assistant={assistant} />
       ) : part === 'offers' ? (
@@ -282,12 +287,25 @@ function Thumb({ product }: { product: KnownProduct }) {
 const cell = 'type-body py-[var(--space-3)] align-middle'
 const head = 'type-label pb-[var(--space-3)] text-[var(--stone)] font-normal'
 
+/** Why no email shows a product, in the owner's words. */
+const hiddenWords = (reason: string | null) =>
+  reason === 'owner_hidden'
+    ? 'Hidden by you'
+    : reason === 'no_image'
+      ? 'Not in emails: no photo'
+      : reason
+        ? 'Not used in emails'
+        : ''
+
 function ProductTable({
   products,
-  label
+  label,
+  owner
 }: {
   products: readonly KnownProduct[]
   label: string
+  /** The owner pushes a product first or hides it (UI-BRAND-9). */
+  owner: boolean
 }) {
   return (
     <table aria-label={label} className="w-full table-fixed border-collapse">
@@ -298,6 +316,7 @@ function ProductTable({
         <col className="w-[130px]" />
         <col className="w-[130px]" />
         <col className="w-[110px]" />
+        {owner ? <col className="w-[210px]" /> : null}
       </colgroup>
       <thead>
         <tr>
@@ -319,11 +338,19 @@ function ProductTable({
           <th scope="col" className={`${head} text-right`}>
             In stock
           </th>
+          {owner ? (
+            <th scope="col" className={head}>
+              <span className="sr-only">Your choice</span>
+            </th>
+          ) : null}
         </tr>
       </thead>
       <tbody>
         {products.map((p) => (
-          <tr key={p.id}>
+          <tr
+            key={p.id}
+            className={p.hiddenReason === 'owner_hidden' ? 'opacity-60' : ''}
+          >
             <td className={cell}>
               <Thumb product={p} />
             </td>
@@ -331,9 +358,10 @@ function ProductTable({
               <p className="type-body-strong truncate">{p.title}</p>
               <p className="type-caption truncate text-[var(--stone)]">
                 {[
+                  p.pushedFirst ? 'Pushed first by you' : '',
                   p.rank ? `Best seller ${p.rank}` : '',
                   p.newArrival ? 'New' : '',
-                  p.hiddenReason ? 'Not used in emails' : ''
+                  hiddenWords(p.hiddenReason)
                 ]
                   .filter(Boolean)
                   .join(' · ') || ' '}
@@ -351,6 +379,23 @@ function ProductTable({
             >
               {p.stock === null ? 'Unknown' : number(p.stock)}
             </td>
+            {owner ? (
+              <td className={cell}>
+                <ProductButtons
+                  id={p.id}
+                  title={p.title}
+                  state={
+                    p.hiddenReason === 'owner_hidden'
+                      ? 'hidden'
+                      : p.pushedFirst
+                        ? 'first'
+                        : p.hiddenReason
+                          ? 'blocked'
+                          : 'normal'
+                  }
+                />
+              </td>
+            ) : null}
           </tr>
         ))}
       </tbody>
@@ -358,7 +403,15 @@ function ProductTable({
   )
 }
 
-function Products({ known, timezone }: { known: Known; timezone: string }) {
+function Products({
+  known,
+  timezone,
+  owner
+}: {
+  known: Known
+  timezone: string
+  owner: boolean
+}) {
   const { winners, quiet } = splitProducts(known.products)
   const synced = known.catalog
     ? `${!known.catalog.live ? 'Sample catalog' : known.catalog.store ? 'Synced from Shopify' : 'Synced from Klaviyo'} · ${formatBrandDateTime(known.catalog.syncedAt, timezone) ?? 'time unknown'}`
@@ -367,7 +420,11 @@ function Products({ known, timezone }: { known: Known; timezone: string }) {
     <>
       <Section title="Winning products" note={synced}>
         {winners.length ? (
-          <ProductTable products={winners} label="Winning products" />
+          <ProductTable
+            products={winners}
+            label="Winning products"
+            owner={owner}
+          />
         ) : (
           <Quiet>
             {known.products.length
@@ -381,7 +438,11 @@ function Products({ known, timezone }: { known: Known; timezone: string }) {
           title="No sales in 90 days"
           note={`${number(quiet.length)} ${quiet.length === 1 ? 'product' : 'products'} · not pushed in emails first`}
         >
-          <ProductTable products={quiet} label="Products with no sales" />
+          <ProductTable
+            products={quiet}
+            label="Products with no sales"
+            owner={owner}
+          />
         </Section>
       ) : null}
     </>
