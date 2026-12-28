@@ -10,7 +10,7 @@
 - KLV-SINGLE-001 · Claude Code · Review. Emails GROS puts in Klaviyo are single channel campaigns, not omnichannel ones. Owned paths: `createCampaign` in `lib/providers/klaviyo/drafts.ts`.
 - SEND-CHECK-001 · Claude · Review. Approve and schedule no longer fails because the saved Klaviyo history is old or incomplete. Owned paths: `features/email-replica/campaign-checks.ts`, `features/email-replica/send-window.test.ts`, `weeklySendLimit` in `features/onboarding/history/read.ts`.
 - UI-BRAND-6 · Claude Code · Review. Make the whole Brand page easy to read and edit: every fact, logo, color, font and footer choice can be changed where it is shown; What GROS needs lists each need once. Owned paths: `features/brand-look`, `features/brand-profile`, `features/needs/screen.tsx`, `features/brand-footer`, `app/(gros)/brand`, `app/api/brand/logo`, `20261230120000`.
-- UI-BRAND-9 · Claude Code · Review. On Brand, Products, the owner hides a product from every email or pushes it first; both stay through every catalog read. Owned paths: `features/brand-profile`, `features/onboarding/catalog/read.ts`, migration `20261230240000_product_owner_choice.sql`.
+- UI-BRAND-9 · Claude Code · Review. On Brand, Products, the owner hides a product from every email or pushes it first; both stay through every catalog read. Owned paths: `features/brand-profile`, `features/onboarding/catalog/read.ts`, migration `20261230212000_product_owner_choice.sql`.
 - ONB-201 · Claude Code · Review. What GROS needs: one registry of 16 needs, a daily check and Check now, one notice when something stops. Owned paths: `features/needs`, internal needs route, `needs-check.yml`, `20261230103000`.
 - ONB-202 · Claude Code · Review. Photos get their tries back when a reader fix makes them readable; add-ons (package protection, gift cards, tips) are never promoted; skipped reviews are reported as skipped.
 - ONB-203 · Claude Code · Review. Screens: Brand → What GROS needs, Home when something stops, Fix it right here. Removes the old `features/onboarding/readiness.ts`.
@@ -7669,7 +7669,7 @@ Owner request (21 Dec 2026): "make sure these are continuously flowing to GROS" 
 - Owner request (28 Dec): features missing on Brand; the approved design draws "push first" and "hide" on each product.
 - Delivered: two buttons per product on Brand, Products (owner only): Push first and Hide, with Undo first and Show again. A hidden product is not featurable for any reader; a pushed product leads the catalog ranks. Both stay through later Klaviyo or Shopify reads.
 - Changed contracts: see Global decisions UI-BRAND-9.
-- Migrations: `20261230240000_product_owner_choice.sql` (renumber after the newest on `main` at merge, D24).
+- Migrations: `20261230212000_product_owner_choice.sql` (renumber after the newest on `main` at merge, D24).
 - Verification run: format, lint, typecheck; pgTAP `product_owner_choice` (17) and the full database suite; unit tests for the catalog read, the action and the screen; the Products part checked by eye with a made-up brand.
 - Known issues: no browser journey clicks the buttons against a real database (the seed has no Klaviyo catalog on the Brand page); the database rules and the action are tested apart. An email already built keeps a product hidden later. Photos of a hidden product stay in Photos.
 - Next consumer: hide a photo; filters and search.
