@@ -106,13 +106,16 @@ export function sequence(
   return rows
 }
 
+/** A step that tests two messages is a message, also when GROS cannot read it. */
+const tests = ['ab-test', 'content-experiment']
 /** Paths through one flow GROS follows before it says it is not sure. */
 const maxVisits = 2000
 
 /**
  * Every path's own first message, as the least hours until it. `unclear`:
- * the least hours until a step GROS does not know that comes before a first
- * message, so there may be one more from then on; null: GROS knows them all.
+ * the least hours until a step GROS does not know, or a wait it cannot measure,
+ * that comes before a first message: that message, or one more, can come at any
+ * time from then on. Null: GROS knows them all.
  */
 export function firstMessages(
   flow: Pick<FlowDefinition, 'actions' | 'entry'>
@@ -135,12 +138,16 @@ export function firstMessages(
     }
     if (seen.has(`${id} ${at}`)) continue
     seen.add(`${id} ${at}`)
-    if (action.kind === 'message') {
+    if (
+      action.kind === 'message' ||
+      (action.kind === 'other' && tests.includes(action.type))
+    ) {
       hours.add(at)
       continue
     }
     if (action.kind === 'other' && !otherWords[action.type]) unsure(at)
     if (action.kind === 'split' && !action.ways.length) unsure(at)
+    if (action.kind === 'wait' && action.unknown) unsure(at)
     const next = at + (action.kind === 'wait' ? action.hours : 0)
     queue.push(...nextOf(action).map((n): [string | null, number] => [n, next]))
   }

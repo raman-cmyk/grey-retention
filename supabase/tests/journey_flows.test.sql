@@ -22,7 +22,7 @@ select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000004'
 select throws_ok($$select public.begin_journey_flow('00000000-0000-4000-8000-000000000101','00000000-0000-4000-8000-000000002001','cart','[{"reference":"00000000-0000-4000-8000-000000002101","waitHours":1}]')$$,'42501',null,'another store owner cannot build here');
 
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000001',true);
-select throws_ok($$select public.begin_journey_flow('00000000-0000-4000-8000-000000000101','00000000-0000-4000-8000-000000002001','winback','[{"reference":"00000000-0000-4000-8000-000000002101","waitHours":1}]')$$,'22023',null,'only a known flow can be built');
+select throws_ok($$select public.begin_journey_flow('00000000-0000-4000-8000-000000000101','00000000-0000-4000-8000-000000002001','other','[{"reference":"00000000-0000-4000-8000-000000002101","waitHours":1}]')$$,'22023',null,'only a known flow can be built');
 select throws_ok($$select public.begin_journey_flow('00000000-0000-4000-8000-000000000101','00000000-0000-4000-8000-000000002001','cart','[]')$$,'22023',null,'a flow needs an email');
 select throws_ok($$select public.begin_journey_flow('00000000-0000-4000-8000-000000000101','00000000-0000-4000-8000-000000002001','cart',null)$$,'22023',null,'steps must be given');
 select throws_ok($$select public.begin_journey_flow('00000000-0000-4000-8000-000000000101','00000000-0000-4000-8000-000000002001','cart','{"reference":"x"}')$$,'22023',null,'steps must be a list');
@@ -30,7 +30,7 @@ select throws_ok($$select public.begin_journey_flow('00000000-0000-4000-8000-000
 select throws_ok($$select public.begin_journey_flow('00000000-0000-4000-8000-000000000101','00000000-0000-4000-8000-000000002001','cart','[{"reference":"not-an-id","waitHours":1}]')$$,'22023',null,'a design is named by its id');
 select throws_ok($$select public.begin_journey_flow('00000000-0000-4000-8000-000000000101','00000000-0000-4000-8000-000000002001','cart','[{"reference":"00000000-0000-4000-8000-000000002101"}]')$$,'22023',null,'an email needs its wait');
 select throws_ok($$select public.begin_journey_flow('00000000-0000-4000-8000-000000000101','00000000-0000-4000-8000-000000002001','cart','[{"reference":"00000000-0000-4000-8000-000000002101","waitHours":"1"}]')$$,'22023',null,'a wait is a number');
-select throws_ok($$select public.begin_journey_flow('00000000-0000-4000-8000-000000000101','00000000-0000-4000-8000-000000002001','cart','[{"reference":"00000000-0000-4000-8000-000000002101","waitHours":2161}]')$$,'22023',null,'a wait is at most ninety days');
+select throws_ok($$select public.begin_journey_flow('00000000-0000-4000-8000-000000000101','00000000-0000-4000-8000-000000002001','cart','[{"reference":"00000000-0000-4000-8000-000000002101","waitHours":5041}]')$$,'22023',null,'a wait is at most 210 days');
 select throws_ok($$select public.begin_journey_flow('00000000-0000-4000-8000-000000000101','00000000-0000-4000-8000-000000002001','cart','[{"reference":"00000000-0000-4000-8000-000000002101","waitHours":1.5}]')$$,'22023',null,'a wait is whole hours');
 select throws_ok($$select public.begin_journey_flow('00000000-0000-4000-8000-000000000101','00000000-0000-4000-8000-000000002001','cart',(select jsonb_agg(jsonb_build_object('reference','00000000-0000-4000-8000-000000002101','waitHours',g)) from generate_series(1,7) g))$$,'22023',null,'a flow has at most six emails');
 select is((select count(*)::integer from public.journey_flows),0,'a refused build leaves nothing behind');

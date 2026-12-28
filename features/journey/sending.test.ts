@@ -877,3 +877,57 @@ describe('a flow that would not stop for people who buy (FLOW-110)', () => {
     expect(a.writes()).toEqual([])
   })
 })
+
+describe('flows for customers who stayed away (FLOW-111)', () => {
+  const go = async (
+    kind: 'winback' | 'lasttry',
+    there: Partial<Flow> | null,
+    over: Partial<Flow> = {}
+  ) => {
+    const name = kind === 'winback' ? 'Win back' : 'Last try'
+    const flows = [
+      {
+        ...mine(),
+        name: `GROS · ${name} (1a2b3c4d)`,
+        metric: 'MtrOrd',
+        ...over
+      },
+      ...(there ? [other({ metric: 'MtrOrd', status: 'live', ...there })] : [])
+    ]
+    const a = account({ flows })
+    const result = await turn(a, record(), 'live', {
+      flow: { ...built(), kind, name }
+    })
+    return { ...result, writes: a.writes().length }
+  }
+
+  it('are turned on beside a flow for another time, and not beside their own', async () => {
+    const live = { state: 'live', changed: true, writes: 1 }
+    const both = {
+      state: 'refused',
+      note: expect.stringContaining('people would get both'),
+      writes: 0
+    }
+    expect(await go('winback', { firstDay: 0 })).toEqual(live)
+    expect(await go('winback', { firstDay: 180 })).toEqual(live)
+    expect(await go('winback', { firstDay: 60 })).toEqual(both)
+    expect(await go('lasttry', { firstDay: 90 })).toEqual(live)
+    expect(await go('lasttry', { firstDay: 200 })).toEqual(both)
+  })
+
+  it('are not turned on beside a flow GROS cannot read', async () => {
+    expect(await go('winback', {})).toMatchObject({
+      state: 'refused',
+      note: expect.stringContaining('“Abandoned cart (old)”'),
+      writes: 0
+    })
+  })
+
+  it('are not turned on when a new order no longer stops them', async () => {
+    expect(await go('lasttry', null, { stop: null })).toMatchObject({
+      state: 'refused',
+      note: expect.stringContaining('does not stop when someone places'),
+      writes: 0
+    })
+  })
+})

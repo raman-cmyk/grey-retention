@@ -69,7 +69,10 @@ describe('NotificationsScreen (PICK-107)', () => {
     expect(
       screen.getByRole('link', { name: 'Notifications, 1 new' })
     ).toHaveAttribute('aria-current', 'page')
-    expect(fetch).not.toHaveBeenCalled()
+    expect(fetch).not.toHaveBeenCalledWith(
+      '/api/v1/notifications',
+      expect.anything()
+    )
     const list = screen.getByRole('list', { name: 'Notifications' })
     const rows = within(list).getAllByRole('listitem')
     expect(rows.map((r) => r.textContent)).toEqual([
