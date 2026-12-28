@@ -3,7 +3,7 @@ import type { Route } from 'next'
 import { redirect } from 'next/navigation'
 import { anglesSummary } from '@/features/angles/page-model'
 import { requireRequestContext } from '@/features/auth/application/request-context'
-import { BrandExtraLook, BrandExtraVoice } from '@/features/brand-profile/extra'
+import { BrandExtraLook } from '@/features/brand-profile/extra'
 import { brandPage } from '@/features/brand-profile/page-model'
 import { BrandScreen } from '@/features/brand-profile/screen'
 import { sectionSpec } from '@/features/brand-profile/sections'
@@ -53,12 +53,6 @@ export default async function BrandPage({
       needsRole={role === 'owner' || role === 'admin' ? role : 'staff'}
       extraLook={
         <BrandExtraLook
-          tenantId={context.tenantId}
-          owner={context.tenantRole === 'owner'}
-        />
-      }
-      extraVoice={
-        <BrandExtraVoice
           tenantId={context.tenantId}
           owner={context.tenantRole === 'owner'}
         />

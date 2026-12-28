@@ -36,7 +36,7 @@ describe('What GROS needs (ONB-203)', () => {
       logo: { onLight: true, onDark: false, reading: false },
       storeLine: { installed: false, lastSeenAt: null, popupId: 'pop1' }
     })
-    expect(card('Ready now')).toHaveTextContent('14 of 16 ready')
+    expect(card('Ready now')).toHaveTextContent('13 of 15 ready')
     expect(card('Ready now')).toHaveTextContent('EmailsReady')
     expect(card('Ready now')).toHaveTextContent('Popups1 thing left')
     expect(card('Ready now')).toHaveTextContent('Claude designsOn')
@@ -51,21 +51,21 @@ describe('What GROS needs (ONB-203)', () => {
     expect(left[1]).toHaveTextContent('Logo, light and dark')
   })
 
-  it('lists all 16 once: what is left with its backup, the rest below', () => {
+  it('lists all 15 once: what is left with its backup, the rest below', () => {
     show({
       storeLine: { installed: false, lastSeenAt: null, popupId: 'pop1' },
       photos: { clean: 0, waiting: 2, failed: 0 },
       rivals: { following: 0 }
     })
     expect(screen.getAllByRole('img')).toHaveLength(needKeys.length)
-    expect(screen.getAllByRole('img', { name: 'Ready' })).toHaveLength(13)
+    expect(screen.getAllByRole('img', { name: 'Ready' })).toHaveLength(12)
     const left = within(card('Left for you'))
     expect(left.getAllByRole('listitem').map((l) => l.textContent)).toEqual([
       expect.stringContaining('Until then: popups wait'),
       expect.stringMatching(/^Rivals/)
     ])
     const rest = within(card('Taken care of'))
-    expect(rest.getAllByRole('listitem')).toHaveLength(14)
+    expect(rest.getAllByRole('listitem')).toHaveLength(13)
     expect(rest.getByRole('img', { name: 'Checking' })).toBeInTheDocument()
     // A ready one can still be changed.
     expect(rest.getByRole('link', { name: 'Brand colors' })).toHaveAttribute(
@@ -76,7 +76,7 @@ describe('What GROS needs (ONB-203)', () => {
 
   it('says in one line that nothing is left', () => {
     show()
-    expect(card('Ready now')).toHaveTextContent('16 of 16 ready')
+    expect(card('Ready now')).toHaveTextContent('15 of 15 ready')
     expect(card('Left for you')).toHaveTextContent('Nothing left for you')
     expect(within(card('Left for you')).queryByRole('link')).toBeNull()
   })
@@ -94,7 +94,7 @@ describe('What GROS needs (ONB-203)', () => {
     expect(screen.getByRole('alert')).toHaveTextContent(
       'GROS could not look just now'
     )
-    expect(screen.queryByText(/of 16/)).toBeNull()
+    expect(screen.queryByText(/of 15/)).toBeNull()
   })
 
   it('says Claude designs are off while Claude is not connected', () => {
@@ -172,7 +172,7 @@ describe('NeedsHomeCard (UI-BRAND-7)', () => {
     )
     const needs = card('What GROS needs')
     expect(
-      within(needs).getByRole('link', { name: /of 16 ready$/ })
+      within(needs).getByRole('link', { name: /of 15 ready$/ })
     ).toHaveAttribute('href', '/brand#needs')
     expect(within(needs).getAllByRole('listitem')).toHaveLength(1)
     expect(needs).toHaveTextContent('Until then: popups wait')

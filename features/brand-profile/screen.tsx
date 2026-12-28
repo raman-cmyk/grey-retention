@@ -120,7 +120,6 @@ export function BrandScreen({
   needsRole = 'staff',
   editSection = null,
   extraLook,
-  extraVoice,
   assistant = defaultAssistant
 }: {
   view: BrandPageView
@@ -137,8 +136,6 @@ export function BrandScreen({
   editSection?: SectionKey | null
   /** The email footer and the social profiles (Look). */
   extraLook?: ReactNode
-  /** The claims he can prove (Voice). */
-  extraVoice?: ReactNode
   assistant?: string
 }) {
   return (
@@ -165,9 +162,7 @@ export function BrandScreen({
               assistant={assistant}
               canRedo={view.canRedo}
               startEditing={editSection}
-            >
-              {extraVoice}
-            </ProfileSections>
+            />
             <HistoryCard history={view.history} timezone={view.timezone} />
           </Part>
           <Part at="look">

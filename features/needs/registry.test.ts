@@ -30,7 +30,6 @@ const ready: NeedFacts = {
   voice: { ready: true, source: 'Approved by you', reading: false },
   customers: { ready: true, source: 'From your reviews', reading: false },
   angles: { available: true, approved: 2, waiting: 0 },
-  claims: { proven: 1 },
   rivals: { following: 2 },
   storeLine: {
     installed: true,
@@ -231,7 +230,6 @@ describe('evaluateNeeds', () => {
       { angles: { available: true, approved: 0, waiting: 0 } },
       'None found yet'
     ],
-    ['claims', 'stand_in', { claims: { proven: 0 } }, 'None with proof yet'],
     ['rivals', 'stand_in', { rivals: { following: 0 } }, 'None picked'],
     [
       'store_line',
@@ -315,9 +313,9 @@ describe('evaluateNeeds', () => {
   })
 
   it('opens the page that fixes it', () => {
-    expect(need('claims', { claims: { proven: 0 } }).fix).toEqual({
-      href: '/brand#claims',
-      label: 'Add proof'
+    expect(need('rivals', { rivals: { following: 0 } }).fix).toEqual({
+      href: '/inspiration',
+      label: 'Pick rivals'
     })
     const line = (popupId: string | null, installed = false) =>
       need('store_line', {
@@ -378,7 +376,6 @@ describe('mayFix', () => {
       'logo',
       'colors',
       'voice',
-      'claims',
       'claude'
     ])
     for (const n of needs) {

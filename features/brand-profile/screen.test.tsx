@@ -313,7 +313,7 @@ describe('BrandScreen', () => {
       '/settings/claude'
     ])
     // And the whole list is on this same page (UI-BRAND-7).
-    expect(card('Ready now')).toHaveTextContent('14 of 16 ready')
+    expect(card('Ready now')).toHaveTextContent('13 of 15 ready')
   })
 
   it('shows every section with its fields, locks and update time', () => {

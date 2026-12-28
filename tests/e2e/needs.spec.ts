@@ -34,10 +34,10 @@ test('ONB-203 a new owner sees what is left, once, and checks again', async ({
   await page.getByRole('link', { name: 'What GROS needs', exact: true }).click()
   await expect(page).toHaveURL(/\/brand#needs$/)
   await expect(
-    page.getByRole('heading', { name: /^\d+ of 16 ready$/ })
+    page.getByRole('heading', { name: /^\d+ of 15 ready$/ })
   ).toBeVisible()
   // Every need once: what is left for him, then the rest.
-  await expect(page.locator('#needs').getByRole('listitem')).toHaveCount(16)
+  await expect(page.locator('#needs').getByRole('listitem')).toHaveCount(15)
   // The old address still lands here.
   await page.goto('/brand/needs')
   await expect(page).toHaveURL(/\/brand#needs$/)
