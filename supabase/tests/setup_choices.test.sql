@@ -1,6 +1,6 @@
 begin;
 select no_plan();
--- ONB-NEW-001 (migration 20261230200000). Tenant 101: owner ...001, staff
+-- ONB-NEW-001 (migration 20261230220000). Tenant 101: owner ...001, staff
 -- ...005, admin ...006; tenant 102: owner ...004. Synthetic seed only.
 insert into public.products(id,tenant_id,title,url,stock_observed_at,source,synthetic) values
   ('00000000-0000-4000-8000-0000000fa101','00000000-0000-4000-8000-000000000101','Cedar tote','https://cedar-lane.example/tote',now(),'fixture',true),
