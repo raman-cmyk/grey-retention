@@ -24,13 +24,13 @@ import { Conversation } from '@/features/gros/conversation'
 import { ProposalsCard } from '@/features/gros/screen'
 import type { AskView } from '@/features/gros/read-model'
 import { CampaignPreview } from './preview'
+import { CampaignWindow } from './campaign-window'
 import { MonthPlanIntro, MonthPlanSteps } from './month-plan-intro'
 import { readAnswer } from '@/features/gros/answer'
 import { campaignIcon, CampaignPlanReviewContext } from './chat-ui'
 import {
   adjacentMonth,
   compareCampaigns,
-  formatLabel,
   monthDays,
   type CampaignCard
 } from './contracts'
@@ -55,9 +55,7 @@ import type { SetupInput } from './setup-contract'
 import {
   CampaignList,
   campaignStage,
-  CampaignProgress,
-  SentCampaignActions,
-  SentCampaignDetails
+  SentCampaignActions
 } from './campaign-list'
 import {
   openingContext,
@@ -1143,101 +1141,22 @@ export function CampaignScreen({
           }}
         >
           {selected ? (
-            <>
-              <header className="campaign-dialog-header">
-                <div>
-                  <h2 id="campaign-preview-title" className="type-heading">
-                    {selected.title}
-                  </h2>
-                  {selected.state === 'sent' ||
-                  selected.state === 'scheduled' ? (
-                    <span className="campaign-preview-state">
-                      {selected.state === 'sent'
-                        ? 'Sent'
-                        : selected.klaviyoCampaignId
-                          ? 'In Klaviyo'
-                          : 'Scheduled'}
-                    </span>
-                  ) : null}
-                </div>
-                <button
-                  type="button"
-                  className="campaign-icon-button"
-                  aria-label="Close campaign preview"
-                  onClick={() => {
-                    setSelected(null)
-                    origin.current?.focus()
-                  }}
-                >
-                  <X size={22} />
-                </button>
-              </header>
-              <div className="campaign-full-preview">
-                <div className="campaign-panel-preview">
-                  <CampaignPreview
-                    {...selected}
-                    scheduled={
-                      selected.state === 'scheduled' ||
-                      Boolean(selected.klaviyoStatus)
-                    }
-                    large
-                  />
-                  <p>Your version</p>
-                </div>
-                <div className="campaign-panel-details">
-                  {selected.state === 'sent' ? (
-                    <SentCampaignDetails card={selected} />
-                  ) : null}
-                  {selected.state === 'scheduled' ? (
-                    <h3>
-                      {selected.klaviyoCampaignId
-                        ? 'Scheduled in Klaviyo'
-                        : 'Scheduled'}
-                    </h3>
-                  ) : null}
-                  <dl className="campaign-panel-fields">
-                    {selected.subject ? (
-                      <div>
-                        <dt>Subject</dt>
-                        <dd>{selected.subject}</dd>
-                      </div>
-                    ) : null}
-                    {selected.previewText ? (
-                      <div>
-                        <dt>Preview text</dt>
-                        <dd>{selected.previewText}</dd>
-                      </div>
-                    ) : null}
-                    {selected.audienceLabel ? (
-                      <div>
-                        <dt>Who</dt>
-                        <dd>{selected.audienceLabel}</dd>
-                      </div>
-                    ) : null}
-                    {selected.date ? (
-                      <div>
-                        <dt>{selected.state === 'sent' ? 'Sent' : 'When'}</dt>
-                        <dd>
-                          {labelDate(selected.date)}
-                          {selected.time ? ` · ${selected.time}` : ''}
-                        </dd>
-                      </div>
-                    ) : null}
-                    <div>
-                      <dt>How</dt>
-                      <dd>{formatLabel[selected.channel]}</dd>
-                    </div>
-                  </dl>
-                  {data.owner &&
-                  selected.state !== 'sent' &&
-                  selected.href.startsWith('/plan/email/') ? (
-                    <BuildDeliveryControl build={selected.id} />
-                  ) : null}
-                </div>
-              </div>
-              <footer className="campaign-panel-footer">
-                <CampaignProgress card={selected} />
-                {selected.state === 'sent' ? (
+            <CampaignWindow
+              key={selected.id}
+              card={selected}
+              close={() => {
+                setSelected(null)
+                origin.current?.focus()
+              }}
+              controls={
+                data.owner &&
+                selected.state !== 'sent' &&
+                selected.href.startsWith('/plan/email/') ? (
+                  <BuildDeliveryControl build={selected.id} />
+                ) : null
+              }
+              actions={
+                selected.state === 'sent' ? (
                   <SentCampaignActions
                     card={selected}
                     reuse={data.owner ? () => reuse(selected) : undefined}
@@ -1270,9 +1189,9 @@ export function CampaignScreen({
                   >
                     Open campaign <ArrowRight size={18} />
                   </Link>
-                )}
-              </footer>
-            </>
+                )
+              }
+            />
           ) : null}
         </dialog>
       </AppPage>

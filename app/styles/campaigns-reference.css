@@ -1551,69 +1551,6 @@
   min-height: 58px;
 }
 
-.campaign-page .campaign-full-preview {
-  display: grid;
-  grid-template-columns: minmax(190px, 224px) minmax(0, 1fr);
-  gap: 28px;
-  padding: 0 4px;
-}
-.campaign-panel-preview,
-.campaign-panel-details {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: 12px;
-}
-.campaign-panel-preview .campaign-preview {
-  width: 100%;
-  min-height: 0;
-  height: 500px;
-  border: 0;
-  border-radius: 12px;
-}
-.campaign-panel-preview > p {
-  font-size: 15px;
-  color: var(--stone);
-}
-.campaign-preview-state {
-  display: inline-flex;
-  margin-top: 6px;
-  padding: 4px 10px;
-  border-radius: 999px;
-  background: var(--mist);
-  color: var(--forest);
-  font-size: 13px;
-}
-.campaign-panel-fields {
-  display: grid;
-  gap: 14px;
-  margin: 0;
-}
-.campaign-panel-fields > div {
-  display: grid;
-  grid-template-columns: 80px minmax(0, 1fr);
-  align-items: baseline;
-  gap: 14px;
-}
-.campaign-panel-fields dt {
-  color: var(--stone);
-  font-size: 16px;
-}
-.campaign-panel-fields dd {
-  margin: 0;
-  padding: 12px 16px;
-  border-radius: 16px;
-  background: var(--mist);
-  font-size: 16px;
-}
-.campaign-panel-footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 16px;
-  padding-left: 4px;
-}
 .campaign-panel-progress {
   display: flex;
   flex: 1;
@@ -1629,7 +1566,7 @@
 }
 .campaign-panel-progress .campaign-delivery-steps {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 4px;
   margin: 0;
 }
@@ -1654,32 +1591,6 @@
   color: var(--ink);
   font-weight: 600;
 }
-.campaign-panel-footer .campaign-view-actions {
-  align-items: flex-start;
-  gap: 10px;
-}
-.campaign-panel-footer .campaign-resend {
-  margin: 0;
-}
-.campaign-panel-footer .campaign-resend summary {
-  background: var(--mist);
-  color: var(--stone);
-  list-style: none;
-}
-.campaign-resend-info {
-  max-width: min(310px, 100%);
-  padding-top: 12px;
-}
-@media (max-width: 580px) {
-  .campaign-page .campaign-full-preview {
-    grid-template-columns: 1fr;
-  }
-  .campaign-panel-preview .campaign-preview {
-    max-width: 224px;
-    height: 330px;
-  }
-}
-
 .campaign-steal-edit-chat {
   margin: 24px 0 0;
 }
