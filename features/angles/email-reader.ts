@@ -1,11 +1,13 @@
 import { z } from 'zod'
 import type { AgentDefinition } from '@/features/agents/runtime'
 import type { Ask } from '@/features/intelligence/passes'
+import { shareSaid, splitRepeats } from './repeats'
 import {
   angleKey,
   angleKinds,
   angleProblem,
   cut,
+  dealRank,
   kindInWords,
   nicheProblem,
   plainLine,
@@ -13,10 +15,14 @@ import {
 } from './words'
 
 /** The past email reader's prompt version (ANGLE-001). */
-export const emailAngleReaderVersion = 'email-angles-v4'
+export const emailAngleReaderVersion = 'email-angles-v5'
 
 /** The most emails one call reads. */
 export const emailsPerRead = 20
+
+/** The most characters of an email's own words, and of its repeats. */
+const maxOwn = 1_800
+const maxRepeats = 700
 
 export type EmailToRead = {
   id: string
@@ -36,6 +42,8 @@ export type EmailReaderInput = {
     subject: string | null
     preview: string | null
     says: string
+    /** What it shares with several other emails of the store. */
+    repeats: string
   }[]
 }
 
@@ -105,7 +113,7 @@ export const emailAngleReader: AgentDefinition<
     "You read a store's sent emails and give each email its one angle.",
     'An angle is the reason to buy, as one short plain sentence of 3 to 12 words, for example "One pan replaces five pots". It holds one reason, never two joined: what a product is made of and what it replaces are two angles.',
     'A discount, a holiday, low stock, a launch by itself or a joke is not an angle. Put the discount or gift in offer and the holiday in holiday, in a few words, and still look for the reason to buy behind it. A holiday is a named day such as Christmas or Black Friday, never a season or the weather. When an email gives no reason to buy, its angle is null. Never guess one.',
-    'Work in this order. First reasons: read each email by itself. In line, copy the sentence of that email that gives its reason to buy, word for word, or null when it has none. In reason, say that one reason in plain words, or null. An email that only lists products, asks the reader to choose, plays a game or counts down to a sale often has none. A store repeats the same product lines in many emails: such a line is the reason only of an email that is about it. An email built on what customers say rests on their reviews, one told by the founder about why or how it is made on that story.',
+    'Work in this order. First reasons: read each email by itself. In line, copy the sentence of that email that gives its reason to buy, word for word, or null when it has none. In reason, say that one reason in plain words, or null. An email that only lists products, asks the reader to choose, plays a game or counts down to a sale often has none. repeats holds the lines an email shares with several others of the store, such as its slogan or a customer quote. The offer and the holiday may stand there, but never the reason, except what customers say in an email built on reviews or customer stories. Such an email has a reason whenever it shows their words: the one thing they praise most, for example "Runners say it outlasts their old pair", and it rests on reviews. One told by the founder about why or how it is made rests on that story.',
     'Then newAngles: bring together only the emails whose reason is the same, even in other words, as one angle with its own ref (N1, N2). Then emails: give each email the ref of its angle, or null. Most brands use three to eight angles, so do not write one per email, and never put an email under an angle that is not its reason.',
     'restsOn: ingredients (what it is made of), replaces (it does the job of other products), reviews (what customers say), founder (the story behind it), other.',
     'onlyFor: who the angle is for when it only fits some customers, for example "runners"; null when it fits everyone.',
@@ -336,7 +344,8 @@ async function matchKnown(
  * found together with the angles the brand has. An angle that is a
  * discount, a holiday, a medical claim or not plain words is dropped and
  * its emails get none. An email it did not answer for is left out, so it is
- * read again. The fake AI never answers: nothing is tagged.
+ * read again. The fake AI never answers: nothing is tagged. `beside`: words
+ * of other emails of the store, only to know what it repeats (ANGLE-006).
  */
 export async function readEmailAngles(
   brand: string,
@@ -344,9 +353,21 @@ export async function readEmailAngles(
   emails: readonly EmailToRead[],
   ask: Ask,
   callerKey: string,
-  askMatch: Ask = ask
+  askMatch: Ask = ask,
+  beside: readonly string[] = []
 ): Promise<EmailRead> {
   const batch = emails.slice(0, emailsPerRead)
+  const split = splitRepeats(
+    batch.map((e) => e.words),
+    beside
+  ).map(({ own, repeats }) => ({
+    own: own.slice(0, maxOwn),
+    // The offer first, so a long product block never cuts it off.
+    repeats: repeats
+      .toSorted((a, b) => dealRank(a) - dealRank(b))
+      .join('\n')
+      .slice(0, maxRepeats)
+  }))
   const read = await answerOf(
     ask,
     emailAngleReader,
@@ -357,7 +378,8 @@ export async function readEmailAngles(
         campaign: e.campaign?.slice(0, 160) ?? null,
         subject: e.subject?.slice(0, 200) ?? null,
         preview: e.preview?.slice(0, 200) ?? null,
-        says: e.words
+        says: split[i]!.own,
+        repeats: split[i]!.repeats
       }))
     },
     callerKey
@@ -383,13 +405,32 @@ export async function readEmailAngles(
     byText.set(angleKey(words), found)
     if (uses.get(a.ref) === 1) byRef.set(a.ref, found)
   }
+  // A slogan is not this email's reason, and one without a line is a guess.
+  const lines = new Map(read.content.reasons?.map((r) => [r.ref, r.line]))
+  const itsOwn = (found: Found | undefined, ref: string, at: number) => {
+    if (!found || !lines.has(ref)) return found
+    const line = lines.get(ref)
+    if (!line) return undefined
+    const { subject, preview } = batch[at]!
+    const { own, repeats } = split[at]!
+    return found.kind !== 'reviews' &&
+      shareSaid(line, repeats) >= 0.6 &&
+      shareSaid(line, [subject, preview, own].join('\n')) < 0.4
+      ? undefined
+      : found
+  }
   const tags = new Map<string, { found?: Found; tag: EmailTagWrite }>()
   for (const e of read.content.emails) {
-    const email = batch[Number(/^E(\d{1,2})$/.exec(e.ref)?.[1] ?? 0) - 1]
+    const at = Number(/^E(\d{1,2})$/.exec(e.ref)?.[1] ?? 0) - 1
+    const email = batch[at]
     if (!email || tags.has(email.id)) continue
     tags.set(email.id, {
       found: e.angle
-        ? (byRef.get(e.angle.trim()) ?? byText.get(angleKey(e.angle)))
+        ? itsOwn(
+            byRef.get(e.angle.trim()) ?? byText.get(angleKey(e.angle)),
+            e.ref,
+            at
+          )
         : undefined,
       tag: {
         id: email.id,
