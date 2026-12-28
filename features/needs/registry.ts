@@ -106,7 +106,8 @@ export const needDefinitions: Record<NeedKey, NeedDefinition> = {
     without: 'your name in your own font',
     powers: all,
     stops: [],
-    fix: { href: '/brand?tab=look' as Route, label: 'See it' }
+    fix: { href: '/brand?tab=look' as Route, label: 'Add it' },
+    ownerOnly: true
   },
   colors: {
     group: 'brand',
@@ -114,7 +115,8 @@ export const needDefinitions: Record<NeedKey, NeedDefinition> = {
     without: 'black on white',
     powers: all,
     stops: [],
-    fix: { href: '/brand?tab=look' as Route, label: 'See them' }
+    fix: { href: '/brand?tab=look#colors' as Route, label: 'Add them' },
+    ownerOnly: true
   },
   photos: {
     group: 'brand',
@@ -130,7 +132,11 @@ export const needDefinitions: Record<NeedKey, NeedDefinition> = {
     without: 'plain, simple words',
     powers: all,
     stops: [],
-    fix: { href: '/brand?tab=profile' as Route, label: 'Choose it' }
+    fix: {
+      href: '/brand?tab=profile&edit=tone#tone' as Route,
+      label: 'Write it'
+    },
+    ownerOnly: true
   },
   customers: {
     group: 'understanding',
@@ -151,10 +157,10 @@ export const needDefinitions: Record<NeedKey, NeedDefinition> = {
   claims: {
     group: 'understanding',
     label: 'Claims you can prove',
-    without: 'not said at all',
+    without: 'GROS leaves them out',
     powers: all,
     stops: [],
-    fix: { href: '/brand/assets' as Route, label: 'Add proof' },
+    fix: { href: '/brand?tab=profile#claims' as Route, label: 'Add proof' },
     ownerOnly: true
   },
   rivals: {
@@ -322,7 +328,7 @@ const verdicts: {
   },
   logo: ({ logo }) => {
     if (!logo) return null
-    if (logo.onLight && logo.onDark) return ready('From your store')
+    if (logo.onLight && logo.onDark) return ready('Light and dark')
     if (logo.reading) return checking()
     if (logo.onLight) return standIn('Your store has none for dark backgrounds')
     if (logo.onDark) return standIn('Your store has none for light backgrounds')
@@ -330,7 +336,7 @@ const verdicts: {
   },
   colors: ({ colors }) => {
     if (!colors) return null
-    if (colors.count >= 2) return ready('From your store')
+    if (colors.count >= 2) return ready(`${colors.count} colors`)
     if (colors.reading) return checking()
     return standIn(colors.count ? 'Only one found' : 'None found on your store')
   },

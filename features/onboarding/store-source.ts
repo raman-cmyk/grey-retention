@@ -1,4 +1,5 @@
 import 'server-only'
+import { readOwnerLook, type OwnerLook } from '@/features/brand-look/choice'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { logger } from '@/lib/logger'
 import { readBrandFooter } from '@/features/brand-footer/data'
@@ -160,6 +161,8 @@ export type OwnStoreParts = {
    * already only from the workspace's current website).
    */
   tokens?: SiteTokens | null
+  /** UI-BRAND-6: the owner's own main color and font for text. */
+  look?: OwnerLook | null
 }
 
 /**
@@ -308,7 +311,8 @@ export function storeFrom(parts: OwnStoreParts): Store {
         colors: parts.kit?.colors ?? [],
         fonts: parts.kit?.fonts ?? [],
         logo: emailLogo(logos?.onLight),
-        logoOnDark: emailLogo(logos?.onDark)
+        logoOnDark: emailLogo(logos?.onDark),
+        own: parts.look
       }),
       tokens: givenTokens(tokens),
       // BDI-003: how the main photo sits, when the owner chose.
@@ -440,7 +444,8 @@ export function ownStoreSource(db: Db): StoreSource {
         tokens,
         design,
         footer,
-        cutouts
+        cutouts,
+        look
       ] = await Promise.all([
         workspaceTimezone(db, tenantId),
         listCatalog(db, tenantId, {
@@ -538,7 +543,14 @@ export function ownStoreSource(db: Db): StoreSource {
               })
               return null
             })
-          : null
+          : null,
+        // UI-BRAND-6: optional; without it the roles are worked out.
+        readOwnerLook(db, tenantId).catch((error: unknown) => {
+          logger.warn('Owner look unreadable', {
+            code: String((error as { code?: unknown })?.code ?? 'unknown')
+          })
+          return null
+        })
       ])
       if (profile.error) throw profile.error
       if (kit.error) throw kit.error
@@ -549,6 +561,7 @@ export function ownStoreSource(db: Db): StoreSource {
         brandName: profile.data?.brand_name ?? '',
         domain: profile.data?.domain ?? '',
         kit: kit.data,
+        look,
         logos:
           logos.error || !logos.data
             ? null

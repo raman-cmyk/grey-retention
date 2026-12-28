@@ -49,8 +49,9 @@ test('UIR-021 the brand check warns before AI steps when Klaviyo is another bran
   await connectKlaviyo(page, key('a1b2'))
   await page.goto('/brand')
   await expect(
-    page.getByRole('region', { name: 'Check your brand', exact: true })
-  ).toHaveCount(0)
+    page.getByRole('region', { name: 'Your brand', exact: true })
+  ).toBeVisible()
+  await expect(page.getByText('Is this the right store?')).toHaveCount(0)
   await page.goto('/gros')
   await expect(page.getByRole('note', { name: 'Brand check' })).toHaveCount(0)
 
@@ -58,10 +59,10 @@ test('UIR-021 the brand check warns before AI steps when Klaviyo is another bran
   await connectKlaviyo(page, key('0000'))
   await page.goto('/brand')
   const banner = page.getByRole('region', {
-    name: 'Check your brand',
+    name: 'Needs you',
     exact: true
   })
-  await expect(banner.getByText('Needs you')).toBeVisible()
+  await expect(banner).toContainText('Is this the right store?')
   await expect(banner).toContainText('Northwind Outdoor (sample)')
   await expect(banner).toContainText('northwind-outdoor.example')
   await page.goto('/gros')

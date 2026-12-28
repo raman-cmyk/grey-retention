@@ -20,7 +20,7 @@ import { sourceText } from './book-design'
 import type { BookLines, BrandBookView } from './book-view'
 import type { BrandBookPageView } from './page-model'
 import { rewriteSteps, type RewriteState } from './rewrite-view'
-import { brandBookHref, brandHref, brandVersionHref } from './screen'
+import { brandBookHref, brandHref, brandVersionHref } from './parts'
 
 /**
  * Brand book (UI-BRAND), a GROS page under Brand at `/brand/book`

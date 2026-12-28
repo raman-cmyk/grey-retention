@@ -678,7 +678,10 @@ describe('ownStoreSource (ONB-057b part 2)', () => {
       ['brand_design_socials', 'eq', 'tenant_id', tenantId],
       // IMG-CUT-002: the products' finished cut-outs.
       ['product_cutouts', 'eq', 'tenant_id', tenantId],
-      ['product_cutouts', 'eq', 'state', 'done']
+      ['product_cutouts', 'eq', 'state', 'done'],
+      // UI-BRAND-6: the owner's own main color and font.
+      ['brand_kits', 'eq', 'tenant_id', tenantId],
+      ['brand_fonts', 'eq', 'tenant_id', tenantId]
     ])
     // None kept: the brand kit's font, as before.
     expect(store.fonts).toBeUndefined()

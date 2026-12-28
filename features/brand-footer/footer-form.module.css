@@ -5,6 +5,13 @@
   gap: 1.25rem;
 }
 
+.current {
+  display: flex;
+  width: calc(50% - 0.625rem);
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
 .choice {
   display: flex;
   min-width: 0;
@@ -57,5 +64,9 @@
 @media (width <= 560px) {
   .choices {
     grid-template-columns: 1fr;
+  }
+
+  .current {
+    width: 100%;
   }
 }

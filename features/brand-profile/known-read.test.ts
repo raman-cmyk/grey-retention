@@ -146,7 +146,9 @@ describe('readKnown', () => {
     expect(known.unread).toEqual([])
     expect(known.logo).toEqual({
       onLight: 'https://cedarlane-store.com/logo.png',
-      onDark: null
+      onDark: null,
+      ownLight: false,
+      ownDark: false
     })
     expect(known.colors).toEqual(['#1d3b2f'])
     expect(known.fonts).toEqual([{ family: 'Canela', use: 'Headings' }])

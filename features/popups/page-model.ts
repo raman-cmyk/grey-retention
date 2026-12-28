@@ -329,7 +329,7 @@ export function attention(
     out.push({
       field: 'logo',
       message:
-        'No logo: the popup shows your brand name instead. Add a logo in Brand assets or paste its https address below.'
+        'No logo: the popup shows your brand name instead. Add a logo in Brand, under Look, or paste its https address below.'
     })
   if (!content.values.image)
     out.push({

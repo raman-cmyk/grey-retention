@@ -30,16 +30,12 @@ export const sections: {
   title: string
   /** Where the section sits in the old app (Brand Truth or Copy & Voice). */
   group: 'truth' | 'voice'
-  /** What the AI reads from this card today (honest label). */
-  aiNote: string
   fields: FieldSpec[]
 }[] = [
   {
     key: 'identity',
     title: 'Brand identity',
     group: 'truth',
-    aiNote:
-      'The AI reads the brand name, website and positioning once you approve the brand. The other fields are notes for your team; the AI does not read them yet.',
     fields: [
       {
         key: 'brand_name',
@@ -82,7 +78,6 @@ export const sections: {
     key: 'products',
     title: 'Products',
     group: 'truth',
-    aiNote: 'Notes for your team. The AI does not read this section yet.',
     fields: [
       {
         key: 'hero_product_url',
@@ -97,8 +92,6 @@ export const sections: {
     key: 'tone',
     title: 'Tone of voice',
     group: 'voice',
-    aiNote:
-      'The AI reads Do and Don’t once you approve the brand. The four tiles are notes for your team; the AI does not read them yet.',
     fields: [
       { key: 'formality', label: 'Formality', kind: 'text', max: 60 },
       { key: 'energy', label: 'Energy', kind: 'text', max: 60 },
@@ -118,7 +111,6 @@ export const sections: {
     key: 'vocabulary',
     title: 'Vocabulary',
     group: 'voice',
-    aiNote: 'Notes for your team. The AI does not read this section yet.',
     fields: [
       { key: 'preferred', label: 'Preferred', kind: 'list', max: 300 },
       { key: 'avoid', label: 'Avoid', kind: 'list', max: 300 },
@@ -135,7 +127,6 @@ export const sections: {
     key: 'sample_copy',
     title: 'Sample copy',
     group: 'voice',
-    aiNote: 'Notes for your team. The AI does not read this section yet.',
     fields: [
       { key: 'subject_lines', label: 'Subject lines', kind: 'list', max: 300 },
       { key: 'opening_lines', label: 'Opening lines', kind: 'list', max: 300 },
@@ -147,7 +138,6 @@ export const sections: {
     key: 'audience',
     title: 'Audience',
     group: 'voice',
-    aiNote: 'Notes for your team. The AI does not read this section yet.',
     fields: [
       {
         key: 'primary_persona',

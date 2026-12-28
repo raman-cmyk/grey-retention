@@ -294,7 +294,7 @@ describe('preflight and welcome email lines (POP-AUTO-102)', () => {
     })
     expect(items.logo).toMatchObject({
       state: 'fix',
-      fix: { label: 'Add your logo', href: '/brand/assets' }
+      fix: { label: 'Add your logo', href: '/brand?tab=look' }
     })
     expect(items.privacy).toMatchObject({ state: 'fix' })
     expect(items.privacy!.value).toMatch(/does not open/)

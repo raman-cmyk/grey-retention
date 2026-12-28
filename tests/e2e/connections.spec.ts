@@ -67,6 +67,7 @@ test('UC-01/02 fixture Drive and commerce jobs persist real private artifacts an
   // The sample products are on Brand's Voice part (UI-BRAND-4: the
   // Products part lists the Klaviyo catalog only).
   await page.goto('/brand?tab=profile')
+  await page.locator('summary', { hasText: 'Notes for your team' }).click()
   await expect(
     page
       .getByRole('region', { name: 'Products', exact: true })
