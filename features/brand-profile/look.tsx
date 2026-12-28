@@ -27,7 +27,7 @@ export function Look({
   const can = (part: string) => owner && !known.unread.includes(part)
   return (
     <>
-      <Section title="Logo, colors and fonts" id="look">
+      <Section title="Logo, colors and fonts">
         <Rows>
           <Row label="Logo">
             <div className="flex flex-wrap gap-[var(--space-8)]">

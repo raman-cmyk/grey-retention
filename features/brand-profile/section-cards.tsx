@@ -446,7 +446,7 @@ function ProductTitles({ products }: { products: { title: string }[] }) {
         <p className="type-body-strong">No products yet</p>
         <p className="type-body">
           Products come from Klaviyo by themselves once it is connected. See{' '}
-          <a href="/brand?tab=products" className="font-semibold underline">
+          <a href="/brand#products" className="font-semibold underline">
             Products
           </a>
           .

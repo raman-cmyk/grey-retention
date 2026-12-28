@@ -14,7 +14,7 @@ const link: FixOption = {
   key: 'see',
   title: 'Look at your products',
   label: 'See products',
-  href: '/brand?tab=products'
+  href: '/brand#products'
 }
 const show = (options: FixOption[], saved?: string) => {
   const onClose = vi.fn()

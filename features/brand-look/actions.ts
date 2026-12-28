@@ -32,14 +32,7 @@ async function ownerDb() {
 }
 
 function refresh() {
-  for (const path of [
-    '/brand',
-    '/brand/assets',
-    '/brand/needs',
-    '/home',
-    '/popups',
-    '/setup'
-  ])
+  for (const path of ['/brand', '/brand/assets', '/home', '/popups', '/setup'])
     revalidatePath(path)
 }
 
