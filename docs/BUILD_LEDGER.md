@@ -6,6 +6,8 @@
 
 - UI-BRAND-7 · Claude Code · Done (merged, PR 1068). Brand is one page: every part on it, the links at the top scroll, nothing opens a separate page; What GROS needs is a part of it and a card on Home. Owned paths: `features/brand-profile`, `features/needs/screen.tsx`, `app/(gros)/brand`, `app/(gros)/home/page.tsx`.
 - UI-BRAND-8 · Claude Code · Review. Brand is a workspace: a left menu that stays (Overview, About the brand, Voice, Look, Products, Photos, Offers, Angles, Changes) with one part at a time beside it; What GROS needs on Overview with a dot in the menu on the part that waits; a sample email in his own look. Owned paths: `features/brand-profile`, `features/angles/screen.tsx`, `app/(gros)/brand`.
+- SEND-CHECK-001 · Claude · Review. Approve and schedule no longer fails because the saved Klaviyo history is old or incomplete. Owned paths: `features/email-replica/campaign-checks.ts`, `features/email-replica/send-window.test.ts`, `weeklySendLimit` in `features/onboarding/history/read.ts`.
+- UI-BRAND-7 · Claude Code · Review. Brand is one page: every part on it, the links at the top scroll, nothing opens a separate page; What GROS needs is a part of it and a card on Home. Owned paths: `features/brand-profile`, `features/needs/screen.tsx`, `app/(gros)/brand`, `app/(gros)/home/page.tsx`.
 - UI-BRAND-6 · Claude Code · Review. Make the whole Brand page easy to read and edit: every fact, logo, color, font and footer choice can be changed where it is shown; What GROS needs lists each need once. Owned paths: `features/brand-look`, `features/brand-profile`, `features/needs/screen.tsx`, `features/brand-footer`, `app/(gros)/brand`, `app/api/brand/logo`, `20261230120000`.
 - ONB-201 · Claude Code · Review. What GROS needs: one registry of 16 needs, a daily check and Check now, one notice when something stops. Owned paths: `features/needs`, internal needs route, `needs-check.yml`, `20261230103000`.
 - ONB-202 · Claude Code · Review. Photos get their tries back when a reader fix makes them readable; add-ons (package protection, gift cards, tips) are never promoted; skipped reviews are reported as skipped.
@@ -34,6 +36,8 @@
 - ADM-EMAIL-CATALOG-003 · Codex · Review. Show labelled Admin email library entries in Competitors → Your niche.
 
 - CAMP-UX-014 · Codex · Review. Route Competitors references through the shared Campaigns Steal workflow.
+
+- CAMP-UX-015 · Claude Code · Review. The window of one campaign shows the real email from Klaviyo and has a new layout. See [the handoff](handoffs/CAMP-UX-015.md).
 
 - CAMP-UX-013 · Codex · In progress. Verify the Campaigns release in Chrome and close gaps against the supplied HTML.
 
@@ -1037,6 +1041,7 @@ AUD-INSIGHTS-001 — review, Claude Code (owner request, 7 Dec 2026: Audiences o
 - FLOW-103: `KlaviyoClient.createJourneyFlow` (`lib/providers/klaviyo/journey-flow.ts`) is the only way a journey flow is made in Klaviyo; `/api/flows` is not added to the general write list. `journey_flow_saves` holds the save of one built flow (claim token, what was made so far, the Klaviyo flow id); only the server reads it, and `journey_flows_built` now also returns `save` (`state`, `flow`, `note`, `held`). `cancel_journey_flow` refuses with `PT409` while the save holds the flow (saved, being saved now, or Klaviyo was asked for it and has not clearly refused). `readEvents` takes an optional `pageSize`; `features/klaviyo-push/html.ts` gains `withBackgrounds` and `hasUnquotedSrc`. New server switch `JOURNEY_SAVE` (off by default). `features/journey/cart-block.ts` gains `tagCartBlock` (Klaviyo event tags at the marked parts only) and `strangeTags`.
 - FLOW-104: `KlaviyoClient.setJourneyFlowStatus(flowId, 'live' | 'draft')` (`lib/providers/klaviyo/journey-flow.ts`) is the only way GROS changes a journey flow's status; `/api/flows/{id}` is not added to the general write list. `journey_flow_saves` gains `sending` (`live`, `off`, `gone`: what Klaviyo last confirmed), `sending_at` and `sending_by`, and `sending_asked` with its time and person (what GROS asked Klaviyo for and has not seen confirmed or refused). Only the server writes them, through `ask_journey_flow_sending` (before Klaviyo is asked) and `mark_journey_flow_sending` (what Klaviyo confirmed): only for the Klaviyo flow id of that saved flow, only while the flow is kept in GROS, and only in the name of an active owner of that workspace (`private.journey_owner`). `journey_flows_built` returns `save.sending` and `save.asked` too. A save marked `gone` does not hold the flow for two minutes, so `cancel_journey_flow` lets the owner delete it in GROS right after Klaviyo said it is not there; after that it holds again until Klaviyo is asked again. New table `journey_settings` (one row per store, `smart_sending`, on when there is no row): members read it, only the owner changes it through `set_journey_smart_sending`. `saveFlowToKlaviyo` is given the store's choice by `saveBuiltFlow`, which refuses to save when it cannot read it. New server switch `JOURNEY_TURN_ON` (off by default). `scopeWords` in `features/journey/save.ts` is exported. `SettingsScreen` takes an optional `flows` prop.
 - UI-BRAND-8 (28 Dec 2026, owner on the live one page: "one big block is hard to navigate", design approved in the Claude design file): each part of Brand is its own address under one shared frame (`BrandFrame`): `/brand` (Overview), `/brand/about`, `/brand/voice`, `/brand/look`, `/brand/products`, `/brand/photos`, `/brand/offers`, `/brand/angles`, `/brand/changes`. `brandTabHref(part, anchor?)` and `editSectionHref` return those addresses (`/brand/look#colors`, `/brand/voice?edit=tone#tone`); `partOfHref` says which part a link opens. Old one-page anchors (`/brand#colors`) are sent on by `HashRoute`, old `?tab=` by the page; `/brand#needs` and `/brand#version` stay on Overview. The `/brand/voice` → `/brand#tone` redirect in `next.config.ts` is removed (it is a real page now). `BrandScreen` takes `part`; `AnglesScreen` takes `menu`. Each part reads only what it shows; the needs are read on every part for the menu.
+- SEND-CHECK-001 (29 Dec 2026, owner: "fix this"): `checkSendWindow` (campaigns and build deliveries) no longer loads the planner's store data, which falls back to the sample store when the history is over three days old or cut short, and so refused every send. Segments, scheduled and recently sent campaigns are asked from Klaviyo at the check; the campaign mirror adds older-made ones; the saved history gives only the usual pace, whatever its age. A partial answer from Klaviyo still refuses the send and names the part. The blackout check is gone from here because no store has blackout days: the planner's list was always empty.
 - UI-BRAND-7 (28 Dec 2026, owner: "why is this in a different page… don't take customers to a hidden page with no back"; "what gros needs to be in home too and in main page of the brand too"): `/brand` renders every part on one page; `brandTabHref` and `editSectionHref` give in-page anchors (`/brand#look`, `/brand?edit=tone#tone`); an old `?tab=` address redirects to its anchor and `/brand/needs` redirects to `/brand#needs` (stored notice links keep working). `NeedsScreen` became `NeedsContent` (no page shell) plus `NeedsHomeCard` (Home, at most six things that wait for that person, nothing when none do). `BrandScreen` lost `tab`; `BrandExtra` split into `BrandExtraLook`/`BrandExtraVoice`. The offers view is read on every `/brand` load now.
 - UI-BRAND-6 (28 Dec 2026): the owner's own logo, colors and fonts win over what the website reader finds, and a later read never replaces them. `brand_kits.main_color` is the color the owner put first; `brandFromKit` takes an optional `own: { mainColor, font }` (read by `readOwnerLook`) and uses it before the roles it works out itself. A brand without its own choice looks as before. Uploaded logos live in the private bucket `brand-logos` and are served by `/api/brand/logo/<id>`. An edit the owner types himself on a brand that is approved stays approved; an edit by staff still waits for the owner's approval. A new website keeps the owner's logos and drops the choice among the old website's fonts. Offer days typed on Brand are whole days in the store's timezone.
 - FLOW-105: `journey_settings.design_pack` (clean, bold, classic, personal, colorful, photo; null: not chosen) is written only by the owner through `set_journey_design_pack`. `begin_journey_flow` keeps its signature and now also puts `pack` in each email's `journeyFlow` checkpoint, so a flow keeps the look it was built with. The packs live in `features/journey/packs.ts` and reach the owner's Claude as `flow_step.design_pack` in `get_job`; the flow email prompt (`client-claude-flow-email`) is version 2026-12-28.2. The journey map has a seventh stage, Lost: an order flow whose first message comes 180 days or later sits there instead of in Win back.
@@ -7676,28 +7681,6 @@ Owner request (21 Dec 2026): "make sure these are continuously flowing to GROS" 
 - Known issues: which product fields a real Checkout Started or Viewed Product event carries is read from the store at save time and has not been proved on a real account. A checkout with several products shows the first one. A store without designs of these kinds in the email library is told so and nothing is made.
 - Next consumer: Welcome (starts from a list, no product), then the flows that start with an order.
 
-### 2026-12-28 — FLOW-109 — Build Welcome
-
-- Status: review
-- Branch/worktree: `claude/flow-109-welcome-179847589030081` (on top of FLOW-108)
-- Delivered: Build for Welcome. Three emails, right away, day 2 and day 4: hello, the brand's story, what to try first. They show the brand and the store's own products, without prices, codes or gifts. When every email is ready the owner picks the Klaviyo list that starts the flow (the list of the store's live popup is chosen already) and saves. A person gets it once. Anyone who ordered in the last 5 days is skipped.
-- Changed contracts: see Global decisions FLOW-109. Prompt `client-claude-flow-email` is now `2026-12-28.5`, with its execution guide. Saving and turning on also read Lists. `journey_flows_built` also returns the save's `list`. The shared list reader (`features/popups/lists.ts`) asked for 50 lists a page while Klaviyo allows 10 (revision 2026-10-15), so it now reads page by page; the popup editor uses the same reader. When not every page could be read (more than 200 lists, or six seconds), the popup's saved list is looked up by its id, and Go live neither picks nor makes a list by itself: the owner chooses one.
-- Migrations: `20261230150000_journey_welcome.sql` (renumber at merge if main has moved).
-- Tests: `supabase/tests/journey_welcome.test.sql`; `save`, `sending`, `step`, `built` and `start-lists` tests in `features/journey`; `lib/providers/klaviyo/journey-flow.test.ts`; browser test in `tests/e2e/journey.spec.ts`.
-- Known issues: a list trigger with "only once" follows Klaviyo's own schema and has not been tried on a real account. A store with GROS's popup code email already counts as having a Welcome flow, because both start from the same list, so Build is not offered there. Turning on that popup email does not check for other flows on its list, so an owner who turns on both sends both (follow-up). A store's own welcome flow that starts from a "Subscribed to List" event is not seen by the check on the list.
-- Next consumer: the flows that start with an order (Thank you, Reorder, Win back).
-
-### 2026-12-28 — FLOW-110 — Popups on the Visitors step
-
-- Status: review
-- Branch/worktree: `claude/project-thread-gi5ace`
-- Delivered: the Visitors step was a fixed line and a link; it never looked for a popup. It now lists the store's live Klaviyo popups (first words, name, views and sign-ups in 30 days), the live GROS popup, and popup apps the home page loads. With none it says "No popup is live" and how many Klaviyo forms are off. A back in stock form is listed on its own, not counted as a visitor popup. What could not be read is said, never shown as "no popup".
-- Changed contracts: see Global decisions FLOW-110.
-- Migrations: none.
-- Tests: `features/journey/site-popups.test.tsx`; browser test in `tests/e2e/journey.spec.ts`.
-- Known issues: a popup's picture is not shown, only its words. Popups added by custom code or an app GROS does not know are not seen. The Go live check (`livePopupForms`) still counts a back in stock form as another popup.
-- Next consumer: the redesign of popups for new and existing visitors.
-
 ### 2026-12-28 — FLOW-110 — Build Thank you
 
 - Status: review
@@ -7743,3 +7726,38 @@ Owner request (21 Dec 2026): "make sure these are continuously flowing to GROS" 
 - Tests: `lib/providers/klaviyo/journey-flow.test.ts`, `save`, `sending` and `built` tests; browser test in `tests/e2e/journey.spec.ts`. The rules match the types in Klaviyo's own package for revision 2026-10-15; no real account was used.
 - Known issues: that Klaviyo checks an email's own filter right before sending comes from its help pages; prove it with a test profile before the first flow is turned on (plan, "Must be proved first" 7). Klaviyo cannot ask which came last, so someone who cancelled one subscription and has another with more than about a month to the next box can get Win back. When the store sends no cancelled subscriptions, nobody who ever subscribed gets it, and Save says so. A store that sends no subscription events at all has no such rule. The welcome email of a GROS popup has no rule of its own: its sign-ups agreed in the popup, but someone added to the same list another way also gets it.
 - Next consumer: Build for the remaining places (FLOW-114).
+
+### 2026-12-28 — FLOW-109 — Build Welcome
+
+- Status: review
+- Branch/worktree: `claude/flow-109-welcome-179847589030081` (on top of FLOW-108)
+- Delivered: Build for Welcome. Three emails, right away, day 2 and day 4: hello, the brand's story, what to try first. They show the brand and the store's own products, without prices, codes or gifts. When every email is ready the owner picks the Klaviyo list that starts the flow (the list of the store's live popup is chosen already) and saves. A person gets it once. Anyone who ordered in the last 5 days is skipped.
+- Changed contracts: see Global decisions FLOW-109. Prompt `client-claude-flow-email` is now `2026-12-28.5`, with its execution guide. Saving and turning on also read Lists. `journey_flows_built` also returns the save's `list`. The shared list reader (`features/popups/lists.ts`) asked for 50 lists a page while Klaviyo allows 10 (revision 2026-10-15), so it now reads page by page; the popup editor uses the same reader. When not every page could be read (more than 200 lists, or six seconds), the popup's saved list is looked up by its id, and Go live neither picks nor makes a list by itself: the owner chooses one.
+- Migrations: `20261230150000_journey_welcome.sql` (renumber at merge if main has moved).
+- Tests: `supabase/tests/journey_welcome.test.sql`; `save`, `sending`, `step`, `built` and `start-lists` tests in `features/journey`; `lib/providers/klaviyo/journey-flow.test.ts`; browser test in `tests/e2e/journey.spec.ts`.
+- Known issues: a list trigger with "only once" follows Klaviyo's own schema and has not been tried on a real account. A store with GROS's popup code email already counts as having a Welcome flow, because both start from the same list, so Build is not offered there. Turning on that popup email does not check for other flows on its list, so an owner who turns on both sends both (follow-up). A store's own welcome flow that starts from a "Subscribed to List" event is not seen by the check on the list.
+- Next consumer: the flows that start with an order (Thank you, Reorder, Win back).
+
+### 2026-12-28 — FLOW-110 — Popups on the Visitors step
+
+- Status: review
+- Branch/worktree: `claude/project-thread-gi5ace`
+- Delivered: the Visitors step was a fixed line and a link; it never looked for a popup. It now lists the store's live Klaviyo popups (first words, name, views and sign-ups in 30 days), the live GROS popup, and popup apps the home page loads. With none it says "No popup is live" and how many Klaviyo forms are off. A back in stock form is listed on its own, not counted as a visitor popup. What could not be read is said, never shown as "no popup".
+- Changed contracts: see Global decisions FLOW-110.
+- Migrations: none.
+- Tests: `features/journey/site-popups.test.tsx`; browser test in `tests/e2e/journey.spec.ts`.
+- Known issues: a popup's picture is not shown, only its words. Popups added by custom code or an app GROS does not know are not seen. The Go live check (`livePopupForms`) still counts a back in stock form as another popup.
+- Next consumer: the redesign of popups for new and existing visitors.
+
+### 2026-12-29 — SEND-CHECK-001 — Scheduling works with an old or incomplete history
+
+- Status: review
+- Branch/worktree: `claude/send-window-check`
+- Owner request (29 Dec): Approve and schedule on a real HeavenTallow email said "Current Klaviyo audiences and scheduled campaigns could not be checked completely"; fix it and push it live.
+- Cause: the saved history is read weekly and was never complete for this store, while the planner accepts only a complete one of at most three days. The check then got the sample store and refused.
+- Delivered: the send checks ask Klaviyo directly and keep the audience, occupied-day and weekly-limit rules; each refusal says its own reason.
+- Changed contracts: see Global decisions SEND-CHECK-001.
+- Migrations: none.
+- Tests: `features/email-replica/send-window.test.ts`.
+- Known issues: "Plan next 15 days" still uses the sample store when the history is old or incomplete, and the weekly history read still runs out of its 30 seconds for this store. Owners cannot set blackout days yet. The whole path to a scheduled campaign in a real Klaviyo account is not proved yet.
+- Next consumer: a history read that continues where it stopped.
