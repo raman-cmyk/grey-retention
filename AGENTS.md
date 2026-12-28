@@ -7,7 +7,7 @@ Before changing code, read completely:
 1. `docs/BUILD_BRIEF.md` (start here: what we build now, which document wins, owner decisions, lanes)
 2. `docs/VISION.md` (the owner's v2 product brief: the source of truth for product rules, steps and gates)
 3. `docs/ARCHITECTURE_BLUEPRINT.md` and `docs/SYSTEM_ARCHITECTURE.md` (code structure)
-4. `docs/BUILD_LEDGER.md`
+4. `docs/BUILD_LEDGER.md` (history) and the files in `docs/handoffs/` for the area you change
 
 For screens, read `docs/DESIGN_RULES.md` and `docs/DESIGN_RESET.md` first. The hard anti-decoration and minimal-motion rules apply to every design/prototype/UI change; current design scope is desktop/laptop first. The old-app 1:1 rebuild and current visual direction are superseded. Use `docs/UI_REBUILD_SPEC.md`, `docs/DESIGN.md` and `docs/OWNER_JOURNEYS.md` only as historical/functional references, never replacement layout requirements. Capture explicit owner to-dos in `docs/PROJECT_TODOS.md` after each discussion; distinguish proposals, approved decisions and verified implementation. Use `GREY_RETENTION_DISCOVERY.md` for behavioral reference only. Old plans live in `docs/archive/`; don't follow them. The architecture blueprint wins when the original product exhibits a defect or contradiction.
 
@@ -15,19 +15,21 @@ For screens, read `docs/DESIGN_RULES.md` and `docs/DESIGN_RESET.md` first. The h
 
 - Work only on the assigned task ID and owned paths unless integration requires a narrowly justified change.
 - Inspect the current worktree and ledger before starting; preserve unrelated work.
-- Claim the task in `docs/BUILD_LEDGER.md` by setting its status and task name.
-- Do not silently change shared contracts. Record any necessary change under Global decisions and in the handoff log.
+- Claim the task by creating `docs/handoffs/<TASK-ID>.md` with its status, task name and owned paths.
+- Do not silently change shared contracts. Record any necessary change in the task's handoff file.
 - Respect the migration-number allocation in the ledger. Never renumber a shared migration.
 - Keep route components thin; business logic belongs in `features/` or `lib/`.
 - Validate all server inputs, authorize on the server, and keep RLS enabled.
 - Never expose Supabase service role, provider keys, integration credentials, encryption keys, or cron secrets to the browser.
 - External systems must be accessed through typed adapters with fake/fixture implementations.
 - Long-running or retryable work must use the job/queue abstraction and be idempotent.
-- Do not add a dependency or rewrite shared configuration merely for convenience. If required, explain it in the ledger handoff.
+- Do not add a dependency or rewrite shared configuration merely for convenience. If required, explain it in the handoff file.
+- **One notes file per task (CI-007).** Write your status, owned paths, migrations, contract changes and handoff in `docs/handoffs/<TASK-ID>.md`, never in `docs/BUILD_LEDGER.md`: when every task edited that one file, every merge put the other pull requests in conflict. The ledger stays as history to read. This wins over any older instruction to add a ledger row or entry.
+- **Merge one at a time (CI-007).** When your checks are green, merge your own PR, then the next one goes. Do not merge `main` into a waiting PR just because `main` moved: every update restarts all its checks. Update it only when GitHub shows a conflict, or when your migration number no longer sorts after the newest on `main`. Never merge on a red or running check, and look at the CI run on `main` after merging: if it is red, fix that before anything else is merged.
 - Do not use hardcoded tenant/user IDs outside deterministic seed fixtures.
 - Add tests for behavior, authorization boundaries, state transitions, and failure paths introduced by the task.
 - Run the relevant checks plus typecheck before handoff. Run the full suite when touching shared contracts.
-- Update the task row and append the prescribed handoff entry before declaring completion.
+- Finish the task's handoff file before declaring completion.
 - Do not deploy, connect live providers, send email, consume paid AI, or mutate external accounts unless the user explicitly authorizes that step.
 
 ## Every AI feature includes its prompt library entry
