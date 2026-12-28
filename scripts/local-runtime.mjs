@@ -115,6 +115,7 @@ export function localEnvironment(status) {
     // FLOW-103: the Save in Klaviyo button shows locally; with fake
     // providers and the write lock on it only ever answers in words.
     JOURNEY_SAVE: 'on',
+    JOURNEY_TURN_ON: 'on',
     CRON_SECRET: status.cronSecret
   }
 }

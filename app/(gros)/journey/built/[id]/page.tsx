@@ -2,8 +2,14 @@ import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { PageFrame, TopBar } from '@/components/gros/nav'
 import { requireRequestContext } from '@/features/auth/application/request-context'
-import { builtFlow, builtStore, journeySaveOn } from '@/features/journey/built'
+import {
+  builtFlow,
+  builtStore,
+  journeySaveOn,
+  journeyTurnOnOn
+} from '@/features/journey/built'
 import { BuiltFlowScreen } from '@/features/journey/built-screen'
+import { savedFlowNow } from '@/features/journey/sending'
 import { createClient } from '@/lib/supabase/server'
 
 export const metadata: Metadata = { title: 'Flow' }
@@ -12,7 +18,10 @@ export const dynamic = 'force-dynamic'
 /** Saving a flow in Klaviyo moves its pictures there first (FLOW-103). */
 export const maxDuration = 60
 
-/** FLOW-102: a flow GROS is building; FLOW-103: saved in Klaviyo as a draft. */
+/**
+ * FLOW-102: a flow GROS is building; FLOW-103: saved in Klaviyo as a
+ * draft; FLOW-104: turned on and off there by the owner.
+ */
 export default async function BuiltFlowPage({
   params,
   searchParams
@@ -32,6 +41,9 @@ export default async function BuiltFlowPage({
     builtStore(db, context.tenantId)
   ])
   if (!flow) notFound()
+  // A saved flow shows what Klaviyo says about it now (FLOW-104): one short
+  // read. Null when Klaviyo cannot say; the page then says so.
+  const klaviyo = await savedFlowNow(db, context.tenantId, flow)
   return (
     <PageFrame bar={<TopBar current="flows" title="Flow" />}>
       <BuiltFlowScreen
@@ -41,6 +53,8 @@ export default async function BuiltFlowPage({
         owner={context.tenantRole === 'owner'}
         store={store}
         canSave={journeySaveOn()}
+        canTurnOn={journeyTurnOnOn()}
+        klaviyo={klaviyo}
       />
     </PageFrame>
   )

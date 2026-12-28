@@ -5,6 +5,9 @@ import {
   journeyFlowBody,
   journeyFlowByNamePath,
   journeyFlowName,
+  journeyFlowNowPath,
+  journeyFlowStatusBody,
+  journeyFlowStatusPath,
   type JourneyFlowInput
 } from './journey-flow'
 
@@ -196,6 +199,63 @@ describe('the journey flow GROS makes in Klaviyo (FLOW-103)', () => {
     ).rejects.toMatchObject({ kind: 'rejected' })
     await expect(
       c.write('POST', '/api/flows', journeyFlowBody(input), 'flows:write')
+    ).rejects.toMatchObject({ kind: 'rejected' })
+    expect(sent).toEqual([])
+  })
+})
+
+describe('turning a journey flow on or off (FLOW-104)', () => {
+  it('builds Klaviyo’s Update Flow Status for one flow, live or draft only', () => {
+    expect(journeyFlowStatusBody('Flw1', 'live')).toEqual({
+      data: { type: 'flow', id: 'Flw1', attributes: { status: 'live' } }
+    })
+    expect(journeyFlowStatusBody('Flw1', 'draft')).toEqual({
+      data: { type: 'flow', id: 'Flw1', attributes: { status: 'draft' } }
+    })
+    expect(() => journeyFlowStatusBody('Flw1', 'manual' as never)).toThrow()
+    expect(() => journeyFlowStatusBody('a/b', 'live')).toThrow()
+    expect(journeyFlowStatusPath('Flw1')).toBe('/api/flows/Flw1')
+    expect(() => journeyFlowStatusPath('../metrics')).toThrow()
+    expect(journeyFlowNowPath('Flw1')).toBe(
+      '/api/flows/Flw1?fields[flow]=name,status,archived,trigger_type'
+    )
+    expect(() => journeyFlowNowPath('Flw1?x=1')).toThrow()
+  })
+
+  it('sends exactly that once writing is unlocked', async () => {
+    vi.stubEnv('KLAVIYO_WRITE_LOCK', 'unlocked')
+    const { sent, transport } = recording()
+    const c = klaviyoClient(key, { transport })
+    await c.setJourneyFlowStatus!('Flw1', 'live')
+    expect(sent.map((s) => `${s.method} ${s.url}`)).toEqual([
+      'PATCH https://a.klaviyo.com/api/flows/Flw1'
+    ])
+    expect(JSON.parse(sent[0]!.body!)).toEqual(
+      journeyFlowStatusBody('Flw1', 'live')
+    )
+  })
+
+  it('changes nothing while locked, for another status, or through write()', async () => {
+    vi.stubEnv('KLAVIYO_WRITE_LOCK', '')
+    const { sent, transport } = recording()
+    const c = klaviyoClient(key, { transport })
+    await expect(c.setJourneyFlowStatus!('Flw1', 'live')).rejects.toMatchObject(
+      { kind: 'write_locked' }
+    )
+    vi.stubEnv('KLAVIYO_WRITE_LOCK', 'unlocked')
+    await expect(
+      c.setJourneyFlowStatus!('Flw1', 'manual' as never)
+    ).rejects.toMatchObject({ kind: 'rejected' })
+    await expect(c.setJourneyFlowStatus!('a/b', 'live')).rejects.toMatchObject({
+      kind: 'rejected'
+    })
+    await expect(
+      c.write(
+        'PATCH',
+        '/api/flows/Flw1',
+        journeyFlowStatusBody('Flw1', 'live'),
+        'flows:write'
+      )
     ).rejects.toMatchObject({ kind: 'rejected' })
     expect(sent).toEqual([])
   })

@@ -20,6 +20,8 @@ import {
 import {
   journeyFlowBody,
   journeyFlowPath,
+  journeyFlowStatusBody,
+  journeyFlowStatusPath,
   type JourneyFlowInput
 } from './journey-flow'
 
@@ -386,6 +388,15 @@ export type KlaviyoClient = {
    */
   createJourneyFlow?(input: JourneyFlowInput): Promise<unknown>
   /**
+   * FLOW-104: one GROS journey flow's status (Klaviyo sets the flow and all
+   * its actions): `live` only on the owner's Turn on, `draft` on Turn off.
+   * The body is built here (`journeyFlowStatusBody`).
+   */
+  setJourneyFlowStatus?(
+    flowId: string,
+    status: 'live' | 'draft'
+  ): Promise<unknown>
+  /**
    * POP-AUTO-102: one GROS welcome flow's status (Klaviyo sets the flow and
    * all its actions): `live` only on the owner's Turn on, `draft` for an
    * older GROS welcome flow in the same click. The body is built here.
@@ -616,6 +627,20 @@ export function klaviyoClient(
       }
       return send(new URL(journeyFlowPath, klaviyoHost), 'flows:write', {
         method: 'POST',
+        body
+      })
+    },
+    setJourneyFlowStatus: async (flowId, status) => {
+      let body: string
+      let path: string
+      try {
+        body = JSON.stringify(journeyFlowStatusBody(flowId, status))
+        path = journeyFlowStatusPath(flowId)
+      } catch {
+        throw new KlaviyoError('rejected', { endpoint: journeyFlowPath })
+      }
+      return send(new URL(path, klaviyoHost), 'flows:write', {
+        method: 'PATCH',
         body
       })
     },

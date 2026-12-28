@@ -1,0 +1,696 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+vi.mock('server-only', () => ({}))
+
+import {
+  klaviyoClient,
+  type KlaviyoResponse,
+  type KlaviyoTransport
+} from '@/lib/providers/klaviyo/client'
+import type { BuiltFlow } from './built'
+import {
+  journeySettings,
+  readFlowNow,
+  sendingPorts,
+  setFlowSending,
+  type SendingPorts
+} from './sending'
+
+const flowId = '1a2b3c4d-0000-4000-8000-000000000901'
+const own = 'FlwOwn'
+
+const built = (save: Partial<NonNullable<BuiltFlow['save']>> | null = {}) =>
+  ({
+    id: flowId,
+    kind: 'cart',
+    name: 'Left a cart',
+    ready: 2,
+    emails: [],
+    save: save && {
+      state: 'saved',
+      klaviyoFlow: own,
+      note: '',
+      held: true,
+      sending: null,
+      ...save
+    }
+  }) as BuiltFlow
+
+type Status = 'draft' | 'live' | 'manual'
+type Flow = {
+  id: string
+  name: string
+  metric: string
+  status: Status
+  archived?: boolean
+}
+type Sent = { method: string; path: string; body: unknown }
+/** A made-up Klaviyo account that keeps each flow's status. */
+function account(
+  over: {
+    flows?: Flow[]
+    /** Answers before the account's own. `lost`: done, but no answer came. */
+    first?: (sent: Sent) => KlaviyoResponse | 'lost' | 'ignored' | null
+  } = {}
+) {
+  const flows: Flow[] = over.flows ?? [
+    {
+      id: own,
+      name: 'GROS · Left a cart (1a2b3c4d)',
+      metric: 'MtrCart',
+      status: 'draft'
+    }
+  ]
+  const sent: Sent[] = []
+  const json = (status: number, body: unknown): KlaviyoResponse => ({
+    status,
+    headers: {},
+    body: JSON.stringify(body)
+  })
+  const record = (f: Flow) => ({
+    type: 'flow',
+    id: f.id,
+    attributes: { name: f.name, status: f.status, archived: !!f.archived }
+  })
+  const transport: KlaviyoTransport = async (request) => {
+    const url = new URL(request.url)
+    const body = request.body ? JSON.parse(request.body) : null
+    const call = { method: request.method, path: url.pathname, body }
+    sent.push(call)
+    const early = over.first?.(call) ?? null
+    if (early && early !== 'lost' && early !== 'ignored') return early
+    if (url.pathname === '/api/metrics')
+      return json(200, {
+        data: [
+          ['MtrCart', 'Added to Cart', 'API'],
+          ['MtrChk', 'Checkout Started', 'Shopify'],
+          ['MtrOrd', 'Placed Order', 'Shopify']
+        ].map(([id, metric, from]) => ({
+          type: 'metric',
+          id,
+          attributes: { name: metric, integration: { name: from } }
+        })),
+        links: { next: null }
+      })
+    const started = /^\/api\/metrics\/(\w+)\/flow-triggers$/.exec(url.pathname)
+    if (request.method === 'GET' && started)
+      return json(200, {
+        data: flows.filter((f) => f.metric === started[1]).map(record)
+      })
+    const one = /^\/api\/flows\/(\w+)$/.exec(url.pathname)
+    const flow = flows.find((f) => f.id === one?.[1])
+    if (one && !flow) return json(404, { errors: [{ code: 'not_found' }] })
+    if (flow && request.method === 'GET')
+      return json(200, { data: record(flow) })
+    if (flow && request.method === 'PATCH') {
+      if (early !== 'ignored') flow.status = body.data.attributes.status
+      return early === 'lost'
+        ? json(503, { errors: [{ code: 'unavailable' }] })
+        : json(200, { data: record(flow) })
+    }
+    return json(404, { errors: [{ code: 'not_found' }] })
+  }
+  const client = klaviyoClient(`pk_${'0'.repeat(34)}`, {
+    transport,
+    maxWaits: 0
+  })
+  const writes = () =>
+    sent.filter((s) => s.method !== 'GET').map((s) => `${s.method} ${s.path}`)
+  return { client, flows, sent, writes }
+}
+
+function record(over: Partial<SendingPorts> = {}) {
+  const marks: string[] = []
+  /** What was recorded as asked, before and after Klaviyo answered. */
+  const asks: (string | null)[] = []
+  const ports: SendingPorts = {
+    async ask(asked) {
+      asks.push(asked)
+      return true
+    },
+    async mark(sending, klaviyoFlow) {
+      marks.push(`${sending} ${klaviyoFlow}`)
+      return true
+    },
+    ...over
+  }
+  return { marks, asks, ports }
+}
+
+const turn = (
+  a: ReturnType<typeof account>,
+  r: ReturnType<typeof record>,
+  want: 'live' | 'off',
+  over: Partial<Parameters<typeof setFlowSending>[0]> = {}
+) =>
+  setFlowSending({
+    flow: built(),
+    want,
+    client: a.client,
+    ports: r.ports,
+    ...over
+  })
+
+const other = (over: Partial<Flow> = {}): Flow => ({
+  id: 'FlwTheirs',
+  name: 'Abandoned cart (old)',
+  metric: 'MtrCart',
+  status: 'live',
+  ...over
+})
+const mine = (status: Status = 'draft'): Flow => ({
+  id: own,
+  name: 'GROS · Left a cart (1a2b3c4d)',
+  metric: 'MtrCart',
+  status
+})
+
+beforeEach(() => vi.stubEnv('KLAVIYO_WRITE_LOCK', 'unlocked'))
+afterEach(() => vi.unstubAllEnvs())
+
+describe('turning a saved flow on (FLOW-104)', () => {
+  it('turns on the flow GROS recorded, and says on only when Klaviyo does', async () => {
+    const a = account()
+    const r = record()
+    expect(await turn(a, r, 'live')).toEqual({ state: 'live', changed: true })
+    expect(a.writes()).toEqual([`PATCH /api/flows/${own}`])
+    expect(a.sent.find((s) => s.method === 'PATCH')!.body).toEqual({
+      data: { type: 'flow', id: own, attributes: { status: 'live' } }
+    })
+    // Read before, checked the event's flows, changed, read back.
+    expect(a.sent.at(-1)).toMatchObject({
+      method: 'GET',
+      path: `/api/flows/${own}`
+    })
+    expect(r.marks).toEqual([`live ${own}`])
+  })
+
+  it.each([
+    ['is live', other()],
+    ['is set to manual', other({ status: 'manual' })]
+  ])(
+    'stops when another flow started by the same event %s',
+    async (_w, theirs) => {
+      const a = account({ flows: [mine(), theirs] })
+      const r = record()
+      const result = await turn(a, r, 'live')
+      expect(result).toMatchObject({ state: 'refused' })
+      expect((result as { note: string }).note).toContain(
+        '“Abandoned cart (old)”'
+      )
+      expect((result as { note: string }).note).toContain('Nothing was changed')
+      expect(a.writes()).toEqual([])
+      expect(a.flows[0]!.status).toBe('draft')
+      expect(r.marks).toEqual([])
+    }
+  )
+
+  it.each([
+    ['a draft', other({ status: 'draft' })],
+    ['archived', other({ archived: true })],
+    ['started by another event', other({ metric: 'MtrChk' })]
+  ])('is not stopped by another flow that is %s', async (_w, theirs) => {
+    const a = account({ flows: [mine(), theirs] })
+    expect(await turn(a, record(), 'live')).toEqual({
+      state: 'live',
+      changed: true
+    })
+  })
+
+  it('never reads an answer it cannot read in full as "no other flow"', async () => {
+    for (const answer of [
+      { data: [{ type: 'flow' }] },
+      { data: 'nothing' },
+      { data: [], links: { next: 'https://a.klaviyo.com/api/more' } }
+    ]) {
+      const a = account({
+        flows: [mine(), other()],
+        first: (s) =>
+          s.path.endsWith('/flow-triggers')
+            ? { status: 200, headers: {}, body: JSON.stringify(answer) }
+            : s.path === '/api/more'
+              ? { status: 503, headers: {}, body: '{}' }
+              : null
+      })
+      const r = record()
+      expect(await turn(a, r, 'live')).toMatchObject({ state: 'refused' })
+      expect(a.writes()).toEqual([])
+      expect(r.marks).toEqual([])
+    }
+  })
+
+  it('does not turn on a flow that no longer starts on the cart event', async () => {
+    const a = account({ flows: [{ ...mine(), metric: 'MtrOrd' }] })
+    const result = await turn(a, record(), 'live')
+    expect(result).toMatchObject({ state: 'refused' })
+    expect((result as { note: string }).note).toContain('no longer starts')
+    expect(a.writes()).toEqual([])
+  })
+
+  it('changes nothing when the flow is already on', async () => {
+    const a = account({ flows: [mine('live')] })
+    const r = record()
+    expect(await turn(a, r, 'live')).toEqual({ state: 'live', changed: false })
+    expect(a.writes()).toEqual([])
+    expect(r.marks).toEqual([`live ${own}`])
+  })
+
+  it('says the flow is gone when Klaviyo no longer has it', async () => {
+    const a = account({ flows: [] })
+    const r = record()
+    expect(await turn(a, r, 'live')).toEqual({ state: 'gone' })
+    expect(a.writes()).toEqual([])
+    expect(r.marks).toEqual([`gone ${own}`])
+  })
+
+  it('does not touch an archived flow', async () => {
+    const a = account({ flows: [{ ...mine(), archived: true }] })
+    expect(await turn(a, record(), 'live')).toMatchObject({ state: 'refused' })
+    expect(a.writes()).toEqual([])
+  })
+
+  it('reads Klaviyo again after an answer that never came back', async () => {
+    const a = account({ first: (s) => (s.method === 'PATCH' ? 'lost' : null) })
+    const r = record()
+    expect(await turn(a, r, 'live')).toEqual({ state: 'live', changed: true })
+    expect(a.writes()).toHaveLength(1)
+  })
+
+  it('does not say on when Klaviyo has not confirmed it', async () => {
+    const a = account({
+      first: (s) => (s.method === 'PATCH' ? 'ignored' : null)
+    })
+    const r = record()
+    const result = await turn(a, r, 'live')
+    expect(result).toMatchObject({ state: 'unsure' })
+    expect((result as { note: string }).note).toContain('has not confirmed')
+    expect(r.marks).toEqual([])
+    // One write, never repeated.
+    expect(a.writes()).toHaveLength(1)
+  })
+
+  it('tells a refusal in plain words and records nothing', async () => {
+    const a = account({
+      first: (s) =>
+        s.method === 'PATCH'
+          ? {
+              status: 403,
+              headers: {},
+              body: JSON.stringify({ errors: [{ code: 'permission_denied' }] })
+            }
+          : null
+    })
+    const r = record()
+    const result = await turn(a, r, 'live')
+    expect(result).toMatchObject({ state: 'refused' })
+    expect((result as { note: string }).note).toContain(
+      'write permission for Flows'
+    )
+    expect(r.marks).toEqual([])
+  })
+
+  it('asks Klaviyo nothing while the write lock is on', async () => {
+    vi.stubEnv('KLAVIYO_WRITE_LOCK', '')
+    const a = account()
+    const r = record()
+    const result = await turn(a, r, 'live')
+    expect(result).toMatchObject({ state: 'refused' })
+    expect((result as { note: string }).note).toContain('switched off')
+    expect(a.sent).toEqual([])
+    expect(r.marks).toEqual([])
+  })
+
+  it('needs a flow that is saved in Klaviyo', async () => {
+    const a = account()
+    for (const flow of [
+      built(null),
+      built({ state: 'paused', klaviyoFlow: null }),
+      built({ state: 'saved', klaviyoFlow: null })
+    ])
+      expect(await turn(a, record(), 'live', { flow })).toMatchObject({
+        state: 'refused'
+      })
+    expect(a.sent).toEqual([])
+  })
+
+  it('starts no change it has no time left to check', async () => {
+    const a = account()
+    let clock = 0
+    const result = await turn(a, record(), 'live', {
+      // Every look at the clock is ten seconds later.
+      now: () => (clock += 10_000),
+      budgetMs: 40_000
+    })
+    expect(result).toMatchObject({ state: 'refused' })
+    expect((result as { note: string }).note).toContain('Nothing was changed')
+    expect(a.writes()).toEqual([])
+  })
+})
+
+const no = (status: number, code = 'invalid'): KlaviyoResponse => ({
+  status,
+  headers: {},
+  body: JSON.stringify({ errors: [{ code }] })
+})
+
+describe('never saying on or off on a guess (FLOW-104)', () => {
+  it('stops when it cannot tell whether another flow is on', async () => {
+    for (const attributes of [
+      { name: 'Abandoned cart' },
+      { name: 'Abandoned cart', status: 'paused', archived: false }
+    ]) {
+      const a = account({
+        first: (s) =>
+          s.path.endsWith('/flow-triggers')
+            ? {
+                status: 200,
+                headers: {},
+                body: JSON.stringify({
+                  data: [
+                    {
+                      type: 'flow',
+                      id: own,
+                      attributes: { name: 'x', status: 'draft' }
+                    },
+                    { type: 'flow', id: 'FlwTheirs', attributes }
+                  ]
+                })
+              }
+            : null
+      })
+      const r = record()
+      const result = await turn(a, r, 'live')
+      expect(result).toMatchObject({ state: 'refused' })
+      expect((result as { note: string }).note).toContain('“Abandoned cart”')
+      expect(a.writes()).toEqual([])
+      expect(r.asks).toEqual([])
+    }
+  })
+
+  it('finds a live flow on a later page of the list', async () => {
+    const page = (data: object[], next: string | null): KlaviyoResponse => ({
+      status: 200,
+      headers: {},
+      body: JSON.stringify({ data, links: { next } })
+    })
+    const row = (id: string, name: string, status: string) => ({
+      type: 'flow',
+      id,
+      attributes: { name, status, archived: false }
+    })
+    let asked = 0
+    const a = account({
+      first: (s) =>
+        s.path.endsWith('/flow-triggers')
+          ? asked++
+            ? page([row('FlwTheirs', 'Old cart', 'live')], null)
+            : page(
+                [row(own, 'Mine', 'draft')],
+                'https://a.klaviyo.com/api/metrics/MtrCart/flow-triggers?page[cursor]=2'
+              )
+          : null
+    })
+    const result = await turn(a, record(), 'live')
+    expect(result).toMatchObject({ state: 'refused' })
+    expect(asked).toBe(2)
+    expect((result as { note: string }).note).toContain('“Old cart”')
+    expect(a.writes()).toEqual([])
+  })
+
+  it('records what it asks before asking, and asks nothing it cannot record', async () => {
+    const order: string[] = []
+    const a = account({
+      first: (s) => {
+        if (s.method === 'PATCH') order.push('klaviyo')
+        return null
+      }
+    })
+    const r = record({
+      async ask(asked) {
+        order.push(`ask ${asked}`)
+        return true
+      }
+    })
+    await turn(a, r, 'live')
+    expect(order).toEqual(['ask live', 'klaviyo'])
+
+    const b = account()
+    for (const ask of [
+      async () => false,
+      async () => {
+        throw new Error('down')
+      }
+    ])
+      expect(await turn(b, record({ ask }), 'live')).toMatchObject({
+        state: 'refused'
+      })
+    expect(b.writes()).toEqual([])
+  })
+
+  it('keeps the record of an unconfirmed change, and takes it back after a clear no', async () => {
+    const lost = record()
+    await turn(
+      account({ first: (s) => (s.method === 'PATCH' ? 'ignored' : null) }),
+      lost,
+      'live'
+    )
+    expect(lost.asks).toEqual(['live'])
+    for (const status of [401, 403, 429, 400, 409]) {
+      const a = account({
+        first: (s) => (s.method === 'PATCH' ? no(status) : null)
+      })
+      const r = record()
+      expect(await turn(a, r, 'live')).toMatchObject({ state: 'refused' })
+      expect(r.asks).toEqual(['live', null])
+      expect(r.marks).toEqual([])
+      expect(a.writes()).toHaveLength(1)
+    }
+  })
+
+  it('believes what Klaviyo shows over a refusal it gave', async () => {
+    // Refused, yet the flow is on: never "nothing was changed".
+    const flows = [mine()]
+    const a = account({
+      flows,
+      first: (s) => {
+        if (s.method !== 'PATCH') return null
+        flows[0]!.status = 'live'
+        return no(400)
+      }
+    })
+    const r = record()
+    expect(await turn(a, r, 'live')).toEqual({ state: 'live', changed: true })
+    expect(r.marks).toEqual([`live ${own}`])
+  })
+
+  it('takes Klaviyo’s own answer to the change when the check after it fails', async () => {
+    let changed = false
+    const failing = (s: Sent) => {
+      if (s.method === 'PATCH') changed = true
+      else if (changed) return no(503)
+      return null
+    }
+    const r = record()
+    expect(await turn(account({ first: failing }), r, 'live')).toEqual({
+      state: 'live',
+      changed: true
+    })
+
+    // Neither answer can be read: unsure, and never "nothing was changed".
+    changed = false
+    const both = record()
+    const result = await turn(
+      account({
+        first: (s) => {
+          if (s.method === 'PATCH') {
+            changed = true
+            return no(503)
+          }
+          return changed ? no(503) : null
+        }
+      }),
+      both,
+      'live'
+    )
+    expect(result).toMatchObject({ state: 'unsure' })
+    expect((result as { note: string }).note).toContain('may be on')
+    expect((result as { note: string }).note).not.toContain('Nothing was')
+    expect(both.asks).toEqual(['live'])
+    expect(both.marks).toEqual([])
+  })
+
+  it('asks Klaviyo again before it calls a flow gone', async () => {
+    // A 404 to the change alone, while the flow is still there.
+    const a = account({
+      first: (s) => (s.method === 'PATCH' ? no(404, 'not_found') : null)
+    })
+    const r = record()
+    expect(await turn(a, r, 'live')).toMatchObject({ state: 'refused' })
+    expect(r.marks).toEqual([])
+  })
+
+  it('leaves a flow the owner set to manual as it is', async () => {
+    const a = account({ flows: [mine('manual')] })
+    const result = await turn(a, record(), 'live')
+    expect(result).toMatchObject({ state: 'refused' })
+    expect((result as { note: string }).note).toContain('manual')
+    expect(a.writes()).toEqual([])
+  })
+
+  it('still reads the status back when the change took all the time left', async () => {
+    let clock = 0
+    const a = account({
+      first: (s) => {
+        if (s.method === 'PATCH') clock += 60_000
+        return null
+      }
+    })
+    expect(await turn(a, record(), 'live', { now: () => clock })).toEqual({
+      state: 'live',
+      changed: true
+    })
+    expect(a.sent.at(-1)!.method).toBe('GET')
+  })
+})
+
+describe('turning a saved flow off (FLOW-104)', () => {
+  it('turns it off and says off only when Klaviyo does', async () => {
+    const a = account({ flows: [mine('live'), other()] })
+    const r = record()
+    expect(await turn(a, r, 'off')).toEqual({ state: 'off', changed: true })
+    expect(a.sent.find((s) => s.method === 'PATCH')!.body).toEqual({
+      data: { type: 'flow', id: own, attributes: { status: 'draft' } }
+    })
+    // Turning off never waits on what other flows do.
+    expect(a.sent.some((s) => s.path.endsWith('/flow-triggers'))).toBe(false)
+    expect(a.flows[0]!.status).toBe('draft')
+    expect(a.flows[1]!.status).toBe('live')
+    expect(r.marks).toEqual([`off ${own}`])
+  })
+
+  it('also turns off a flow set to manual', async () => {
+    const a = account({ flows: [mine('manual')] })
+    expect(await turn(a, record(), 'off')).toEqual({
+      state: 'off',
+      changed: true
+    })
+  })
+
+  it('warns that it may still be sending when Klaviyo has not confirmed', async () => {
+    const a = account({
+      flows: [mine('live')],
+      first: (s) => (s.method === 'PATCH' ? 'ignored' : null)
+    })
+    const r = record()
+    const result = await turn(a, r, 'off')
+    expect(result).toMatchObject({ state: 'unsure' })
+    expect((result as { note: string }).note).toContain('may still be sending')
+    expect(r.marks).toEqual([])
+  })
+
+  it('changes nothing when it is already off', async () => {
+    const a = account()
+    const r = record()
+    expect(await turn(a, r, 'off')).toEqual({ state: 'off', changed: false })
+    expect(a.writes()).toEqual([])
+    expect(r.marks).toEqual([`off ${own}`])
+  })
+})
+
+describe('reading a flow’s status in Klaviyo', () => {
+  it('reads live, manual, draft and archived, and gone for a 404', async () => {
+    const a = account({
+      flows: [mine('live'), { ...other(), archived: true, status: 'manual' }]
+    })
+    expect(await readFlowNow(a.client, own)).toEqual({
+      status: 'live',
+      archived: false
+    })
+    expect(await readFlowNow(a.client, 'FlwTheirs')).toEqual({
+      status: 'manual',
+      archived: true
+    })
+    expect(await readFlowNow(a.client, 'FlwNone')).toBe('gone')
+  })
+
+  it('does not take an odd answer or another flow’s record for this flow', async () => {
+    for (const body of [
+      { data: [] },
+      { data: { type: 'flow', id: 'FlwElse', attributes: { status: 'live' } } }
+    ]) {
+      const a = account({
+        first: () => ({ status: 200, headers: {}, body: JSON.stringify(body) })
+      })
+      await expect(readFlowNow(a.client, own)).rejects.toMatchObject({
+        kind: 'invalid_response'
+      })
+    }
+  })
+
+  it('does not call a refusal that is not a 404 "gone"', async () => {
+    const a = account({
+      first: () => ({ status: 400, headers: {}, body: '{"errors":[{}]}' })
+    })
+    await expect(readFlowNow(a.client, own)).rejects.toMatchObject({
+      kind: 'rejected'
+    })
+  })
+})
+
+describe('the record and the setting in the database', () => {
+  const tenant = '00000000-0000-4000-8000-000000000101'
+  const actor = '00000000-0000-4000-8000-000000000001'
+
+  it('records what Klaviyo confirmed through the server’s command', async () => {
+    const rpc = vi.fn(async () => ({ data: true, error: null }))
+    const ports = sendingPorts({ rpc } as never, tenant, flowId, actor)
+    expect(await ports.mark('live', own)).toBe(true)
+    expect(rpc).toHaveBeenCalledWith('mark_journey_flow_sending', {
+      t: tenant,
+      flow: flowId,
+      klaviyo_flow: own,
+      sending: 'live',
+      actor
+    })
+    expect(await ports.ask('live', own)).toBe(true)
+    expect(rpc).toHaveBeenLastCalledWith('ask_journey_flow_sending', {
+      t: tenant,
+      flow: flowId,
+      klaviyo_flow: own,
+      asked: 'live',
+      actor
+    })
+    rpc.mockResolvedValueOnce({ data: false, error: null })
+    expect(await ports.mark('off', own)).toBe(false)
+    rpc.mockResolvedValueOnce({ data: null, error: { code: '42501' } } as never)
+    expect(await ports.mark('off', own)).toBe(false)
+  })
+
+  it('reads Smart Sending as on until the owner turns it off', async () => {
+    const db = (answer: object) =>
+      ({
+        from: (table: string) => {
+          expect(table).toBe('journey_settings')
+          const q = {
+            select: () => q,
+            eq: () => q,
+            maybeSingle: async () => answer
+          }
+          return q
+        }
+      }) as never
+    expect(
+      await journeySettings(db({ data: null, error: null }), tenant)
+    ).toEqual({ smartSending: true })
+    expect(
+      await journeySettings(
+        db({ data: { smart_sending: false }, error: null }),
+        tenant
+      )
+    ).toEqual({ smartSending: false })
+    // Not read: never a guess.
+    expect(
+      await journeySettings(db({ data: null, error: { code: 'x' } }), tenant)
+    ).toBeNull()
+  })
+})

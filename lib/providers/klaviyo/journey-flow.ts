@@ -39,6 +39,32 @@ export const journeyFlowByNamePath = (name: string) => {
   })}`
 }
 
+/** One flow, as Klaviyo has it now (`flows:read`). */
+export const journeyFlowNowPath = (flowId: string) => {
+  if (!kid.test(flowId)) throw new Error('Not a Klaviyo flow id')
+  return `/api/flows/${flowId}?fields[flow]=name,status,archived,trigger_type`
+}
+/** Update Flow Status for one flow (`flows:write`). */
+export const journeyFlowStatusPath = (flowId: string) => {
+  if (!kid.test(flowId)) throw new Error('Not a Klaviyo flow id')
+  return `/api/flows/${flowId}`
+}
+
+/**
+ * FLOW-104: Klaviyo's Update Flow Status, which sets the flow and every
+ * action in it. `live` only on the owner's Turn on, `draft` on Turn off;
+ * only for a flow GROS made and recorded. Nothing else of the flow can be
+ * changed through it.
+ */
+export function journeyFlowStatusBody(
+  flowId: string,
+  status: 'live' | 'draft'
+) {
+  if (!kid.test(flowId) || (status !== 'live' && status !== 'draft'))
+    throw new Error('Not a Klaviyo flow status')
+  return { data: { type: 'flow', id: flowId, attributes: { status } } }
+}
+
 /**
  * The flow's fixed name: GROS's, the place, and the first letters of the
  * GROS flow it was made for, so a lost answer is found again by exactly

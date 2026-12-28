@@ -12,6 +12,10 @@ import {
   disconnectKlaviyo
 } from '@/features/connections/actions'
 import { clearRevenueGoal, saveRevenueGoal } from '@/features/goals/actions'
+import {
+  FlowSendingCard,
+  type FlowSendingView
+} from '@/features/journey/sending-card'
 import { goalMoney } from '@/features/goals/settings'
 import {
   addDiscountCode,
@@ -51,11 +55,14 @@ export function SettingsScreen({
   connection,
   initialSection = 'general',
   credits,
-  assistant = defaultAssistant
+  assistant = defaultAssistant,
+  flows = null
 }: {
   view: SettingsView
   /** GROS-CREDITS-001: the owner and managers only. */
   credits?: CreditsView
+  /** FLOW-104: the Smart Sending switch, once GROS saves flows in Klaviyo. */
+  flows?: FlowSendingView
   connection?: string
   initialSection?: SettingsSection
   /** The assistant's name (the white label may rename it). */
@@ -90,6 +97,11 @@ export function SettingsScreen({
           <div className="border-t border-[var(--line)] pt-8">
             <GoalCard view={view} />
           </div>
+          {flows ? (
+            <div className="border-t border-[var(--line)] pt-8">
+              <FlowSendingCard view={flows} assistant={assistant} />
+            </div>
+          ) : null}
         </div>
       )
     },
