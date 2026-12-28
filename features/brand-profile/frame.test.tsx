@@ -6,11 +6,7 @@ import { textOn } from './sample-email'
 
 // After the whole file: “keeps the menu when the brand could not be read” still
 // finds the menu of the test before it (the frame hides it without a brand).
-afterAll(async () => {
-  cleanup()
-  // React may still have work queued; let it run while there is a window.
-  await new Promise((done) => setTimeout(done, 50))
-})
+afterAll(cleanup)
 
 describe('the Brand menu (UI-BRAND-8)', () => {
   it('points at the parts that wait for this person only', () => {

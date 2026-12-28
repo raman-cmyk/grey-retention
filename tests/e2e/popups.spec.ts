@@ -180,8 +180,10 @@ test('POP-002 admin adds an uploaded design directly to the library', async ({
     page.getByRole('heading', { name: 'Check before going live', exact: true })
   ).toBeVisible()
   await expect(
-    page.getByText(/^(Klaviyo is )?not connected\.?$/i)
-  ).toBeVisible()
+    page
+      .getByText(/^(Klaviyo is )?not connected\.?$/i)
+      .filter({ visible: true })
+  ).toHaveCount(1)
   // Who sees it is chosen here and kept (POP-VISIT-302).
   const cameBack = page.getByRole('checkbox', { name: 'Came back' })
   await cameBack.click()
