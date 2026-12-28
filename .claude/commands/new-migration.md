@@ -27,4 +27,4 @@ Steps:
 3. Create `supabase/migrations/20260914<range><next sequence, zero-padded to 4>_<short_name>.sql` with a header comment naming the task ID and purpose.
 4. Remind yourself of the rules: RLS enabled on every new table; tenant-scoped policies; business conflicts raise `PT409`, never SQLSTATE `40001`; lock tenant before campaign/job/usage rows; no hardcoded tenant or user IDs outside seed fixtures.
 5. Add or extend a pgTAP test in `supabase/tests/` covering the new policies, including a foreign-tenant denial.
-6. Record the number under **Migration allocation** in `docs/BUILD_LEDGER.md`.
+6. Record the number in `docs/handoffs/<TASK-ID>.md`.
