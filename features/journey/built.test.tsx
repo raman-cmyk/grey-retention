@@ -275,7 +275,8 @@ describe('the Build button', () => {
     expect(build.map((b) => b.getAttribute('aria-label'))).toEqual([
       'Build: Left a cart',
       // Its checkout place has the store's own flow, so no Build there.
-      'Build: Browsed and left'
+      'Build: Browsed and left',
+      'Build: Visited and left'
     ])
   })
   it('is not there for staff, or when Build is off', async () => {

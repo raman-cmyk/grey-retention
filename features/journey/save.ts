@@ -56,7 +56,7 @@ import {
 } from './cart-block'
 import { cartEventFields, cartSample } from './cart-fields'
 import { signalOf, type SignalKey } from './map'
-import { recipes } from './recipes'
+import { needsOrders, ordersFor, recipes } from './recipes'
 import { fallbackName } from './step'
 
 /**
@@ -475,10 +475,15 @@ export async function saveFlowToKlaviyo(input: {
         .filter((m) => signals.some((s) => signalOf(m) === s))
         .map((m) => m.id)
     const extra = (recipe.stopEvents ?? []).map(({ names, missing }) => ({
-      ids: metrics.records.filter((m) => names.test(m.name)).map((m) => m.id),
+      ids: metrics.records
+        // What starts the flow cannot take a person out as well.
+        .filter((m) => names.test(m.name) && !starts.includes(m))
+        .map((m) => m.id),
       missing
     }))
-    const stops = [...idsOf(recipe.stops), ...extra.flatMap((e) => e.ids)]
+    const stops = [
+      ...new Set([...idsOf(recipe.stops), ...extra.flatMap((e) => e.ids)])
+    ]
     const recent = idsOf(recipe.recentStops.signals)
     const subscription = {
       started: recipe.noSubscribers ? idsOf(['subStarted']) : [],
@@ -530,7 +535,7 @@ export async function saveFlowToKlaviyo(input: {
     // same job is in the way (FLOW-110).
     const there = await inTheWay(client, flow.kind, found.others, fits)
     // Without it a buyer would still be told that they left something.
-    if (recipe.stops.includes('order') && !idsOf(['order']).length)
+    if (needsOrders(flow.kind) && !idsOf(['order']).length)
       return {
         outcome: 'failed',
         flowId: null,
@@ -557,9 +562,16 @@ export async function saveFlowToKlaviyo(input: {
       await note({ list: { id: list.id } })
     let start = starts.find((m) => m.id === progress.event?.metric)
     if (!start && !list) {
-      start = starts[0]!
+      // The whole order before a part of it, a skipped box before a paused
+      // one: the other comes along with it, or much less often.
+      const [whole, part] = [false, true].map((lesser) =>
+        starts.filter((m) => /\b(?:partial|paused)\b/i.test(m.name) === lesser)
+      ) as [typeof starts, typeof starts]
+      const inOrder = [...whole, ...part]
+      start = inOrder[0]!
       let latest = ''
-      for (const m of starts.length > 1 ? starts : []) {
+      for (const m of starts.length > 1 ? inOrder : []) {
+        if (latest && part.includes(m)) break
         fits()
         const at = await readLastEvent(client, m.id).catch((error) => {
           // Without leave to read events the first one starts the flow.
@@ -679,6 +691,7 @@ export async function saveFlowToKlaviyo(input: {
         throw error
       })
     fits()
+    const range = ordersFor(flow.kind)
     /** After a create with no clear answer: is it there? Else wait. */
     const lookAgain = async () => {
       const id = await startedBy([
@@ -701,8 +714,23 @@ export async function saveFlowToKlaviyo(input: {
           stopMetricIds: stops,
           recentStops: { metricIds: recent, days: recipe.recentStops.days },
           subscription,
+          ...(range
+            ? {
+                orders: {
+                  // The order that starts it, or any order at all.
+                  metricIds: start ? [start.id] : idsOf(['order']),
+                  ...range
+                }
+              }
+            : {}),
+          ...(recipe.restock ? { restock: true } : {}),
           // A welcome is sent to a person once.
-          reentryDays: list ? null : recipe.everyTime ? 0 : reentryDays,
+          reentryDays:
+            recipe.reentryDays !== undefined
+              ? recipe.reentryDays
+              : list
+                ? null
+                : reentryDays,
           smartSending: input.smartSending ?? true,
           emails: flow.emails.map((e, i) => ({
             afterHours: e.waitHours,
@@ -730,7 +758,7 @@ export async function saveFlowToKlaviyo(input: {
     flowId ??= await lookAgain()
     // An order often has no product page; its links then lead to the store.
     const product = (
-      flow.kind === 'order'
+      recipe.reader.product === 'ordered'
         ? (['name', 'image'] as const)
         : (['name', 'image', 'link'] as const)
     ).every((f) => fields[f])
@@ -738,7 +766,7 @@ export async function saveFlowToKlaviyo(input: {
       outcome: 'saved',
       flowId,
       words: list
-        ? `${startsFrom(list)}${recent.length ? '' : ' Your store sends no orders to Klaviyo, so people who order get it too.'}`
+        ? `${startsFrom(list)}${recent.length || range ? '' : ' Your store sends no orders to Klaviyo, so people who order get it too.'}`
         : [
             product || recipe.reader.product === null
               ? ''
@@ -749,8 +777,15 @@ export async function saveFlowToKlaviyo(input: {
               : '',
             // It stops on an order from any place, so one order that comes in
             // twice takes the reader out at once.
-            recipe.everyTime && starts.length > 1
-              ? `Your Klaviyo gets orders from ${starts.length} places. This flow starts with an order from one of them and stops on an order from any. If the same order comes in from two of them, nobody gets these emails.`
+            recipe.starts === 'order' && starts.length > 1
+              ? `Your Klaviyo gets orders from ${starts.length} places. ${
+                  range
+                    ? 'This flow counts only the orders from one of them.'
+                    : 'This flow starts with an order from one of them and stops on an order from any. If the same order comes in from two of them, nobody gets these emails.'
+                }`
+              : '',
+            recipe.starts === 'subSkipped' && starts.length > 1
+              ? `It starts with “${start!.name.slice(0, 80)}” only.`
               : ''
           ]
             .filter(Boolean)

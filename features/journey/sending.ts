@@ -27,8 +27,8 @@ import type { Database } from '@/lib/supabase/database.types'
 import { createClient } from '@/lib/supabase/server'
 import { journeySaveOn, type BuiltFlow } from './built'
 import { inTheWay, patiently } from './same-place'
-import { signalOf } from './map'
-import { recipes } from './recipes'
+import { ordersOf, signalOf } from './map'
+import { needsOrders, ordersFor, recipes } from './recipes'
 import { scopeWords } from './save'
 
 /**
@@ -250,8 +250,22 @@ export async function setFlowSending(input: {
       // Right before turning on: every flow the same event starts, read in
       // full. An answer GROS cannot read in full is never "there is none".
       fits()
-      let starts: string[]
+      let starts: string[] = []
       let orders: string[] = []
+      if (recipe.starts !== null || needsOrders(flow.kind)) {
+        const metrics = await readMetricNames(client, more)
+        if (!metrics.complete || metrics.skipped)
+          throw new Stop(
+            'GROS could not read all of your store’s events from Klaviyo. Nothing was changed. Try again in a minute.'
+          )
+        orders = metrics.records
+          .filter((m) => signalOf(m) === 'order')
+          .map((m) => m.id)
+        starts = metrics.records
+          .filter((m) => signalOf(m) === recipe.starts)
+          .map((m) => flowsStartedByPath(m.id))
+        fits()
+      }
       if (recipe.starts === null) {
         // FLOW-109: the list this flow starts from is in the flow itself.
         const { triggers } = await readFlowDefinition(client, id)
@@ -270,18 +284,6 @@ export async function setFlowSending(input: {
             'In Klaviyo this flow now starts from another list than the one you chose, so GROS did not turn it on. Turn it on in Klaviyo if you changed it on purpose.'
           )
         starts = list?.type === 'list' ? [flowsTriggeredPath(list.id!)] : []
-      } else {
-        const metrics = await readMetricNames(client, more)
-        if (!metrics.complete || metrics.skipped)
-          throw new Stop(
-            'GROS could not read all of your store’s events from Klaviyo. Nothing was changed. Try again in a minute.'
-          )
-        orders = metrics.records
-          .filter((m) => signalOf(m) === 'order')
-          .map((m) => m.id)
-        starts = metrics.records
-          .filter((m) => signalOf(m) === recipe.starts)
-          .map((m) => flowsStartedByPath(m.id))
       }
       let mine = false
       for (const path of starts) {
@@ -350,6 +352,35 @@ export async function setFlowSending(input: {
       )
         return refused(
           'In Klaviyo this flow does not stop when someone places an order, so GROS did not turn it on. People who bought would get it too. Nothing was changed.'
+        )
+      // FLOW-114: nor one that lost whose orders it is for.
+      const range = ordersFor(flow.kind)
+      const counted =
+        recipe.starts === null
+          ? orders
+          : flowNow.triggers.flatMap((t) => t.id ?? [])
+      if (
+        range &&
+        (!counted.length ||
+          !counted.every((metric) => {
+            const now = ordersOf(flowNow, (id) => id === metric)
+            return (
+              now.least >= range.least &&
+              (range.most === null ||
+                (now.most !== null && now.most <= range.most))
+            )
+          }))
+      )
+        return refused(
+          recipe.starts === null
+            ? 'In Klaviyo this flow is no longer only for people without an order, so GROS did not turn it on. People who bought would get it too. Nothing was changed.'
+            : `In Klaviyo this flow no longer checks that ${recipe.startWords}, so GROS did not turn it on. People could get two thank yous for one order. Nothing was changed.`
+        )
+      // Without its first wait it would say "it is back" right away.
+      const first = flowNow.actions.get(flowNow.entry ?? '')
+      if (recipe.restock && !(first?.kind === 'wait' && first.backInStock))
+        return refused(
+          'In Klaviyo this flow no longer waits until the product is back in stock, so GROS did not turn it on. Nothing was changed.'
         )
       // FLOW-113: nor one that writes to people who never signed up.
       if (!onlyWhoAgreed(flowNow))

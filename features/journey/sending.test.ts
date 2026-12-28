@@ -8,6 +8,7 @@ import {
   type KlaviyoTransport
 } from '@/lib/providers/klaviyo/client'
 import type { BuiltFlow } from './built'
+import { recipes } from './recipes'
 import {
   journeySettings,
   readFlowNow,
@@ -50,6 +51,10 @@ type Flow = {
   agreed?: false
   /** Days until its first email; none: only its trigger is known. */
   firstDay?: number
+  /** Only people with this many orders: an operator and a number. */
+  orders?: [operator: string, value: number]
+  /** Waits until a product is back in stock. */
+  restock?: true
 }
 const agreed = {
   condition_groups: [
@@ -111,7 +116,26 @@ function account(
                       { type: 'profile-metric', metric_id: f.stop ?? 'MtrOrd' }
                     ]
                   }
-                ])
+                ]),
+            ...(f.orders
+              ? [
+                  {
+                    conditions: [
+                      {
+                        type: 'profile-metric',
+                        metric_id: 'MtrOrd',
+                        measurement: 'count',
+                        measurement_filter: {
+                          type: 'numeric',
+                          operator: f.orders[0],
+                          value: f.orders[1]
+                        },
+                        timeframe_filter: { type: 'date', operator: 'alltime' }
+                      }
+                    ]
+                  }
+                ]
+              : [])
           ]
         },
         entry_action_id: 'w',
@@ -119,7 +143,11 @@ function account(
           {
             id: 'w',
             // GROS cannot tell how long this one takes.
-            type: f.firstDay === undefined ? 'target-date' : 'time-delay',
+            type: f.restock
+              ? 'back-in-stock-delay'
+              : f.firstDay === undefined
+                ? 'target-date'
+                : 'time-delay',
             data: { unit: 'days', value: f.firstDay },
             links: { next: 'm' }
           },
@@ -151,7 +179,8 @@ function account(
         data: [
           ['MtrCart', 'Added to Cart', 'API'],
           ['MtrChk', 'Checkout Started', 'Shopify'],
-          ['MtrOrd', 'Placed Order', 'Shopify']
+          ['MtrOrd', 'Placed Order', 'Shopify'],
+          ['MtrBis', 'Subscribed to Back in Stock', 'Klaviyo']
         ].map(([id, metric, from]) => ({
           type: 'metric',
           id,
@@ -855,7 +884,8 @@ describe('a flow that starts with an order (FLOW-110)', () => {
   const thanks: Flow = {
     ...mine(),
     name: 'GROS · Thank you (1a2b3c4d)',
-    metric: 'MtrOrd'
+    metric: 'MtrOrd',
+    orders: ['equals', 1]
   }
   const go = (there: Partial<Flow>) => {
     const a = account({
@@ -981,6 +1011,92 @@ describe('flows for customers who stayed away (FLOW-111)', () => {
       state: 'refused',
       note: expect.stringContaining('does not stop when someone places'),
       writes: 0
+    })
+  })
+})
+
+describe('the flows for every other place (FLOW-114)', () => {
+  const go = (
+    kind: 'order' | 'second' | 'best' | 'firstproduct' | 'restock',
+    over: Partial<Flow>,
+    others: Flow[] = []
+  ) => {
+    const { name, starts } = recipes[kind]
+    const metric = { order: 'MtrOrd', backInStock: 'MtrBis' }[starts as 'order']
+    const a = account({
+      flows: [
+        {
+          ...mine(),
+          name: `GROS · ${name} (1a2b3c4d)`,
+          metric: metric ?? 'LstNews',
+          stop: null,
+          ...over
+        },
+        ...others
+      ]
+    })
+    return turn(a, record(), 'live', {
+      flow: { ...built({ list: metric ? null : 'LstNews' }), kind, name }
+    })
+  }
+
+  it('are turned on when they are still for the same orders', async () => {
+    for (const [kind, orders] of [
+      ['order', ['equals', 1]],
+      ['second', ['equals', 2]],
+      ['best', ['greater-than', 2]],
+      // The owner asks for more: still only their best customers.
+      ['best', ['greater-than', 4]],
+      ['firstproduct', ['equals', 0]]
+    ] as const)
+      expect([kind, await go(kind, { orders: [...orders] })]).toEqual([
+        kind,
+        { state: 'live', changed: true }
+      ])
+  })
+
+  it('are not turned on when that rule is gone or wider in Klaviyo', async () => {
+    for (const [kind, orders, says] of [
+      ['order', undefined, 'two thank yous'],
+      ['second', ['greater-than', 1], 'two thank yous'],
+      ['best', ['greater-than', 1], 'two thank yous'],
+      ['firstproduct', undefined, 'People who bought'],
+      ['firstproduct', ['less-than', 3], 'People who bought']
+    ] as const)
+      expect([
+        kind,
+        await go(kind, orders ? { orders: [...orders] } : {})
+      ]).toEqual([
+        kind,
+        expect.objectContaining({
+          state: 'refused',
+          note: expect.stringContaining(says)
+        })
+      ])
+  })
+
+  it('stand beside a live thank you for other orders only', async () => {
+    const live = (orders?: Flow['orders']) => [
+      other({ metric: 'MtrOrd', firstDay: 0, ...(orders ? { orders } : {}) })
+    ]
+    const second = { orders: ['equals', 2] as [string, number] }
+    expect(await go('second', second, live(['equals', 1]))).toMatchObject({
+      state: 'live'
+    })
+    expect(await go('second', second, live())).toMatchObject({
+      state: 'refused',
+      note: expect.stringContaining('“Abandoned cart (old)”')
+    })
+  })
+
+  it('back in stock is not turned on without its wait', async () => {
+    expect(await go('restock', { restock: true })).toEqual({
+      state: 'live',
+      changed: true
+    })
+    expect(await go('restock', { firstDay: 0 })).toMatchObject({
+      state: 'refused',
+      note: expect.stringContaining('no longer waits')
     })
   })
 })

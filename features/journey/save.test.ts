@@ -10,6 +10,8 @@ import {
 import type { BuiltFlow } from './built'
 import { strangeTags, tagCartBlock } from './cart-block'
 import { cartEventFields } from './cart-fields'
+import type { SignalKey } from './map'
+import { recipes, type FlowKind } from './recipes'
 import {
   saveFlowToKlaviyo,
   savePorts,
@@ -123,6 +125,8 @@ function account(
       archived?: boolean
       /** What it does; none: only its trigger is known. */
       actions?: Record<string, unknown>[]
+      /** Who gets it. */
+      profile_filter?: unknown
     }[]
     /** Events the store does not send. */
     without?: string[]
@@ -190,6 +194,7 @@ function account(
                     id: flow.metric
                   }
                 ],
+                profile_filter: flow.profile_filter ?? null,
                 entry_action_id: flow.actions?.[0]?.id ?? null,
                 actions: flow.actions ?? []
               }
@@ -1471,7 +1476,16 @@ describe('a flow that starts from a list (FLOW-109)', () => {
 
   it('leaves a flow this list already starts alone', async () => {
     const a = account({
-      flows: [{ id: 'FlwTheirs', name: 'Hello series', metric: 'LstNews' }]
+      flows: [
+        {
+          id: 'FlwTheirs',
+          name: 'Hello series',
+          metric: 'LstNews',
+          actions: [
+            { id: 'm', type: 'send-email', data: {}, links: { next: null } }
+          ]
+        }
+      ]
     })
     const r = row()
     expect(await go(a, r)).toMatchObject({ state: 'failed' })
@@ -1651,7 +1665,21 @@ describe('a flow that starts with an order (FLOW-110)', () => {
             })
           ]
         },
-        { conditions: [expect.objectContaining({ metric_id: 'MtrRef' })] }
+        { conditions: [expect.objectContaining({ metric_id: 'MtrRef' })] },
+        // First orders only (FLOW-114).
+        {
+          conditions: [
+            expect.objectContaining({
+              metric_id: 'MtrOrd',
+              measurement_filter: {
+                type: 'numeric',
+                operator: 'equals',
+                value: 1
+              },
+              timeframe_filter: { type: 'date', operator: 'alltime' }
+            })
+          ]
+        }
       ]
     })
     expect(a.made.templates[0]!.html).toContain(
@@ -2029,5 +2057,256 @@ describe('flows for customers who stayed away (FLOW-111)', () => {
       state: 'failed'
     })
     expect(a.writes()).toEqual([])
+  })
+})
+
+describe('the flows for every other place (FLOW-114)', () => {
+  type Event = [string, string, string]
+  const [shopify, app] = ['Shopify', 'Recharge']
+  const events: Partial<Record<SignalKey, Event>> = {
+    active: ['MtrAct', 'Active on Site', 'API'],
+    viewed: ['MtrVwd', 'Viewed Product', 'API'],
+    shipped: ['MtrShp', 'Fulfilled Order', shopify],
+    delivered: ['MtrDlv', 'Shipment Delivered', shopify],
+    backInStock: ['MtrBis', 'Subscribed to Back in Stock', 'Klaviyo'],
+    subStarted: ['MtrSub', 'Subscription started on Recharge', app],
+    subUpcoming: ['MtrNxt', 'Order upcoming on Recharge', app],
+    subSkipped: ['MtrSkp', 'Order skipped on Recharge', app],
+    subFailed: ['MtrFld', 'Charge failed on Recharge', app],
+    subCancelled: ['MtrEnd', 'Subscription cancelled on Recharge', app]
+  }
+  const refunded: Event = ['MtrRef', 'Refunded Order', shopify]
+  const all = [...Object.values(events), refunded]
+  const flowOf = (kind: FlowKind) => {
+    const { name, steps, reader } = recipes[kind]
+    return built({
+      kind,
+      name,
+      ready: steps.length,
+      emails: steps.map(({ waitHours }, i) => ({
+        ...built().emails[0]!,
+        position: i + 1,
+        waitHours,
+        job: `00000000-0000-4000-8000-00000000095${i}`,
+        html:
+          reader.product === null
+            ? `<p>Hello</p><img src="${logo}" alt="Store"><a href="${site}">Look around</a>${footer}`
+            : email.replace('<p data-gros-cart="price">$48.00</p>', '')
+      }))
+    })
+  }
+  const go = async (
+    kind: FlowKind,
+    over: Parameters<typeof account>[0] = {}
+  ) => {
+    const a = account({ more: all, ...over })
+    const r = row()
+    const ending = await save(a, r, {
+      flow: flowOf(kind),
+      ...(recipes[kind].starts === null ? { list: 'LstNews' } : {})
+    })
+    const sent = a.sent.find(
+      (s) => s.method === 'POST' && s.path === '/api/flows'
+    )
+    const definition = (
+      sent?.body as
+        | {
+            data: {
+              attributes: {
+                definition: {
+                  triggers: { type: string; id: string }[]
+                  profile_filter?: {
+                    condition_groups: { conditions: Rule[] }[]
+                  }
+                  reentry_criteria: unknown
+                  actions: { type: string }[]
+                }
+              }
+            }
+          }
+        | undefined
+    )?.data.attributes.definition
+    return { a, r, state: ending.state, note: r.state.note, definition }
+  }
+  type Rule = {
+    metric_id: string
+    measurement_filter: { operator: string; value: number }
+    timeframe_filter: { operator: string }
+  }
+  /** Who stays in, in a few words. */
+  const rules = (d: Awaited<ReturnType<typeof go>>['definition']) =>
+    (d?.profile_filter?.condition_groups ?? []).map(({ conditions: [c] }) =>
+      [
+        c!.metric_id,
+        c!.measurement_filter.operator,
+        c!.measurement_filter.value,
+        c!.timeframe_filter.operator
+      ].join(' ')
+    )
+  const never = (id: string) => `${id} equals 0 flow-start`
+  const once = { duration: 1, unit: 'alltime' }
+  const days = (duration: number) => ({ duration, unit: 'day' })
+
+  it.each([
+    [
+      'visit',
+      'MtrAct',
+      [
+        never('MtrOrd'),
+        ...['MtrCart', 'MtrChk', 'MtrVwd'].map(
+          (id) => `${id} equals 0 in-the-last`
+        )
+      ],
+      days(30)
+    ],
+    ['restock', 'MtrBis', [], days(30)],
+    ['firstproduct', 'LstNews', ['MtrOrd equals 0 alltime'], once],
+    ['shipped', 'MtrShp', [], days(30)],
+    ['delivered', 'MtrDlv', [never('MtrRef')], days(30)],
+    ['checkin', 'MtrShp', [never('MtrRef')], days(30)],
+    ['again', 'MtrOrd', [never('MtrOrd')], days(0)],
+    ['second', 'MtrOrd', ['MtrOrd equals 2 alltime'], once],
+    ['best', 'MtrOrd', ['MtrOrd greater-than 2 alltime'], days(180)],
+    ['substart', 'MtrSub', [never('MtrEnd')], days(30)],
+    ['subcheckin', 'MtrSub', [never('MtrEnd')], days(30)],
+    ['subupcoming', 'MtrNxt', [], days(0)],
+    ['subskipped', 'MtrSkp', [never('MtrEnd')], days(30)],
+    ['subfailed', 'MtrFld', [never('MtrOrd'), never('MtrEnd')], days(14)],
+    ['subcancelled', 'MtrEnd', [never('MtrSub')], days(90)]
+  ] as const)(
+    '%s starts with %s, and says who stays in and who comes back',
+    async (kind, start, stays, again) => {
+      const { state, definition, note } = await go(kind)
+      expect({ state, note }).toMatchObject({ state: 'saved' })
+      expect(definition!.triggers).toEqual([
+        expect.objectContaining({ id: start })
+      ])
+      expect(rules(definition).sort()).toEqual([...stays].sort())
+      expect(definition!.reentry_criteria).toEqual(again)
+      expect(definition!.actions[0]!.type).toBe(
+        kind === 'restock'
+          ? 'back-in-stock-delay'
+          : recipes[kind].steps[0]!.waitHours
+            ? 'time-delay'
+            : 'send-email'
+      )
+    }
+  )
+
+  it('say what the store does not send', async () => {
+    const without = async (kind: FlowKind, id: string) =>
+      (await go(kind, { without: [id] })).note
+    expect(await without('delivered', 'MtrRef')).toContain('sends no refunds')
+    expect(await without('substart', 'MtrEnd')).toContain(
+      'no cancelled subscriptions'
+    )
+    expect(await without('subcancelled', 'MtrSub')).toContain(
+      'no new subscriptions'
+    )
+  })
+
+  it('are not made when GROS could not tell buyers apart', async () => {
+    for (const kind of ['firstproduct', 'again', 'visit'] as const) {
+      const { a, state } = await go(kind, { without: ['MtrOrd'] })
+      expect([kind, state]).toEqual([kind, 'failed'])
+      expect(a.writes()).toEqual([])
+    }
+  })
+
+  const mail = { id: 'm', type: 'send-email', data: {}, links: { next: null } }
+  /** Another flow of the store that an order starts, right away. */
+  const thanks = (name: string, operator?: string, value?: number) => ({
+    id: `Flw${name.length}`,
+    name,
+    metric: 'MtrOrd',
+    actions: [mail],
+    ...(operator
+      ? {
+          profile_filter: {
+            condition_groups: [
+              {
+                conditions: [
+                  {
+                    type: 'profile-metric',
+                    metric_id: 'MtrOrd',
+                    measurement: 'count',
+                    measurement_filter: { type: 'numeric', operator, value },
+                    timeframe_filter: { type: 'date', operator: 'alltime' }
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      : {})
+  })
+  it.each([
+    ['order', thanks('For first orders', 'equals', 1), 'failed'],
+    ['order', thanks('For later orders', 'greater-than', 1), 'saved'],
+    ['second', thanks('For first orders', 'equals', 1), 'saved'],
+    ['second', thanks('For later orders', 'greater-than', 1), 'failed'],
+    ['second', thanks('For everyone'), 'failed'],
+    ['best', thanks('For second orders', 'equals', 2), 'saved'],
+    ['best', thanks('For everyone'), 'failed']
+  ] as const)(
+    'nobody gets two thank yous: %s beside “$name”',
+    async (kind, there, ending) => {
+      const { a, state, note } = await go(kind, { flows: [there] })
+      expect(state).toBe(ending)
+      if (ending === 'saved') return
+      expect(note).toContain(`“${there.name}”`)
+      expect(a.writes()).toEqual([])
+    }
+  )
+
+  it('stand beside a flow with the same start and another job', async () => {
+    const after = (id: string, metric: string, value: number) => ({
+      id,
+      name: `Day ${value} flow`,
+      metric,
+      actions: [
+        {
+          id: 'w',
+          type: 'time-delay',
+          data: { unit: 'days', value },
+          links: { next: 'm' }
+        },
+        mail
+      ]
+    })
+    const beside = async (kind: FlowKind, metric: string, value: number) =>
+      (await go(kind, { flows: [after('FlwOld', metric, value)] })).state
+    expect(await beside('checkin', 'MtrShp', 0)).toBe('saved')
+    expect(await beside('checkin', 'MtrShp', 14)).toBe('failed')
+    expect(await beside('shipped', 'MtrShp', 14)).toBe('saved')
+    expect(await beside('firstproduct', 'LstNews', 0)).toBe('saved')
+    expect(await beside('firstproduct', 'LstNews', 10)).toBe('failed')
+    expect(await beside('subcheckin', 'MtrSub', 1)).toBe('saved')
+    expect(await beside('again', 'MtrOrd', 90)).toBe('saved')
+    expect(await beside('again', 'MtrOrd', 20)).toBe('failed')
+  })
+
+  it('start with the whole order and the skipped box, not a part or a pause', async () => {
+    const first = (kind: FlowKind, more: Event[]) =>
+      go(kind, { more: [...more, ...all] })
+    const shipped = await first('shipped', [
+      ['MtrPrt', 'Fulfilled Partial Order', shopify]
+    ])
+    expect(shipped.definition!.triggers[0]!.id).toBe('MtrShp')
+    const skipped = await first('subskipped', [
+      ['MtrPau', 'Subscription paused on Recharge', app]
+    ])
+    expect(skipped.definition!.triggers[0]!.id).toBe('MtrSkp')
+    expect(skipped.note).toContain('“Order skipped on Recharge” only')
+  })
+
+  it('never stop on the event that starts them', async () => {
+    const both: Event = [
+      'MtrOdd',
+      'Subscription cancelled: payment failed',
+      app
+    ]
+    for (const kind of ['subfailed', 'subcancelled'] as const)
+      expect((await go(kind, { more: [both] })).state).not.toBe('paused')
   })
 })

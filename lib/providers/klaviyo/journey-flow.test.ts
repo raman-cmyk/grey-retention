@@ -172,6 +172,54 @@ describe('the journey flow GROS makes in Klaviyo (FLOW-103)', () => {
     expect(definition.actions[1]!.data).toEqual({ unit: 'days', value: 2 })
   })
 
+  it('counts orders, and waits for a product to be back (FLOW-114)', () => {
+    const orders = (least: number, most: number | null) =>
+      journeyFlowBody({
+        ...input,
+        stopMetricIds: [],
+        orders: { metricIds: ['MtrOrd'], least, most }
+      }).data.attributes.definition.profile_filter!.condition_groups.map(
+        ({ conditions }) => conditions
+      )
+    const rule = (operator: string, value: number) => [
+      [
+        {
+          type: 'profile-metric',
+          metric_id: 'MtrOrd',
+          measurement: 'count',
+          measurement_filter: { type: 'numeric', operator, value },
+          timeframe_filter: { type: 'date', operator: 'alltime' }
+        }
+      ]
+    ]
+    expect(orders(0, 0)).toEqual(rule('equals', 0))
+    expect(orders(2, 2)).toEqual(rule('equals', 2))
+    expect(orders(3, null)).toEqual(rule('greater-than', 2))
+    // Not a number GROS can ask for in one rule, or no rule at all.
+    expect(() => orders(1, 3)).toThrow()
+    expect(() => orders(0, null)).toThrow()
+
+    const { definition } = journeyFlowBody({
+      ...input,
+      restock: true,
+      emails: [{ ...input.emails[0]!, afterHours: 0 }]
+    }).data.attributes
+    expect(definition.entry_action_id).toBe('gros-back')
+    expect(definition.actions[0]).toEqual({
+      temporary_id: 'gros-back',
+      type: 'back-in-stock-delay',
+      links: { next: 'gros-email-1' }
+    })
+    // Joining a list names no product to wait for.
+    expect(() =>
+      journeyFlowBody({
+        ...input,
+        restock: true,
+        start: { type: 'list', id: 'LstNews' }
+      })
+    ).toThrow()
+  })
+
   it('starts from a list, once per person (FLOW-109)', () => {
     const { definition } = journeyFlowBody({
       ...input,

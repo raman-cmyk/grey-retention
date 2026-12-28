@@ -340,8 +340,28 @@ describe('the journey map', () => {
       map.stages.flatMap((s) => s.slots).find((s) => s.key === key)!
     expect(slot('second').flows.map((f) => f.name)).toEqual(['Come again'])
     expect(slot('second').beside).toEqual([])
+    // FLOW-114: nobody has one order and two, so the thank yous can stand
+    // beside each other. One that asks for no number doubles up with all.
     expect(slot('order').flows).toEqual([])
-    expect(slot('order').beside.map((f) => f.name)).toEqual(['Come again'])
+    expect(slot('order').beside).toEqual([])
+    const all = journeyMap({
+      flows: [made('Thanks', 'O', 0), made('Later', 'O', 10)] as never,
+      metrics,
+      metricsComplete: true,
+      lastEvents: new Map([['O', now.toISOString()]]),
+      now
+    })
+    const beside = (key: string) =>
+      all.stages
+        .flatMap((s) => s.slots)
+        .find((s) => s.key === key)!
+        .beside.map((f) => f.name)
+    expect(['order', 'second', 'best', 'again'].map(beside)).toEqual([
+      [],
+      ['Thanks'],
+      ['Thanks'],
+      []
+    ])
   })
 
   it('knows the subscription apps’ own ways to name an event', () => {
@@ -609,7 +629,7 @@ describe('the screens', () => {
     // A place without a flow never looks like it has one.
     expect(screen.getAllByText('No flow yet')).toHaveLength(3)
     expect(screen.getAllByRole('link', { name: 'See template' })).toHaveLength(
-      2
+      3
     )
     expect(
       screen.getByRole('link', { name: 'Browse templates' })

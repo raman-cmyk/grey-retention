@@ -3,22 +3,28 @@ import {
   type KlaviyoClient
 } from '@/lib/providers/klaviyo/client'
 import { readFlowDefinition } from '@/lib/providers/klaviyo/flow-definitions'
-import { canStillBe, slotAfterOrder, startsFlows } from './map'
-import { recipes, type FlowKind } from './recipes'
+import {
+  canStillBe,
+  ordersAtStart,
+  overlaps,
+  sharesItsStart,
+  slotAfter,
+  type Start
+} from './map'
+import { ordersFor, recipes, type FlowKind } from './recipes'
 import { firstMessages } from './sequence'
 
 /**
  * FLOW-110: whether another flow does the job of this one, so a reader would
  * get both. For most events one flow is enough, and any other flow the event
- * starts is in the way. An order starts several that belong together: thank
- * you, next order, win back. There the day of the first message says which,
- * the way the Journey page places them, so the flow is read in full. One
- * path of a split is enough: the people on it would get both.
+ * starts is in the way. An order, a list, a shipped order and a subscription
+ * start several that belong together: thank you, next order, win back. There
+ * the day of the first message says which, the way the Journey page places
+ * them, so the flow is read in full. One path of a split is enough: the
+ * people on it would get both. Right after an order, the flows are also told
+ * apart by how many orders they ask for (FLOW-114).
  */
-const sharesItsStart = (kind: FlowKind) => {
-  const { starts } = recipes[kind]
-  return starts !== null && startsFlows(starts) > 1
-}
+const startOf = (kind: FlowKind): Start => recipes[kind].starts ?? 'list'
 
 /** `unread`: GROS cannot tell, which is never taken as "no". */
 type Verdict = 'same' | 'other' | 'unread'
@@ -31,11 +37,19 @@ async function verdictOf(
   try {
     const flow = await readFlowDefinition(client, flowId)
     if (flow.empty) return 'other'
-    const { slot } = recipes[kind]
+    const start = startOf(kind)
+    const mine = ordersFor(kind)
+    // Nobody has both one order and two.
+    if (start === 'order' && mine && !overlaps(mine, ordersAtStart(flow)))
+      return 'other'
+    // The three thank yous wait equally long.
+    const slot = mine && start === 'order' ? 'order' : recipes[kind].slot
     const { hours, unclear } = firstMessages(flow)
-    if (hours.some((h) => slotAfterOrder(h) === slot)) return 'same'
+    if (hours.some((h) => slotAfter(start, h) === slot)) return 'same'
     // Unknown only from a day that is past this flow's own: no matter.
-    return unclear !== null && canStillBe(slot, unclear) ? 'unread' : 'other'
+    return unclear !== null && canStillBe(start, slot, unclear)
+      ? 'unread'
+      : 'other'
   } catch (error) {
     if (!(error instanceof KlaviyoError)) throw error
     // Deleted since it was listed.
@@ -84,7 +98,8 @@ export async function inTheWay<F extends { id: string }>(
   fits: () => void,
   pause: (ms: number) => Promise<void> = sleep
 ): Promise<{ same: F | null; unread: F | null }> {
-  if (!sharesItsStart(kind)) return { same: flows[0] ?? null, unread: null }
+  if (!sharesItsStart(startOf(kind)))
+    return { same: flows[0] ?? null, unread: null }
   let unread: F | null = null
   for (let i = 0; i < flows.length; i += together) {
     if (i) await pause(secondMs)

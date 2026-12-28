@@ -23,10 +23,10 @@ import { ChangePanel } from './change-panel'
 import type { FlowChange } from './changes'
 import styles from './journey.module.css'
 import { ChannelIcon, FlowStatus, journeyHref } from './parts'
-import { recipes } from './recipes'
+import { emailAt, recipes, sendsWhen } from './recipes'
 import type { StartLists } from './start-lists'
 import type { FlowNow } from './sending'
-import { atWords, goneWords } from './words'
+import { goneWords } from './words'
 
 export const builtHref = (
   id: string,
@@ -128,7 +128,7 @@ const lateDays = (flow: BuiltFlow) => {
 
 function savedWords(flow: BuiltFlow, now: SavedNow) {
   const late = lateDays(flow)
-  const starts = recipes[flow.kind].startWords
+  const starts = sendsWhen(flow.kind)
   switch (now) {
     case 'live':
       return late
@@ -370,7 +370,7 @@ export function BuiltFlowScreen({
                 confirm={
                   late
                     ? `Turn this flow on in Klaviyo? Its first email goes out ${late} days after ${recipe.startWords}, so it can take that long before anyone gets one.`
-                    : `Turn this flow on in Klaviyo? It starts sending when ${recipe.startWords}.`
+                    : `Turn this flow on in Klaviyo? It starts sending when ${sendsWhen(flow.kind)}.`
                 }
               />
             )
@@ -405,14 +405,14 @@ export function BuiltFlowScreen({
                   href={builtHref(flow.id, e.position)}
                   scroll={false}
                   aria-current={e === open ? 'true' : undefined}
-                  aria-label={`Email, ${atWords(e.waitHours)}: ${e.subject ?? e.title}, ${stateWords[e.state]}`}
+                  aria-label={`Email, ${emailAt(flow.kind, e.waitHours)}: ${e.subject ?? e.title}, ${stateWords[e.state]}`}
                   className={styles.message}
                 >
                   <ChannelIcon channel="email" />
                   <span className="min-w-0 flex-1">
                     <span className="type-label flex justify-between gap-2 font-semibold">
                       <span className="whitespace-nowrap">
-                        {atWords(e.waitHours)}
+                        {emailAt(flow.kind, e.waitHours)}
                       </span>
                       <span
                         className={
@@ -431,10 +431,12 @@ export function BuiltFlowScreen({
                 </Link>
               </li>
             ))}
+            {recipe.stopWords ? (
+              <li className="type-label px-3 pt-2 text-[var(--stone)]">
+                Stops when {recipe.stopWords}
+              </li>
+            ) : null}
             <li className="type-label px-3 py-2 text-[var(--stone)]">
-              Stops when {recipe.stopWords}
-            </li>
-            <li className="type-label px-3 pb-2 text-[var(--stone)]">
               Only for people who agreed to marketing emails
             </li>
           </ol>
@@ -479,7 +481,9 @@ function OpenEmail({
   const { product } = recipes[flow.kind].reader
   return (
     <>
-      <h2 className="type-page-title">{atWords(email.waitHours)}, email</h2>
+      <h2 className="type-page-title">
+        {emailAt(flow.kind, email.waitHours)}, email
+      </h2>
       <p className="type-label mt-1 text-[var(--stone)]">{email.title}</p>
       {email.subject ? (
         <>
