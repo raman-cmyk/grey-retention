@@ -560,6 +560,23 @@ const variationRecord = z.object({
 })
 
 /**
+ * True only when Klaviyo itself answers that the campaign does not exist.
+ * A timeout, a refused key or any other failure throws: it is never "gone".
+ */
+export async function campaignGone(client: KlaviyoClient, campaignId: string) {
+  try {
+    await client.get(
+      `/api/campaigns/${kid.parse(campaignId)}?fields[campaign]=definition.name`,
+      'campaigns:read'
+    )
+    return false
+  } catch (error) {
+    if (gone(error)) return true
+    throw error
+  }
+}
+
+/**
  * A draft's message read back: its status, A/B settings, campaign mark and
  * variations; null when Klaviyo no longer has it. Anything missing from
  * the answer (its campaign, its variations) is an unknown answer, never

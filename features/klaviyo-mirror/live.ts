@@ -2,7 +2,13 @@ import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@/lib/supabase/database.types'
 import { resultsSourceFor } from '@/features/results/live'
-import { runMirrorSchedule, syncOnDemand, type SyncOutcome } from './run'
+import { checkKlaviyoDeletions } from '@/features/campaign-workspace/removal-check'
+import {
+  runMirrorSchedule,
+  syncOnDemand,
+  type SyncDeps,
+  type SyncOutcome
+} from './run'
 
 type Db = SupabaseClient<Database>
 
@@ -12,6 +18,11 @@ export const onDemandCallMs = 8_000
 export const onDemandBudgetMs = 20_000
 /** The hourly route stops starting pulls well inside its 60 s. */
 export const scheduleBudgetMs = 48_000
+
+const settleWith =
+  (db: Db): SyncDeps['settle'] =>
+  (tenantId, client, listed, more) =>
+    checkKlaviyoDeletions(db, client, tenantId, { listed, more })
 
 /**
  * The workspace's own Klaviyo account with its stored key, only while the
@@ -26,6 +37,7 @@ export function pullCampaignsNow(
 ): Promise<SyncOutcome> {
   return syncOnDemand(db, tenantId, force, {
     sourceFor: (t) => resultsSourceFor(db, t, env, onDemandCallMs),
+    settle: settleWith(db),
     deadline: Date.now() + onDemandBudgetMs
   })
 }
@@ -37,6 +49,7 @@ export function runCampaignMirror(
 ) {
   return runMirrorSchedule(db, {
     sourceFor: (t) => resultsSourceFor(db, t, env),
+    settle: settleWith(db),
     deadline: Date.now() + scheduleBudgetMs
   })
 }

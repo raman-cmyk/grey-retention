@@ -22,6 +22,7 @@ export function CampaignRemovalDialog({
   const [busy, setBusy] = useState(false)
   const [pending, setPending] = useState(!!card.removalPending)
   const [error, setError] = useState('')
+  const [gone, setGone] = useState(false)
   useEffect(() => {
     const el = dialog.current
     el?.showModal()
@@ -35,8 +36,10 @@ export function CampaignRemovalDialog({
       try {
         const result = await campaignRemovalAction({ op: 'read', id: card.id })
         if (!live) return
-        if ('state' in result && result.state === 'removed') removed(card.id)
-        else if (result.error) {
+        if ('state' in result && result.state === 'removed') {
+          if (result.gone) setGone(true)
+          else removed(card.id)
+        } else if (result.error) {
           setError(result.error)
           setPending(false)
           refresh()
@@ -68,8 +71,10 @@ export function CampaignRemovalDialog({
         month,
         confirmed: true
       })
-      if ('state' in result && result.state === 'removed') removed(card.id)
-      else if ('state' in result && result.state === 'pending') {
+      if ('state' in result && result.state === 'removed') {
+        if (result.gone) setGone(true)
+        else removed(card.id)
+      } else if ('state' in result && result.state === 'pending') {
         setPending(true)
         refresh()
       } else {
@@ -82,6 +87,42 @@ export function CampaignRemovalDialog({
       setBusy(false)
     }
   }
+  async function done() {
+    if (submitting.current) return
+    submitting.current = true
+    setBusy(true)
+    // Read here, so the page does not say it again. If this fails, it does.
+    await campaignRemovalAction({ op: 'seen', id: card.id }).catch(() => null)
+    removed(card.id)
+  }
+  if (gone)
+    return (
+      <dialog
+        ref={dialog}
+        className="campaign-delete-dialog"
+        aria-labelledby="campaign-deletion-title"
+        onCancel={(event) => {
+          event.preventDefault()
+          void done()
+        }}
+      >
+        <h2 id="campaign-deletion-title">Campaign deleted</h2>
+        <p role="status">
+          <strong>{card.title}</strong> was already deleted in Klaviyo, so it is
+          deleted here too.
+        </p>
+        <div className="campaign-view-actions">
+          <button
+            type="button"
+            className="campaign-button"
+            disabled={busy}
+            onClick={() => void done()}
+          >
+            Done
+          </button>
+        </div>
+      </dialog>
+    )
   return (
     <dialog
       ref={dialog}

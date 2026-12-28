@@ -26,7 +26,7 @@ import { campaignTable } from '@/features/email-replica/campaign-store'
 import { referenceCampaignSchema } from '@/features/email-replica/campaign-contract'
 import { previewFooterTags } from '@/features/blocks/klaviyo-tags'
 import { monthValue, type CampaignCard } from './contracts'
-import { removalDb } from './removal-store'
+import { deletedInKlaviyo, removalDb } from './removal-store'
 import {
   readMirrorCampaigns,
   readMirrorSync
@@ -37,6 +37,13 @@ import { klaviyoOnlyCards } from '@/features/klaviyo-mirror/cards'
 export type KlaviyoSyncView = {
   pulledAt: string | null
   state: 'ready' | 'paused' | 'failed' | null
+}
+
+/** Deleted in Klaviyo, so deleted here too; shown until the owner closes it. */
+export type DeletedInKlaviyo = {
+  id: string
+  title: string
+  date: string | null
 }
 
 export async function campaignPageData(
@@ -59,6 +66,7 @@ export async function campaignPageData(
       cards: [] as CampaignCard[],
       holidays: null,
       klaviyoSync: null as KlaviyoSyncView | null,
+      deletedInKlaviyo: [] as DeletedInKlaviyo[],
       references: [],
       error: 'Sign in to read your saved campaigns.'
     }
@@ -692,8 +700,10 @@ export async function campaignPageData(
       deliveries,
       removals
     ].some((r) => r?.error)
+  const gone: DeletedInKlaviyo[] = []
   return {
     ...base,
+    deletedInKlaviyo: gone,
     cards: cards.filter((card) => {
       if (card.state === 'sent') return true
       const removal = removals.data?.find(
@@ -705,14 +715,23 @@ export async function campaignPageData(
       if (
         removal?.state === 'removed' &&
         (card.state !== 'scheduled' || removal.cancelled_schedule)
-      )
+      ) {
+        if (
+          removal.error === deletedInKlaviyo &&
+          removal.card_id === card.id &&
+          (!card.date || card.date >= today)
+        )
+          gone.push({ id: card.id, title: card.title, date: card.date })
         return false
+      }
       if (removal?.state === 'pending') {
         card.removalPending = true
         card.statusLabel = 'Pulling back to delete'
       }
       if (removal?.state === 'blocked')
-        card.statusLabel = removal.error ?? 'Check delivery before deleting'
+        card.statusLabel = removal.error?.startsWith('Klaviyo did not confirm')
+          ? 'Not deleted yet. It may still send, check it in Klaviyo'
+          : (removal.error ?? 'Check delivery before deleting')
       if (card.state !== 'scheduled') card.removal ??= { kind: 'local' }
       return true
     }),
