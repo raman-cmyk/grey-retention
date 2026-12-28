@@ -47,7 +47,7 @@ pnpm supabase:start
 pnpm supabase:reset  # ONLY against the local disposable instance
 pnpm test:db         # pgTAP / RLS assertions — run right after reset
 pnpm supabase:types  # regenerate lib/supabase/database.types.ts, then run `pnpm format`
-pnpm test:e2e        # Playwright desktop + mobile journeys
+pnpm test:e2e        # Playwright desktop journeys
 
 node scripts/local-dev.mjs   # local app on http://127.0.0.1:3100 with fake providers and synthetic users
 ```
@@ -99,6 +99,7 @@ Use `/new-migration <domain> <short_name>` to get the next number. **D24:** choo
 - The repo is public: never commit secrets, client names or customer data.
 - Migrations merged to `main` are applied to production automatically by the Supabase GitHub integration. Numbers must sort after the newest on `main`.
 - Merging to `main` deploys the live app (Vercel). Labels and milestones come from `.github/project/roadmap.json` via the Project sync workflow; do not edit them by hand.
+- **Merge one at a time (CI-007).** When your checks are green, merge your own PR, then the next one goes. Do not merge `main` into a waiting PR just because `main` moved: every update restarts all its checks. Update it only when GitHub shows a conflict, or when your migration number no longer sorts after the newest on `main`. Never merge on a red or running check, and look at the CI run on `main` after merging: if it is red, fix that before anything else is merged.
 - Keep PRs to one task ID. Update the task's row in `docs/BUILD_LEDGER.md` and append a handoff entry before asking for review (`/handoff`).
 
 ## Working with the owner

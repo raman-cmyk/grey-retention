@@ -24,6 +24,7 @@ For screens, read `docs/DESIGN_RULES.md` and `docs/DESIGN_RESET.md` first. The h
 - External systems must be accessed through typed adapters with fake/fixture implementations.
 - Long-running or retryable work must use the job/queue abstraction and be idempotent.
 - Do not add a dependency or rewrite shared configuration merely for convenience. If required, explain it in the ledger handoff.
+- **Merge one at a time (CI-007).** When your checks are green, merge your own PR, then the next one goes. Do not merge `main` into a waiting PR just because `main` moved: every update restarts all its checks. Update it only when GitHub shows a conflict, or when your migration number no longer sorts after the newest on `main`. Never merge on a red or running check, and look at the CI run on `main` after merging: if it is red, fix that before anything else is merged.
 - Do not use hardcoded tenant/user IDs outside deterministic seed fixtures.
 - Add tests for behavior, authorization boundaries, state transitions, and failure paths introduced by the task.
 - Run the relevant checks plus typecheck before handoff. Run the full suite when touching shared contracts.
