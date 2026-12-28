@@ -278,6 +278,9 @@ export async function createCampaign(
           definition: {
             name: draft.name.slice(0, 120),
             description: draft.description,
+            // One message on one channel; without it Klaviyo makes an
+            // omnichannel ("canvas") campaign (KLV-SINGLE-001).
+            builder: 'wizard',
             send_settings: {
               send_strategy: 'simple',
               send_timezone: draft.timezone

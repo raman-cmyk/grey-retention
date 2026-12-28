@@ -13,64 +13,6 @@ import { brandDesignIcons } from './brand-kit'
 import { socialPlatforms, socialProfileUrl } from './social-platforms'
 import { rasterizeArtwork } from './uploads'
 
-const factInput = z.object({
-  fact: z
-    .string()
-    .trim()
-    .min(2)
-    .max(300)
-    .regex(/^[^<>{}]+$/),
-  source_url: z
-    .url({ protocol: /^https$/ })
-    .max(1500)
-    .refine((source) => {
-      const url = new URL(source)
-      return !url.username && !url.password
-    })
-})
-
-export async function saveDesignFact(
-  _previous: ActionResult,
-  form: FormData
-): Promise<ActionResult> {
-  const { tenantId, tenantRole } = await requireRequestContext('client')
-  if (tenantRole !== 'owner')
-    return { error: 'Only the workspace owner can approve facts.' }
-  const db = await createClient()
-  if (!db) return { error: 'The brand kit is unavailable.' }
-  const remove = form.get('remove')
-  if (remove !== null) {
-    const id = z.uuid().safeParse(remove)
-    if (!id.success) return { error: 'Choose a fact to remove.' }
-    const result = await designDb(db)
-      .from('brand_design_facts')
-      .delete()
-      .eq('tenant_id', tenantId)
-      .eq('id', id.data)
-    if (result.error) return { error: 'The fact could not be removed.' }
-    revalidatePath('/brand')
-    return { message: 'Fact removed.' }
-  }
-  const input = factInput.safeParse({
-    fact: form.get('fact'),
-    source_url: form.get('source_url')
-  })
-  if (!input.success)
-    return { error: 'Enter a plain-text fact and its HTTPS source.' }
-  const saved = await designDb(db)
-    .from('brand_design_facts')
-    .insert({ tenant_id: tenantId, ...input.data })
-  if (saved.error)
-    return {
-      error:
-        saved.error.code === '23505'
-          ? 'This fact is already approved.'
-          : 'The fact could not be saved.'
-    }
-  revalidatePath('/brand')
-  return { message: 'Fact approved.' }
-}
-
 export async function saveBrandSocial(
   _previous: ActionResult,
   form: FormData

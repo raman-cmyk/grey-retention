@@ -5,6 +5,7 @@ import { imageRefs, sniffImage } from '@/features/inbox/images'
 import { originalPreviewHtml } from '@/features/inbox/original-preview-html'
 import type { Industry } from '@/features/intelligence/taxonomy'
 import type { LibraryItem } from '@/features/library/reference-library/model'
+import { emailInShownPack } from '@/features/design-packs/access'
 import { readWorkspaceNiche } from '@/features/onboarding/suggested-competitors'
 import { catalogBucket, catalogFileKind } from './contracts'
 import {
@@ -35,6 +36,18 @@ function wholeImage(row: CatalogRow) {
 function htmlUpload(row: CatalogRow) {
   const kind = uploadKind(row)
   return kind === 'html' || kind === 'eml' ? kind : null
+}
+
+/**
+ * Whether a design can be laid out from this email, and how it is shown:
+ * its whole picture (a path in the private bucket) or its own HTML.
+ */
+export function catalogPicture(
+  row: CatalogRow
+): { path: string } | 'html' | null {
+  const path = wholeImage(row)
+  if (path) return { path }
+  return htmlUpload(row) && row.labels?.format !== 'plain_text' ? 'html' : null
 }
 
 function libraryItem(row: CatalogRow): LibraryItem | null {
@@ -131,9 +144,7 @@ export async function readCatalogLooks(
   return rows.flatMap((row) => {
     const labels = row.labels
     if (!labels || labels.isCopyBrief) return []
-    const usable =
-      !!wholeImage(row) || (labels.format !== 'plain_text' && !!htmlUpload(row))
-    return usable
+    return catalogPicture(row)
       ? [
           {
             id: row.id,
@@ -182,7 +193,16 @@ export async function parseCatalogUpload(db: CatalogDb, row: CatalogRow) {
     : null
 }
 
-/** Only the current industry of an authorized live workspace may use an upload. */
+/** Whether a store may use library designs: its brand is set up and real. */
+export async function catalogOpen(db: CatalogDb, tenant: string) {
+  return !!(await readWorkspaceNiche(db, tenant))?.live
+}
+
+/**
+ * An authorized live workspace may use an upload of its own current
+ * industry, and every email GROS put in a design pack for all stores
+ * (PACK-001).
+ */
 export async function readCatalogReferenceEntry(
   db: CatalogDb,
   tenant: string,
@@ -199,13 +219,10 @@ export async function readCatalogReferenceEntry(
     return null
   const labels = row.labels
   const workspace = await readWorkspaceNiche(db, tenant)
-  if (
-    !workspace?.live ||
-    workspace.industry === 'other' ||
-    labels.industry !== workspace.industry
-  )
-    return null
-  return row
+  if (!workspace?.live) return null
+  if (workspace.industry !== 'other' && labels.industry === workspace.industry)
+    return row
+  return (await emailInShownPack(db, row.id)) ? row : null
 }
 
 export async function readCatalogReference(
