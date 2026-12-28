@@ -3,7 +3,8 @@ import {
   fireEvent,
   render,
   screen,
-  waitFor
+  waitFor,
+  within
 } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useState, type ComponentProps } from 'react'
@@ -299,8 +300,10 @@ describe('dedicated reference campaign modal', () => {
     })
     fireEvent.click(screen.getByRole('button', { name: 'Review schedule' }))
     await screen.findByText('Ready to schedule?')
-    expect(screen.getByText('2027-04-01 at 14:30')).toBeVisible()
-    expect(screen.getByText('America/New_York')).toBeVisible()
+    expect(
+      screen.getByText('Thu, Apr 1 at 2:30 PM, New York time')
+    ).toBeVisible()
+    expect(screen.getByText('Engaged 90 days')).toBeVisible()
     expect(
       m.fetch.mock.calls
         .map((c) => JSON.parse(c[1].body))
@@ -394,30 +397,123 @@ describe('dedicated reference campaign modal', () => {
       ).toBeNull()
     }
   )
-  it('keeps destination fields locked while delivery confirmation is pending', async () => {
+  it('shows each real step while the email goes into Klaviyo, never as done early', async () => {
     saved = {
       ...saved,
       state: 'scheduling',
-      progress: 'Waiting for confirmation'
+      progress: 'Waiting for Klaviyo to confirm the scheduled campaign',
+      sendAt: '2027-04-01T18:30:00.000Z',
+      delivery: { done: 3, waiting: false }
     }
     open()
-    await screen.findByText('Waiting for confirmation')
-    fireEvent.click(screen.getByText('Links attached'))
     expect(
-      screen.getByLabelText('Shop essentials', { exact: true })
-    ).toBeDisabled()
+      await screen.findByRole('dialog', { name: 'Putting it in Klaviyo' })
+    ).toBeVisible()
+    expect(
+      screen.getByText('Thu, Apr 1 at 2:30 PM, New York time')
+    ).toBeVisible()
+    const steps = within(
+      screen.getByRole('list', { name: 'Progress in Klaviyo' })
+    ).getAllByRole('listitem')
+    expect(steps.map((step) => step.dataset.done)).toEqual([
+      'true',
+      'true',
+      'true',
+      'false'
+    ])
+    expect(steps[3]).toHaveAttribute('aria-current', 'step')
+    expect(screen.queryByText('Scheduled in Klaviyo')).toBeNull()
+    // Nothing can be edited on the way.
+    expect(screen.queryByRole('textbox')).toBeNull()
   })
-  it('does not report a schedule as complete while Klaviyo confirmation is pending', async () => {
+  it('says when the push continues later', async () => {
     saved = {
       ...saved,
-      state: 'scheduling',
-      progress: 'Waiting for Klaviyo to confirm the scheduled campaign'
+      state: 'pushing',
+      delivery: { done: 1, waiting: true }
     }
     open()
-    await screen.findByText(
-      'Waiting for Klaviyo to confirm the scheduled campaign'
+    expect(await screen.findByText(/needs a little longer/)).toBeVisible()
+  })
+  it('leaves the last look when the email was queued but the answer was lost', async () => {
+    saved = {
+      ...saved,
+      edits: { ...saved.edits, date: '2027-04-01' },
+      error: 'Klaviyo could not prepare this campaign.'
+    }
+    const answer = m.fetch.getMockImplementation()!
+    m.fetch.mockImplementation(async (url: string, init: RequestInit) => {
+      if (JSON.parse(init.body as string).op !== 'schedule')
+        return answer(url, init)
+      saved = {
+        ...saved,
+        state: 'pushing',
+        error: null,
+        delivery: { done: 0, waiting: false }
+      }
+      throw new TypeError('Failed to fetch')
+    })
+    open()
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Review schedule' })
     )
-    expect(screen.queryByText('Scheduled in Klaviyo')).toBeNull()
-    expect(screen.getByLabelText('Subject line')).toBeDisabled()
+    const go = await screen.findByRole('button', { name: 'Schedule campaign' })
+    // The reason the last try stopped was already read on the step before.
+    expect(screen.queryByRole('alert')).toBeNull()
+    fireEvent.click(go)
+    expect(
+      await screen.findByRole('dialog', { name: 'Putting it in Klaviyo' })
+    ).toBeVisible()
+    expect(
+      screen.queryByRole('button', { name: 'Schedule campaign' })
+    ).toBeNull()
+  })
+  it('shows a scheduled email once, with one link to Klaviyo and a way back to draft', async () => {
+    saved = {
+      ...saved,
+      state: 'scheduled',
+      sendAt: '2027-04-01T18:30:00.000Z',
+      canPullBack: true,
+      klaviyoUrl: 'https://www.klaviyo.com/campaign/C1/wizard',
+      delivery: { done: 4, waiting: false }
+    }
+    open()
+    expect(
+      await screen.findByRole('dialog', { name: 'Scheduled in Klaviyo' })
+    ).toBeVisible()
+    expect(screen.getAllByText('Your everyday collection')).toHaveLength(1)
+    expect(screen.getAllByRole('link')).toEqual([
+      screen.getByRole('link', { name: 'Open in Klaviyo' })
+    ])
+    expect(screen.queryByText(/Opening reference/)).toBeNull()
+    expect(screen.getByRole('button', { name: 'Phone preview' })).toBeVisible()
+    expect(screen.getByRole('button', { name: /^Download/ })).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: 'Pull back to draft' }))
+    await waitFor(() =>
+      expect(
+        m.fetch.mock.calls.map((c) => JSON.parse(c[1].body))
+      ).toContainEqual({
+        op: 'pullback',
+        input: { id, revision: 1, confirmed: true }
+      })
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+  it('never calls an unconfirmed schedule done, and says what to do', async () => {
+    saved = {
+      ...saved,
+      state: 'unknown',
+      error: 'Klaviyo has not confirmed the selected send time.',
+      klaviyoUrl: 'https://www.klaviyo.com/campaign/C1/wizard',
+      delivery: { done: 3, waiting: false }
+    }
+    open()
+    expect(
+      await screen.findByRole('dialog', { name: 'Check this in Klaviyo' })
+    ).toBeVisible()
+    expect(screen.getByRole('alert')).toHaveTextContent('has not confirmed')
+    expect(screen.getByRole('link', { name: 'Open in Klaviyo' })).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'Check again' })).toBeNull()
   })
 })
