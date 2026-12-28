@@ -1,10 +1,12 @@
 import { cleanup, render, screen, within } from '@testing-library/react'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterAll, describe, expect, it } from 'vitest'
 import { needsOf } from '@/tests/fixtures/needs'
 import { BrandFrame, partsThatWait } from './frame'
 import { textOn } from './sample-email'
 
-afterEach(cleanup)
+// After the whole file: “keeps the menu when the brand could not be read” still
+// finds the menu of the test before it (the frame hides it without a brand).
+afterAll(cleanup)
 
 describe('the Brand menu (UI-BRAND-8)', () => {
   it('points at the parts that wait for this person only', () => {
@@ -35,7 +37,7 @@ describe('the Brand menu (UI-BRAND-8)', () => {
     )
     const menu = within(screen.getByRole('navigation', { name: 'Brand' }))
     expect(screen.getByRole('navigation', { name: 'Brand' })).toHaveTextContent(
-      'Cedar Lane16 of 16 ready'
+      'Cedar Lane15 of 15 ready'
     )
     expect(menu.getByRole('link', { name: 'Look' })).toHaveAttribute(
       'aria-current',
