@@ -1245,15 +1245,6 @@
   font-size: 14px;
   padding: 10px;
 }
-.campaign-full-preview {
-  padding: 28px;
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-}
-.campaign-preview-dialog {
-  width: min(780px, calc(100vw - 64px));
-}
 .campaign-preview.is-large {
   pointer-events: auto;
   height: 600px;
@@ -1367,9 +1358,6 @@
   }
   .campaign-plan-rows > li > div {
     min-width: 150px;
-  }
-  .campaign-full-preview {
-    padding: 20px;
   }
   .campaign-calendar-footer {
     align-items: flex-start;

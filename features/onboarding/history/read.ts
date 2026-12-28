@@ -132,6 +132,10 @@ export function windowCampaigns(
   ]
 }
 
+/** Emails a week, from the store's own pace: 2 to 4. */
+export const weeklySendLimit = (history: HistorySnapshot) =>
+  Math.min(4, Math.max(2, Math.round(history.sendsPerWeek))) as 2 | 3 | 4
+
 /**
  * The history in the shape "Plan next 15 days" takes (lane A's
  * `StrategyData` and `readPlanInput`): emails a week (2 to 4), the usual
@@ -182,8 +186,7 @@ export function planFromHistory(
     }
   )
   return {
-    sendsPerWeek: Math.min(4, Math.max(2, Math.round(history.sendsPerWeek))) as
-      2 | 3 | 4,
+    sendsPerWeek: weeklySendLimit(history),
     sendTime:
       hour === null
         ? null
