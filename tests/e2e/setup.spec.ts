@@ -184,7 +184,7 @@ test('UI-ONBb a new owner saves the store and comes back to the step that is Now
   ).toBeChecked()
 
   // Brand shows it, and edits it there.
-  await page.goto('/brand?tab=offers')
+  await page.goto('/brand#offers')
   const gets = page.getByRole('region', { name: 'Who gets what' })
   await expect(gets).toContainText('Free sample')
   await expect(gets).toContainText('Code SAMPLE1')

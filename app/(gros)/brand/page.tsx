@@ -1,11 +1,13 @@
 import type { Metadata } from 'next'
+import type { Route } from 'next'
+import { redirect } from 'next/navigation'
 import { anglesSummary } from '@/features/angles/page-model'
 import { requireRequestContext } from '@/features/auth/application/request-context'
-import { BrandExtra } from '@/features/brand-profile/extra'
+import { BrandExtraLook, BrandExtraVoice } from '@/features/brand-profile/extra'
 import { brandPage } from '@/features/brand-profile/page-model'
 import { BrandScreen } from '@/features/brand-profile/screen'
 import { sectionSpec } from '@/features/brand-profile/sections'
-import { brandTab } from '@/features/brand-profile/tabs'
+import { brandTab, brandTabHref } from '@/features/brand-profile/tabs'
 import { needsPage } from '@/features/needs/page-read'
 import { offersView } from '@/features/offers/page'
 
@@ -16,8 +18,9 @@ export const maxDuration = 60
 export const metadata: Metadata = { title: 'Brand' }
 
 /**
- * Brand (UI-BRAND; a main page at /brand since UI-BRAND-2). `?tab=` picks
- * the part shown: Overview without it. `&edit=` opens it to change.
+ * Brand (UI-BRAND; one page since UI-BRAND-7, the owner: never a separate
+ * page). An old `?tab=` address lands on its part; `?edit=` opens a card
+ * to change.
  */
 export default async function BrandPage({
   searchParams
@@ -25,22 +28,19 @@ export default async function BrandPage({
   searchParams: Promise<{ tab?: string | string[]; edit?: string | string[] }>
 }) {
   const params = await searchParams
-  const tab = brandTab(params.tab)
+  if (params.tab !== undefined)
+    redirect(brandTabHref(brandTab(params.tab)) as Route)
   const context = await requireRequestContext('client')
+  const role = context.tenantRole === 'admin' ? 'admin' : context.tenantRole
   const [view, offers, angles, needs] = await Promise.all([
     brandPage(),
-    // Only the Offers part reads them (POP-OFFER-202).
-    tab === 'offers' ? offersView(context) : null,
-    // Only Overview links to Angles; without it the page is as it was.
-    tab === 'overview' ? anglesSummary().catch(() => null) : null,
-    tab === 'overview' && context.tenantRole === 'owner'
-      ? needsPage(context.tenantId)
-      : null
+    offersView(context).catch(() => null),
+    anglesSummary().catch(() => null),
+    needsPage(context.tenantId).catch(() => null)
   ])
   return (
     <BrandScreen
       view={view}
-      tab={tab}
       offers={offers}
       editing={params.edit === '1'}
       editSection={
@@ -50,9 +50,15 @@ export default async function BrandPage({
       }
       angles={angles}
       needs={needs}
-      extra={
-        <BrandExtra
-          tab={tab}
+      needsRole={role === 'owner' || role === 'admin' ? role : 'staff'}
+      extraLook={
+        <BrandExtraLook
+          tenantId={context.tenantId}
+          owner={context.tenantRole === 'owner'}
+        />
+      }
+      extraVoice={
+        <BrandExtraVoice
           tenantId={context.tenantId}
           owner={context.tenantRole === 'owner'}
         />

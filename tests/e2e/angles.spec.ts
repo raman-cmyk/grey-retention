@@ -31,7 +31,7 @@ test('ANGLE-001 the owner approves, edits and refuses angles from emails and ads
   const tenant = membership.data!.tenant_id as string
 
   // The brand's identity, saved as the owner does on Brand.
-  await page.goto('/brand?tab=profile')
+  await page.goto('/brand#voice')
   const identity = card(page, 'Brand identity')
   await identity.getByRole('button', { name: 'Edit Brand identity' }).click()
   await identity.getByLabel('Brand name', { exact: true }).fill('North Pan')

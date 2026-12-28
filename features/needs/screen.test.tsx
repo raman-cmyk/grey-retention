@@ -12,14 +12,14 @@ const m = vi.hoisted(() => ({ check: vi.fn(), refresh: vi.fn() }))
 vi.mock('./actions', () => ({ checkNeedsNow: m.check }))
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ refresh: m.refresh }),
-  usePathname: () => '/brand/needs'
+  usePathname: () => '/brand#needs'
 }))
 vi.mock('@/components/gros/notices-button', () => ({
   NoticesButton: () => null
 }))
 import { needsOf } from '@/tests/fixtures/needs'
 import { needKeys, type NeedFacts } from './registry'
-import { NeedsScreen } from './screen'
+import { NeedsContent, NeedsHomeCard } from './screen'
 
 beforeEach(() => vi.clearAllMocks())
 afterEach(cleanup)
@@ -27,7 +27,7 @@ afterEach(cleanup)
 const show = (
   facts: Partial<NeedFacts> = {},
   role: 'owner' | 'admin' | 'staff' = 'owner'
-) => render(<NeedsScreen needs={needsOf(facts)} role={role} />)
+) => render(<NeedsContent needs={needsOf(facts)} role={role} />)
 const card = (name: string) => screen.getByRole('region', { name })
 
 describe('What GROS needs (ONB-203)', () => {
@@ -57,9 +57,7 @@ describe('What GROS needs (ONB-203)', () => {
       photos: { clean: 0, waiting: 2, failed: 0 },
       rivals: { following: 0 }
     })
-    expect(within(screen.getByRole('main')).getAllByRole('img')).toHaveLength(
-      needKeys.length
-    )
+    expect(screen.getAllByRole('img')).toHaveLength(needKeys.length)
     expect(screen.getAllByRole('img', { name: 'Ready' })).toHaveLength(13)
     const left = within(card('Left for you'))
     expect(left.getAllByRole('listitem').map((l) => l.textContent)).toEqual([
@@ -72,20 +70,8 @@ describe('What GROS needs (ONB-203)', () => {
     // A ready one can still be changed.
     expect(rest.getByRole('link', { name: 'Brand colors' })).toHaveAttribute(
       'href',
-      '/brand?tab=look#colors'
+      '/brand#colors'
     )
-  })
-
-  it('stays a part of Brand', () => {
-    show()
-    const tabs = within(
-      screen.getByRole('navigation', { name: 'Brand sections' })
-    )
-    expect(tabs.getByRole('link', { name: 'What GROS needs' })).toHaveAttribute(
-      'aria-current',
-      'page'
-    )
-    expect(tabs.getByRole('link', { name: 'Look' })).toBeVisible()
   })
 
   it('says in one line that nothing is left', () => {
@@ -104,7 +90,7 @@ describe('What GROS needs (ONB-203)', () => {
   })
 
   it('shows an error when nothing could be read', () => {
-    render(<NeedsScreen needs={null} role="owner" />)
+    render(<NeedsContent needs={null} role="owner" />)
     expect(screen.getByRole('alert')).toHaveTextContent(
       'GROS could not look just now'
     )
@@ -171,5 +157,44 @@ describe('What GROS needs (ONB-203)', () => {
     expect(
       within(card('Taken care of')).getAllByRole('img', { name: 'Missing' })
     ).toHaveLength(2)
+  })
+})
+
+describe('NeedsHomeCard (UI-BRAND-7)', () => {
+  it('shows at most six things that wait for this person, linked to Brand', () => {
+    render(
+      <NeedsHomeCard
+        needs={needsOf({
+          storeLine: { installed: false, lastSeenAt: null, popupId: 'pop1' }
+        })}
+        role="owner"
+      />
+    )
+    const needs = card('What GROS needs')
+    expect(
+      within(needs).getByRole('link', { name: /of 16 ready$/ })
+    ).toHaveAttribute('href', '/brand#needs')
+    expect(within(needs).getAllByRole('listitem')).toHaveLength(1)
+    expect(needs).toHaveTextContent('Until then: popups wait')
+  })
+
+  it('stays off Home when nothing waits for this person', () => {
+    for (const role of ['owner', 'staff'] as const) {
+      render(<NeedsHomeCard needs={needsOf({})} role={role} />)
+      expect(
+        screen.queryByRole('region', { name: 'What GROS needs' })
+      ).toBeNull()
+      cleanup()
+    }
+    // A teammate never gets the owner's buttons.
+    render(
+      <NeedsHomeCard
+        needs={needsOf({
+          storeLine: { installed: false, lastSeenAt: null, popupId: 'pop1' }
+        })}
+        role="staff"
+      />
+    )
+    expect(screen.queryByRole('region', { name: 'What GROS needs' })).toBeNull()
   })
 })
