@@ -18,7 +18,12 @@ vi.mock('@/lib/providers/klaviyo/client', async (original) => ({
 }))
 vi.mock('@/lib/logger', () => ({ logger: { warn: mocks.warn } }))
 
-import { liveKlaviyoClient, popupListsPath, readLists } from './lists'
+import {
+  listByIdPath,
+  liveKlaviyoClient,
+  popupListsPath,
+  readLists
+} from './lists'
 
 const tenant = '00000000-0000-4000-8000-00000000000a'
 const live = { KLAVIYO_MODE: 'live' } as unknown as NodeJS.ProcessEnv
@@ -143,7 +148,7 @@ describe('readLists', () => {
       ]
     })
     expect(calls).toEqual([`lists:read ${popupListsPath}`])
-    expect(popupListsPath).toContain('page[size]=50')
+    expect(popupListsPath).toContain('page[size]=10')
     expect(popupListsPath).toContain('fields[list]=name,opt_in_process')
     // The key reaches the client, never the result.
     expect(mocks.client).toHaveBeenCalledWith(
@@ -151,6 +156,92 @@ describe('readLists', () => {
       expect.objectContaining({ maxWaits: 0 })
     )
     expect(JSON.stringify(read)).not.toContain('pk_live_key')
+  })
+
+  it('reads every page, ten lists at a time', async () => {
+    mocks.data.mockResolvedValue({ state: 'unavailable' })
+    const page = (id: string, next: string | null) => ({
+      data: [
+        {
+          type: 'list',
+          id,
+          attributes: { name: id, opt_in_process: 'single_opt_in' }
+        }
+      ],
+      links: { next }
+    })
+    const next = vi.fn(async () => page('Lst011', null))
+    mocks.client.mockReturnValue({
+      ...client(page('Lst001', 'https://a.klaviyo.com/api/lists?page=2'), []),
+      next
+    })
+    const read = await readLists(connected, tenant, 'Europe/London', live)
+    expect(read.lists.map((l) => l.id)).toEqual(['Lst001', 'Lst011'])
+    expect(read.more).toBeUndefined()
+    expect(next).toHaveBeenCalledTimes(1)
+  })
+
+  describe('when not every page could be read', () => {
+    const page = (id: string, next: string | null = null) => ({
+      data: [
+        {
+          type: 'list',
+          id,
+          attributes: { name: id, opt_in_process: 'single_opt_in' }
+        }
+      ],
+      links: { next }
+    })
+    const more = 'https://a.klaviyo.com/api/lists?page=2'
+    /** More pages than GROS reads; `one` answers the read of one list. */
+    const read = async (one: unknown, keep: string | null = 'Saved1') => {
+      mocks.data.mockResolvedValue({ state: 'unavailable' })
+      const calls: string[] = []
+      mocks.client.mockReturnValue({
+        ...client(null),
+        get: async (path: string) => {
+          calls.push(path)
+          if (path === popupListsPath) return page('Lst001', more)
+          if (one instanceof Error) throw one
+          return one
+        },
+        next: async () => page('Lst002', more)
+      })
+      const answer = await readLists(
+        connected,
+        tenant,
+        'Europe/London',
+        live,
+        keep
+      )
+      return { answer, calls }
+    }
+
+    it('looks up the list chosen before, and says there are more', async () => {
+      const { answer, calls } = await read(page('Saved1'))
+      expect(answer.more).toBe(true)
+      expect(answer.lists[0]).toMatchObject({ id: 'Saved1' })
+      expect(calls[1]).toBe(listByIdPath('Saved1'))
+    })
+    it('does not ask again for a list it read already, or for none', async () => {
+      expect((await read(null, 'Lst002')).calls).toHaveLength(1)
+      expect((await read(null, null)).calls).toHaveLength(1)
+    })
+    it('leaves out a list that is gone, and never guesses when it cannot tell', async () => {
+      const { answer } = await read({ data: [] })
+      expect(answer.lists.some((l) => l.id === 'Saved1')).toBe(false)
+      expect(answer.more).toBe(true)
+      // A record GROS cannot read is not the same as none.
+      const odd = await read({ data: [{ type: 'list', id: 'Saved1' }] })
+      expect(odd.answer.error).toMatch(/does not understand/)
+      const failed = await read(
+        new KlaviyoError('unavailable', { endpoint: '/api/lists', status: 503 })
+      )
+      expect(failed.answer).toMatchObject({
+        lists: [],
+        error: 'Klaviyo did not answer.'
+      })
+    })
   })
 
   it('explains a failed real read in plain words and gives no lists', async () => {

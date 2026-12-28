@@ -18,6 +18,8 @@ export type CampaignDirection = {
   goal: string
   angle: string
   lead_product_id: string
+  /** FLOW-109: the products a brand email of a flow may show, kept for the job. */
+  product_ids?: string[]
   offer: OfferDirection
 }
 

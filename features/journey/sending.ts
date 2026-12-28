@@ -10,12 +10,18 @@ import {
   KlaviyoError,
   type KlaviyoClient
 } from '@/lib/providers/klaviyo/client'
-import { readMetricNames } from '@/lib/providers/klaviyo/flow-definitions'
+import {
+  readFlowDefinition,
+  readMetricNames
+} from '@/lib/providers/klaviyo/flow-definitions'
 import {
   flowsStartedByPath,
   journeyFlowNowPath
 } from '@/lib/providers/klaviyo/journey-flow'
-import { triggeredFlowsOf } from '@/lib/providers/klaviyo/popup-setup'
+import {
+  flowsTriggeredPath,
+  triggeredFlowsOf
+} from '@/lib/providers/klaviyo/popup-setup'
 import type { Database } from '@/lib/supabase/database.types'
 import { createClient } from '@/lib/supabase/server'
 import { journeySaveOn, type BuiltFlow } from './built'
@@ -124,7 +130,7 @@ export function sendingFailureWords(error: unknown): string {
     case 'bad_key':
       return 'Your Klaviyo key no longer works. Connect Klaviyo again.'
     case 'missing_scope':
-      return `Your Klaviyo key is not allowed to do this. ${scopeWords(e.details.scope)}GROS needs read and write permission for Flows, and read permission for Metrics.`
+      return `Your Klaviyo key is not allowed to do this. ${scopeWords(e.details.scope)}GROS needs read and write permission for Flows, and read permission for Metrics. A Welcome flow also needs read permission for Lists.`
     case 'rate_limited':
     case 'unavailable':
       return 'Klaviyo is busy and did not answer. Nothing was changed. Try again in a minute.'
@@ -242,21 +248,43 @@ export async function setFlowSending(input: {
       // Right before turning on: every flow the same event starts, read in
       // full. An answer GROS cannot read in full is never "there is none".
       fits()
-      const metrics = await readMetricNames(client, more)
-      if (!metrics.complete || metrics.skipped)
-        throw new Stop(
-          'GROS could not read all of your store’s events from Klaviyo. Nothing was changed. Try again in a minute.'
+      let starts: string[]
+      if (recipe.starts === null) {
+        // FLOW-109: the list this flow starts from is in the flow itself.
+        const { triggers } = await readFlowDefinition(client, id)
+        // Nothing readable is never "it starts from something else".
+        if (!triggers.length || triggers.some((t) => !t.id))
+          throw new Stop(
+            'GROS could not read in Klaviyo what starts this flow. Nothing was changed. Check the flow in Klaviyo.'
+          )
+        const list = triggers.length === 1 ? triggers[0]! : null
+        if (
+          list?.type === 'list' &&
+          flow.save?.list &&
+          list.id !== flow.save.list
         )
-      const starts = metrics.records.filter(
-        (m) => signalOf(m) === recipe.starts
-      )
+          return refused(
+            'In Klaviyo this flow now starts from another list than the one you chose, so GROS did not turn it on. Turn it on in Klaviyo if you changed it on purpose.'
+          )
+        starts = list?.type === 'list' ? [flowsTriggeredPath(list.id!)] : []
+      } else {
+        const metrics = await readMetricNames(client, more)
+        if (!metrics.complete || metrics.skipped)
+          throw new Stop(
+            'GROS could not read all of your store’s events from Klaviyo. Nothing was changed. Try again in a minute.'
+          )
+        starts = metrics.records
+          .filter((m) => signalOf(m) === recipe.starts)
+          .map((m) => flowsStartedByPath(m.id))
+      }
       let mine = false
-      for (const m of starts) {
+      for (const path of starts) {
         fits()
         const read = await readPages(
           client,
-          flowsStartedByPath(m.id),
-          'flows:read',
+          path,
+          // The flow itself was read above, so a "no" here is about lists.
+          recipe.starts === null ? 'lists:read' : 'flows:read',
           flowPages,
           more,
           (body) => {

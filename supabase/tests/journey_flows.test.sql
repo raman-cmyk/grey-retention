@@ -22,7 +22,7 @@ select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000004'
 select throws_ok($$select public.begin_journey_flow('00000000-0000-4000-8000-000000000101','00000000-0000-4000-8000-000000002001','cart','[{"reference":"00000000-0000-4000-8000-000000002101","waitHours":1}]')$$,'42501',null,'another store owner cannot build here');
 
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000001',true);
-select throws_ok($$select public.begin_journey_flow('00000000-0000-4000-8000-000000000101','00000000-0000-4000-8000-000000002001','welcome','[{"reference":"00000000-0000-4000-8000-000000002101","waitHours":1}]')$$,'22023',null,'only a known flow can be built');
+select throws_ok($$select public.begin_journey_flow('00000000-0000-4000-8000-000000000101','00000000-0000-4000-8000-000000002001','winback','[{"reference":"00000000-0000-4000-8000-000000002101","waitHours":1}]')$$,'22023',null,'only a known flow can be built');
 select throws_ok($$select public.begin_journey_flow('00000000-0000-4000-8000-000000000101','00000000-0000-4000-8000-000000002001','cart','[]')$$,'22023',null,'a flow needs an email');
 select throws_ok($$select public.begin_journey_flow('00000000-0000-4000-8000-000000000101','00000000-0000-4000-8000-000000002001','cart',null)$$,'22023',null,'steps must be given');
 select throws_ok($$select public.begin_journey_flow('00000000-0000-4000-8000-000000000101','00000000-0000-4000-8000-000000002001','cart','{"reference":"x"}')$$,'22023',null,'steps must be a list');

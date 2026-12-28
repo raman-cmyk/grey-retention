@@ -159,7 +159,37 @@ function account(
           })),
           links: { next: null }
         })
-      const started = /^\/api\/metrics\/(\w+)\/flow-triggers$/.exec(
+      const one = /^\/api\/flows\/(\w+)$/.exec(url.pathname)
+      const flow = made.flows.find((f) => f.id === one?.[1])
+      if (request.method === 'GET' && flow)
+        return json(200, {
+          data: {
+            type: 'flow',
+            id: flow.id,
+            attributes: {
+              name: flow.name,
+              status: 'draft',
+              definition: { triggers: [{ type: 'list', id: flow.metric }] }
+            }
+          }
+        })
+      if (at === 'GET /api/lists')
+        return json(200, {
+          data: [
+            ['LstNews', 'Newsletter'],
+            ['LstVip', 'VIP']
+          ]
+            .filter(
+              ([id]) => url.searchParams.get('filter') === `equals(id,"${id}")`
+            )
+            .map(([id, list]) => ({
+              type: 'list',
+              id,
+              attributes: { name: list, opt_in_process: 'single_opt_in' }
+            })),
+          links: { next: null }
+        })
+      const started = /^\/api\/(?:metrics|lists)\/(\w+)\/flow-triggers$/.exec(
         url.pathname
       )
       if (request.method === 'GET' && started)
@@ -1300,5 +1330,193 @@ describe('the save row in the database', () => {
     const lost = db([{ data: false }])
     expect(await ports(db([]), lost).note(token, { images: {} })).toBe(false)
     expect(lost.rpc).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('a flow that starts from a list (FLOW-109)', () => {
+  const welcomeName = 'GROS · Welcome (1a2b3c4d)'
+  const hello = `<table><tr><td><img src="${logo}" alt="Sample Store" width="120"><p>Good to have you here.</p><a href="${site}">Visit the store</a>${footer}</td></tr></table>`
+  const welcome = () =>
+    built({
+      kind: 'welcome',
+      name: 'Welcome',
+      ready: 3,
+      emails: [0, 48, 96].map((waitHours, i) => ({
+        ...built().emails[0]!,
+        position: i + 1,
+        waitHours,
+        job: `00000000-0000-4000-8000-00000000092${i}`,
+        html: hello
+      }))
+    })
+  const go = (
+    a: ReturnType<typeof account>,
+    r: ReturnType<typeof row>,
+    list: string | null = 'LstNews',
+    now?: () => number
+  ) => save(a, r, { flow: welcome(), list, ...(now ? { now } : {}) })
+  const definitionOf = (a: ReturnType<typeof account>) =>
+    (
+      a.sent.find((s) => s.method === 'POST' && s.path === '/api/flows')!
+        .body as {
+        data: { attributes: { definition: Record<string, unknown> } }
+      }
+    ).data.attributes.definition
+
+  it('starts when someone joins the chosen list, once, and skips new customers', async () => {
+    const a = account()
+    const r = row()
+    expect(await go(a, r)).toMatchObject({ state: 'saved', flowId: 'Flw1' })
+    expect(a.made.flows).toEqual([
+      { id: 'Flw1', name: welcomeName, metric: 'LstNews' }
+    ])
+    const definition = definitionOf(a)
+    expect(definition.triggers).toEqual([{ type: 'list', id: 'LstNews' }])
+    expect(definition.reentry_criteria).toEqual({
+      duration: 1,
+      unit: 'alltime'
+    })
+    // Someone who ordered in the last days is a customer already.
+    expect(JSON.stringify(definition.profile_filter)).toContain('MtrOrd')
+    expect(r.state.note).toBe('It starts when someone joins “Newsletter”.')
+    // A list carries no product, so no customer events are read.
+    expect(a.sent.some((s) => s.path.startsWith('/api/events'))).toBe(false)
+  })
+
+  it('needs a list before anything is claimed or asked of Klaviyo', async () => {
+    const a = account()
+    const r = row()
+    expect(await go(a, r, null)).toMatchObject({
+      state: 'refused',
+      note: 'Choose the list that starts this flow.'
+    })
+    expect(r.state.claims).toBe(0)
+    expect(a.sent).toEqual([])
+  })
+
+  it('never uses a list that Klaviyo does not show', async () => {
+    const a = account()
+    const r = row()
+    expect(await go(a, r, 'LstGone')).toMatchObject({ state: 'failed' })
+    expect(r.state.note).toContain('no longer in your Klaviyo')
+    expect(a.writes()).toEqual([])
+    // Another list can be chosen after that.
+    expect(await go(a, r, 'LstVip')).toMatchObject({ state: 'saved' })
+    expect(a.made.flows[0]!.metric).toBe('LstVip')
+  })
+
+  it('does not call a list gone when its answer cannot be read', async () => {
+    const a = account({
+      first: (s) =>
+        s.path.startsWith('/api/lists?')
+          ? {
+              status: 200,
+              headers: {},
+              body: JSON.stringify({ data: [{ type: 'list' }] })
+            }
+          : null
+    })
+    const r = row()
+    expect(await go(a, r)).toMatchObject({ state: 'paused' })
+    expect(a.writes()).toEqual([])
+  })
+
+  it('leaves a flow this list already starts alone', async () => {
+    const a = account({
+      flows: [{ id: 'FlwTheirs', name: 'Hello series', metric: 'LstNews' }]
+    })
+    const r = row()
+    expect(await go(a, r)).toMatchObject({ state: 'failed' })
+    expect(r.state.note).toContain('someone joins this list: “Hello series”')
+    expect(a.writes()).toEqual([])
+  })
+
+  /** A create that was done, while Klaviyo answers nothing after it. */
+  const cutOff = (over: Parameters<typeof account>[0] = {}) => {
+    const net = { cut: true }
+    const a = account({
+      first: (s) => {
+        if (s.method === 'POST' && s.path === '/api/flows') return 'lost'
+        return net.cut && a.made.flows.length > 0 && s.method === 'GET'
+          ? { status: 503, headers: {}, body: '{}' }
+          : (over.first?.(s) ?? null)
+      }
+    })
+    return { a, net }
+  }
+
+  it('keeps the list of a flow it already made, and says so when another is chosen', async () => {
+    const { a, net } = cutOff()
+    const r = row()
+    expect(await go(a, r)).toMatchObject({ state: 'paused' })
+    expect(a.made.flows).toHaveLength(1)
+    net.cut = false
+    expect(await go(a, r, 'LstVip')).toMatchObject({
+      state: 'saved',
+      flowId: 'Flw1'
+    })
+    expect(a.made.flows).toHaveLength(1)
+    expect(r.state.note).toContain('already made this flow with another list')
+    expect(r.state.note).toContain('joins “Newsletter”')
+    // Turning it on later compares with the list it really has.
+    expect(r.state.progress.list).toEqual({ id: 'LstNews' })
+  })
+
+  it('names the list when it finds its flow again under the same one', async () => {
+    const { a, net } = cutOff()
+    const r = row()
+    await go(a, r)
+    net.cut = false
+    expect(await go(a, r)).toMatchObject({ state: 'saved', flowId: 'Flw1' })
+    expect(r.state.note).toBe('It starts when someone joins “Newsletter”.')
+  })
+
+  it('goes on when the first list was deleted after an answer was lost', async () => {
+    const { a, net } = cutOff({
+      first: (s) =>
+        s.path === '/api/lists/LstNews/flow-triggers'
+          ? { status: 404, headers: {}, body: '{"errors":[{}]}' }
+          : null
+    })
+    const r = row()
+    // The first look, before the create, still finds the list.
+    r.state.progress = {
+      asked: { flow: '2026-12-27T10:00:00.000Z' },
+      list: { id: 'LstNews' }
+    }
+    net.cut = false
+    expect(
+      await go(a, r, 'LstVip', () => Date.parse('2026-12-27T11:00:00Z'))
+    ).toMatchObject({ state: 'saved' })
+    expect(a.made.flows.map((f) => f.metric)).toEqual(['LstVip'])
+  })
+
+  it('finds by name a flow Klaviyo shows late under an earlier list', async () => {
+    const a = account({
+      flows: [{ id: 'FlwLate', name: welcomeName, metric: 'LstNews' }]
+    })
+    const r = row()
+    r.state.progress = { list: { id: 'LstNews' } }
+    expect(await go(a, r, 'LstVip')).toMatchObject({
+      state: 'saved',
+      flowId: 'FlwLate'
+    })
+    expect(a.writes()).toEqual([])
+  })
+
+  it('says it when the store sends no orders, so nobody is skipped', async () => {
+    const a = account({
+      first: (s) =>
+        s.path.startsWith('/api/metrics?')
+          ? {
+              status: 200,
+              headers: {},
+              body: JSON.stringify({ data: [], links: { next: null } })
+            }
+          : null
+    })
+    const r = row()
+    expect(await go(a, r)).toMatchObject({ state: 'saved' })
+    expect(r.state.note).toContain('sends no orders to Klaviyo')
   })
 })
