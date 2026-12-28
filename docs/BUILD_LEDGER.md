@@ -1,5 +1,6 @@
 # Grey Retention MVP — Build Ledger
 
+- NAV-STATUS-001 · Claude Code · Review. Whether Klaviyo and Claude are active shows as two small marks in the top bar of every page, instead of two buttons on Campaigns. Owned paths: `components/gros/connection-marks.tsx`, `features/connections/status*`, `features/klaviyo-mirror/auto-sync.tsx`, `app/api/v1/connections`. No migration.
 - UI-BRAND-7 · Claude Code · Review. Brand is one page: every part on it, the links at the top scroll, nothing opens a separate page; What GROS needs is a part of it and a card on Home. Owned paths: `features/brand-profile`, `features/needs/screen.tsx`, `app/(gros)/brand`, `app/(gros)/home/page.tsx`.
 - UI-BRAND-6 · Claude Code · Review. Make the whole Brand page easy to read and edit: every fact, logo, color, font and footer choice can be changed where it is shown; What GROS needs lists each need once. Owned paths: `features/brand-look`, `features/brand-profile`, `features/needs/screen.tsx`, `features/brand-footer`, `app/(gros)/brand`, `app/api/brand/logo`, `20261230120000`.
 - ONB-201 · Claude Code · Review. What GROS needs: one registry of 16 needs, a daily check and Check now, one notice when something stops. Owned paths: `features/needs`, internal needs route, `needs-check.yml`, `20261230103000`.
@@ -7627,3 +7628,14 @@ Owner request (21 Dec 2026): "make sure these are continuously flowing to GROS" 
 - Tests: `supabase/tests/journey_welcome.test.sql`; `save`, `sending`, `step`, `built` and `start-lists` tests in `features/journey`; `lib/providers/klaviyo/journey-flow.test.ts`; browser test in `tests/e2e/journey.spec.ts`.
 - Known issues: a list trigger with "only once" follows Klaviyo's own schema and has not been tried on a real account. A store with GROS's popup code email already counts as having a Welcome flow, because both start from the same list, so Build is not offered there. Turning on that popup email does not check for other flows on its list, so an owner who turns on both sends both (follow-up). A store's own welcome flow that starts from a "Subscribed to List" event is not seen by the check on the list.
 - Next consumer: the flows that start with an order (Thank you, Reorder, Win back).
+
+### 2026-12-28 — NAV-STATUS-001 — Klaviyo and Claude status in the top bar
+
+- Status: review
+- Branch/worktree: `claude/project-thread-6necer`
+- Delivered: two small logos with a dot in the top bar of every member page. Green is active; orange with a faded logo is not; grey is not known. Hover says it in words. A click on Klaviyo syncs campaigns while it is connected, otherwise it opens Connections; Claude opens its settings page. The two buttons left the Campaigns toolbar.
+- Changed contracts: new `GET /api/v1/connections` (the signed-in member's own workspace; Claude only for an owner, about their own sign-in). Claude counts as active when it checked for jobs in the last 24 hours. Klaviyo counts as active when its key works and the last campaign pull did not fail. `KlaviyoSyncPill` became `KlaviyoAutoSync`, which draws nothing and still syncs when Campaigns opens. `campaignClaudeActivity` was removed. New color token `--active`.
+- Migrations: none.
+- Tests: `components/gros/connection-marks.test.tsx`, `features/connections/status.test.ts`, `features/klaviyo-mirror/auto-sync.test.tsx`.
+- Known issues: the status comes from saved records, so a key that Klaviyo ended a moment ago shows after the next sync (hourly, or when Campaigns opens).
+- Next consumer: none.
