@@ -119,7 +119,7 @@ const count = (n: number, one: string, many = `${one}s`) =>
 /** Each source in the owner's words. */
 const sourceNames: Record<string, string> = {
   site: 'website',
-  catalog: 'Klaviyo catalog',
+  catalog: 'product catalog',
   klaviyo_history: 'past emails',
   ads: 'ads',
   reviews: 'reviews',
@@ -189,7 +189,7 @@ function look(input: CoverageInput, { name }: Words): CoverageItem[] {
       ? `${count(photos.site.product, 'product photo')} and ${count(photos.site.lifestyle, 'lifestyle photo')} from your website`
       : '',
     photos.catalog
-      ? `${count(photos.catalog, 'product picture')} from your Klaviyo catalog`
+      ? `${count(photos.catalog, 'product picture')} from your product catalog`
       : ''
   ].filter(Boolean)
   const tokenSource =
@@ -265,7 +265,7 @@ function products(input: CoverageInput, { name }: Words): CoverageItem[] {
       'Products',
       p.live && p.count ? 'found' : sample ? 'partial' : 'missing',
       p.live && p.count
-        ? `${count(p.count, 'product')} from your Klaviyo catalog`
+        ? `${count(p.count, 'product')} from your product catalog`
         : sample
           ? `Only ${count(p.count, 'sample product')}: connect Klaviyo for your real catalog`
           : 'No products yet',

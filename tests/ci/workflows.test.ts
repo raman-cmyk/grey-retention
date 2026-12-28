@@ -484,6 +484,19 @@ describe('CI workflows', () => {
     expect(text.match(/secrets\.CRON_SECRET/g)).toHaveLength(1)
   })
 
+  it('keeps the Shopify check opt-in, HTTPS-only, hourly and one request a run (SHOPIFY-ACCESS)', () => {
+    const text = read('shopify-check.yml')
+    expect(text).toContain("if: vars.SCHEDULED_JOBS_ENABLED == 'true'")
+    expect(text).toContain("--proto '=https'")
+    expect(text).toMatch(/\npermissions: \{\}\n/)
+    const crons = [...text.matchAll(/- cron: '([^']+)'/g)].map((m) => m[1]!)
+    expect(crons).toEqual(['47 * * * *'])
+    expect(text).not.toContain('actions/checkout')
+    expect(text).not.toContain('pnpm install')
+    expect(text).toContain("call '/api/internal/shopify/check' run.json ")
+    expect(text.match(/secrets\.CRON_SECRET/g)).toHaveLength(1)
+  })
+
   it('keeps the email angles workflow opt-in, HTTPS-only, hourly and one request a run (ANGLE-001)', () => {
     const text = read('email-angles.yml')
     expect(text).toContain("if: vars.SCHEDULED_JOBS_ENABLED == 'true'")
@@ -518,6 +531,7 @@ describe('CI workflows', () => {
       ['inbox-screenshots.yml', 30],
       ['klaviyo-results.yml', 10],
       ['klaviyo-campaigns.yml', 6],
+      ['shopify-check.yml', 6],
       ['email-angles.yml', 6],
       ['studio-renders.yml', 18],
       ['design-copies.yml', 30]

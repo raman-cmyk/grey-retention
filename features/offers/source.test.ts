@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from 'vitest'
-import { SupabaseOfferSource } from './source'
+import { SupabaseOfferSource, usableNow } from './source'
 
 const tenant = '00000000-0000-4000-8000-000000000101'
 const code = (over: Record<string, unknown>) => ({
@@ -126,6 +126,113 @@ describe('SupabaseOfferSource', () => {
         { code: 'LATER', percent: 15, expiresAt: '2026-12-20T00:00:00.000Z' }
       ]
     })
+  })
+
+  it('believes the connected store about a code, and says what is wrong (SHOPIFY-ACCESS)', async () => {
+    const day = 86_400_000
+    const at = (days: number) => new Date(Date.now() + days * day).toISOString()
+    const { db } = fakeDb(
+      [{ max_discount_percent: 50, revision: 1 }],
+      [
+        code({ code: 'GOOD', store_state: 'active', store_percent: '15.00' }),
+        code({ code: 'APP', store_state: 'active' }),
+        code({ code: 'MISSING', store_state: 'missing' }),
+        code({ code: 'USEDUP', store_state: 'ended' }),
+        code({ code: 'SHIPS', store_state: 'other' }),
+        code({ code: 'OTHER', store_state: 'active', store_percent: 10 }),
+        code({
+          code: 'LATER',
+          store_state: 'scheduled',
+          store_percent: 15,
+          store_starts_at: at(3)
+        }),
+        code({
+          code: 'SOONER',
+          expires_at: at(20),
+          store_state: 'active',
+          store_percent: 15,
+          store_ends_at: at(5)
+        })
+      ]
+    )
+    const source = new SupabaseOfferSource(db)
+    const managed = Object.fromEntries(
+      (await source.managed(tenant))!.codes.map((c) => [c.code, c])
+    )
+    expect(managed.GOOD).not.toHaveProperty('problem')
+    expect(managed.MISSING!.problem).toBe('missing')
+    expect(managed.USEDUP!.problem).toBe('ended')
+    expect(managed.SHIPS!.problem).toBe('other')
+    expect(managed.OTHER).toMatchObject({
+      problem: 'percent',
+      storePercent: 10
+    })
+    // The earlier of the owner's end date and the store's.
+    expect(managed.SOONER!.expiresAt!.slice(0, 13)).toBe(at(5).slice(0, 13))
+    expect(
+      Object.values(managed)
+        .filter(usableNow)
+        .map((c) => c.code)
+        .sort()
+    ).toEqual(['APP', 'GOOD', 'SOONER'])
+    const when = async (days: number) =>
+      (await source.offers(tenant, at(days)))!.codes.map((c) => c.code).sort()
+    expect(await when(0)).toEqual(['APP', 'GOOD', 'SOONER'])
+    // An email planned for later may use a code that has started by then.
+    expect(await when(4)).toEqual(['APP', 'GOOD', 'LATER', 'SOONER'])
+    expect(await when(6)).toEqual(['APP', 'GOOD', 'LATER'])
+  })
+
+  it('stops counting an old no from the store, and says whose end date it is (SHOPIFY-ACCESS)', async () => {
+    const at = (hours: number) =>
+      new Date(Date.now() + hours * 3_600_000).toISOString()
+    const { db } = fakeDb(
+      [{ max_discount_percent: 50, revision: 1 }],
+      [
+        code({
+          code: 'FRESH',
+          store_state: 'missing',
+          store_checked_at: at(-47)
+        }),
+        code({
+          code: 'STALE',
+          store_state: 'missing',
+          store_checked_at: at(-49)
+        }),
+        code({
+          code: 'WASTEN',
+          store_state: 'active',
+          store_percent: 10,
+          store_checked_at: at(-49)
+        }),
+        // Its dates stay: a code that ended then has still ended.
+        code({
+          code: 'OVER',
+          store_state: 'active',
+          store_percent: 15,
+          store_ends_at: at(-1),
+          store_checked_at: at(-49)
+        }),
+        code({
+          code: 'STOREEND',
+          store_state: 'active',
+          store_percent: 15,
+          store_ends_at: at(100),
+          store_checked_at: at(-1)
+        }),
+        code({ code: 'OWNEND', expires_at: at(100) })
+      ]
+    )
+    const { codes } = (await new SupabaseOfferSource(db).offers(tenant, at(0)))!
+    const found = Object.fromEntries(codes.map((c) => [c.code, c]))
+    expect(Object.keys(found).sort()).toEqual([
+      'OWNEND',
+      'STALE',
+      'STOREEND',
+      'WASTEN'
+    ])
+    expect(found.STOREEND!.storeEnd).toBe(true)
+    expect(found.OWNEND).not.toHaveProperty('storeEnd')
   })
 
   it('caps the max discount at the margin floor, and says so (PLN-039)', async () => {

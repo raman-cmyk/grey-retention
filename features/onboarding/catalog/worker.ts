@@ -18,6 +18,9 @@ import {
   KlaviyoError,
   type KlaviyoClient
 } from '@/lib/providers/klaviyo/client'
+import { ShopifyError } from '@/lib/providers/shopify/errors'
+import type { ShopifyStore } from '@/lib/providers/shopify/key-store'
+import { readProducts, type StoreProduct } from '@/lib/providers/shopify/reads'
 import { findingInput, type FindingInput } from '../findings'
 import { analyseCatalog, analystInput, type CatalogAnalysis } from './analyst'
 import {
@@ -25,6 +28,7 @@ import {
   finishCatalog,
   fromCatalogItems,
   fromEvents,
+  fromStoreProducts,
   orderCurrency,
   priceBand,
   salesFrom,
@@ -45,7 +49,7 @@ export const viewPagesFirst = 5
 
 export type CatalogRun = {
   state: 'ready' | 'empty'
-  source: 'api' | 'events' | null
+  source: 'api' | 'events' | 'shopify' | null
   products: number
   featurable: number
   findings: number
@@ -77,6 +81,13 @@ const languageName = (code: string) => {
  * asks the analyst for duplicates and what the brand sells; and stores it
  * all at once (`record_catalog_reading`, which also finishes the job).
  *
+ * With the brand's Shopify store connected (SHOPIFY-ACCESS), the products
+ * come from the store itself, with their stock; the orders still give the
+ * sales, so they are read before the views. A store that cannot be read
+ * leaves today's Klaviyo reading, but never replaces a catalog that came
+ * from it (`keepStore`), and a read with no time left for the orders never
+ * replaces the saved sales: the job is then tried again.
+ *
  * A page of Klaviyo is asked for only while there is time for it and the
  * analyst's call; a read cut short is stored as incomplete (nothing is
  * retired then). An empty catalog is stored as "no products" and logged
@@ -94,6 +105,17 @@ export async function readBrandCatalog(
     callMs: number
     klaviyoMs?: number
     now?: () => number
+    /** The brand's connected Shopify store, when there is one. */
+    store?: {
+      ask: ShopifyStore
+      currency: string
+      /** Which connection this is; one changed meanwhile saves nothing. */
+      revision: number
+      /** What to do with a failed read (a refused key tells the owner). */
+      failed: (error: ShopifyError) => Promise<'expired' | 'failed'>
+      /** The saved catalog came from the store. */
+      keepStore: boolean
+    } | null
   }
 ): Promise<CatalogRun> {
   const now = deps.now ?? Date.now
@@ -114,8 +136,31 @@ export async function readBrandCatalog(
   const since = new Date(started - salesWindowDays * day)
   const unread: PagedRead<never> = { records: [], complete: false, skipped: 0 }
 
-  let items: PagedRead<CatalogItem> = unread
-  if (more())
+  // The store first, in half the time: the orders are read after it.
+  const moreStore = () => now() + klaviyoMs <= started + catalogRunMs / 2
+  let store: { products: StoreProduct[]; complete: boolean } | null = null
+  if (deps.store)
+    try {
+      const found = await readProducts(deps.store.ask, moreStore)
+      // A store with nothing on its online store (a separate shop front, or
+      // not open yet) says nothing about where its products are sold.
+      if (found.products.some((p) => p.url)) store = found
+      // Cut short before one was seen, it says nothing yet.
+      else if (!found.complete && deps.store.keepStore)
+        throw new ShopifyError('unavailable')
+      logger.info('Catalog read: Shopify', {
+        products: found.products.length,
+        complete: found.complete,
+        used: store !== null
+      })
+    } catch (error) {
+      if (!(error instanceof ShopifyError)) throw error
+      if ((await deps.store.failed(error)) === 'failed' && deps.store.keepStore)
+        throw error
+    }
+
+  let items: PagedRead<CatalogItem> = store ? none : unread
+  if (!store && more())
     try {
       items = await readCatalogItems(deps.client, more)
     } catch (error) {
@@ -135,8 +180,13 @@ export async function readBrandCatalog(
       })
     }
   const fromApi = items.records.length > 0
-  const metrics = more()
-    ? await findStoreMetrics(deps.client, more)
+  // After the store, the orders matter more than the analysis: finding
+  // their metric and their first page may take its time.
+  const soon = store
+    ? (questions: number) => now() + questions * klaviyoMs <= deadline
+    : more
+  const metrics = soon(2)
+    ? await findStoreMetrics(deps.client, () => soon(2))
     : {
         placedOrder: null,
         viewedProduct: null,
@@ -144,27 +194,45 @@ export async function readBrandCatalog(
         refundedOrder: null,
         complete: false
       }
+  const readViews = async (): Promise<PagedRead<StoreEvent>> =>
+    fromApi
+      ? none
+      : metrics.viewedProduct && more()
+        ? await readEvents(
+            deps.client,
+            metrics.viewedProduct,
+            since,
+            more,
+            viewPagesFirst
+          )
+        : metrics.viewedProduct
+          ? unread
+          : none
   // Without the catalog, the views show the products: they are read first,
   // so a slow answer never leaves only the orders (which have no pages).
-  const views: PagedRead<StoreEvent> = fromApi
-    ? none
-    : metrics.viewedProduct && more()
+  const viewsFirst = store ? null : await readViews()
+  let pages = 0
+  const moreOrders = () => (pages++ ? more() : soon(1))
+  const orders: PagedRead<StoreEvent> =
+    metrics.placedOrder && (store ? soon(1) : more())
       ? await readEvents(
           deps.client,
-          metrics.viewedProduct,
+          metrics.placedOrder,
           since,
-          more,
-          viewPagesFirst
+          store ? moreOrders : more
         )
-      : metrics.viewedProduct
-        ? unread
-        : none
-  const orders: PagedRead<StoreEvent> =
-    metrics.placedOrder && more()
-      ? await readEvents(deps.client, metrics.placedOrder, since, more)
       : metrics.placedOrder
         ? unread
         : none
+  if (
+    store &&
+    !orders.records.length &&
+    !(metrics.placedOrder ? orders.complete : metrics.complete)
+  ) {
+    logger.warn('Catalog read: no time for the orders after Shopify')
+    throw new KlaviyoError('unavailable', { endpoint: '/api/events/' })
+  }
+  const views = viewsFirst ?? (await readViews())
   // ONB-ORD: cancelled and refunded orders sell nothing (a partial refund
   // only its units); a store without those metrics has none. They only
   // correct the sales: how much was read is its own flag, never whether
@@ -187,25 +255,34 @@ export async function readBrandCatalog(
     orders.complete
   )
   const skipped = items.skipped + orders.skipped + views.skipped
-  const read =
-    items.complete &&
-    metrics.complete &&
-    orders.complete &&
-    views.complete &&
-    skipped === 0
+  // Whether every product was seen: the store alone knows its own.
+  const read = store
+    ? store.complete
+    : items.complete &&
+      metrics.complete &&
+      orders.complete &&
+      views.complete &&
+      skipped === 0
 
   const orderMoney = orderCurrency(orders.records)
-  const currency = account.currency ?? orderMoney.currency
+  const known = (store ? deps.store?.currency : null) ?? account.currency
+  const currency = known ?? orderMoney.currency
   if (!currency) {
     logger.warn('Catalog read: no currency in the account or the orders')
     throw Object.assign(new Error('No store currency'), { code: 'no_currency' })
   }
-  const check = account.currency
-    ? currencyCheck(account.currency, orderMoney)
-    : 'unverified'
-  const raw = fromApi
-    ? fromCatalogItems(items.records, started)
-    : fromEvents(views.records, orders.records, started)
+  const check = known ? currencyCheck(known, orderMoney) : 'unverified'
+  const seen = fromApi ? [] : fromEvents(views.records, orders.records, started)
+  const raw = store
+    ? fromStoreProducts(store.products, seen, started)
+    : fromApi
+      ? fromCatalogItems(items.records, started)
+      : seen
+  // Cut short, the store may still sell what its events show.
+  if (store && !store.complete) {
+    const ids = new Set(raw.map((p) => p.externalId))
+    raw.push(...seen.filter((p) => !ids.has(p.externalId)))
+  }
   const listed = withSales(
     raw,
     salesFrom(orders.records, started, undone.byOrder)
@@ -250,10 +327,13 @@ export async function readBrandCatalog(
     })
   }
   const state = records.length ? 'ready' : 'empty'
-  const source = state === 'ready' ? (fromApi ? 'api' : 'events') : null
+  const source =
+    state !== 'ready' ? null : store ? 'shopify' : fromApi ? 'api' : 'events'
   const pass = (counted: boolean) =>
     !deps.live ? 'sample' : counted ? 'code' : 'model'
-  const ref = `klaviyo:${fromApi ? 'catalog' : 'events'}`
+  const ref = store
+    ? 'shopify:products'
+    : `klaviyo:${fromApi ? 'catalog' : 'events'}`
   const findings: (FindingInput & {
     pass: 'sample' | 'model' | 'code'
     model: string | null
@@ -270,7 +350,7 @@ export async function readBrandCatalog(
           : `Most products cost between ${priceWords(band.min, currency)} and ${priceWords(band.max, currency)}.`,
       value: { min: band.min, max: band.max, currency },
       evidence: { ref },
-      confidence: fromApi ? 0.9 : 0.75,
+      confidence: store ? 0.95 : fromApi ? 0.9 : 0.75,
       pass: pass(true),
       model: null
     })
@@ -334,6 +414,7 @@ export async function readBrandCatalog(
     currencyCheck: check,
     complete,
     window,
+    ...(source === 'shopify' ? { storeRevision: deps.store!.revision } : {}),
     ...(state === 'empty'
       ? { reason: 'no_products' }
       : check === 'mismatch'

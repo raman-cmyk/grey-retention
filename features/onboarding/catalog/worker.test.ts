@@ -12,6 +12,9 @@ import {
   recordedCatalogTransport,
   type CatalogStore
 } from '@/lib/providers/klaviyo/recorded-catalog'
+import { productsDocument } from '@/lib/providers/shopify/documents'
+import { ShopifyError } from '@/lib/providers/shopify/errors'
+import { SampleShopifyStore } from '@/lib/providers/shopify/sample-store'
 import type { CatalogRecord } from './clean'
 import { catalogRunMs, readBrandCatalog } from './worker'
 
@@ -71,6 +74,8 @@ const read = async (
     returns?: boolean
     /** Requests to these addresses never answer (a timeout). */
     hang?: RegExp
+    /** The brand's connected Shopify store. */
+    shopify?: Parameters<typeof readBrandCatalog>[2]['store']
   } = {}
 ) => {
   const transport = recordedCatalogTransport({
@@ -90,6 +95,7 @@ const read = async (
       maxWaits: 0
     }),
     live: options.live ?? false,
+    store: options.shopify,
     ask: options.ask === undefined ? sampleAsk : options.ask,
     callMs: 10_000,
     now: options.clock ?? (() => now)
@@ -569,6 +575,198 @@ describe('readBrandCatalog', () => {
         'locale'
       ])
     }
+  })
+
+  describe('with the brand’s Shopify store connected (SHOPIFY-ACCESS)', () => {
+    const failed = vi.fn(async (error: ShopifyError) =>
+      error.kind === 'rejected' ? ('expired' as const) : ('failed' as const)
+    )
+    const store = (
+      over: Partial<
+        NonNullable<Parameters<typeof readBrandCatalog>[2]['store']>
+      > = {}
+    ) => ({
+      ask: new SampleShopifyStore('cedar.example'),
+      currency: 'USD',
+      revision: 7,
+      failed,
+      keepStore: true,
+      ...over
+    })
+    const refusing = (kind: 'rejected' | 'unavailable') => ({
+      ask: async () => {
+        throw new ShopifyError(kind)
+      }
+    })
+
+    it('takes the products and what is left from the store, the sales from Klaviyo', async () => {
+      const { stored, transport } = await read({ shopify: store() })
+      expect(stored.summary).toMatchObject({
+        state: 'ready',
+        source: 'shopify',
+        currency: 'USD',
+        currencyCheck: 'matched',
+        complete: true,
+        // Saved only while this is still the connection.
+        storeRevision: 7
+      })
+      const byId = new Map(stored.products.map((p) => [p.externalId, p]))
+      expect([...byId.keys()].sort()).toEqual([
+        '7001',
+        '7002',
+        '7003',
+        '7004',
+        '7005'
+      ])
+      expect(byId.get('7001')).toMatchObject({
+        title: 'Field Overshirt',
+        priceMinor: 8900,
+        stock: 24,
+        bestsellerRank: 1
+      })
+      expect(byId.get('7003')!.stock).toBe(0)
+      // A pre-order and an uncounted product are not sold out.
+      expect(byId.get('7004')!.stock).toBeNull()
+      expect(byId.get('7005')!.stock).toBeNull()
+      expect(stored.findings[0]!.evidence).toEqual({ ref: 'shopify:products' })
+      // Klaviyo's own copy of the catalog is not read.
+      expect(transport.calls.some((c) => c.includes('catalog-items'))).toBe(
+        false
+      )
+      expect(transport.calls.some((c) => c.includes('events'))).toBe(true)
+      expect((await read()).stored.summary).not.toHaveProperty('storeRevision')
+    })
+
+    it('reads the orders before the views, even after a slow store', async () => {
+      // The store takes its whole half of the time.
+      let clock = now
+      const sample = new SampleShopifyStore('cedar.example')
+      const { stored, transport } = await read({
+        clock: () => clock,
+        shopify: store({
+          ask: {
+            ask: async (document, variables) => {
+              clock = now + catalogRunMs / 2
+              return sample.ask(document, variables)
+            }
+          }
+        })
+      })
+      expect(transport.calls.filter((c) => /\/events/.test(c))).toHaveLength(1)
+      const first = stored.products.find((p) => p.externalId === '7001')!
+      expect(first.bestsellerRank).toBe(1)
+      expect(first.units90d).toBeGreaterThan(0)
+    })
+
+    it('never replaces the saved sales with none because there was no time for the orders', async () => {
+      let clock = now
+      const sample = new SampleShopifyStore('cedar.example')
+      const late = store({
+        ask: {
+          ask: async (document, variables) => {
+            clock = now + catalogRunMs - 1_000
+            return sample.ask(document, variables)
+          }
+        }
+      })
+      await expect(
+        read({ clock: () => clock, shopify: late })
+      ).rejects.toMatchObject({ kind: 'unavailable' })
+    })
+
+    it('keeps what the events show when the store was not read whole', async () => {
+      const whole = new SampleShopifyStore('cedar.example')
+      const { stored } = await read({
+        shopify: store({
+          ask: {
+            ask: async (document, variables) => {
+              if (variables?.after) throw new ShopifyError('rate_limited')
+              const page = (await whole.ask(document, variables)) as {
+                products?: { nodes: unknown[] }
+              }
+              return page.products
+                ? {
+                    products: {
+                      nodes: page.products.nodes.slice(0, 1),
+                      pageInfo: { hasNextPage: true, endCursor: 'c1' }
+                    }
+                  }
+                : page
+            }
+          }
+        })
+      })
+      // Nothing is retired for a read cut short.
+      expect(stored.summary).toMatchObject({
+        source: 'shopify',
+        complete: false
+      })
+      expect(stored.products.length).toBeGreaterThan(1)
+      expect(stored.products.find((p) => p.externalId === '7001')!.stock).toBe(
+        24
+      )
+    })
+
+    it('never replaces the store’s products with less because Shopify is away', async () => {
+      await expect(
+        read({ shopify: store({ ask: refusing('unavailable') }) })
+      ).rejects.toMatchObject({ kind: 'unavailable' })
+      // Nothing came from the store before: Klaviyo is read as always.
+      expect(
+        (
+          await read({
+            shopify: store({ ask: refusing('unavailable'), keepStore: false })
+          })
+        ).stored.summary
+      ).toMatchObject({ source: 'events' })
+    })
+
+    it('waits too when it was cut short before one product on the online store', async () => {
+      const unlisted = {
+        ask: async (_: string, variables?: Record<string, unknown>) => {
+          if (variables?.after) throw new ShopifyError('rate_limited')
+          const page = (await new SampleShopifyStore().ask(
+            productsDocument
+          )) as { products: { nodes: object[] } }
+          return {
+            products: {
+              nodes: [{ ...page.products.nodes[0], onlineStoreUrl: null }],
+              pageInfo: { hasNextPage: true, endCursor: 'c1' }
+            }
+          }
+        }
+      }
+      await expect(
+        read({ shopify: store({ ask: unlisted }) })
+      ).rejects.toMatchObject({ kind: 'unavailable' })
+      expect(
+        (await read({ shopify: store({ ask: unlisted, keepStore: false }) }))
+          .stored.summary
+      ).toMatchObject({ source: 'events' })
+    })
+
+    it('goes back to Klaviyo when Shopify refuses the key', async () => {
+      const { stored } = await read({
+        shopify: store({ ask: refusing('rejected') })
+      })
+      expect(stored.summary).toMatchObject({ source: 'events' })
+      expect(failed).toHaveBeenLastCalledWith(
+        expect.objectContaining({ kind: 'rejected' })
+      )
+    })
+
+    it('reads Klaviyo when the store sells nothing online itself', async () => {
+      const { stored } = await read({
+        shopify: store({
+          ask: {
+            ask: async () => ({
+              products: { nodes: [], pageInfo: { hasNextPage: false } }
+            })
+          }
+        })
+      })
+      expect(stored.summary).toMatchObject({ source: 'events' })
+    })
   })
 
   it('fails the job when the catalog cannot be stored', async () => {

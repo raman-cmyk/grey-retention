@@ -22,8 +22,9 @@ import {
   type GroupChoice,
   type ShopperOfferKind
 } from './plan'
-import { SupabaseOfferSource } from './source'
+import { SupabaseOfferSource, usableNow } from './source'
 import { givenBy } from './who'
+import { storeProblem } from './words'
 
 /**
  * POP-OFFER-202: the owner's (or an admin's) offers, from setup's Offers
@@ -237,30 +238,38 @@ export async function saveOfferPlan(
   }).maxDiscountPercent!
   const allowed = (offerId: string) => {
     const code = managed.codes.find((c) => c.id === offerId)
-    if (code) return !code.ended && code.percent <= cap
+    if (code) return usableNow(code) && code.percent <= cap
     const offer = shopper.offers.find((o) => o.id === offerId)
     return !!offer && offerWithinLimit(offer, maxCost ?? null)
   }
-  if (id && !allowed(id))
-    return {
-      fields: {
-        visitor:
-          'That one is above your limit. Raise the limit or choose another.'
-      }
-    }
+  const notAllowed = (offerId: string) => {
+    const code = managed.codes.find((c) => c.id === offerId)
+    const store = code ? storeProblem(code) : null
+    return store
+      ? `That code cannot be used: ${store}. Choose another.`
+      : 'That one is above your limit. Raise the limit or choose another.'
+  }
+  if (id && !allowed(id)) return { fields: { visitor: notAllowed(id) } }
   const wrong = groups.find((g) => !allowed(g.id))
   if (wrong)
     return {
-      fields: {
-        [wrong.group]:
-          'That one is above your limit. Raise the limit or choose another.'
-      }
+      fields: { [wrong.group]: notAllowed(wrong.id) }
     }
   const stops = live.filter((p) => givenBy(p).some((o) => !allowed(o)))
-  if (stops.length && form.get('confirmed') !== 'yes')
+  if (stops.length && form.get('confirmed') !== 'yes') {
+    const [stop] = stops
+    const code = managed.codes.find(
+      (c) => givenBy(stop!).includes(c.id) && !allowed(c.id)
+    )
+    const store = code ? storeProblem(code) : null
     return {
-      confirm: `Your live popup “${stops[0]!.name}” gives an offer above this limit. GROS will turn it off.`
+      confirm: `Your live popup “${stop!.name}” gives ${
+        store
+          ? `a code that cannot be used: ${store}`
+          : 'an offer above this limit'
+      }. GROS will turn it off.`
     }
+  }
   const { error } = await session.rpc.rpc('save_offer_plan', {
     t,
     max_percent: percent,

@@ -26,6 +26,7 @@ export function sectionForAnchor(hash: string): SettingsSection | null {
     connections: 'connections',
     klaviyo: 'connections',
     'klaviyo-mcp': 'connections',
+    shopify: 'connections',
     'meta-ads': 'connections',
     team: 'team',
     activity: 'activity',

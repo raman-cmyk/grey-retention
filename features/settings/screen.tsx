@@ -34,6 +34,8 @@ import { TeamCard } from './team-card'
 import { saveBrandTimezone, switchToKlaviyoTimezone } from './timezone-actions'
 import { KlaviyoMcpCard } from './klaviyo-mcp-card'
 import { MetaAdsCard } from './meta-ads-card'
+import { ShopifyCard } from './shopify-card'
+import { storeProblem } from '@/features/offers/words'
 import { SettingsWorkspace, type SettingsPanel } from './workspace'
 import type { SettingsSection } from './sections'
 
@@ -104,6 +106,11 @@ export function SettingsScreen({
       content: (
         <div id="connections" className="space-y-8">
           <KlaviyoCard view={view} assistant={assistant} />
+          {view.shopify && view.shopify.mode !== 'off' ? (
+            <div className="border-t border-[var(--line)] pt-8">
+              <ShopifyCard view={view} notice={connection} />
+            </div>
+          ) : null}
           <div className="border-t border-[var(--line)] pt-8">
             <a className="underline" href="/settings/claude">
               Claude design connector
@@ -397,6 +404,14 @@ function CodeThumb() {
   )
 }
 
+/** SHOPIFY-ACCESS: why the store does not let agents use the code. */
+function storeWords(code: ManagedCode, timezone: string): string | null {
+  if (!code.problem && code.startsAt)
+    return `Starts ${formatBrandDate(code.startsAt, timezone)} in Shopify`
+  const problem = storeProblem(code)
+  return problem && `${problem}, not used`
+}
+
 function codeDetails(
   code: ManagedCode,
   offers: Pick<
@@ -409,18 +424,28 @@ function codeDetails(
   const max = offers.maxDiscountPercent
   // Pick #39: a code under the biggest discount can still break the floor.
   const cap = discountCap(offers)
+  const inStore = storeWords(code, timezone)
   return [
     `${code.percent}% off`,
-    date ? `${code.ended ? 'Ended' : 'Until'} ${date}` : 'No end date',
-    code.ended || max === null
+    // A code that is not used needs its reason seen first, on a phone too.
+    date
+      ? `${code.ended ? 'Ended' : 'Until'} ${date}`
+      : inStore === null
+        ? 'No end date'
+        : '',
+    code.ended
       ? ''
-      : code.percent > max
-        ? 'Above your biggest discount, not used'
-        : cap.limitedBy === 'margin_floor' &&
-            cap.maxDiscountPercent !== null &&
-            code.percent > cap.maxDiscountPercent
-          ? 'Below your margin floor, not used'
-          : ''
+      : inStore !== null
+        ? inStore
+        : max === null
+          ? ''
+          : code.percent > max
+            ? 'Above your biggest discount, not used'
+            : cap.limitedBy === 'margin_floor' &&
+                cap.maxDiscountPercent !== null &&
+                code.percent > cap.maxDiscountPercent
+              ? 'Below your margin floor, not used'
+              : ''
   ]
 }
 

@@ -40,6 +40,7 @@ campaigns, flows, audiences, metrics: read current Klaviyo summaries.
 forms and form_detail: read signup forms and the available definition for a known form ID. If the API does not expose design or performance, say what could and could not be audited.
 campaign_detail, flow_detail: inspect a known external ID returned by a tool, with id set. Never invent IDs.
 catalog: saved real product data, prices, links and bestsellers.
+shopify (only when workspace.shopify is "connected"; otherwise it does not exist and you never bring it up): the brand's own Shopify store, read live and read only. Set id to products with question set to words from a product title for its current stock, variants, price and status. Set id to codes with question null for the store's discount codes, or question set to one code to check that it works. Use it before promising stock or a code. Finding a code here does not approve it for emails.
 inspiration: available, authorized reference subjects and each followed brand's stored email breakdown (cadence, offers, angles, design, what repeats, take-away); no competitor revenue or conversion data is available.
 For a chosen reference, call inspiration again with id set to its real UUID to read its authorized section layout (families, order, heights, purpose and style). Read this before claiming to follow a specific design. If the layout is unavailable, explain the gap and offer another reference or brand guidelines. Do not invent the source layout or copy competitor wording/assets.
 When the owner asks to replicate, copy, rebuild or use a reference email design for this brand, use the dedicated reference replicator: return replica={source:library|attachment,id,title,brief,plannedDate} with tools=[], draft=null, proposal=null and campaignUi=null. id must be a real authorized inspiration UUID or an attached image/HTML file ID from this conversation. Include the owner's goal, selected real product and agreed offer in brief; plannedDate is an agreed YYYY-MM-DD or null. The server reads the actual original markup and visuals, applies the saved brand DNA, checks the output and saves the preview. Do not author a guessed reference-based HTML design yourself. A screenshot attachment can go straight to replica without the inspiration tool. The reference reader rechecks access itself, so a reference without editorial tags can still be replicated. Ask for a missing reference or necessary product/offer choice when it cannot be inferred. Never claim pixel-perfect fidelity or completed visual QA; the result is a draft for review.
@@ -102,7 +103,7 @@ type AgentInput = {
 }
 export const grosAgent: AgentDefinition<AgentInput, ChatDecision> = {
   name: 'gros-assistant',
-  version: '2026-12-21.1',
+  version: '2026-12-27.1',
   purpose: 'copy',
   instructions: grosInstructions,
   instructionContext: `campaignContext contains the dates and choices passed by the open campaign workflow. Use it as a starting point, together with the saved work and conversation. An explicit correction in the latest user message takes precedence. Carry forward the parts the user did not ask to change. Don't ask for details already supplied by the form, history, or saved work, or repeat setup instructions back to the user.

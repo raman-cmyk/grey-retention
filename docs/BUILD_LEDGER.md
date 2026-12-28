@@ -313,6 +313,12 @@ BRAND-OFFERS-001 release verification: CI, Database and Browser passed on `31b6f
 | FLOW-103 | Claude Code | review | Save in Klaviyo as a draft (plan step 3): one typed client method with a fixed body, a claim so one click makes the flow once, lookup by exact name after a lost answer, the reader's own product from the store's cart event, and plain words for write lock, permission, busy and refused. Behind `JOURNEY_SAVE=on` and the Klaviyo write lock; not yet run against a real account. |
 | FLOW-104 | Claude Code | review | Turn on, Turn off and the Smart Sending setting (plan step 4): one typed client method that sets one flow live or draft, refused while another flow on the same event is on, said only once Klaviyo confirms it; the owner's Smart Sending switch in Settings. Behind `JOURNEY_TURN_ON=on` and the Klaviyo write lock; not yet run against a real account.                            |
 
+## Shopify access
+
+| Task           | Owner       | Status | Scope                                                                                                                                                           |
+| -------------- | ----------- | ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| SHOPIFY-ACCESS | Claude Code | review | GROS reads a connected Shopify store, never changes it. Two ways to connect: the store's own key, and signing in with Shopify (off until Shopify gives access). |
+
 ## Popup studio
 
 | Task               | Owner       | Status      | Scope                                                                                                                                                                   |
@@ -985,6 +991,8 @@ AUD-INSIGHTS-001 — review, Claude Code (owner request, 7 Dec 2026: Audiences o
 
 ## Global decisions
 
+- SHOPIFY-ACCESS (27 December 2026): D2 and VISION rule 1 change from "No Shopify" to "Shopify, read only" (owner: "build 1 and 2"). One connection a workspace (`shopify_connections`, its key in Vault, no table grants). `ShopifyStore.ask` in `lib/providers/shopify/` takes only the fixed reads of `documents.ts`; both transports refuse any other text. `SHOPIFY_MODE=live` is the owner's switch, `sample` works only locally, `SHOPIFY_SIGN_IN=on` adds the sign-in. Products from the store stay `products.source = 'klaviyo'` (the Shopify product id is also Klaviyo's). `catalog_status.source` may be `shopify`, then with `store_domain`; `record_catalog_reading` then needs `summary.storeRevision` and refuses a store that was disconnected or changed meanwhile (`PT409`). `discount_codes` gets `store_*` columns with what Shopify says. `codeStanding` and `usableNow` in `features/offers/source.ts` are the one rule for whether a code may be used; a no from Shopify stops counting two days after its last check. `sync_client_photo_gallery` is replaced, only to lock the tenant first.
+
 - FLOW-101: main navigation gains `flows` (Flows, `/journey`; `/flows/:id` already redirects to Results). `lib/providers/klaviyo/flow-definitions.ts` adds read-only `readFlowDefinition`, `readMetricNames` and `readLastEvent` (`flows:read`, `metrics:read`, `events:read`). No write, schema, AI or prompt change.
 - FLOW-102: `journey_flows` and `journey_flow_messages` hold a flow GROS builds; each email is a parked client design (`reference_campaigns` row with `checkpoint.journeyFlow`, plus a `client_design_jobs` row of type `sequence_step`). Such a row never enters `pushing`, `scheduling`, `scheduled` or `pulling_back`, keeps its `journeyFlow` marker, and is left out of the Campaigns list and of Claude's previous designs. `client_design_jobs.status` gains `cancelled` (a deleted flow). `CampaignDirection.source` gains `journey_flow`; `get_design_playbook` accepts `sequence_step`; `get_job` returns `flow_step`; `push_to_klaviyo` sends a flow email's review to `/journey`. A flow email marks the reader's product with `data-gros-cart` (`image`, `name`, `price`, `link`). `accept_client_design`, `queue_reference_campaign` and `remove_campaign_list_item` refuse a flow email with `PT409`, and `ownReferenceCampaign` does not return one. A flow email may state the store's verified shipping terms although its offer is `none`. `JOURNEY_BUILD=on` shows Build; off by default. Any active member of the store can read a flow's emails through `journey_flows_built`; only the owner builds or deletes.
 - FLOW-103: `KlaviyoClient.createJourneyFlow` (`lib/providers/klaviyo/journey-flow.ts`) is the only way a journey flow is made in Klaviyo; `/api/flows` is not added to the general write list. `journey_flow_saves` holds the save of one built flow (claim token, what was made so far, the Klaviyo flow id); only the server reads it, and `journey_flows_built` now also returns `save` (`state`, `flow`, `note`, `held`). `cancel_journey_flow` refuses with `PT409` while the save holds the flow (saved, being saved now, or Klaviyo was asked for it and has not clearly refused). `readEvents` takes an optional `pageSize`; `features/klaviyo-push/html.ts` gains `withBackgrounds` and `hasUnquotedSrc`. New server switch `JOURNEY_SAVE` (off by default). `features/journey/cart-block.ts` gains `tagCartBlock` (Klaviyo event tags at the marked parts only) and `strangeTags`.
@@ -1601,6 +1609,8 @@ Merged: `090136` (INS-BRK-001, `20260914090136_competitor_breakdowns.sql`, #728)
 
 Merged: `090142` (META-ADS-001, `20260914090142_meta_ad_account.sql`), renamed at merge from `090141` to follow POP-002's `090141` (D24).
 Merged: `090140` (BRAND-FRESH-001, `20260914090140_brand_refresh.sql`, #738), renamed at merge from `090137` to follow #719's `090139` (D24).
+
+Open: `20261229130000_shopify_connection.sql` (SHOPIFY-ACCESS, after main's newest `20261229110000`); rename at merge to the next number after main's newest if main moves past it (D24).
 
 Open: `20261215100000_popup_go_live.sql` (POP-AUTO-101, after main's newest `20261215030000`); rename at merge to the next number after main's newest if main moves past it (D24).
 
@@ -7367,6 +7377,20 @@ Owner request (21 Dec 2026): "make sure these are continuously flowing to GROS" 
 - Verification run: format, lint, typecheck, unit tests and build; the migration on a local Postgres 16 stub schema; the pop-up in a browser with sample data. pgTAP and browser journeys need hosted CI.
 - Known issues: no Claude draft has been pushed to a real Klaviyo account yet. 13 Figma test files fail in this cloud container because optional packages are missing; the same 13 fail on a clean `main` here.
 - Next consumer: none.
+
+### 2026-12-27 — SHOPIFY-ACCESS — GROS reads the store's own Shopify
+
+- Status: review
+- Branch/worktree: `claude/charming-wright-xpldrd`
+- Owner decision: "build 1 and 2", of four ways to connect Shopify. Read only: GROS never changes the store, and Klaviyo stays the only sender.
+- Settings, Connections has a Shopify card. Way 2: the owner makes an app in their own Shopify Dev Dashboard with `read_products` and `read_discounts` and pastes its client ID and secret. Way 1: "Sign in with Shopify" through Shopify's MCP server, built to the MCP standard and switched off.
+- What GROS does with it: the catalog job reads products, prices and stock from the store (sales still come from Klaviyo's orders); an hourly job checks stock, prices and each saved code; a code Shopify does not know, that ended, or that gives another percent is not used in emails, popups or plans, and the page says why; the GROS chat can look up a product or a code in the store.
+- Safe when Shopify is away: a catalog that came from the store is kept and the read is tried again. A refused key stops the reads, tells the owner once and goes back to Klaviyo.
+- Changed contracts: see Global decisions. `Offers.codes[].storeEnd`, `ManagedCode.problem`, `startsAt` and `storePercent` are new and optional. The chat's `workspace` tool says `shopify: "connected"` when there is a store. A paused popup is not turned on again when its offer can no longer be used.
+- Migrations: `20261229130000_shopify_connection.sql` (+ `supabase/tests/shopify_connection.test.sql`, 124 assertions).
+- Verification run: format, lint, typecheck and build; a clean local database reset, then the whole pgTAP suite (6,485 assertions); the whole unit suite; every browser journey on desktop and phone (202 passed, 44 skipped by their own rules; run before the last merge of `main`, then the settings, setup, store, brand, popup and chat journeys again after it), with `tests/e2e/shopify.spec.ts` connecting, checking and disconnecting the sample store. Not passing, and failing the same way on an unchanged copy of `main` in the same container: 13 Figma test files (their packages are not installed there) and one inbox picture journey (INB-002b, a redirect asked for twice).
+- Known issues: **no real Shopify store was read.** Everything ran on a made-up sample store; the questions were checked against Shopify's published schema only. The sign-in was never tried with Shopify, which has not published its details. Shopify's page (read 27 December 2026) says a direct connection to `mcp.shopify.com` covers only new stores today; managing an existing store needs the partner access that is asked for in the form. A code limited to some products, some customers or a minimum order counts as usable (only the chat shows Shopify's words for it). Offers that are not a percent are not checked in Shopify. A sign-in refused before its time is not renewed; the owner signs in again. After disconnecting, a made email that names an end date only Shopify gave must be made again. `database.types.ts` is not regenerated: `features/shopify/rpc.ts` holds the new types.
+- Next consumer: the owner names one real store for the first test, sets `SHOPIFY_MODE=live`, and asks Shopify for early access to the sign-in, for existing stores and read only.
 
 ### 2026-12-28 — ANGLE-001 — Pull angles from past emails and ads
 
