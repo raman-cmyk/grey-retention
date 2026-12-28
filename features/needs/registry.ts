@@ -21,7 +21,6 @@ export const needKeys = [
   'voice',
   'customers',
   'angles',
-  'claims',
   'rivals',
   'store_line',
   'stock',
@@ -154,15 +153,6 @@ export const needDefinitions: Record<NeedKey, NeedDefinition> = {
     stops: [],
     fix: { href: '/brand/angles' as Route, label: 'Find some' }
   },
-  claims: {
-    group: 'understanding',
-    label: 'Claims you can prove',
-    without: 'GROS leaves them out',
-    powers: all,
-    stops: [],
-    fix: { href: '/brand/about#claims' as Route, label: 'Add proof' },
-    ownerOnly: true
-  },
   rivals: {
     group: 'understanding',
     label: 'Rivals',
@@ -237,7 +227,6 @@ export type NeedFacts = {
   customers: { ready: boolean; source: string | null; reading: boolean } | null
   /** `available` false: the database has no angle list yet. */
   angles: { available: boolean; approved: number; waiting: number } | null
-  claims: { proven: number } | null
   rivals: { following: number } | null
   storeLine: {
     installed: boolean
@@ -359,12 +348,6 @@ const verdicts: {
     return angles.waiting > 0
       ? needsYou(`${angles.waiting} to look at`, 'Look')
       : standIn('None found yet')
-  },
-  claims: ({ claims }) => {
-    if (!claims) return null
-    return claims.proven > 0
-      ? ready('Approved by you, with proof')
-      : standIn('None with proof yet')
   },
   rivals: ({ rivals }) => {
     if (!rivals) return null

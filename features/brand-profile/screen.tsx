@@ -121,7 +121,6 @@ export function BrandScreen({
   needsRole = 'staff',
   editSection = null,
   extraLook,
-  extraVoice,
   assistant = defaultAssistant
 }: {
   view: BrandPageView
@@ -140,8 +139,6 @@ export function BrandScreen({
   editSection?: SectionKey | null
   /** The email footer and the social profiles (Look). */
   extraLook?: ReactNode
-  /** The claims he can prove (About the brand). */
-  extraVoice?: ReactNode
   assistant?: string
 }) {
   if (view.state === 'error')
@@ -163,9 +160,7 @@ export function BrandScreen({
       canRedo={view.canRedo}
       startEditing={editSection}
       only={only}
-    >
-      {only === 'identity' ? extraVoice : null}
-    </ProfileSections>
+    />
   )
   const line =
     view.views

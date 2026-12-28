@@ -74,13 +74,12 @@ const badAnswer = new Set([
 const batchFor = (tries: number) =>
   tries >= 2 ? 1 : tries === 1 ? 5 : emailsPerRead
 
+/** So many emails show what a store repeats; a smaller batch gets others. */
+const enoughToCompare = 8
+
 /** Sent emails without a tag yet: the never failed first, then the newest. */
 async function unread(db: Db, tenantId: string, limit: number) {
-  const { data, error } = await angleDb(db)
-    .from('klaviyo_campaigns')
-    .select('message_id,campaign_name,name,subject,preview,channel,angle_tries')
-    .eq('tenant_id', tenantId)
-    .eq('status', 'sent')
+  const { data, error } = await sentEmails(db, tenantId)
     .is('angle_read_at', null)
     .or('channel.is.null,channel.eq.email')
     .order('angle_tries')
@@ -88,17 +87,38 @@ async function unread(db: Db, tenantId: string, limit: number) {
     .order('message_id')
     .limit(limit)
   if (error) throw error
-  return data as Pick<
-    SentRow,
-    | 'message_id'
-    | 'campaign_name'
-    | 'name'
-    | 'subject'
-    | 'preview'
-    | 'channel'
-    | 'angle_tries'
-  >[]
+  return data as EmailRow[]
 }
+
+/** The newest emails already read, to compare a small batch with. */
+async function readBefore(db: Db, tenantId: string, limit: number) {
+  if (limit <= 0) return []
+  const { data, error } = await sentEmails(db, tenantId)
+    .not('angle_read_at', 'is', null)
+    .or('channel.is.null,channel.eq.email')
+    .order('send_at', { ascending: false, nullsFirst: false })
+    .order('message_id')
+    .limit(limit)
+  if (error) throw error
+  return data as EmailRow[]
+}
+
+type EmailRow = Pick<
+  SentRow,
+  | 'message_id'
+  | 'campaign_name'
+  | 'name'
+  | 'subject'
+  | 'preview'
+  | 'channel'
+  | 'angle_tries'
+>
+const sentEmails = (db: Db, tenantId: string) =>
+  angleDb(db)
+    .from('klaviyo_campaigns')
+    .select('message_id,campaign_name,name,subject,preview,channel,angle_tries')
+    .eq('tenant_id', tenantId)
+    .eq('status', 'sent')
 
 /**
  * The angles a newly found one may turn out to be: what the owner decided
@@ -148,16 +168,18 @@ async function klaviyoAnswers(client: KlaviyoClient) {
  * The words of each email from Klaviyo (GET only); only its lines when it
  * has none, or when Klaviyo failed on it for the third time. `broken`: the
  * emails Klaviyo failed on while it was up. While it is down none is to
- * blame: they are left out, or it throws when none could be read.
+ * blame: they are left out, or it throws when none could be read. `beside`:
+ * the words of `others`, as far as the time goes; a failure there is none.
  */
 async function withWords(
   client: KlaviyoClient,
-  rows: Awaited<ReturnType<typeof unread>>,
+  rows: readonly EmailRow[],
+  others: readonly EmailRow[],
   now: () => number,
   ms: number
-): Promise<{ emails: EmailToRead[]; broken: string[] }> {
+): Promise<{ emails: EmailToRead[]; broken: string[]; beside: string[] }> {
   const start = now()
-  type Row = (typeof rows)[number]
+  type Row = EmailRow
   const words = new Map<string, string>()
   const failed: Row[] = []
   // Two emails of one template: one read.
@@ -207,6 +229,15 @@ async function withWords(
     })
     if (read.every((found) => found === null)) break
   }
+  const beside: string[] = []
+  for (let i = 0; i < others.length && !failed.length; i += 4) {
+    if (now() >= start + ms) break
+    const read = await Promise.all(
+      others.slice(i, i + 4).map((row) => wordsOf(row).catch(() => null))
+    )
+    beside.push(...read.flatMap((found) => found || []))
+    if (read.every((found) => found === null)) break
+  }
   const broken: string[] = []
   if (failed.length) {
     if (await klaviyoAnswers(client))
@@ -231,7 +262,8 @@ async function withWords(
             }
           ]
     }),
-    broken
+    broken,
+    beside
   }
 }
 
@@ -319,9 +351,19 @@ export async function readTenantAngles(
         .filter((r) => r.angle_tries === tries)
         .slice(0, batchFor(tries))
       const known = await knownAngles(db, tenantId)
-      const { emails: batch, broken } = await withWords(
+      const others = await readBefore(
+        db,
+        tenantId,
+        enoughToCompare - rows.length
+      )
+      const {
+        emails: batch,
+        broken,
+        beside
+      } = await withWords(
         source.client,
         rows,
+        others,
         now,
         angleTiming.klaviyoMs
       )
@@ -333,7 +375,8 @@ export async function readTenantAngles(
         batch,
         ask,
         `email-angles:${tenantId}`,
-        deps.askFor(tenantId, true) ?? ask
+        deps.askFor(tenantId, true) ?? ask,
+        beside
       )
       if (!read.answered) {
         // Only a bad answer counts: an outage or a spent budget never does.
