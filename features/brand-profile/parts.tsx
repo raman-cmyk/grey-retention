@@ -3,7 +3,6 @@ import type { ReactNode } from 'react'
 import { Card } from '@/components/gros/card'
 import { NavigationLink } from '@/components/gros/navigation-link'
 import type { KnownImage } from './known'
-import { brandTabs } from './tabs'
 
 /** The Brand page's shared pieces: one grid, one card, one tab bar. */
 export const brandHref = '/brand' as const
@@ -142,29 +141,6 @@ export function Gallery({
         </li>
       ))}
     </ul>
-  )
-}
-
-/**
- * The one page's parts as links that scroll to them (UI-BRAND-7: never
- * another page, so the back button is never needed).
- */
-export function Tabs() {
-  return (
-    <nav
-      aria-label="Brand sections"
-      className="flex flex-wrap gap-x-[var(--space-8)] gap-y-[var(--space-2)] px-[var(--space-2)]"
-    >
-      {brandTabs.map((t) => (
-        <a
-          key={t.key}
-          href={`#${t.key}`}
-          className="type-body flex min-h-[var(--control-sm)] items-center text-[var(--stone)] hover:text-[var(--ink)]"
-        >
-          {t.label}
-        </a>
-      ))}
-    </nav>
   )
 }
 

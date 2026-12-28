@@ -9,7 +9,7 @@ import { cardFits, whoGetsWhat } from './who'
 import { moneyWords, offerCards } from './words'
 import styles from './offers.module.css'
 
-const editHref = '/brand?edit=1#offers' as Route
+const editHref = '/brand/offers?edit=1' as Route
 
 /**
  * POP-OFFER-202: Brand, Offers. What the owner confirmed: what new visitors
