@@ -4,6 +4,7 @@ import {
   Building2,
   Coins,
   CreditCard,
+  GalleryHorizontalEnd,
   Inbox,
   LayoutDashboard,
   LayoutGrid,
@@ -99,6 +100,12 @@ export const adminNavGroups = [
         label: 'Popups',
         href: '/admin/popups',
         icon: PanelTop
+      },
+      {
+        key: 'sequences',
+        label: 'Sequence cards',
+        href: '/admin/sequences',
+        icon: GalleryHorizontalEnd
       },
       {
         key: 'prompts',

@@ -10,11 +10,13 @@ import {
   creationMode,
   sequencePurpose
 } from '@/features/campaign-workspace/creation'
+import { sequenceShelfData } from '@/features/campaign-workspace/sequence-cards-read'
 import { askReadModel } from '@/features/gros/read-model'
 import { validMessageCursor } from '@/features/gros/params'
 import { campaignClaudeActivity } from '@/features/campaign-workspace/claude-activity'
 import '@/app/styles/campaigns.css'
 import '@/app/styles/campaigns-reference.css'
+import '@/app/styles/sequence-cards.css'
 
 export const metadata: Metadata = { title: 'Campaigns' }
 export const maxDuration = 300
@@ -32,23 +34,25 @@ export default async function CampaignPage({
   const reference = z.uuid().safeParse(params.reference)
   const setup = z.uuid().safeParse(params.setup)
   const day = z.iso.date().safeParse(params.day)
-  const [data, chat, claudeActivity, initialReference] = await Promise.all([
-    campaignPageData(context, params.month, canOpen),
-    canOpen
-      ? askReadModel(context, {
-          chat: params.chat,
-          before: validMessageCursor(params.before)
-        })
-      : null,
-    campaignClaudeActivity(context),
-    mode.data === 'single' &&
-    context.tenantRole === 'owner' &&
-    reference.success
-      ? campaignOpeningReference(context.tenantId, reference.data).catch(
-          () => null
-        )
-      : null
-  ])
+  const [data, chat, claudeActivity, initialReference, sequences] =
+    await Promise.all([
+      campaignPageData(context, params.month, canOpen),
+      canOpen
+        ? askReadModel(context, {
+            chat: params.chat,
+            before: validMessageCursor(params.before)
+          })
+        : null,
+      campaignClaudeActivity(context),
+      mode.data === 'single' &&
+      context.tenantRole === 'owner' &&
+      reference.success
+        ? campaignOpeningReference(context.tenantId, reference.data).catch(
+            () => null
+          )
+        : null,
+      sequenceShelfData(context)
+    ])
   const audienceKey = z.string().max(160).safeParse(params.audience)
   const audienceView =
     canOpen && audienceKey.success ? await audiencesReadModel(context) : null
@@ -64,6 +68,8 @@ export default async function CampaignPage({
   return (
     <CampaignScreen
       data={data}
+      sequences={sequences.shelf}
+      cardBrand={sequences.brand}
       chat={chat}
       initialView={params.view === 'list' ? 'list' : 'calendar'}
       initialDay={

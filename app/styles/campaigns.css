@@ -75,64 +75,12 @@
   background: var(--forest);
   color: var(--white);
 }
-.sequence-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px;
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-.sequence-grid button {
-  width: 100%;
-  height: 100%;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 20px;
-  border-radius: 18px;
-  background: var(--mist);
-  color: var(--ink);
-  text-align: left;
-  cursor: pointer;
-}
-.sequence-grid button:hover {
-  background: var(--lime-soft);
-}
-.sequence-grid button[aria-pressed='true'] {
-  background: var(--lime);
-  color: var(--forest);
-}
-.sequence-grid button:focus-visible,
 .sequence-tabs button:focus-visible,
 .sequence-steps button:focus-visible,
 .sequence-levels button:focus-visible,
 .sequence-design-rows button:focus-visible {
   outline: 2px solid var(--forest);
   outline-offset: 3px;
-}
-.sequence-card-title {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  font-size: 17px;
-  font-weight: 600;
-  color: var(--forest);
-}
-.sequence-card-title svg {
-  flex-shrink: 0;
-}
-.sequence-card-summary {
-  font-size: 15px;
-  line-height: 1.4;
-  color: var(--ink-soft);
-}
-.sequence-card-meta {
-  margin-top: auto;
-  font-size: 14px;
-  font-weight: 500;
-  color: var(--stone);
 }
 .sequence-empty {
   padding: 24px;
@@ -208,18 +156,6 @@
   display: flex;
   flex-direction: column;
   gap: 18px;
-}
-.sequence-main .sequence-grid {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-.sequence-main .sequence-grid button {
-  background: var(--white);
-}
-.sequence-main .sequence-grid button:hover {
-  background: var(--lime-soft);
-}
-.sequence-main .sequence-grid button[aria-pressed='true'] {
-  background: var(--lime);
 }
 .sequence-main .sequence-search {
   background: var(--white);
@@ -531,23 +467,12 @@
   font-weight: 600;
   color: var(--ink);
 }
-@media (max-width: 1100px) {
-  .sequence-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
 @media (max-width: 860px) {
-  .sequence-grid,
-  .sequence-main .sequence-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
   .sequence-summary {
     max-width: none;
   }
 }
 @media (max-width: 600px) {
-  .sequence-grid,
-  .sequence-main .sequence-grid,
   .sequence-levels {
     grid-template-columns: 1fr;
   }
