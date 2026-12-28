@@ -294,7 +294,7 @@ export function generateContent(
     missing.push({
       field: 'logo',
       label: 'Logo',
-      fix: { label: 'Add your logo', href: '/brand#look' }
+      fix: { label: 'Add your logo', href: '/brand/look' }
     })
   // POP-IMG-101: the right picture for this style: a checked clean photo,
   // else a safe fallback (a product's main image, a website lifestyle photo)

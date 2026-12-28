@@ -26,7 +26,6 @@ import {
 import type { BrandPageView } from './page-model'
 import {
   EditLink,
-  Gallery,
   LogoBox,
   needsHref,
   number,
@@ -216,23 +215,21 @@ const inBook: readonly FactGroupKey[] = [
 export function Overview({
   view,
   angles,
-  assistant
+  children
 }: {
   view: Ready
   angles: { approved: number; waiting: number } | null
-  assistant: string
+  /** The sample email, beside the brand at a glance. */
+  children?: ReactNode
 }) {
-  const { known, owner, book } = view
+  const { known, owner } = view
   const { winners } = splitProducts(known.products)
   const images = allImages(known)
-  const editable = owner && !working(view.rewrite)
   const facts = (key: 'positioning' | 'voice' | 'prohibitions') =>
     view.views
       .map((v) => v.facts?.[key])
       .find((v) => v)
       ?.trim() ?? ''
-  const groups = groupedFacts(known.facts).filter((g) => g.facts.length)
-  const also = book ? groups.filter((g) => !inBook.includes(g.key)) : groups
   const edit = (href: string, of: string) =>
     owner ? <EditLink href={href} of={of} /> : null
   return (
@@ -257,71 +254,133 @@ export function Overview({
         </div>
       </Card>
 
-      <div className="grid grid-cols-2 gap-[var(--space-5)] max-lg:grid-cols-1">
-        <Section title="Look" action={edit(brandTabHref('look'), 'Look')}>
-          {known.colors.length ? (
-            <Swatches colors={known.colors.slice(0, 6)} />
-          ) : (
-            <Quiet>No colors yet.</Quiet>
-          )}
-          <p className="type-body">
-            {known.fonts.length ? (
-              known.fonts
-                .slice(0, 3)
-                .map((f) => `${f.use}: ${f.family}`)
-                .join(', ')
-            ) : (
-              <span className="text-[var(--stone)]">No fonts found yet.</span>
-            )}
-          </p>
-        </Section>
-        <Section title="Voice" action={edit(editSectionHref('tone'), 'Voice')}>
-          <Rules label="Do" words={facts('voice')} />
-          <Rules label="Don’t" words={facts('prohibitions')} />
-        </Section>
-        <Section title="Shipping and returns" id="facts">
-          {book?.facts.length ? (
-            <ul className="flex flex-col gap-[var(--space-2)]">
-              {book.facts.map((f) => (
-                <li key={f.text} className="type-body break-words">
-                  {f.text}
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <Quiet>
-              Nothing sure yet, so {assistant} says nothing about it.
-            </Quiet>
-          )}
-          {book && editable ? (
-            <FactsForm
-              texts={book.factTexts}
-              version={book.version}
-              corner="Edit: Shipping and returns"
-            />
-          ) : null}
-        </Section>
-        <Section title="Offers" action={edit(brandTabHref('offers'), 'Offers')}>
-          <p className="type-body">
-            {known.maxDiscount === null
-              ? 'No discount limit yet.'
-              : known.maxDiscount === 0
-                ? 'No discounts.'
-                : `Never more than ${known.maxDiscount}% off.`}
-          </p>
-          <p className="type-body break-words">
-            {known.codes.length ? (
-              known.codes
-                .slice(0, 4)
-                .map((c) => `${c.code} · ${c.percent}% off`)
-                .join(', ')
-            ) : (
-              <span className="text-[var(--stone)]">No active codes.</span>
-            )}
-          </p>
+      <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] items-start gap-[var(--space-5)] max-xl:grid-cols-1">
+        {children}
+        <Section title="At a glance">
+          <ul className="flex flex-col">
+            <Glance label="Voice" href={brandTabHref('voice')}>
+              {firstLine(facts('voice')) || (
+                <span className="text-[var(--stone)]">Not written yet</span>
+              )}
+            </Glance>
+            <Glance label="Look" href={brandTabHref('look')}>
+              {known.colors.length ? (
+                <Swatches colors={known.colors.slice(0, 5)} />
+              ) : (
+                <span className="text-[var(--stone)]">No colors yet</span>
+              )}
+            </Glance>
+            <Glance label="Products" href={brandTabHref('products')}>
+              {known.products.length ? (
+                <>
+                  {winners.slice(0, 3).map((p) => (
+                    <span
+                      key={p.id}
+                      className="block size-[44px] shrink-0 overflow-hidden rounded-[var(--radius-sm)] bg-[var(--mist)]"
+                    >
+                      {p.image ? (
+                        <Picture image={{ url: p.image, alt: '' }} />
+                      ) : null}
+                    </span>
+                  ))}
+                  {number(known.products.length)}{' '}
+                  {known.products.length === 1 ? 'product' : 'products'}
+                </>
+              ) : (
+                <span className="text-[var(--stone)]">
+                  {known.catalog
+                    ? 'No products in Klaviyo yet'
+                    : 'They come from Klaviyo once it is connected'}
+                </span>
+              )}
+            </Glance>
+            <Glance label="Photos" href={brandTabHref('photos')}>
+              {images.length ? (
+                `${number(images.length)} ${images.length === 1 ? 'photo' : 'photos'}`
+              ) : (
+                <span className="text-[var(--stone)]">None found yet</span>
+              )}
+            </Glance>
+            <Glance label="Offers" href={brandTabHref('offers')}>
+              {known.maxDiscount === null ? (
+                <span className="text-[var(--stone)]">No limit set yet</span>
+              ) : known.maxDiscount === 0 ? (
+                'No discounts'
+              ) : (
+                `Never above ${known.maxDiscount}% off`
+              )}
+            </Glance>
+            {angles ? (
+              <Glance label="Angles" href={brandTabHref('angles')}>
+                {angles.approved || angles.waiting ? (
+                  [
+                    angles.approved ? `${angles.approved} in use` : '',
+                    angles.waiting ? `${angles.waiting} new to check` : ''
+                  ]
+                    .filter(Boolean)
+                    .join(', ')
+                ) : (
+                  <span className="text-[var(--stone)]">None found yet</span>
+                )}
+              </Glance>
+            ) : null}
+          </ul>
         </Section>
       </div>
 
+      <FreshnessCard
+        freshness={view.freshness}
+        owner={owner}
+        timezone={view.timezone}
+      />
+    </>
+  )
+}
+
+/** One line of the brand at a glance: what it is now, and the way in. */
+function Glance({
+  label,
+  href,
+  children
+}: {
+  label: string
+  href: string
+  children: ReactNode
+}) {
+  return (
+    <li className="grid min-h-[64px] grid-cols-[120px_minmax(0,1fr)_auto] items-center gap-[var(--space-4)] border-t border-[var(--line)] py-[var(--space-2)] first:border-t-0">
+      <span className="type-label text-[var(--stone)]">{label}</span>
+      <span className="type-body-strong flex min-w-0 flex-wrap items-center gap-[var(--space-2)] break-words">
+        {children}
+      </span>
+      <EditLink href={href} of={label} label="Open" />
+    </li>
+  )
+}
+
+const firstLine = (words: string) =>
+  words
+    .split('\n')
+    .map((l) => l.trim())
+    .find(Boolean) ?? ''
+
+/**
+ * About the brand (UI-BRAND-8): every line GROS knows, each one his to
+ * change, and where it came from.
+ */
+export function AboutFacts({
+  view,
+  assistant
+}: {
+  view: Ready
+  assistant: string
+}) {
+  const { known, owner, book } = view
+  const editable = owner && !working(view.rewrite)
+  const groups = groupedFacts(known.facts).filter((g) => g.facts.length)
+  const also = book ? groups.filter((g) => !inBook.includes(g.key)) : groups
+  return (
+    <>
       {view.rewrite ? <RewriteCard state={view.rewrite} owner={owner} /> : null}
       <Section
         title={`What ${assistant} knows`}
@@ -384,114 +443,27 @@ export function Overview({
           </details>
         ) : null}
       </Section>
-
-      {angles ? (
-        <Section
-          title="Angles"
-          action={
-            <EditLink
-              href="/brand/angles"
-              label={
-                owner && angles.waiting ? 'Approve your angles' : 'Open angles'
-              }
-            />
-          }
-        >
-          <p className="type-body">
-            {angles.approved
-              ? `${angles.approved} ${angles.approved === 1 ? 'angle' : 'angles'} approved: the reasons to buy ${assistant} may use.`
-              : angles.waiting
-                ? `${assistant} found ${angles.waiting} ${angles.waiting === 1 ? 'reason' : 'reasons'} to buy in your past emails and ads. It uses only the ones you approve.`
-                : `Angles are the reasons to buy. ${assistant} can learn them from your ads.`}
-          </p>
-        </Section>
-      ) : null}
-
-      <div className="grid grid-cols-2 gap-[var(--space-5)] max-lg:grid-cols-1">
-        <Section
-          title="Best sellers"
-          action={
-            <EditLink href={brandTabHref('products')} label="All products" />
-          }
-        >
-          {winners.length ? (
-            <ul className="flex flex-col gap-[var(--space-4)]">
-              {winners.slice(0, 5).map((p) => (
-                <li
-                  key={p.id}
-                  className="grid grid-cols-[48px_minmax(0,1fr)_auto] items-center gap-[var(--space-4)]"
-                >
-                  <span className="block size-12 overflow-hidden rounded-[var(--radius-sm)] bg-[var(--mist)]">
-                    {p.image ? (
-                      <Picture image={{ url: p.image, alt: '' }} />
-                    ) : null}
-                  </span>
-                  <span className="type-body-strong truncate">{p.title}</span>
-                  <span className="type-body text-[var(--stone)] tabular-nums">
-                    {number(p.sold90)} sold
-                  </span>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <Quiet>
-              {known.catalog
-                ? 'No product sold in the last 90 days.'
-                : 'They come from Klaviyo once it is connected.'}
-            </Quiet>
-          )}
-        </Section>
-        <Section
-          title="Images"
-          action={
-            <EditLink
-              href={brandTabHref('images')}
-              label={
-                images.length
-                  ? `All ${number(images.length)} images`
-                  : 'Open images'
-              }
-            />
-          }
-        >
-          {images.length ? (
-            <Gallery images={images.slice(0, 8)} columns={4} />
-          ) : (
-            <Quiet>No images found yet.</Quiet>
-          )}
-        </Section>
-      </div>
-
-      <FreshnessCard
-        freshness={view.freshness}
-        owner={owner}
-        timezone={view.timezone}
-      />
+      <Section title="Shipping and returns" id="facts">
+        {book?.facts.length ? (
+          <ul className="flex flex-col gap-[var(--space-2)]">
+            {book.facts.map((f) => (
+              <li key={f.text} className="type-body break-words">
+                {f.text}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <Quiet>Nothing sure yet, so {assistant} says nothing about it.</Quiet>
+        )}
+        {book && editable ? (
+          <FactsForm
+            texts={book.factTexts}
+            version={book.version}
+            corner="Edit: Shipping and returns"
+          />
+        ) : null}
+      </Section>
     </>
-  )
-}
-
-/** Rules line by line, as the owner wrote them. */
-function Rules({ label, words }: { label: string; words: string }) {
-  const lines = words
-    .split(/\r?\n/)
-    .map((l) => l.trim())
-    .filter(Boolean)
-  return (
-    <div className="flex flex-col gap-[var(--space-1)]">
-      <p className="type-label text-[var(--stone)]">{label}</p>
-      {lines.length ? (
-        <ul className="flex flex-col gap-[var(--space-1)]">
-          {lines.map((line, i) => (
-            <li key={i} className="type-body break-words">
-              {line}
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <Quiet>Not written yet.</Quiet>
-      )}
-    </div>
   )
 }
 

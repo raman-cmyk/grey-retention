@@ -23,7 +23,7 @@ test('UC-01/02 private ZIP intake, replay, classification and owner correction p
   await login(page)
   // UI-BRAND-4: the owner's own uploads open from Brand's Images part;
   // the old addresses open them too.
-  await page.goto('/brand#images')
+  await page.goto('/brand/photos')
   await page.getByRole('link', { name: 'Your own uploads' }).click()
   await expect(page).toHaveURL(/\/brand\/assets$/)
   await page.goto('/assets')
@@ -128,7 +128,7 @@ test('Brand Images opens Drive import and saves bulk uploads in the same gallery
   page
 }, info) => {
   await login(page)
-  await page.goto('/brand#images')
+  await page.goto('/brand/photos')
   await page.getByRole('button', { name: 'Add images', exact: true }).click()
   const modal = page.getByRole('dialog', { name: 'Add images', exact: true })
   await expect(modal.getByLabel('Google Drive folder link')).toBeVisible()
