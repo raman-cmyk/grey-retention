@@ -52,7 +52,8 @@ function client(tables: Tables, fail: string[] = [], code = '42501') {
       'like',
       'gt',
       'order',
-      'limit'
+      'limit',
+      'range'
     ])
       link[step] = (...args: unknown[]) => {
         call.steps.push([step, ...args])
@@ -684,6 +685,31 @@ describe('angles, offers, the store line and Claude', () => {
       })
     }
   )
+
+  describe.each(both)('angles that wait, read by %s', (_, read) => {
+    it('counts what the Angles page offers, not one whose emails are to be read again', async () => {
+      const { facts: f, calls } = await read({
+        brand_angles: [
+          { id: 'a1', state: 'suggested', ad_source: null },
+          { id: 'a2', state: 'suggested', ad_source: null },
+          { id: 'a3', state: 'suggested', ad_source: 'ads_library' }
+        ],
+        klaviyo_campaigns: [{ angle_id: 'a1' }, { angle_id: 'a1' }]
+      })
+      expect(f.angles).toEqual({ available: true, approved: 0, waiting: 2 })
+      expect(
+        calls.find((c) => c.table === 'klaviyo_campaigns')!.steps
+      ).toContainEqual(['not', 'angle_read_at', 'is', null])
+    })
+
+    it('says nothing waits while every email is to be read again', async () => {
+      const { facts: f } = await read({
+        brand_angles: [{ id: 'a1', state: 'suggested', ad_source: null }],
+        klaviyo_campaigns: []
+      })
+      expect(f.angles).toEqual({ available: true, approved: 0, waiting: 0 })
+    })
+  })
 
   it('tells no limit from a limit of 0', async () => {
     expect((await facts({ brand_offers: [] })).facts.offerLimit).toEqual({

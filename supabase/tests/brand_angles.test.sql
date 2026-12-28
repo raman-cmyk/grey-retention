@@ -1,5 +1,5 @@
 begin;
-select plan(68);
+select plan(71);
 
 -- ANGLE-001: the brand's angles. Owner ...01 and staff ...05 are in
 -- workspace 101; owner ...04 runs workspace 102.
@@ -85,6 +85,18 @@ select is(public.miss_email_angles('00000000-0000-4000-8000-000000000101',array[
 select ok((select angle_tries=2 and angle_read_at is null from public.klaviyo_campaigns where message_id='Miss1'),'it is still tried again');
 select is(public.miss_email_angles('00000000-0000-4000-8000-000000000101',array['Miss1']),1,'three times');
 select ok((select angle_tries=3 and angle_read_at is not null and angle_id is null from public.klaviyo_campaigns where message_id='Miss1'),'then it is read without an angle');
+
+-- ANGLE-005: an email to be read again does not end with its earlier tags.
+reset role;
+update public.klaviyo_campaigns set angle_read_at=null,angle_tries=1,angle_offer='Old offer',angle_holiday='Old day' where message_id='Bad3';
+set local role service_role;
+select public.miss_email_angles('00000000-0000-4000-8000-000000000101',array['Bad3']);
+select ok((select angle_tries=2 and angle_read_at is null and angle_id is not null and angle_offer='Old offer' from public.klaviyo_campaigns where message_id='Bad3'),
+  'its earlier tags stay while it is still tried');
+select public.miss_email_angles('00000000-0000-4000-8000-000000000101',array['Bad3']);
+select ok((select angle_tries=3 and angle_read_at is not null and angle_id is null and angle_offer is null and angle_holiday is null from public.klaviyo_campaigns where message_id='Bad3'),
+  'the third miss leaves none of them');
+select is((select count(*)::integer from public.brand_angles where words='One pan replaces five pots' and state='suggested'),1,'the angle itself is untouched');
 
 -- The mirror's pull keeps the tags.
 insert into public.klaviyo_campaigns(tenant_id,message_id,campaign_id,status,name,campaign_name,subject,channel,strategy,archived,ab_test,content_known,send_at,seen_at)

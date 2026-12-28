@@ -3,10 +3,8 @@ import type { Route } from 'next'
 import type { ComponentType, ReactNode } from 'react'
 import { ButtonLink } from '@/components/gros/button'
 import { Card } from '@/components/gros/card'
-import { AppPage } from '@/components/gros/nav'
 import { NavigationLink } from '@/components/gros/navigation-link'
 import { ErrorState } from '@/components/gros/states'
-import { Tabs } from '@/features/brand-profile/parts'
 import { editSectionHref } from '@/features/brand-profile/tabs'
 import { cn } from '@/lib/utils'
 import { CheckNow } from './check-now'
@@ -22,7 +20,7 @@ import {
 } from './registry'
 
 /**
- * What GROS needs (ONB-203, a part of Brand at /brand/needs). Every need of
+ * What GROS needs (ONB-203, a part of Brand at /brand#needs). Every need of
  * the one registry shows once: what is left for the owner on top, with its
  * one button and what GROS does until then; the rest quietly below.
  */
@@ -82,12 +80,16 @@ const places: Partial<Record<NeedKey, Route>> = {
     })
   ),
   website: editSectionHref('identity') as Route,
-  stock: '/brand?tab=products' as Route
+  stock: '/brand#products' as Route
 }
 
 type Role = 'owner' | 'admin' | 'staff'
 
-export function NeedsScreen({
+/**
+ * What GROS needs (ONB-203), a part of the one Brand page (UI-BRAND-7:
+ * never a page of its own).
+ */
+export function NeedsContent({
   needs,
   role
 }: {
@@ -96,23 +98,76 @@ export function NeedsScreen({
   /** A teammate only looks; an admin fixes what isn't the owner's alone. */
   role: Role
 }) {
+  if (needs === null || needs.every((n) => n.unread))
+    return (
+      <ErrorState
+        title="GROS could not look just now"
+        reason="Nothing was changed. Open this page again in a minute."
+        action={<ButtonLink href="/brand#needs" label="Try again" />}
+      />
+    )
   return (
-    <AppPage current="brand" title="What GROS needs">
-      <Tabs current="needs" />
-      {needs === null || needs.every((n) => n.unread) ? (
-        <ErrorState
-          title="GROS could not look just now"
-          reason="Nothing was changed. Open this page again in a minute."
-          action={<ButtonLink href="/brand/needs" label="Try again" />}
-        />
-      ) : (
-        <>
-          <Ready needs={needs} role={role} />
-          <Left needs={needs} role={role} />
-          <Rest needs={needs} role={role} />
-        </>
-      )}
-    </AppPage>
+    <>
+      <Ready needs={needs} role={role} />
+      <Left needs={needs} role={role} />
+      <Rest needs={needs} role={role} />
+    </>
+  )
+}
+
+/**
+ * The same needs on Home (UI-BRAND-7, the owner: "what GROS needs to be in
+ * home too"): the count, what waits for this person, and the way to all of
+ * it on Brand. Short on purpose: Home is for today.
+ */
+export function NeedsHomeCard({
+  needs,
+  role
+}: {
+  needs: readonly Need[] | null
+  role: Role
+}) {
+  if (needs === null || needs.every((n) => n.unread)) return null
+  const { ready, total, left } = needsSummary(needs)
+  const open = left.filter((n) => n.fix && mayFix(n, role))
+  // Nothing waits for this person: Home stays about today.
+  if (!open.length) return null
+  const shown = open.slice(0, 6)
+  const first = shown.findIndex((n) => n.state === 'needs_you')
+  return (
+    <Card label="What GROS needs">
+      <div className="flex items-baseline justify-between gap-[var(--space-6)]">
+        <h2 className="type-heading">What GROS needs</h2>
+        <NavigationLink
+          href={'/brand#needs' as Route}
+          className="type-body-strong text-[var(--forest)] underline"
+        >
+          {open.length > shown.length
+            ? `All ${open.length} · ${ready} of ${total} ready`
+            : `${ready} of ${total} ready`}
+        </NavigationLink>
+      </div>
+      <ul className="mt-[var(--space-6)] flex flex-col gap-[var(--space-5)]">
+        {shown.map((n, i) => (
+          <li
+            key={n.key}
+            className="flex flex-wrap items-center gap-x-[var(--space-4)] gap-y-[var(--space-3)]"
+          >
+            <Mark state={n.state} />
+            <Words need={n} until className="flex-[1_1_220px]" />
+            {n.fix ? (
+              <ButtonLink
+                href={n.fix.href}
+                label={n.fix.label}
+                spoken={`${n.fix.label}: ${n.label}`}
+                size="row"
+                kind={i === first ? 'main' : 'outline'}
+              />
+            ) : null}
+          </li>
+        ))}
+      </ul>
+    </Card>
   )
 }
 

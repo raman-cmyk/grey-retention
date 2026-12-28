@@ -208,7 +208,7 @@ function LearnFromAds({ prompt }: { prompt: string | null }) {
               Learn from my ads
             </a>
           ) : (
-            <ButtonLink href="/brand?tab=profile" label="Add your website" />
+            <ButtonLink href="/brand#voice" label="Add your website" />
           )}
         </div>
         {prompt ? (

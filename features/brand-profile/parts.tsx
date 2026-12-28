@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 import { Card } from '@/components/gros/card'
 import { NavigationLink } from '@/components/gros/navigation-link'
 import type { KnownImage } from './known'
-import { brandTabHref, brandTabs, type BrandTab } from './tabs'
+import { brandTabs } from './tabs'
 
 /** The Brand page's shared pieces: one grid, one card, one tab bar. */
 export const brandHref = '/brand' as const
@@ -12,7 +12,7 @@ export const brandBookHref = '/brand/book' as const
 export const brandVersionHref = '/brand#version' as const
 /** Brand assets: the owner's own uploads. */
 export const brandAssetsHref = '/brand/assets' as const
-export const needsHref = '/brand/needs' as const
+export const needsHref = '/brand#needs' as const
 
 /** A plain control on the GROS tokens (BRAND.md has no select or text box). */
 export const controlClass =
@@ -145,29 +145,24 @@ export function Gallery({
   )
 }
 
-/** The page's parts as links: the one shown is marked, in words too. */
-export function Tabs({ current }: { current: BrandTab | 'needs' }) {
+/**
+ * The one page's parts as links that scroll to them (UI-BRAND-7: never
+ * another page, so the back button is never needed).
+ */
+export function Tabs() {
   return (
     <nav
       aria-label="Brand sections"
       className="flex flex-wrap gap-x-[var(--space-8)] gap-y-[var(--space-2)] px-[var(--space-2)]"
     >
-      {[
-        ...brandTabs.map((t) => ({ ...t, href: brandTabHref(t.key) })),
-        { key: 'needs', label: 'What GROS needs', href: needsHref }
-      ].map((t) => (
-        <NavigationLink
+      {brandTabs.map((t) => (
+        <a
           key={t.key}
-          href={t.href as Route}
-          aria-current={t.key === current ? 'page' : undefined}
-          className={
-            t.key === current
-              ? 'type-body-strong flex min-h-[var(--control-sm)] items-center border-b-2 border-[var(--forest)] text-[var(--ink)]'
-              : 'type-body flex min-h-[var(--control-sm)] items-center border-b-2 border-transparent text-[var(--stone)] hover:text-[var(--ink)]'
-          }
+          href={`#${t.key}`}
+          className="type-body flex min-h-[var(--control-sm)] items-center text-[var(--stone)] hover:text-[var(--ink)]"
         >
           {t.label}
-        </NavigationLink>
+        </a>
       ))}
     </nav>
   )

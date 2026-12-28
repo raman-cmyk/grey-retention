@@ -7,6 +7,7 @@ import { ErrorState } from '@/components/gros/states'
 import { AddImages } from '@/features/assets/add-images'
 import { brandAction } from '@/features/brand/actions'
 import type { Need } from '@/features/needs/registry'
+import { NeedsContent } from '@/features/needs/screen'
 import { OffersPage } from '@/features/offers/offers-page'
 import offerStyles from '@/features/offers/offers.module.css'
 import type { OffersView } from '@/features/offers/page'
@@ -98,42 +99,50 @@ function ProductPhotoCaption({ image }: { image: KnownImage }) {
   )
 }
 
+/** One part of the one page: the anchor its link at the top scrolls to. */
+function Part({ at, children }: { at: BrandTab; children: ReactNode }) {
+  return (
+    <section
+      id={at}
+      className="flex scroll-mt-[var(--space-6)] flex-col gap-[var(--space-5)]"
+    >
+      {children}
+    </section>
+  )
+}
+
 export function BrandScreen({
   view,
-  tab = 'overview',
   offers = null,
   editing = false,
   angles = null,
   needs = null,
+  needsRole = 'staff',
   editSection = null,
-  extra,
+  extraLook,
+  extraVoice,
   assistant = defaultAssistant
 }: {
   view: BrandPageView
-  /** The part shown (`/brand?tab=…`). */
-  tab?: BrandTab
   /** What the owner confirmed shoppers get (the Offers part). */
   offers?: OffersView | null
-  /** The Offers part is open to change (`&edit=1`). */
+  /** The Offers part is open to change (`?edit=1`). */
   editing?: boolean
   /** ANGLE-001: angles approved and waiting; null when unknown. */
   angles?: { approved: number; waiting: number } | null
-  /** What GROS needs (Overview); null when it could not be read. */
+  /** What GROS needs; null when it could not be read. */
   needs?: readonly Need[] | null
-  /** A Voice card already open to edit (`&edit=tone`). */
+  needsRole?: 'owner' | 'admin' | 'staff'
+  /** A Voice card already open to edit (`?edit=tone`). */
   editSection?: SectionKey | null
-  /** The tab's own saved parts: footer and socials, or claims. */
-  extra?: ReactNode
+  /** The email footer and the social profiles (Look). */
+  extraLook?: ReactNode
+  /** The claims he can prove (Voice). */
+  extraVoice?: ReactNode
   assistant?: string
 }) {
   return (
-    <AppPage
-      current="brand"
-      title="Brand"
-      assistant={assistant}
-      // The offers cards are mist, on the canvas's white page.
-      {...(tab === 'offers' && offers ? { surface: 'white' as const } : {})}
-    >
+    <AppPage current="brand" title="Brand" assistant={assistant}>
       {view.state === 'error' ? (
         <ErrorState
           title="Brand did not open"
@@ -142,60 +151,58 @@ export function BrandScreen({
         />
       ) : (
         <>
-          <Tabs current={tab} />
+          <Tabs />
           <Unread parts={view.known.unread} />
-          <NeedsYou
-            view={view}
-            needs={needs}
-            assistant={assistant}
-            overview={tab === 'overview'}
-          />
-          {tab === 'overview' ? (
+          <NeedsYou view={view} needs={needs} assistant={assistant} overview />
+          <Part at="overview">
             <Overview view={view} angles={angles} assistant={assistant} />
-          ) : null}
-          {tab === 'products' ? (
-            <Products known={view.known} timezone={view.timezone} />
-          ) : null}
-          {tab === 'images' ? (
-            <Images known={view.known} assistant={assistant} />
-          ) : null}
-          {tab === 'look' ? (
+          </Part>
+          <Part at="voice">
+            <ProfileSections
+              views={view.views}
+              owner={view.owner}
+              products={view.products}
+              assistant={assistant}
+              canRedo={view.canRedo}
+              startEditing={editSection}
+            >
+              {extraVoice}
+            </ProfileSections>
+            <HistoryCard history={view.history} timezone={view.timezone} />
+          </Part>
+          <Part at="look">
             <Look known={view.known} owner={view.owner}>
-              {extra}
+              {extraLook}
             </Look>
-          ) : null}
-          {tab === 'profile' ? (
-            <>
-              <ProfileSections
-                views={view.views}
-                owner={view.owner}
-                products={view.products}
-                assistant={assistant}
-                canRedo={view.canRedo}
-                startEditing={editSection}
-              >
-                {extra}
-              </ProfileSections>
-              <HistoryCard history={view.history} timezone={view.timezone} />
-            </>
-          ) : null}
-          {tab === 'offers' && offers ? (
-            <>
-              <OffersPage
-                view={offers}
-                canEdit={view.owner}
-                editing={editing}
-              />
-              {editing && view.owner ? null : (
-                <details className={offerStyles.more}>
-                  <summary>Offers GROS found and planned</summary>
-                  <Offers view={view} assistant={assistant} />
-                </details>
-              )}
-            </>
-          ) : tab === 'offers' ? (
-            <Offers view={view} assistant={assistant} />
-          ) : null}
+          </Part>
+          <Part at="products">
+            <Products known={view.known} timezone={view.timezone} />
+          </Part>
+          <Part at="images">
+            <Images known={view.known} assistant={assistant} />
+          </Part>
+          <Part at="offers">
+            {offers ? (
+              <>
+                <OffersPage
+                  view={offers}
+                  canEdit={view.owner}
+                  editing={editing}
+                />
+                {editing && view.owner ? null : (
+                  <details className={offerStyles.more}>
+                    <summary>Offers GROS found and planned</summary>
+                    <Offers view={view} assistant={assistant} />
+                  </details>
+                )}
+              </>
+            ) : (
+              <Offers view={view} assistant={assistant} />
+            )}
+          </Part>
+          <Part at="needs">
+            <NeedsContent needs={needs ?? null} role={needsRole} />
+          </Part>
         </>
       )}
     </AppPage>
@@ -548,7 +555,7 @@ const offerKinds: Record<string, string> = {
 function Offers({ view }: { view: Ready; assistant: string }) {
   const { known, timezone } = view
   return (
-    <Section title="Offers" id="offers">
+    <Section title="Offers GROS found">
       <OfferInventory
         inventory={
           known.offerInventory ?? brandOfferInventory(known.facts, null)
@@ -566,7 +573,7 @@ function Offers({ view }: { view: Ready; assistant: string }) {
             )}
             {view.owner ? (
               <NavigationLink
-                href={'/brand?tab=offers&edit=1' as Route}
+                href={'/brand?edit=1#offers' as Route}
                 className={linkClass}
               >
                 Change

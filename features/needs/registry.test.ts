@@ -316,7 +316,7 @@ describe('evaluateNeeds', () => {
 
   it('opens the page that fixes it', () => {
     expect(need('claims', { claims: { proven: 0 } }).fix).toEqual({
-      href: '/brand?tab=profile#claims',
+      href: '/brand#claims',
       label: 'Add proof'
     })
     const line = (popupId: string | null, installed = false) =>
@@ -344,7 +344,7 @@ describe('evaluateNeeds', () => {
 
   it('every fix without a query is a page of this app', () => {
     const pages = needKeys.flatMap((key) => {
-      const href = needDefinitions[key].fix?.href
+      const href = needDefinitions[key].fix?.href.split('#')[0]
       return href && !href.includes('?') ? [href] : []
     })
     expect(pages.length).toBeGreaterThan(3)

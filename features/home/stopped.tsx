@@ -28,7 +28,7 @@ export function Stopped({
           </p>
           {view.more ? (
             <Link
-              href={'/brand/needs' as Route}
+              href={'/brand#needs' as Route}
               className="type-label inline-flex min-h-[var(--control-sm)] items-center self-start text-[var(--ink)] underline"
             >
               {view.more === 1
