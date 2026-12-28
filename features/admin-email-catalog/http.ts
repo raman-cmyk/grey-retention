@@ -22,6 +22,7 @@ import {
   trashCatalogItem,
   type CatalogDb
 } from './data'
+import { addUploadToPack } from '@/features/design-packs/data'
 import { figmaConfigured } from './figma'
 import { runCatalogQueue } from './worker'
 
@@ -90,6 +91,12 @@ export async function submitCatalog(request: Request) {
           { error: 'Use EML, HTML, TXT, PNG, JPG, WebP or PDF.' },
           400
         )
+      const pack = z
+        .uuid()
+        .optional()
+        .safeParse(form.get('pack') || undefined)
+      if (!pack.success)
+        return response({ error: 'Open the design pack again.' }, 400)
       const bytes = new Uint8Array(await file.arrayBuffer())
       const sha = createHash('sha256').update(bytes).digest('hex')
       const path = `originals/${sha}`
@@ -98,10 +105,11 @@ export async function submitCatalog(request: Request) {
         upsert: true
       })
       if (saved.error) throw saved.error
+      const sourceKey = `upload:${kind}:${sha}`
       const queued = await enqueueCatalog(db, auth.userId, [
         {
           kind: 'upload',
-          source_key: `upload:${kind}:${sha}`,
+          source_key: sourceKey,
           title: name,
           source_path: path,
           source_data: {
@@ -110,6 +118,10 @@ export async function submitCatalog(request: Request) {
           }
         }
       ])
+      if (pack.data) {
+        const added = await addUploadToPack(db, pack.data, sourceKey)
+        if (added.error) return response({ error: added.error }, 409)
+      }
       return response({ queued })
     }
     if (!type.startsWith('application/json'))
