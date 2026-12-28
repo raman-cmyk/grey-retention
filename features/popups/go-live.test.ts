@@ -74,6 +74,7 @@ import {
   makeWelcomeEmail,
   publishBrandPopup,
   setBrandPopupStatus,
+  setPopupAudience,
   turnOnWelcomeEmail
 } from './actions'
 import { generateContent } from './brand-values'
@@ -208,6 +209,26 @@ describe('Go live (POP-AUTO-101, POP-AUTO-102)', () => {
       listsPartial: true
     })
     expect((await go()).error).toContain('Choose the Klaviyo list')
+    expect(mocks.rpc).not.toHaveBeenCalled()
+  })
+
+  it('saves who sees it alone, even while the offer has ended (POP-VISIT-302)', async () => {
+    mocks.rpc.mockResolvedValue({ data: 4, error: null })
+    mocks.codes.mockResolvedValue({ codes: [], offers: [], newVisitor: null })
+    const choose = (hideFrom: unknown, expected = 3) =>
+      setPopupAudience({ id: popupId, expected, hideFrom: hideFrom as never })
+    expect(await choose(['returning'])).toMatchObject({ revision: 4 })
+    const [name, args] = mocks.rpc.mock.calls[0]!
+    expect(name).toBe('save_brand_popup')
+    expect(args.expected).toBe(3)
+    expect(args.content.display.hideFrom).toEqual(['returning'])
+    mocks.rpc.mockClear()
+    for (const refused of [
+      choose(['new', 'returning', 'bought']),
+      choose(['everyone']),
+      choose(['new'], 2)
+    ])
+      expect(await refused).toHaveProperty('error')
     expect(mocks.rpc).not.toHaveBeenCalled()
   })
 
