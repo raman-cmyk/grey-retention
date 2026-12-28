@@ -1,10 +1,11 @@
 import 'server-only'
 import { z } from 'zod'
+import { klaviyoMode } from '@/features/connections/live-klaviyo'
 import { klaviyoWritesUnlocked } from '@/lib/env/server'
 import { logger } from '@/lib/logger'
 
 import { untyped } from './data'
-import { popupsAreLive, type Db } from './lists'
+import type { Db } from './lists'
 import { klaviyoSubscriber, type PopupSubscriber } from './subscribe'
 
 /**
@@ -51,7 +52,7 @@ export function waitingWords(waiting: number, connected: boolean) {
     : `Klaviyo is not connected. ${emails} ${one ? 'is' : 'are'} safe in GROS and ${one ? 'goes there by itself' : 'go there by themselves'} when you connect it again.`
 }
 
-const retryOn = () => popupsAreLive() && klaviyoWritesUnlocked()
+const retryOn = () => klaviyoMode() === 'live' && klaviyoWritesUnlocked()
 
 export async function runSignupRetry(
   db: Db,

@@ -1,11 +1,11 @@
 import 'server-only'
+import { klaviyoMode } from '@/features/connections/live-klaviyo'
 import {
   createImageFetcher,
   sampleImageFetcher
 } from '@/features/inbox/image-fetch'
 import { logger } from '@/lib/logger'
 import type { PopupContent } from './content'
-import { popupsAreLive } from './lists'
 import {
   runPreflight,
   type Preflight,
@@ -13,9 +13,9 @@ import {
 } from './preflight'
 
 /**
- * POP-AUTO-102: the preflight's fetchers. Live only when popups are
- * (`popupsAreLive`); otherwise the sample fetcher,
- * which never touches the network.
+ * POP-AUTO-102: the preflight's fetchers. Live with live Klaviyo
+ * (`KLAVIYO_MODE=live`, KLV-LIVE-001): a popup that can go live is checked
+ * for real; otherwise the sample fetcher, which never touches the network.
  */
 const live: PreflightFetchers = {
   images: createImageFetcher({ types: /^image\//i }),
@@ -37,7 +37,7 @@ const sample: PreflightFetchers = {
 }
 
 export function preflightFetchers(): PreflightFetchers {
-  return popupsAreLive() ? live : sample
+  return klaviyoMode() === 'live' ? live : sample
 }
 
 /** The preflight, never throwing: a check that cannot run counts as broken. */

@@ -1,4 +1,5 @@
 import 'server-only'
+import { klaviyoMode } from '@/features/connections/live-klaviyo'
 import { klaviyoWritesUnlocked } from '@/lib/env/server'
 import { logger } from '@/lib/logger'
 import {
@@ -7,7 +8,7 @@ import {
   type KlaviyoClient
 } from '@/lib/providers/klaviyo/client'
 import { offerInline } from './content'
-import { liveKlaviyoClient, popupsAreLive, type Db } from './lists'
+import { liveKlaviyoClient, type Db } from './lists'
 import { codeProperty, offerProperty } from './welcome-email'
 
 /**
@@ -224,7 +225,7 @@ export async function sendSignup(
 }
 
 /**
- * Real adapters: the brand's own stored key, read the same way the lists
+ * Live Klaviyo: the brand's own stored key, read the same way the lists
  * are, and Klaviyo's subscribe job. Held, with the reason, while the lock
  * is on or Klaviyo is not connected live.
  */
@@ -252,6 +253,14 @@ export function klaviyoSubscriber(db: Db): PopupSubscriber {
   }
 }
 
-export function popupSubscriber(db: Db): PopupSubscriber {
-  return popupsAreLive() ? klaviyoSubscriber(db) : fakeSubscriber
+/**
+ * KLV-LIVE-001: live Klaviyo has one switch, `KLAVIYO_MODE`. The subscriber
+ * itself still holds a sign-up while the write lock is on or the workspace
+ * is not connected live.
+ */
+export function popupSubscriber(
+  db: Db,
+  env: NodeJS.ProcessEnv = process.env
+): PopupSubscriber {
+  return klaviyoMode(env) === 'live' ? klaviyoSubscriber(db) : fakeSubscriber
 }

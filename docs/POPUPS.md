@@ -123,5 +123,3 @@ Who is who: **came back** is an earlier visit in the same browser (another sessi
 ## POP-VISIT-302: who sees the popup
 
 `display.hideFrom` leaves visitors out (`features/popups/audience.ts`). The embed judges each visitor when the popup would open: a customer who is signed in, someone who came back, else new. A visitor who is left out never sees the popup or its teaser, also not on leaving, and is not counted in a test. At least one kind of visitor always stays. `leaving` in that list is a moment, not a visitor: the popup then no longer opens because someone closes the page (computers only, and only without the owner's own delay).
-
-Popups work with the real Klaviyo as soon as `KLAVIYO_MODE=live` (`popupsAreLive` in `lists.ts`). `ADAPTER_MODE` does not matter for them. Sign-ups are still sent only while the write lock is released; until then they are kept in GROS.

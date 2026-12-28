@@ -1,13 +1,14 @@
 'use server'
 
 import { requireRequestContext } from '@/features/auth/application/request-context'
+import { klaviyoMode } from '@/features/connections/live-klaviyo'
 import { liveSiteFetcher } from '@/features/onboarding/site/fetch'
 import { homeUrl } from '@/features/onboarding/site/fetch-hosts'
 import { getServerEnvironment } from '@/lib/env/server'
 import { logger } from '@/lib/logger'
 import { createClient } from '@/lib/supabase/server'
 import { readBrandInputs } from './data'
-import { liveKlaviyoClient, popupsAreLive } from './lists'
+import { liveKlaviyoClient } from './lists'
 import { appOrigin } from './page-model'
 import {
   hasGrosLine,
@@ -44,7 +45,7 @@ export type StorePagesAnswer = {
 export async function checkStorePages(): Promise<StorePagesAnswer> {
   const unknown: StorePagesAnswer = { line: 'unknown', pages: 0, tools: [] }
   const s = await session()
-  if (!s || !popupsAreLive()) return unknown
+  if (!s || klaviyoMode() !== 'live') return unknown
   try {
     const [brand, embed] = await Promise.all([
       readBrandInputs(s.db, s.context.tenantId, s.context, {

@@ -3,7 +3,6 @@ import { createServiceClient } from '@/lib/supabase/service'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { z } from 'zod'
 import { klaviyoMode, revisionOk } from '@/features/connections/live-klaviyo'
-import { getServerEnvironment } from '@/lib/env/server'
 import { klaviyoData } from '@/features/klaviyo-data/reader'
 import { logger } from '@/lib/logger'
 import {
@@ -17,8 +16,8 @@ import type { PopupList } from './content'
 
 /**
  * POP-001: the Klaviyo lists an owner can pick for a popup's sign-ups.
- * Sample lists while Klaviyo is in sample mode; with the owner's switch on
- * (`KLAVIYO_MODE=live`) the workspace's real lists, read with its own stored key by
+ * Sample lists only for a workspace on a sample connection; for one
+ * connected live, always the workspace's real lists, read with its own stored key by
  * one GET (the write lock lets reads through; nothing is written). Any
  * failure comes back as plain words, never a throw: the editor then asks
  * the owner to type the list ID instead.
@@ -34,17 +33,6 @@ export type ListsRead = {
   /** The account has more lists than the ones read here. */
   more?: true
 }
-
-/**
- * Popups work with the real store: the owner's switch `KLAVIYO_MODE=live`, or
- * real adapters. The switch alone is enough, as everywhere Klaviyo is read:
- * `ADAPTER_MODE` stays `fake` in production for the sample workspace jobs.
- */
-export const popupsAreLive = (env: NodeJS.ProcessEnv = process.env) =>
-  klaviyoMode(env) === 'live' || getServerEnvironment().ADAPTER_MODE === 'real'
-
-/** The workspace has no live key: a sample connection, or none. */
-const notConnectedLive = 'Klaviyo is not connected live.'
 
 /** One page of lists with their names and opt-in setting; Klaviyo gives 10 at most. */
 export const popupListsPath =
@@ -206,7 +194,7 @@ export async function liveKlaviyoClient(
     connection.data?.status !== 'connected' ||
     connection.data.mode !== 'live'
   )
-    return { error: notConnectedLive }
+    return { error: 'Klaviyo is not connected live.' }
   const key = await (createServiceClient() ?? db).rpc('klaviyo_api_key', {
     t: tenantId
   })
@@ -226,13 +214,6 @@ export async function readLists(
   keep?: string | null
 ): Promise<ListsRead> {
   try {
-    // The same client the other popup checks use, so they never disagree.
-    if (klaviyoMode(env) === 'live') {
-      const live = await liveKlaviyoClient(db, tenantId, env)
-      if ('client' in live) return await readKlaviyoLists(live.client, keep)
-      if (live.error !== notConnectedLive)
-        return { lists: [], sample: false, error: live.error }
-    }
     const data = await klaviyoData(tenantId, timezone, Date.now())
     if (data.state === 'sample')
       return {
