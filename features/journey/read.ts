@@ -50,7 +50,7 @@ export type ReadProblem =
   | { state: 'not_connected' }
   | { state: 'reconnect' }
   | { state: 'unavailable'; reason: string; retry: boolean }
-type Opened = {
+export type Opened = {
   state: 'open'
   client: KlaviyoClient
   sample: boolean
@@ -60,8 +60,8 @@ type Opened = {
   currency: string | null
 }
 
-const memoryMs = 10 * 60_000
-const holesMs = 2 * 60_000
+export const memoryMs = 10 * 60_000
+export const holesMs = 2 * 60_000
 /** Klaviyo allows few of these a second; more flows than this wait. */
 export const maxFlows = 40
 /** 50 flows a page: only a store with more than 500 has a cut list. */
@@ -118,7 +118,7 @@ const sampleClient = (): Opened => ({
 })
 
 /** The store's Klaviyo, or why it cannot be read. */
-async function open(
+export async function open(
   context: ClientRequestContext
 ): Promise<Opened | ReadProblem> {
   const env = getServerEnvironment()
@@ -168,7 +168,10 @@ async function open(
 const pause = (ms: number) => new Promise((done) => setTimeout(done, ms))
 
 /** One read, waiting out Klaviyo's short "too many at once" a few times. */
-async function patient<T>(read: () => Promise<T>, until: number): Promise<T> {
+export async function patient<T>(
+  read: () => Promise<T>,
+  until: number
+): Promise<T> {
   for (let tries = 0; ; tries++) {
     try {
       return await read()
@@ -319,7 +322,7 @@ export function forgetFlows(tenantId: string) {
 }
 
 /** One read per key at a time; its answer is kept for `keepMs`, a failure never. */
-function remember<T>(
+export function remember<T>(
   key: string,
   read: () => Promise<T>,
   keepMs: (value: T) => number
@@ -347,7 +350,7 @@ function remember<T>(
 }
 
 /** The store and its connection: another store or account never shares. */
-const storeKey = (context: ClientRequestContext, opened: Opened) =>
+export const storeKey = (context: ClientRequestContext, opened: Opened) =>
   `${context.tenantId}:${opened.sample}:${opened.since}`
 
 const remembered = (client: KlaviyoClient, store: string): Source => {
