@@ -538,7 +538,8 @@ export async function publishBrandPopup(input: {
   const inputs = await readBrandInputs(db, context.tenantId, context, {
     listId: popup.content.list?.id
   })
-  if (inputs.listsAreSample || inputs.listsError)
+  if (inputs.listsError) return { error: inputs.listsError }
+  if (inputs.listsAreSample)
     return {
       error:
         'Connect Klaviyo and load your real sign-up lists before publishing.'
@@ -689,7 +690,8 @@ export async function goLivePopup(input: {
   const inputs = await readBrandInputs(db, context.tenantId, context, {
     listId: listId ?? popup.content.list?.id
   })
-  if (inputs.listsAreSample || inputs.listsError)
+  if (inputs.listsError) return { error: inputs.listsError }
+  if (inputs.listsAreSample)
     return {
       error:
         'Connect your Klaviyo account first, so sign-ups have a list to join.'
@@ -1017,7 +1019,8 @@ export async function makeWelcomeEmail(id: string): Promise<ActionAnswer> {
       error: 'This popup does not send a code by email. Reload the page.'
     }
   const inputs = await readBrandInputs(db, context.tenantId, context)
-  if (inputs.listsAreSample || inputs.listsError)
+  if (inputs.listsError) return { error: inputs.listsError }
+  if (inputs.listsAreSample)
     return { error: 'Connect your Klaviyo account first.' }
   const { content } = target.found.popup
   const made = await ensureWelcomeFlow(db, context.tenantId, target.list.id, {
