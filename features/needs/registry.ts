@@ -89,7 +89,7 @@ export const needDefinitions: Record<NeedKey, NeedDefinition> = {
     without: 'emails go out with no offer',
     powers: all,
     stops: [],
-    fix: { href: '/brand#offers' as Route, label: 'Set it' }
+    fix: { href: '/brand/offers' as Route, label: 'Set it' }
   },
   product: {
     group: 'basics',
@@ -97,7 +97,7 @@ export const needDefinitions: Record<NeedKey, NeedDefinition> = {
     without: 'no new emails',
     powers: all,
     stops: ['emails', 'claude'],
-    fix: { href: '/brand#products' as Route, label: 'See products' }
+    fix: { href: '/brand/products' as Route, label: 'See products' }
   },
   logo: {
     group: 'brand',
@@ -105,7 +105,7 @@ export const needDefinitions: Record<NeedKey, NeedDefinition> = {
     without: 'your name in your own font',
     powers: all,
     stops: [],
-    fix: { href: '/brand#look' as Route, label: 'Add it' },
+    fix: { href: '/brand/look' as Route, label: 'Add it' },
     ownerOnly: true
   },
   colors: {
@@ -114,7 +114,7 @@ export const needDefinitions: Record<NeedKey, NeedDefinition> = {
     without: 'black on white',
     powers: all,
     stops: [],
-    fix: { href: '/brand#colors' as Route, label: 'Add them' },
+    fix: { href: '/brand/look#colors' as Route, label: 'Add them' },
     ownerOnly: true
   },
   photos: {
@@ -123,7 +123,7 @@ export const needDefinitions: Record<NeedKey, NeedDefinition> = {
     without: 'your store’s own photo, for you to check',
     powers: all,
     stops: [],
-    fix: { href: '/brand#images' as Route, label: 'See photos' }
+    fix: { href: '/brand/photos' as Route, label: 'See photos' }
   },
   voice: {
     group: 'brand',
@@ -132,7 +132,7 @@ export const needDefinitions: Record<NeedKey, NeedDefinition> = {
     powers: all,
     stops: [],
     fix: {
-      href: '/brand?edit=tone#tone' as Route,
+      href: '/brand/voice?edit=tone#tone' as Route,
       label: 'Write it'
     },
     ownerOnly: true
@@ -183,7 +183,7 @@ export const needDefinitions: Record<NeedKey, NeedDefinition> = {
     without: 'new plans have no offer',
     powers: all,
     stops: [],
-    fix: { href: '/brand#offers' as Route, label: 'Add a code' }
+    fix: { href: '/brand/offers' as Route, label: 'Add a code' }
   },
   claude: {
     group: 'store',

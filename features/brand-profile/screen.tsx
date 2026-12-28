@@ -1,7 +1,7 @@
 import { ActionAnswers, ActionButton } from '@/components/gros/action'
 import { ButtonLink } from '@/components/gros/button'
 import { Field } from '@/components/gros/input'
-import { AppPage, defaultAssistant } from '@/components/gros/nav'
+import { defaultAssistant } from '@/components/gros/nav'
 import { NavigationLink } from '@/components/gros/navigation-link'
 import { ErrorState } from '@/components/gros/states'
 import { AddImages } from '@/features/assets/add-images'
@@ -23,10 +23,12 @@ import {
   type KnownImage,
   type KnownProduct
 } from './known'
+import { BrandFrame, type BrandMenuView } from './frame'
+import { HashRoute } from './hash-route'
 import { Look } from './look'
 import { OfferInventory } from './offer-inventory'
 import { brandOfferInventory } from './offers'
-import { NeedsYou, Overview } from './overview'
+import { AboutFacts, NeedsYou, Overview } from './overview'
 import type {
   BrandHistoryEvent,
   BrandPageView,
@@ -43,12 +45,12 @@ import {
   Quiet,
   Row,
   Rows,
-  Section,
-  Tabs
+  Section
 } from './parts'
 import { ProfileSections } from './section-cards'
 import type { SectionKey } from './sections'
-import type { BrandTab } from './tabs'
+import { SampleEmail } from './sample-email'
+import type { BrandPart } from './tabs'
 
 /**
  * Brand (UI-BRAND), a main GROS page at `/brand`. UI-BRAND-6 (the owner:
@@ -99,20 +101,19 @@ function ProductPhotoCaption({ image }: { image: KnownImage }) {
   )
 }
 
-/** One part of the one page: the anchor its link at the top scrolls to. */
-function Part({ at, children }: { at: BrandTab; children: ReactNode }) {
-  return (
-    <section
-      id={at}
-      className="flex scroll-mt-[var(--space-6)] flex-col gap-[var(--space-5)]"
-    >
-      {children}
-    </section>
-  )
+/** What the Brand menu shows, read from the page's own view. */
+export function brandMenuView(
+  view: BrandPageView,
+  needs: readonly Need[] | null,
+  role: 'owner' | 'admin' | 'staff'
+): BrandMenuView | null {
+  if (view.state === 'error') return null
+  return { name: view.name, logo: view.known.logo.onLight, needs, role }
 }
 
 export function BrandScreen({
   view,
+  part = 'overview',
   offers = null,
   editing = false,
   angles = null,
@@ -123,6 +124,8 @@ export function BrandScreen({
   assistant = defaultAssistant
 }: {
   view: BrandPageView
+  /** The one part of Brand that is open (UI-BRAND-8). */
+  part?: Exclude<BrandPart, 'angles'>
   /** What the owner confirmed shoppers get (the Offers part). */
   offers?: OffersView | null
   /** The Offers part is open to change (`?edit=1`). */
@@ -132,75 +135,113 @@ export function BrandScreen({
   /** What GROS needs; null when it could not be read. */
   needs?: readonly Need[] | null
   needsRole?: 'owner' | 'admin' | 'staff'
-  /** A Voice card already open to edit (`?edit=tone`). */
+  /** A card already open to edit (`?edit=tone`). */
   editSection?: SectionKey | null
   /** The email footer and the social profiles (Look). */
   extraLook?: ReactNode
   assistant?: string
 }) {
-  return (
-    <AppPage current="brand" title="Brand" assistant={assistant}>
-      {view.state === 'error' ? (
+  if (view.state === 'error')
+    return (
+      <BrandFrame current={part} menu={null} assistant={assistant}>
         <ErrorState
           title="Brand did not open"
           reason={view.reason}
           action={<ButtonLink href={brandHref} label="Try again" />}
         />
-      ) : (
+      </BrandFrame>
+    )
+  const sections = (only: 'identity' | 'voice') => (
+    <ProfileSections
+      views={view.views}
+      owner={view.owner}
+      products={view.products}
+      assistant={assistant}
+      canRedo={view.canRedo}
+      startEditing={editSection}
+      only={only}
+    />
+  )
+  const line =
+    view.views
+      .map((v) => v.facts?.positioning)
+      .find((v) => v)
+      ?.trim() ?? ''
+  const sample = (
+    <SampleEmail
+      known={view.known}
+      name={view.name}
+      line={line}
+      product={splitProducts(view.known.products).winners[0] ?? null}
+    />
+  )
+  return (
+    <BrandFrame
+      current={part}
+      menu={brandMenuView(view, needs, needsRole)}
+      assistant={assistant}
+    >
+      <Unread parts={view.known.unread} />
+      {/* What stops emails (his yes on the brand) shows on every part. */}
+      <NeedsYou
+        view={view}
+        needs={null}
+        assistant={assistant}
+        overview={part === 'overview'}
+      />
+      {part === 'overview' ? (
         <>
-          <Tabs />
-          <Unread parts={view.known.unread} />
-          <NeedsYou view={view} needs={needs} assistant={assistant} overview />
-          <Part at="overview">
-            <Overview view={view} angles={angles} assistant={assistant} />
-          </Part>
-          <Part at="voice">
-            <ProfileSections
-              views={view.views}
-              owner={view.owner}
-              products={view.products}
-              assistant={assistant}
-              canRedo={view.canRedo}
-              startEditing={editSection}
-            />
-            <HistoryCard history={view.history} timezone={view.timezone} />
-          </Part>
-          <Part at="look">
+          <HashRoute />
+          <div
+            id="needs"
+            className="flex scroll-mt-[var(--space-6)] flex-col gap-[var(--space-5)]"
+          >
+            <NeedsContent needs={needs ?? null} role={needsRole} />
+          </div>
+          <Overview view={view} angles={angles}>
+            {sample}
+          </Overview>
+        </>
+      ) : part === 'about' ? (
+        <>
+          {sections('identity')}
+          <AboutFacts view={view} assistant={assistant} />
+        </>
+      ) : part === 'voice' ? (
+        sections('voice')
+      ) : part === 'look' ? (
+        <div className="grid grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] items-start gap-[var(--space-5)] max-xl:grid-cols-1">
+          <div className="flex min-w-0 flex-col gap-[var(--space-5)]">
             <Look known={view.known} owner={view.owner}>
               {extraLook}
             </Look>
-          </Part>
-          <Part at="products">
-            <Products known={view.known} timezone={view.timezone} />
-          </Part>
-          <Part at="images">
-            <Images known={view.known} assistant={assistant} />
-          </Part>
-          <Part at="offers">
-            {offers ? (
-              <>
-                <OffersPage
-                  view={offers}
-                  canEdit={view.owner}
-                  editing={editing}
-                />
-                {editing && view.owner ? null : (
-                  <details className={offerStyles.more}>
-                    <summary>Offers GROS found and planned</summary>
-                    <Offers view={view} assistant={assistant} />
-                  </details>
-                )}
-              </>
-            ) : (
-              <Offers view={view} assistant={assistant} />
+          </div>
+          <div className="sticky top-[var(--space-5)] max-xl:static">
+            {sample}
+          </div>
+        </div>
+      ) : part === 'products' ? (
+        <Products known={view.known} timezone={view.timezone} />
+      ) : part === 'photos' ? (
+        <Images known={view.known} assistant={assistant} />
+      ) : part === 'offers' ? (
+        offers ? (
+          <>
+            <OffersPage view={offers} canEdit={view.owner} editing={editing} />
+            {editing && view.owner ? null : (
+              <details className={offerStyles.more}>
+                <summary>Offers GROS found and planned</summary>
+                <Offers view={view} assistant={assistant} />
+              </details>
             )}
-          </Part>
-          <Part at="needs">
-            <NeedsContent needs={needs ?? null} role={needsRole} />
-          </Part>
-        </>
+          </>
+        ) : (
+          <Offers view={view} assistant={assistant} />
+        )
+      ) : (
+        <HistoryCard history={view.history} timezone={view.timezone} />
       )}
-    </AppPage>
+    </BrandFrame>
   )
 }
 
@@ -568,7 +609,7 @@ function Offers({ view }: { view: Ready; assistant: string }) {
             )}
             {view.owner ? (
               <NavigationLink
-                href={'/brand?edit=1#offers' as Route}
+                href={'/brand/offers?edit=1' as Route}
                 className={linkClass}
               >
                 Change
