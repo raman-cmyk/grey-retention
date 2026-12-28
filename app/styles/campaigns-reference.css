@@ -594,52 +594,10 @@
   padding: 0;
   background: transparent;
 }
-.campaign-sequence-shelf,
 .campaign-reference-tiles {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
   gap: 12px;
-}
-.campaign-sequence-tile {
-  display: flex;
-  flex-direction: column;
-  gap: 22px;
-  padding: 22px 24px;
-  border-radius: 24px;
-  background: var(--white);
-  text-align: left;
-  cursor: pointer;
-}
-.campaign-sequence-tile strong {
-  font-size: 20px;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-  line-height: normal;
-}
-.campaign-sequence-track {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 4px;
-  color: var(--forest);
-}
-.campaign-sequence-track::before {
-  position: absolute;
-  inset: 50% 13px auto;
-  height: 2px;
-  margin-top: -1px;
-  border-radius: 999px;
-  background: var(--forest);
-  opacity: 0.3;
-  content: '';
-}
-.campaign-sequence-track svg {
-  position: relative;
-  flex-shrink: 0;
-  box-sizing: content-box;
-  padding: 0 3px;
-  background: var(--white);
 }
 .campaign-page .campaign-opportunities {
   padding: 0;
@@ -957,7 +915,6 @@
   color: var(--forest);
 }
 .campaign-new-grid > :is(button, a):hover,
-.campaign-sequence-tile:hover,
 .campaign-shelf-link:hover {
   opacity: 0.82;
 }
@@ -1055,45 +1012,6 @@
   margin-top: -8px;
   color: var(--ink-soft);
   font-size: 17px;
-}
-.sequence-featured {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  align-items: flex-start;
-}
-.sequence-featured > .campaign-shelf-link {
-  background: var(--mist);
-}
-.sequence-featured-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-  align-self: stretch;
-}
-.sequence-featured-grid .campaign-sequence-tile {
-  background: var(--mist);
-}
-.sequence-featured-grid .campaign-sequence-tile[aria-pressed='true'] {
-  background: var(--lime-soft);
-}
-.sequence-featured-grid .campaign-sequence-track {
-  overflow-x: auto;
-  padding: 2px;
-}
-.sequence-featured-grid .campaign-sequence-track::before {
-  inset-inline: 16px;
-  height: 0;
-  border-top: 2px dashed var(--forest);
-  background: none;
-}
-.sequence-featured-grid .campaign-sequence-track svg {
-  padding: clamp(3px, 0.5vw, 8px);
-  border-radius: 50%;
-  background: var(--white);
-  box-shadow:
-    0 1px 2px rgb(15 20 16 / 8%),
-    0 0 0 1px rgb(20 64 31 / 8%);
 }
 .sequence-product,
 .sequence-info-date label,
@@ -1534,12 +1452,8 @@
   .campaign-page .sequence-levels {
     grid-template-columns: 1fr;
   }
-  .sequence-featured-grid,
   .sequence-info-date {
     grid-template-columns: minmax(0, 1fr);
-  }
-  .sequence-featured-grid .campaign-sequence-track {
-    flex-wrap: wrap;
   }
   .campaign-page .sequence-levels button {
     min-height: 120px;
@@ -2187,16 +2101,6 @@
   }
 }
 
-.sequence-featured-controls {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-}
-.sequence-featured-controls .sequence-search {
-  flex: 1 1 200px;
-  margin-right: 0;
-}
 .campaign-steal-steps {
   display: flex;
   flex-wrap: wrap;
