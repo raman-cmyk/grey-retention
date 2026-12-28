@@ -45,11 +45,13 @@ jobs:
   unit:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # Two parts, not more: the account runs 20 jobs at once, and extra parts
+    # only wait in that line.
     strategy:
       # Every part reports, so one push shows all the failures.
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2]
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -61,7 +63,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: npm ci --prefix workers/figma-proof --ignore-scripts
-      - run: pnpm test --shard=${{ matrix.shard }}/4
+      - run: pnpm test --shard=${{ matrix.shard }}/2
 
   build:
     runs-on: ubuntu-latest

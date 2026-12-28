@@ -106,14 +106,14 @@ describe('CI workflows', () => {
       expect(gate('success', bad, 'success'), bad).not.toBe(0)
       expect(gate('success', 'success', bad), bad).not.toBe(0)
     }
-    // Every part of the unit tests runs: 1 to 4 of 4.
-    expect(ci).toContain('shard: [1, 2, 3, 4]\n')
+    // Every part of the unit tests runs: 1 and 2 of 2.
+    expect(ci).toContain('shard: [1, 2]\n')
     for (const step of [
       'pnpm install --frozen-lockfile',
       'pnpm format:check',
       'pnpm lint',
       'pnpm typecheck',
-      'pnpm test --shard=${{ matrix.shard }}/4',
+      'pnpm test --shard=${{ matrix.shard }}/2',
       'pnpm build'
     ])
       expect(ci).toContain(`- run: ${step}\n`)
