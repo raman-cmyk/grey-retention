@@ -110,7 +110,7 @@ export function journeyPeople(
 /** Who a number counts, where the group itself says less than that. */
 export const countedWho: Partial<Record<CountedStage, string>> = {
   signedUp: `Signed up in the last ${signedUpDays} days, no order yet`,
-  left: `Added to cart or started checkout in the last ${leftDays} days, no order since`,
+  left: `Left a cart or checkout in the last ${leftDays} days, no order since`,
   subscribers: 'Subscribed in the last two years and did not cancel',
   first: 'One order, in the last 45 days',
   repeat: 'Two orders, the last in the last 45 days',
