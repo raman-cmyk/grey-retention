@@ -12,6 +12,7 @@ import {
 } from '@/features/journey/parts'
 import { builtFlows, journeyBuildOn } from '@/features/journey/built'
 import { journeyView } from '@/features/journey/read'
+import { sitePopups } from '@/features/journey/site-popups-read'
 import { createClient } from '@/lib/supabase/server'
 
 export const metadata: Metadata = { title: 'Flows' }
@@ -29,9 +30,11 @@ export default async function JourneyPage({
 }) {
   const context = await requireRequestContext('client')
   const { stage } = await searchParams
-  const [view, db, audiences] = await Promise.all([
+  const [view, db, popups, audiences] = await Promise.all([
     journeyView(context),
     createClient(),
+    // FLOW-110: is a popup live on the website? Never fails the page.
+    sitePopups(context).catch(() => null),
     // FLOW-112: the newest count of the store's customers.
     audiencesReadModel(context)
   ])
@@ -52,6 +55,7 @@ export default async function JourneyPage({
         <JourneyScreen
           journey={view.journey}
           stage={stage}
+          popups={popups}
           building={{ flows, request }}
           // Real numbers never stand beside sample flows, nor the reverse.
           people={
