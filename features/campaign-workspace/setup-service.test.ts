@@ -17,7 +17,7 @@ vi.mock('./setup-prepare', () => ({
   setupOptions: m.options
 }))
 import { campaignSetupRequest, setupPlan } from './setup-service'
-import { setupMessages, type SetupPreview } from './setup-contract'
+import { setupMessages, SetupNeed, type SetupPreview } from './setup-contract'
 import { playbooks } from './playbooks'
 import { setupFixture as input } from '@/tests/fixtures/campaign-setup'
 import type { ClientRequestContext } from '@/features/auth/domain/types'
@@ -196,6 +196,16 @@ describe('durable campaign setup service', () => {
     await expect(
       campaignSetupRequest({ op: 'preview', id, revision: 2 }, ctx, db, deps)
     ).rejects.toThrow('offer expired')
+  })
+  it('passes on what is missing, for the options and for a refused review', async () => {
+    m.options.mockRejectedValue(new SetupNeed('Not connected', 'klaviyo'))
+    await expect(
+      campaignSetupRequest({ op: 'options' }, ctx, db, deps)
+    ).rejects.toMatchObject({ need: 'klaviyo', message: 'Not connected' })
+    m.prepare.mockRejectedValue(new SetupNeed('Gone', 'product'))
+    await expect(
+      campaignSetupRequest({ op: 'preview', id, revision: 2 }, ctx, db, deps)
+    ).rejects.toMatchObject({ need: 'product', status: 400 })
   })
   it('never dispatches a rejected or stale database transaction', async () => {
     m.rpc.mockResolvedValue({ data: null, error: { code: 'PT409' } })

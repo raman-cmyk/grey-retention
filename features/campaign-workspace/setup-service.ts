@@ -11,7 +11,9 @@ import { storedPlan, storedPulse } from '@/features/strategy/stored'
 import {
   setupInputSchema,
   setupResultSchema,
+  setupNeedOf,
   setupTargetSchema,
+  type SetupNeedKey,
   type SetupPreview
 } from './setup-contract'
 import { ownSetup, setupRpc, setupTable, type SetupDb } from './setup-store'
@@ -75,7 +77,9 @@ export const setupRequestSchema = z.discriminatedUnion('op', [
 export class SetupFailure extends Error {
   constructor(
     message: string,
-    public status = 400
+    public status = 400,
+    /** What is missing, when the owner can fix it on the spot. */
+    public need: SetupNeedKey | null = null
   ) {
     super(message)
   }
@@ -205,8 +209,15 @@ export async function campaignSetupRequest(
       }
     return { sms: await readSmsReadiness(client) }
   }
-  if (x.op === 'options')
-    return { options: await setupOptions(db, t, deps.service) }
+  if (x.op === 'options') {
+    try {
+      return { options: await setupOptions(db, t, deps.service) }
+    } catch (e) {
+      const need = setupNeedOf(e)
+      if (need) throw new SetupFailure((e as Error).message, 409, need)
+      throw e
+    }
+  }
   if (x.op === 'list') {
     const r = await setupTable(db)
       .select('id,revision,state,input,timezone,result,created_at,updated_at')
@@ -282,7 +293,9 @@ export async function campaignSetupRequest(
     )
   } catch (e) {
     throw new SetupFailure(
-      e instanceof Error ? e.message : 'Review the current campaign choices.'
+      e instanceof Error ? e.message : 'Review the current campaign choices.',
+      400,
+      setupNeedOf(e)
     )
   }
   if (x.op === 'preview') return { preview }

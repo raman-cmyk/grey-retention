@@ -59,6 +59,16 @@ describe('client design copy review', () => {
       lipBalm
     ])
     expect(pickReferenceProduct(products, 'Winter picks')).toEqual([balm])
+    // ONB-202: an add-on is never picked, first in the list or alone.
+    const shield = { id: 'shield', title: 'Package Protection' }
+    const card = { id: 'card', title: 'Lip Balm Gift Card' }
+    expect(
+      pickReferenceProduct([shield, card, ...products], 'Winter picks')
+    ).toEqual([balm])
+    expect(
+      pickReferenceProduct([card, ...products], 'Our Lip Favorites')
+    ).toEqual([lipBalm])
+    expect(pickReferenceProduct([shield], 'Winter picks')).toEqual([])
   })
 
   it('supplies the saved voice cues and accepts specific, distinct copy', async () => {

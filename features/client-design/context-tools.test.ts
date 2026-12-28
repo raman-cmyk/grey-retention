@@ -87,6 +87,77 @@ describe('campaign and photo MCP tools require a fresh tenant-scoped claim', () 
   }
 })
 
+it('reads the store with the products the owner chose, so an add-on stays (ONB-202)', async () => {
+  const tenant = 'bea58105-bfa1-43f1-ab2c-959d9d9ceed0'
+  // The read itself is what is checked: a sample store then ends the call.
+  const read = vi.fn(async () => sampleStoreSource.read('fixture'))
+  vi.mocked(ownStoreSource).mockReturnValueOnce({ read })
+  const rows: Record<string, object> = {
+    client_design_jobs: {
+      id: jobId,
+      campaign_id: jobId,
+      tenant_id: tenant,
+      worker: actor.actor_id,
+      lease,
+      status: 'claimed',
+      lease_until: '2099-12-18T00:00:00Z',
+      playbook: null
+    },
+    reference_campaigns: {
+      id: jobId,
+      tenant_id: tenant,
+      actor_id: tenant,
+      reference_id: jobId,
+      revision: 1,
+      timezone: 'UTC',
+      state: 'generating',
+      progress: 'Queued',
+      error: null,
+      draft: null,
+      edits: null,
+      checkpoint: {
+        setup: {
+          id: jobId,
+          title: 'Gifts',
+          brief: 'Gifts for winter',
+          goal: '',
+          date: '2027-02-01',
+          time: '10:00',
+          products: [
+            { id: 'throw', title: 'Linen throw' },
+            { id: 'card', title: 'Gift Card' }
+          ],
+          offer: null,
+          audience: { id: 'Engaged90', label: 'Engaged 90 days' }
+        }
+      },
+      send_at: null,
+      image_path: null,
+      phone_path: null,
+      source_path: null,
+      lease_token: null,
+      lease_until: null
+    }
+  }
+  const from = (table: string) => {
+    const query = {
+      select: () => query,
+      eq: () => query,
+      maybeSingle: async () => ({ data: rows[table] ?? null, error: null })
+    }
+    return query
+  }
+  const tools = clientDesignTools(
+    { from } as unknown as ClientDesignDb,
+    { ...actor, tenant_id: tenant },
+    'https://gros.example'
+  )
+  await expect(
+    tools.get_campaign_context.call({ job_id: jobId, lease_token: lease })
+  ).rejects.toThrow('live campaign or connected catalog')
+  expect(read).toHaveBeenCalledWith(tenant, { keep: ['throw', 'card'] })
+})
+
 it('pins the GROS campaign direction on the MCP claim and returns the same offer on later evidence reads', async () => {
   const tenant = 'bea58105-bfa1-43f1-ab2c-959d9d9ceed0'
   const owner = '49dd3d77-289d-4c46-a74a-be1fd8f1aa38'

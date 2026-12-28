@@ -1,7 +1,12 @@
 # Grey Retention MVP — Build Ledger
 
-- ANGLE-003 · Claude Code · Review. The past email reader gives each email its own reason to buy: after the first live run it had put most emails under one angle that joined two reasons. Owned paths: `features/angles/email-reader.ts`, `email-worker.ts`, `view.ts`. No migration.
+- ONB-201 · Claude Code · Review. What GROS needs: one registry of 16 needs, a daily check and Check now, one notice when something stops. Owned paths: `features/needs`, internal needs route, `needs-check.yml`, `20261230103000`.
+- ONB-202 · Claude Code · Review. Photos get their tries back when a reader fix makes them readable; add-ons (package protection, gift cards, tips) are never promoted; skipped reviews are reported as skipped.
+- ONB-203 · Claude Code · Review. Screens: Brand → What GROS needs, Home when something stops, Fix it right here. Removes the old `features/onboarding/readiness.ts`.
+- ONB-210 to ONB-240 · Not started. New onboarding stages 2 to 4: see "New GROS onboarding" below.
+
 - ANGLE-001 · Claude Code · Review. Pull the brand's angles (the reason to buy) from its sent emails and Meta ads, and let the owner approve them. Owned paths: features/angles, `/brand/angles`, internal angles route, email-angles workflow, `20261229100000`.
+- ANGLE-003 · Claude Code · Review. The past email reader gives each email its own reason to buy: after the first live run it had put most emails under one angle that joined two reasons. Owned paths: `features/angles/email-reader.ts`, `email-worker.ts`, `view.ts`. No migration.
 
 - ADM-EMAIL-CATALOG-010 · Claude Code · Review. Count library emails by source, niche and type, and filter by source (Milled, Really Good Emails, Email Donut, Figma). Owned paths: admin-email-catalog counts, filters, upload source, `20261226170000`.
 
@@ -46,6 +51,19 @@
 - ADM-EMAIL-CATALOG-003 · Claude Code · Review. Ask the labeller two yes/no checks: does the email announce a release (only a yes keeps product drop or launch) and is it an undesigned copy brief or blank canvas (hidden from the library and the reference picker). After each label, every email of the brand gets its most common niche (migration `20261221110000`). See [the handoff](handoffs/ADM-EMAIL-CATALOG-003.md).
 
 - ADM-EMAIL-CATALOG-001 · Codex · Review. Import whole email files and Figma designs into the searchable Admin email library. The private catalog uses the existing platform queue and metered label model. File indexing and Figma image exports are separate restartable jobs. Repeat uploads or Figma frame imports keep one entry per source. See [the handoff](handoffs/ADM-EMAIL-CATALOG-001.md).
+
+## New GROS onboarding
+
+Owner request, 28 December 2026. Design: Claude artifact "GROS onboarding" (18 screens). Rule: nothing may be silently missing. One pull request per stage, stacked in order; the owner merges.
+
+| Stage | IDs             | Status      | Scope                                                                                                                                                                                           |
+| ----- | --------------- | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1     | ONB-201 to 203  | review      | Needs registry, daily check, photo retry, add-ons left out, the three screens.                                                                                                                  |
+| 2     | ONB-210         | not started | Claude connection as an onboarding step with a real call-back test; research tasks and results over the connector with their own scope; paste fallback; owner approval; prompt library entries. |
+| 3     | ONB-220 onwards | not started | The steps Connect to Done on saved records; angles come from ANGLE-001/002, never a second store.                                                                                               |
+| 4     | ONB-240         | not started | Shopify. The owner asked for it on 28 December 2026, which reverses D2; record that in BUILD_BRIEF with the first Shopify code. Off until he supplies app credentials.                          |
+
+Global decisions (ONB-201): every screen and check that asks "is something missing" reads `features/needs/registry.ts`. A fact that cannot be read is `unread`: shown as checking, never saved, never told. A need's `without` line must be true of today's code. `StoreSource.read` takes `keep`: products an email that already exists features; new picks never include an add-on. The server role reads popup tables only through `need_popup_facts`. When a photo reader fix ships, raise `photoReader.version` and list the reason it fixed. Klaviyo chat sign-ins that Klaviyo refuses to renew are marked by `refuse_klaviyo_mcp`.
 
 ## Reference clone execution engine
 
@@ -7380,6 +7398,19 @@ Owner request (21 Dec 2026): "make sure these are continuously flowing to GROS" 
 - Verification run: format, lint, typecheck, unit tests and build; the migration on a local Postgres 16 stub schema; the pop-up in a browser with sample data. pgTAP and browser journeys need hosted CI.
 - Known issues: no Claude draft has been pushed to a real Klaviyo account yet. 13 Figma test files fail in this cloud container because optional packages are missing; the same 13 fail on a clean `main` here.
 - Next consumer: none.
+
+### 2026-12-28 — ONB-201, ONB-202, ONB-203 — What GROS needs (onboarding stage 1)
+
+- Status: review
+- Branch/worktree: `claude/onb-200-onboarding`
+- Cause: setup could say finished while GROS was nearly empty. Photos failed on a reason fixed later and were never retried, skipped readers said done, and an ended Klaviyo chat sign-in was silent.
+- What the owner sees: Brand → What GROS needs lists 16 things, each ready, on a named stand-in, waiting for him, or being checked. A break gives one notice; a stand-in is told only if a check 12 hours later still finds it. Home shows what stopped, what still works and what waits, from saved counts only. Campaign setup and the popup Ready screen offer the fix in place where they already refused before.
+- Photos: each photo sweep gives tries back to photos that ran out on a reason the current reader version fixed, once per version, 200 at a time. Reader version 2 covers `unsupported_image` (AVIF, GIF).
+- Add-ons are kept with their sales but never ranked, featured or offered. An email or saved setup that already features one keeps it.
+- Changed contracts: see Global decisions ONB-201. `record_needs`, `claim_need_checks`, `need_popup_facts`, `revive_photo_checks` and `refuse_klaviyo_mcp` are service only. New notice kind `need_stopped`.
+- Migrations: `20261230103000_brand_needs.sql` (additive).
+- Known issues: some design lines were reworded because the design's promise is not true of the code yet (for example "plain letters only" with no product). Logo, colors and product links open pages that only show; stage 3 makes them editable. A chat sign-in is only known to have ended after chat tries to renew it. Notices go to every active member.
+- Next consumer: stage 2 (ONB-210).
 
 ### 2026-12-27 — GROS-CREDITS-001 — GROS credits
 

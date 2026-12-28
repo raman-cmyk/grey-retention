@@ -98,14 +98,6 @@ test('UC-01/02 fixture Drive and commerce jobs persist real private artifacts an
       exact: true
     })
   ).toBeVisible()
-  await page.reload()
-  const readiness = page.getByRole('region', { name: 'Readiness', exact: true })
-  await expect(
-    readiness
-      .getByRole('listitem')
-      .filter({ hasText: 'Classified usable assets' })
-  ).toContainText('Done')
-  await expect(readiness.getByText('LIVE competitor evidence')).toBeVisible()
   await page.goto('/brand/assets')
   // Only the two sources whose sample sync jobs ran show a sync time;
   // connecting Klaviyo alone never claims one.

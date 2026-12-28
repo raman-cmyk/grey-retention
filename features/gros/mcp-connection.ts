@@ -17,7 +17,8 @@ type McpRpc = (
     | 'read_klaviyo_mcp_connection'
     | 'klaviyo_mcp_status'
     | 'klaviyo_mcp_connection_status'
-    | 'disconnect_klaviyo_mcp',
+    | 'disconnect_klaviyo_mcp'
+    | 'refuse_klaviyo_mcp',
   args: Record<string, Json | undefined>
 ) => PromiseLike<{ data: Json | null; error: unknown }>
 export const mcpRpc = (db: SupabaseClient<Database>) =>
@@ -60,7 +61,16 @@ export async function connectedMcp(
     .parse(r.data)
   let tokens = connection.payload
   if (connection.refresh) {
-    if (!tokens.refresh_token) return null
+    // ONB-201: a sign-in that cannot renew is recorded, so the owner hears of it.
+    const ended = () =>
+      mcpRpc(db)('refuse_klaviyo_mcp', {
+        t: tenant,
+        expected: connection.revision
+      })
+    if (!tokens.refresh_token) {
+      await ended()
+      return null
+    }
     const fresh = await exchangeMcpToken(
       new URLSearchParams({
         grant_type: 'refresh_token',
@@ -68,7 +78,11 @@ export async function connectedMcp(
         refresh_token: tokens.refresh_token,
         resource: mcpResource
       })
-    )
+    ).catch(async (error: unknown) => {
+      if (error instanceof Error && error.message === 'mcp_grant_refused')
+        await ended()
+      throw error
+    })
     tokens = { ...tokens, ...fresh }
     const saved = await mcpRpc(db)('save_klaviyo_mcp_connection', {
       t: tenant,

@@ -1,7 +1,6 @@
 import 'server-only'
 import { campaignWorkspace } from '@/features/campaigns/data'
 import { createClient } from '@/lib/supabase/server'
-import { readiness } from './readiness'
 export async function onboardingWorkspace() {
   const base = await campaignWorkspace()
   if (!base.data) return { ...base, setup: null }
@@ -86,47 +85,6 @@ export async function onboardingWorkspace() {
         ).data?.signedUrl ?? null
     }))
   )
-  const subscriptions = await db
-    .from('competitor_subscriptions')
-    .select('capture_id')
-    .eq('tenant_id', t)
-    .eq('active', true)
-  const captureIds = (subscriptions.data ?? []).map((s) => s.capture_id)
-  const [captures, emailEvidence] = await Promise.all([
-    db.from('competitor_captures').select('id,status').in('id', captureIds),
-    db
-      .from('competitor_emails')
-      .select('id,capture_id')
-      .in('capture_id', captureIds)
-  ])
-  if (subscriptions.error || captures.error || emailEvidence.error)
-    return {
-      ...base,
-      error: 'Capture readiness unavailable. Retry after migrations.',
-      setup: null
-    }
-  const state = readiness({
-    connected:
-      connections.data?.some(
-        (c) => c.provider === 'klaviyo' && c.status === 'connected'
-      ) ?? false,
-    approvedProfile: Boolean(
-      base.data.brand &&
-      base.data.brand.approved_revision === base.data.brand.revision
-    ),
-    whitelistSaved: base.data.offers.some(
-      (o) =>
-        new Date(o.starts_at) <= new Date() && new Date(o.ends_at) > new Date()
-    ),
-    classifiedAssets: previews.filter(
-      (a) => a.category && a.category !== 'unusable'
-    ).length,
-    competitors: (captures.data ?? []).map((c) => ({
-      status: c.status,
-      emails: (emailEvidence.data ?? []).filter((e) => e.capture_id === c.id)
-        .length
-    }))
-  })
   return {
     ...base,
     setup: {
@@ -138,8 +96,7 @@ export async function onboardingWorkspace() {
       events: events.data ?? [],
       kit: kit.data,
       variants: variants.data ?? [],
-      jobs: jobs.data ?? [],
-      readiness: state
+      jobs: jobs.data ?? []
     }
   }
 }

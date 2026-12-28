@@ -151,8 +151,11 @@ describe('Ready to go live: what GROS set up (POP-AUTO-101)', () => {
   it('sends Klaviyo set-up to Connections while the lists are samples or unreadable', () => {
     const sample = byId(readyChecklist(input({ listsAreSample: true })))
     expect(sample.list).toMatchObject({
+      label: 'Klaviyo',
+      value: 'Not connected',
       state: 'fix',
-      fix: { label: 'Connect Klaviyo', href: '/connections' }
+      need: 'klaviyo',
+      fix: { label: 'Connect', href: '/settings?section=connections' }
     })
     const broken = byId(
       readyChecklist(

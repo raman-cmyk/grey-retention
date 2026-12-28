@@ -31,7 +31,7 @@ vi.mock('@/features/onboarding/history/read', () => ({
   readKlaviyoHistory: m.history
 }))
 vi.mock('./reference-layout', () => ({ readReferenceOriginal: m.reference }))
-import { prepareSetup, setupAudiences } from './setup-prepare'
+import { prepareSetup, setupAudiences, setupOptions } from './setup-prepare'
 import type { SetupDb } from './setup-store'
 import { setupFixture as input } from '@/tests/fixtures/campaign-setup'
 const db = {} as SetupDb,
@@ -90,7 +90,7 @@ describe('setup preparation uses current tenant sources', () => {
       offer: { code: 'REAL10', percent: 10 },
       audience: { id: 'Engaged90' }
     })
-    expect(m.store).toHaveBeenCalledWith('tenant')
+    expect(m.store).toHaveBeenCalledWith('tenant', { keep: ['one'] })
   })
   it.each(['FAKE', 'TOOMUCH', 'GONE'])(
     'refuses the unapproved offer %s',
@@ -106,6 +106,48 @@ describe('setup preparation uses current tenant sources', () => {
       ).rejects.toThrow('no longer approved')
     }
   )
+  it('says offers that could not be read are unread, never unapproved', async () => {
+    m.offers.mockResolvedValue(null)
+    const prepare = (offerCode: string | null) =>
+      prepareSetup(
+        db,
+        'tenant',
+        'America/New_York',
+        { ...input, offerCode },
+        now
+      )
+    const error = await prepare('REAL10').catch((e: unknown) => e)
+    expect((error as Error).message).toContain('could not be read')
+    expect(error).not.toHaveProperty('need')
+    // Without an offer there is nothing to check.
+    expect(await prepare(null)).toMatchObject({ offer: null })
+  })
+  it('prepares a saved setup with an add-on, and never lists one for a new setup', async () => {
+    // As `listCatalog`: an add-on comes only when it is asked to stay.
+    m.store.mockImplementation(
+      async (_: string, { keep }: { keep?: readonly string[] } = {}) => ({
+        sample: false,
+        timezone: 'America/New_York',
+        products: [
+          { id: 'one', title: 'Our product', featurable: true },
+          ...(keep?.includes('card')
+            ? [{ id: 'card', title: 'Gift Card', featurable: true }]
+            : [])
+        ]
+      })
+    )
+    expect(
+      await prepareSetup(
+        db,
+        'tenant',
+        'America/New_York',
+        { ...input, productIds: ['card'] },
+        now
+      )
+    ).toMatchObject({ products: [{ id: 'card', title: 'Gift Card' }] })
+    const options = await setupOptions(db, 'tenant')
+    expect(options.products.map((p) => p.id)).toEqual(['one'])
+  })
   it('refuses expired offers for the actual send date', async () => {
     await expect(
       prepareSetup(
@@ -140,6 +182,45 @@ describe('setup preparation uses current tenant sources', () => {
     await expect(
       prepareSetup(db, 'tenant', 'America/New_York', input, now)
     ).rejects.toThrow('real brand')
+  })
+  it('names what is missing, so the screen can offer the fix', async () => {
+    const need = (patch: Partial<typeof input>) =>
+      prepareSetup(
+        db,
+        'tenant',
+        'America/New_York',
+        { ...input, ...patch },
+        now
+      )
+    await expect(need({ productIds: ['foreign'] })).rejects.toMatchObject({
+      need: 'product'
+    })
+    await expect(need({ offerCode: 'TOOMUCH' })).rejects.toMatchObject({
+      need: 'codes'
+    })
+    m.store.mockResolvedValue({ sample: true })
+    await expect(need({})).rejects.toMatchObject({ need: 'klaviyo' })
+  })
+  it.each([
+    ['disconnected', 'klaviyo'],
+    ['connected', undefined]
+  ])('a catalog never read while Klaviyo is %s', async (status, need) => {
+    m.store.mockRejectedValue(
+      Object.assign(new Error('x'), { code: 'plan_store_changed' })
+    )
+    const chain = {
+      select: () => chain,
+      eq: () => chain,
+      maybeSingle: async () => ({ data: { status }, error: null })
+    }
+    const error = await prepareSetup(
+      { from: () => chain } as unknown as SetupDb,
+      'tenant',
+      'America/New_York',
+      input,
+      now
+    ).catch((e: unknown) => e)
+    expect((error as { need?: string }).need).toBe(need)
   })
   it('revalidates references, timezone and explicit skips', async () => {
     await expect(prepareSetup(db, 'tenant', 'UTC', input, now)).rejects.toThrow(

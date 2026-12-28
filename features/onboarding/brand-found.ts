@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@/lib/supabase/database.types'
+import { isNonProduct } from './catalog/non-product'
 
 /**
  * What GROS found about the brand, for the Brand step (UI-ONBb): only what
@@ -25,6 +26,8 @@ export type BrandFound = {
 }
 
 export const maxProducts = 4
+/** Rows read, so add-ons left out (ONB-202) never leave the list short. */
+const productRows = 50
 const hex = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i
 const fontName = /^[\p{L}\p{N} '-]{1,60}$/u
 
@@ -65,9 +68,12 @@ export async function readBrandFound(
       .is('retired_at', null)
       .order('bestseller_rank', { ascending: true, nullsFirst: false })
       .order('title')
-      .limit(maxProducts)
+      .limit(productRows)
     if (read.error) throw read.error
-    products = (read.data ?? []).map((p) => p.title)
+    products = (read.data ?? [])
+      .filter((p) => !isNonProduct(p))
+      .slice(0, maxProducts)
+      .map((p) => p.title)
   }
   const logo = logos.data
   return {

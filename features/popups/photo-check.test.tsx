@@ -681,6 +681,50 @@ describe('the photo check worker', () => {
     })
   })
 
+  it('reads an AVIF under the general HEIF label and a GIF, and refuses the rest cleanly (ONB-202)', async () => {
+    const source = sharp({
+      create: { width: 60, height: 40, channels: 3, background: '#805036' }
+    })
+    const avif = await source.clone().avif().toBuffer()
+    // The same file, saying another brand first (byte 8 to 12).
+    const branded = (major: string) => {
+      const bytes = Buffer.from(avif)
+      bytes.write(major, 8, 'latin1')
+      return bytes
+    }
+    const read = (bytes: Uint8Array) =>
+      pictureFor(
+        { fetch: async () => ({ ok: true, bytes }) },
+        'https://cdn.example.com/p.jpg',
+        { width: 30 }
+      )
+    for (const bytes of [
+      branded('mif1'),
+      branded('msf1'),
+      await source.clone().gif().toBuffer()
+    ]) {
+      const picture = await read(bytes)
+      if ('failure' in picture) throw new Error(picture.failure)
+      expect(picture.mediaType).toBe('image/webp')
+      expect(
+        await sharp(Buffer.from(picture.base64, 'base64')).metadata()
+      ).toMatchObject({ format: 'webp', width: 30, height: 20 })
+    }
+    // A HEIC photo: the HEIF label without a picture sharp can decode.
+    const heic = Buffer.alloc(64)
+    heic.writeUInt32BE(24, 0)
+    heic.write('ftypheic', 4, 'latin1')
+    heic.write('mif1heic', 16, 'latin1')
+    for (const bytes of [
+      heic,
+      branded('avis'),
+      avif.subarray(0, 40),
+      Buffer.from('ftyp'),
+      Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>')
+    ])
+      expect(await read(bytes)).toEqual({ failure: 'unsupported_image' })
+  })
+
   it('sends the picture to the vision agent on the cheapest tier and keeps its answer', async () => {
     const jpeg = Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 0, 0, 0, 0])
     const fetcher: ImageFetcher = {

@@ -181,10 +181,14 @@ test('POP-002 admin adds an uploaded design directly to the library', async ({
   ).toBeVisible()
   await expect(
     page.getByRole('list', { name: 'What GROS checks' })
-  ).toContainText('Connect your Klaviyo account first')
+  ).toContainText('Not connected')
+  await page.getByRole('button', { name: 'Connect', exact: true }).click()
   await expect(
-    page.getByRole('link', { name: 'Connect Klaviyo' })
-  ).toHaveAttribute('href', '/connections')
+    page
+      .getByRole('dialog', { name: 'Sign-ups need your Klaviyo' })
+      .getByRole('link', { name: 'Connect', exact: true })
+  ).toHaveAttribute('href', '/settings?section=connections')
+  await page.getByRole('button', { name: 'Not now', exact: true }).click()
   await expect(page.getByRole('button', { name: /to go live$/ })).toBeDisabled({
     timeout: 15_000
   })

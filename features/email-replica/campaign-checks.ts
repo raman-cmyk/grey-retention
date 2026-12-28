@@ -82,7 +82,7 @@ export async function checkCampaignContent(
 ) {
   if (!row.draft || !row.edits)
     throw new Error('Save the subject, preview text and campaign links first.')
-  const store = await ownStoreSource(db).read(row.tenant_id)
+  const store = await ownStoreSource(db).read(row.tenant_id, { keep: 'all' })
   if (store.sample)
     throw new Error('Connect your real brand and catalog before scheduling.')
   if (store.timezone !== row.timezone)
