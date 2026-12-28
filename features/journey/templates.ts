@@ -57,6 +57,8 @@ export const templates: FlowTemplate[] = [
   ready('browse', 'Browse, same product', 'browse'),
   ready('welcome', 'Welcome, brand story', 'welcome'),
   ready('order', 'After order, how to use it', 'order'),
+  ready('winback', 'Win back, good to see you', 'winback'),
+  ready('lasttry', 'Win back, last try', 'winback'),
   planned('welcome-text', 'Welcome, emails and texts', 'welcome', 'welcome', [
     email('Now'),
     text('10 min'),
@@ -91,15 +93,6 @@ export const templates: FlowTemplate[] = [
     text('Day 1'),
     email('Day 3'),
     text('Day 5')
-  ]),
-  planned('win-back-new', 'Win back, what is new', 'winback', 'winBack', [
-    email('Day 90'),
-    email('Day 97'),
-    text('Day 104')
-  ]),
-  planned('win-back-last', 'Win back, last try', 'winback', 'lost', [
-    email('Day 180'),
-    email('Day 194')
   ])
 ]
 

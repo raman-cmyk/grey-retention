@@ -117,11 +117,23 @@ export function savedNow(
       : klaviyo.status
 }
 
+/**
+ * FLOW-111: days until the first email of a flow that waits a week or more.
+ * The owner has to know that turning it on shows nothing for that long.
+ */
+const lateDays = (flow: BuiltFlow) => {
+  const days = Math.floor(flow.emails[0]!.waitHours / 24)
+  return days >= 7 ? days : null
+}
+
 function savedWords(flow: BuiltFlow, now: SavedNow) {
+  const late = lateDays(flow)
   const starts = recipes[flow.kind].startWords
   switch (now) {
     case 'live':
-      return `On in Klaviyo. It sends when ${starts}.`
+      return late
+        ? `On in Klaviyo. Its first email goes out ${late} days after ${starts}.`
+        : `On in Klaviyo. It sends when ${starts}.`
     case 'manual':
       return 'Set to manual in Klaviyo: each email waits there until you send it.'
     case 'off':
@@ -226,6 +238,7 @@ export function BuiltFlowScreen({
       ? `These are your first ${lists.lists.length} lists. If yours is not there, tell us.`
       : null
   const now = savedNow(flow, klaviyo)
+  const late = lateDays(flow)
   /** Klaviyo says it is gone, or said so last and cannot be asked now. */
   const gone =
     now === 'gone' || (now === 'unknown' && flow.save?.sending === 'gone')
@@ -254,6 +267,12 @@ export function BuiltFlowScreen({
           <p className="type-caption break-words text-[var(--stone)]">
             {standing(flow, now)}
           </p>
+          {late && !on && !gone && now !== 'archived' ? (
+            <p className="type-caption mt-1">
+              Its first email waits {late} days after an order. It can take that
+              long before anyone gets one.
+            </p>
+          ) : null}
           {noLists || someLists ? (
             <p className="type-caption mt-1">{noLists ?? someLists}</p>
           ) : null}
@@ -348,7 +367,11 @@ export function BuiltFlowScreen({
                 label="Turn on"
                 size="row"
                 fields={{ flow: flow.id, want: 'live' }}
-                confirm={`Turn this flow on in Klaviyo? It starts sending when ${recipe.startWords}.`}
+                confirm={
+                  late
+                    ? `Turn this flow on in Klaviyo? Its first email goes out ${late} days after ${recipe.startWords}, so it can take that long before anyone gets one.`
+                    : `Turn this flow on in Klaviyo? It starts sending when ${recipe.startWords}.`
+                }
               />
             )
           ) : null}

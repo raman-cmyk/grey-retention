@@ -99,10 +99,10 @@ test('FLOW-105 the owner browses templates and chooses a design pack', async ({
   const owner = await newOwner(page, { prefix: 'packs', name: 'Pack studio' })
   await page.goto('/journey/templates')
   await expect(page.getByRole('heading', { level: 2 })).toHaveCount(13)
-  // Without Klaviyo there is nothing to build into: the five flows GROS can
+  // Without Klaviyo there is nothing to build into: the seven flows GROS can
   // make ask for it.
   await expect(page.getByRole('link', { name: 'Connect Klaviyo' })).toHaveCount(
-    5
+    7
   )
   await page
     .getByRole('navigation', { name: 'Kind of flow' })
@@ -438,4 +438,42 @@ test('FLOW-110 a Thank you flow starts with an order and has three emails', asyn
   await expect(
     page.getByRole('link', { name: /Day 14: How is it going/ }).first()
   ).toBeVisible()
+})
+
+test('FLOW-111 Last try waits half a year and says so', async ({ page }) => {
+  const owner = await newOwner(page, {
+    prefix: 'flow-last',
+    name: 'Last try studio'
+  })
+  const tenant = (await owner.from('tenants').select('id').single()).data!
+  const last = await owner.rpc(
+    'begin_journey_flow' as never,
+    {
+      t: tenant.id,
+      request: randomUUID(),
+      flow_kind: 'lasttry',
+      steps: [
+        { reference: randomUUID(), waitHours: 4320 },
+        { reference: randomUUID(), waitHours: 4656 }
+      ]
+    } as never
+  )
+  expect(last.error).toBeNull()
+  await page.goto(`/journey/built/${last.data as unknown as string}`)
+  await expect(
+    page.getByRole('heading', { name: 'Last try', level: 1 })
+  ).toBeVisible()
+  await expect(
+    page.getByText(/Its first email waits 180 days after an order/)
+  ).toBeVisible()
+  await expect(page.getByText('Stops when they order again')).toBeVisible()
+  await expect(
+    page.getByRole('link', { name: /Day 180: It has been a while/ }).first()
+  ).toBeVisible()
+  await expect(
+    page.getByRole('link', { name: /Day 194: One good reason/ }).first()
+  ).toBeVisible()
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)
+  ).toBe(false)
 })

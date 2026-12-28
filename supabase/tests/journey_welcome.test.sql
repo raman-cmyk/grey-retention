@@ -26,7 +26,7 @@ select is(pg_temp.build('00000000-0000-4000-8000-000000007102'),(select v from m
 reset role;
 select is((select array_agg(wait_hours order by position) from public.journey_flow_messages where flow_id=(select v from made)),array[0,48,96],'the first email goes out at once, then day 2 and day 4');
 select is((select array_agg(distinct c.checkpoint#>>'{journeyFlow,kind}') from public.reference_campaigns c join public.journey_flow_messages m on m.campaign_id=c.id where m.flow_id=(select v from made)),array['welcome'],'its emails say which flow they belong to');
-select throws_ok($$update public.journey_flows set kind='winback'$$,'23514',null,'no other kind can be stored');
+select throws_ok($$update public.journey_flows set kind='other'$$,'23514',null,'no other kind can be stored');
 
 select * from finish();
 rollback;
