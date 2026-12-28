@@ -192,7 +192,7 @@ export async function builtStore(db: Db, tenantId: string) {
 /**
  * An email's design, safe to show. `sample` shows the stand-in product
  * Claude designed with; `plain` is what a reader gets when Klaviyo has no
- * product details for their cart.
+ * details of their product.
  */
 export function builtPreview(
   html: string,

@@ -266,8 +266,11 @@ describe('the Build button', () => {
   it('is offered to the owner on a place GROS can build', async () => {
     await screenWith({ flows: [], request })
     const build = screen.getAllByRole('button', { name: /^Build/ })
-    expect(build).toHaveLength(1)
-    expect(build[0]).toHaveAccessibleName('Build: Left a cart')
+    expect(build.map((b) => b.getAttribute('aria-label'))).toEqual([
+      'Build: Left a cart',
+      // Its checkout place has the store's own flow, so no Build there.
+      'Build: Browsed and left'
+    ])
   })
   it('is not there for staff, or when Build is off', async () => {
     await screenWith({ flows: [], request: null })
@@ -276,7 +279,9 @@ describe('the Build button', () => {
   it('gives way to the flow being built', async () => {
     const [flow] = await builtFlows(db([row(done)]) as never, tenant)
     await screenWith({ flows: [flow!], request })
-    expect(screen.queryByRole('button', { name: /^Build/ })).toBeNull()
+    expect(
+      screen.queryByRole('button', { name: 'Build: Left a cart' })
+    ).toBeNull()
     expect(
       screen.getByText('GROS is building this: 1 of 2 emails ready')
     ).toBeVisible()
@@ -387,6 +392,29 @@ describe('the Build click', () => {
       'abandoned_checkout',
       'browse_abandonment'
     ])
+  })
+  it('makes a flow of another kind beside the one there is (FLOW-108)', async () => {
+    const store = db([row()])
+    mocks.db.mockResolvedValue(store)
+    mocks.journey.mockResolvedValue(await ready())
+    await expect(click({ kind: 'browse', request })).rejects.toThrow(
+      `redirect:/journey/built/${flowId}`
+    )
+    expect(store.rpc).toHaveBeenCalledWith(
+      'begin_journey_flow',
+      expect.objectContaining({
+        flow_kind: 'browse',
+        steps: [
+          { reference: expect.any(String), waitHours: 2 },
+          { reference: expect.any(String), waitHours: 48 }
+        ]
+      })
+    )
+    // The sample store already has a checkout flow of its own.
+    expect((await click({ kind: 'checkout', request }))?.error).toBe(
+      'You already have this flow in Klaviyo.'
+    )
+    expect((await click({ kind: 'welcome', request }))?.error).toBeTruthy()
   })
   it('opens the flow that is already being built, without making another', async () => {
     const store = db([row()])
@@ -594,7 +622,9 @@ describe('saving a built flow in Klaviyo (FLOW-103)', () => {
     expect(
       screen.queryByText(/Yours in Klaviyo: “GROS · Left a cart/)
     ).toBeNull()
-    expect(screen.queryByRole('button', { name: /^Build/ })).toBeNull()
+    expect(
+      screen.queryByRole('button', { name: 'Build: Left a cart' })
+    ).toBeNull()
   })
   it('says what Klaviyo says about a saved flow: live, manual or gone', () => {
     const flow = {

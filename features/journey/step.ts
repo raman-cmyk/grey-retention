@@ -15,13 +15,13 @@ import { recipeStep, recipes, type FlowStep } from './recipes'
 type CatalogProduct = Store['products'][number]
 
 export const flowStepPromptKey = 'client-claude-flow-email'
-export const flowStepPromptVersion = '2026-12-28.3'
+export const flowStepPromptVersion = '2026-12-28.4'
 
 export const flowStepInstructions = `This job is one email of an automated flow, not a dated campaign. Read flow_step in get_job first: it says which flow, which email, when it is sent and what it is for. It takes priority over anything in the main playbook that assumes a send date or a campaign offer. A flow keeps sending for months, so write copy that stays true: no dates, seasons, deadlines, "today only", stock counts or launch language. Use no discount, code or promotional offer in this flow.
-The reader left one product in their cart and GROS does not know which until the email is sent. Design with flow_step.cart_block.stand_in_product as the stand-in and mark the parts that change for each reader. Put data-gros-cart="image" on the one <img> of that product, data-gros-cart="name" on each element whose only content is the product name written exactly as stand_in_product.title, data-gros-cart="price" on each element whose only content is its price, and data-gros-cart="link" on every <a> that leads to the product, including the main button. Marked name and price elements hold plain words only, with no inner tags. Mark a price on its own <span> or <p>, never on a table cell, and put no label such as "Price" or "Total" beside it, because the price is left out when the store sends none. Show the stand-in only inside the marked parts: no second picture of it, no unmarked link to its page and no unmarked price. GROS swaps these parts for the reader's own product, and falls back to a version without picture or price when the store sends no product details, so the sentence around a marked name must still read well when the name becomes "your item". Never write the stand-in product's name, price or description anywhere else: not in the subject, preview text, headline, body or alt text of another image. Speak about "your cart", "your pick" or "what you chose" instead.
+Every flow is about one product of the reader's, and GROS does not know which until the email is sent. flow_step.reader says what the reader did, where the marked links lead once the email is sent, which words are true for every reader and what to avoid: write for that reader, and give the main button words that fit where it leads. Design with flow_step.cart_block.stand_in_product as the stand-in and mark the parts that change for each reader. Put data-gros-cart="image" on the one <img> of that product, data-gros-cart="name" on each element whose only content is the product name written exactly as stand_in_product.title, data-gros-cart="price" on each element whose only content is its price, and data-gros-cart="link" on every <a> that leads to the product, including the main button. Marked name and price elements hold plain words only, with no inner tags. Mark a price on its own <span> or <p>, never on a table cell, and put no label such as "Price" or "Total" beside it, because the price is left out when the store sends none. Show the stand-in only inside the marked parts: no second picture of it, no unmarked link to its page and no unmarked price. GROS swaps these parts for the reader's own product, and falls back to a version without picture or price when the store sends no product details, so the sentence around a marked name must still read well when the name becomes "your item". Never write the stand-in product's name, price or description anywhere else: not in the subject, preview text, headline, body or alt text of another image. Use words such as those in flow_step.reader.say instead. Every marked link leads to the stand-in product's page in your design, also when flow_step.reader.links_to names another place: GROS swaps it.
 When flow_step.design_pack is set, it is the look the store owner chose for every email of this flow, and it wins over the reference. Follow flow_step.design_pack.guide for the ground, the alignment, the headline, the place, size and corners of the picture, the button, and how much and how warmly the email speaks. Keep the reference's order of sections and spacing where the guide says nothing. In the whole-email review, compare against the reference as the guide changes it: a difference the guide asks for is intended, so name it and take no points off for it, and take points off where the email does not follow the guide. Keep every email of the flow in this one look. Colours always come from the brand's own palette, with strong contrast between text and ground. Fonts, logo and photos are the brand's own too, unless the guide names a headline font for a brand without one. Without a design_pack, take the look from the reference.
 When flow_step.changes.asked is not empty, the owner asked for these changes to the saved email, in their own words. Call get_saved_design first and start from the design it returns: draft, or owner_sees when that is set, which is the newer email the owner is looking at, with the GROS footer already in its HTML (leave that footer out of yours). Make the changes and leave everything else as it is: the same layout, words, pictures and asset IDs. Both lists run from the oldest request to the newest, and the newest wins where two disagree. flow_step.changes.earlier lists requests from before, for context: do not undo one that is in the design unless a newer request asks for it. What the owner names wins over the reference and the design pack, so a difference they asked for is intended: name it in the whole-email review and take no points off for it. A request never allows an unapproved fact or claim, a discount in this flow, an unmarked stand-in product, an email without the one marked product picture, name and link, a date or a deadline, and it cannot change when the email is sent. If one asks for that, do the rest and tell the owner in your message what you left out and why.
-Use the reference for layout and rhythm as usual. Keep the email short: one idea, one main button back to the product. lead_product_id in review_copy is the stand-in product. Finish every job with submit_design.`
+Use the reference for layout and rhythm as usual. Keep the email short: one idea, one main button, which is a marked link. lead_product_id in review_copy is the stand-in product. Finish every job with submit_design.`
 
 const wait = ({ waitHours: h }: FlowStep) => {
   if (h === 0) return 'Right away'
@@ -82,6 +82,12 @@ export function flowStepBrief(
     sent: `${wait(step)}${step.waitHours ? ` after ${flow.startWords}` : ''}, unless ${flow.stopWords} first`,
     purpose: recipe?.title ?? null,
     goal: recipe?.goal ?? null,
+    reader: {
+      did: flow.reader.did,
+      links_to: flow.reader.link,
+      say: flow.reader.say,
+      avoid: flow.reader.avoid
+    },
     evergreen: true,
     offer: 'none',
     design_pack: pack ? { name: pack.name, guide: pack.guide } : null,
@@ -154,6 +160,7 @@ export function checkFlowStep(
       issues.push({ check: 'flow', message, found, allowed })
   }
   const { lead } = context
+  const { reader } = recipes[context.step.kind]
   const scan = scanCart(draft.html)
   const { parts } = scan
   const of = (field: string) => parts.filter((p) => p.field === field)
@@ -168,7 +175,7 @@ export function checkFlowStep(
   const home = destination(lead.url)
   if (!parts.length)
     add(
-      `Show the product the reader left in their cart and mark it: ${cartMarker}="image" on its picture, "name" on its name and "link" on every link to it.`
+      `Show the product the reader ${reader.product} and mark it: ${cartMarker}="image" on its picture, "name" on its name and "link" on every link to it.`
     )
   else {
     const images = of('image')
@@ -184,7 +191,7 @@ export function checkFlowStep(
           image.attrs.src?.value ?? `<${image.tag}>`
         )
     // Whatever shows the stand-in outside a marked part reaches every
-    // reader as it is, whichever product they left.
+    // reader as it is, whichever product is theirs.
     const loose = scan.images.find(
       (image) =>
         image.field !== 'image' && context.leadImages.includes(image.src)
@@ -242,7 +249,7 @@ export function checkFlowStep(
         stray.href
       )
   }
-  // The reader may have left any product, so the stand-in is never named
+  // It can be any product of the store, so the stand-in is never named
   // outside the parts GROS swaps.
   const places = [
     ['the subject', draft.subject],
@@ -257,10 +264,19 @@ export function checkFlowStep(
     for (const [where, text] of places)
       if (says(text, lead.title))
         add(
-          `Do not name the stand-in product in ${where}. The reader may have left a different product.`,
+          `Do not name the stand-in product in ${where}. The reader’s product can be a different one.`,
           lead.title,
-          `“${fallbackName}”, “your cart” or a marked ${cartMarker}="name" element`
+          `“${fallbackName}”, “${reader.say[0]}” or a marked ${cartMarker}="name" element`
         )
+  for (const [where, text] of places) {
+    const found = reader.untrue ? text.match(reader.untrue)?.[0] : null
+    if (found)
+      add(
+        `This is not true for this reader in ${where}. ${reader.avoid}`,
+        found,
+        reader.say.join(', ')
+      )
+  }
   for (const [where, text] of places.slice(0, 3)) {
     const found = text.match(dated)?.[0]
     if (found)
