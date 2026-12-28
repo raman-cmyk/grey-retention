@@ -1003,7 +1003,7 @@ describe('the chat photo picker', () => {
     )
     expect(screen.getByRole('link', { name: 'Add a photo' })).toHaveAttribute(
       'href',
-      '/brand'
+      '/brand/photos'
     )
   })
 })

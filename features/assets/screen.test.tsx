@@ -166,10 +166,9 @@ describe('AssetsScreen', () => {
         { name: 'Brand' }
       )
     ).toHaveAttribute('aria-current', 'page')
-    expect(screen.getByRole('link', { name: 'Back to Brand' })).toHaveAttribute(
-      'href',
-      '/brand'
-    )
+    expect(
+      screen.getByRole('link', { name: 'Back to Photos' })
+    ).toHaveAttribute('href', '/brand/photos')
     const upload = card('Upload files')
     const input = within(upload).getByLabelText('Brand image files or one ZIP')
     expect(input).toHaveAttribute('type', 'file')

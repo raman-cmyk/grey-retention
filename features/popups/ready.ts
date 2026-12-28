@@ -376,7 +376,7 @@ export function readyChecklist(
       label: 'Logo',
       value: 'Your logo does not load',
       state: 'fix',
-      fix: { label: 'Add your logo', href: '/brand#look' }
+      fix: { label: 'Add your logo', href: '/brand/look' }
     })
   if (input.preflight?.fonts === 'fallback')
     items.push({

@@ -26,7 +26,6 @@ const expected: Record<string, string> = {
   '/optimizer': '/settings',
   // UI-BRAND, UI-BRAND-2: Brand is a main page, Brand book and Brand
   // assets under it; their addresses under Settings open them.
-  '/brand/voice': '/brand#tone',
   '/store': '/brand',
   '/assets': '/brand/assets',
   '/settings/brand': '/brand',
