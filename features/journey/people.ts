@@ -63,7 +63,10 @@ export function journeyPeople(
   if (!data.ordersComplete || !read?.orders.complete) return people
   const byPerson = new Map<string, number[]>()
   const count = ({ profile, at }: RawEvent) => {
-    if (at <= now) byPerson.set(profile, [...(byPerson.get(profile) ?? []), at])
+    if (at > now) return
+    const theirs = byPerson.get(profile)
+    if (theirs) theirs.push(at)
+    else byPerson.set(profile, [at])
   }
   data.orders.forEach(count)
   // Two apps may both report one order: the same person within a day.

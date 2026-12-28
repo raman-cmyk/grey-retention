@@ -97,7 +97,7 @@ export const signals: Record<
   subSkipped: {
     name: 'Skips or pauses a box',
     pattern:
-      /^((subscription|order|charge|box) (skipped|paused)|skipped (order|charge|box))\b/i,
+      /^([\w .]+: |commerce )?((subscription|(contract )?order|charge|box) (skipped|paused)|skipped (order|charge|box))\b/i,
     source: 'Your subscription app',
     fix: 'Turn on this event in your subscription app'
   },

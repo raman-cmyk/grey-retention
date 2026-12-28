@@ -350,6 +350,8 @@ describe('the journey map', () => {
       ['Skio: New Subscription Created', 'subStarted'],
       ['Commerce Subscription Started', 'subStarted'],
       ['Skio: Subscription Cancelled', 'subCancelled'],
+      ['Skio: Subscription Paused', 'subSkipped'],
+      ['Commerce Contract Order Skipped', 'subSkipped'],
       ['Subscription reactivated on Recharge', null]
     ] as const)
       expect(signalOf({ id: 'x', name, from: 'An app' })).toBe(key)

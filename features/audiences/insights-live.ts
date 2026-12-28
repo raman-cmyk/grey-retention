@@ -40,8 +40,6 @@ export const clickDays = 180
  * 60 seconds (`maxDuration`), so a read is always recorded or failed.
  */
 export const readBudgetMs = 35_000
-/** FLOW-112: kept from the clicks for the groups on the Flows page. */
-const journeyShareMs = 8_000
 /** The longest one Klaviyo request may take. */
 export const insightsCallMs = 8_000
 
@@ -90,8 +88,10 @@ export async function readCustomerData(
   const orders = metrics.placedOrder
     ? await events(metrics.placedOrder, orderDays, orderFields, maxOrderPages)
     : { records: [], complete: true, skipped: 0 }
-  // The Flows page's own events come last and are many: they keep a share.
-  const early = () => clock() < deadline - journeyShareMs
+  // The clicks may use half of what is left: the refunds and the groups on
+  // the Flows page (FLOW-112) come after them.
+  const halfway = clock() + (deadline - clock()) / 2
+  const early = () => clock() < halfway
   const clicks = metrics.clickedEmail
     ? await events(metrics.clickedEmail, clickDays, [], maxClickPages, early)
     : null

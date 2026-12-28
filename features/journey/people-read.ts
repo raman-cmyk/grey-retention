@@ -5,7 +5,10 @@ import {
   type KlaviyoClient
 } from '@/lib/providers/klaviyo/client'
 import { logger } from '@/lib/logger'
-import { readCustomerEvents } from '@/lib/providers/klaviyo/customers'
+import {
+  maxOrderPages,
+  readCustomerEvents
+} from '@/lib/providers/klaviyo/customers'
 import {
   readMetricNames,
   type NamedMetric
@@ -58,7 +61,11 @@ export async function readJourneyEvents(
       return without
     }
   }
-  const all = async (metrics: string[], days: number) => {
+  const all = async (
+    metrics: string[],
+    days: number,
+    pages = maxJourneyPages
+  ) => {
     const found: JourneyEvents['left'] = { events: [], complete: true }
     for (const metric of metrics) {
       if (!found.complete || !more()) return unread
@@ -67,7 +74,7 @@ export async function readJourneyEvents(
         metric,
         new Date(now - days * dayMs),
         [],
-        maxJourneyPages,
+        pages,
         more
       )
       found.events.push(
@@ -78,25 +85,33 @@ export async function readJourneyEvents(
     return found
   }
   const orders = otherOrders.length
-    ? await kept(() => all(otherOrders, subscriptionDays), unread)
+    ? await kept(
+        () => all(otherOrders, subscriptionDays, maxOrderPages),
+        unread
+      )
     : { events: [], complete: true }
   const names = await kept(() => readMetricNames(client, more), null)
-  const events = async (mine: (m: NamedMetric) => boolean, days: number) => {
+  /** `also`: more of the same, never enough on its own. */
+  const events = async (
+    mine: (m: NamedMetric) => boolean,
+    days: number,
+    also: (m: NamedMetric) => boolean = () => false
+  ) => {
     if (!names?.complete || names.skipped) return unread
-    const metrics = names.records.filter(mine).map((m) => m.id)
-    return metrics.length ? kept(() => all(metrics, days), unread) : unread
+    const metrics = names.records
+      .filter((m) => mine(m) || also(m))
+      .map((m) => m.id)
+    return names.records.some(mine)
+      ? kept(() => all(metrics, days), unread)
+      : unread
   }
   const signal =
     (...keys: SignalKey[]) =>
     (m: NamedMetric) =>
       keys.some((key) => key === signalOf(m))
-  const started = signal('subStarted')
   return {
     orders,
-    subStarted: await events(
-      (m) => started(m) || cameBack(m),
-      subscriptionDays
-    ),
+    subStarted: await events(signal('subStarted'), subscriptionDays, cameBack),
     subEnded: await events(signal('subCancelled'), subscriptionDays),
     left: await events(signal('checkout', 'cart'), leftDays),
     signedUp: await events(joins, signedUpDays)

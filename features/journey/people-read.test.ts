@@ -121,6 +121,13 @@ describe('the events behind the group sizes', () => {
     ])
   })
 
+  it('does not count only the people who came back', async () => {
+    const { read: found } = await read((id) => ({ data: [event(id)] }), {
+      sent: [['Back', 'Subscription reactivated on X', 'X']]
+    })
+    expect(found.subStarted.complete).toBe(false)
+  })
+
   it('does not call a cut list complete', async () => {
     const { read: found } = await read((id) => ({
       data: [event(id)],
