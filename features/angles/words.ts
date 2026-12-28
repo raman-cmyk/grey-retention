@@ -122,6 +122,12 @@ export function angleProblem(words: string): AngleProblem | null {
   return null
 }
 
+/** Whether the words hold an offer or a holiday, or may do. */
+export const saysDeal = (words: string) =>
+  /[%$£€¥₹]|\bcode\b|\bfree\b/i.test(words) ||
+  offer.test(straight(words)) ||
+  holiday.test(straight(words))
+
 /** The same in words for the owner. */
 export const angleProblemWords: Record<AngleProblem, string> = {
   length: `An angle is one short sentence, ${angleChars.min} to ${angleChars.max} characters.`,

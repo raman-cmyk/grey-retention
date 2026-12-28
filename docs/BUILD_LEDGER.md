@@ -16,7 +16,7 @@
 - ANGLE-003 · Claude Code · Review. The past email reader gives each email its own reason to buy: after the first live run it had put most emails under one angle that joined two reasons. Owned paths: `features/angles/email-reader.ts`, `email-worker.ts`, `view.ts`. No migration.
 - ANGLE-004 · Claude Code · Review. The past email reader no longer sees the angles found before, because it copied one onto every email; a short second question brings the same reasons together. Owned paths: `features/angles/email-reader.ts`, `email-worker.ts`, `live.ts`. No migration.
 - ANGLE-005 · Claude Code · Review. Google refused the past email reader's new answer format, so no email was read; the format no longer carries list limits. An email to be read again no longer shows or keeps its earlier angle. Owned paths: `features/angles/email-reader.ts`, `page-model.ts`, the angles part of `features/needs/read.ts`, `20261230170000`.
-- ANGLE-006 · Claude Code · Review. The past email reader took the slogan under every email for each one's reason to buy. Lines a store repeats are now kept apart by code and never count as an email's reason; review emails always have one. Owned paths: `features/angles/email-reader.ts`, `email-words.ts`. No migration.
+- ANGLE-006 · Claude Code · Review. The past email reader took the slogan under every email for each one's reason to buy. Lines a store repeats are now kept apart by code and never count as an email's reason; review emails always have one. Owned paths: `features/angles/repeats.ts`, `email-reader.ts`, `email-words.ts`, `email-worker.ts`. No migration.
 
 - ADM-EMAIL-CATALOG-010 · Claude Code · Review. Count library emails by source, niche and type, and filter by source (Milled, Really Good Emails, Email Donut, Figma). Owned paths: admin-email-catalog counts, filters, upload source, `20261226170000`.
 
@@ -7513,13 +7513,15 @@ Owner request (21 Dec 2026): "make sure these are continuously flowing to GROS" 
 - Status: review
 - Branch/worktree: `claude/angle-006-repeats`
 - Found on the first read of `email-angles-v4` that worked (28 emails): Google took the format, but a slogan the store puts in nearly every email became the angle of ten different ones, one about a customer's review among them. Two emails built on reviews got no angle.
-- `splitRepeats` (`features/angles/email-words.ts`) finds, by code, runs of five or more words that at least three, and at least a quarter, of the different emails in one read share. The reader gets them apart as `repeats`, for the offer and the holiday only. Copies of one email count once, and an email with hardly a word of its own is left whole.
-- An answer whose copied line is only in the repeats gives that email no angle, whatever the reader says.
-- `email-angle-reader` is now `email-angles-v5`: it says what `repeats` is for, and that an email built on reviews always has a reason, the thing those customers praise most.
-- More of a long email is kept before the split (4,000 characters); the reader still gets at most 1,800 of its own words and 700 of its repeats.
+- `splitRepeats` (`features/angles/repeats.ts`) finds, by code, the sentences that at least four, and at least a quarter, of the store's different emails share. The reader gets them apart as `repeats`: the offer and the holiday may stand there, never the reason, except what customers say. Only whole sentences move, so a product name stays in its sentence. A letter sent again with a few words changed counts once.
+- A batch of fewer than twelve emails (a new campaign is normally read alone) is compared with the newest emails already read. Their words are read from Klaviyo again (GET only) within the same six seconds; when that fails the new email is read as it is.
+- An angle whose copied line is mainly in the repeats and hardly in the email's own words, subject or preview is dropped, whatever the reader says; so is one with no line. The email is still read, with its offer and holiday.
+- `emailWords` puts each block on its own line and keeps 4,000 characters; the reader still gets at most 1,800 of its own and 700 of its repeats, those with an offer or a holiday first.
+- `email-angle-reader` is now `email-angles-v5`: it says what `repeats` is for, and that an email built on reviews has a reason whenever it shows customers' words.
+- An independent review found that the first version switched itself off for picture emails, long templates and an email read alone, and cut product names out of sentences. Each case is now a test.
 - Changed contracts: none. Migrations: none.
 - After the deploy: the test brand's emails are marked once in production to be read again (`angle_read_at` and `angle_tries` only). No tag, angle or owner's decision is erased.
-- Known issues: with fewer than three different emails in a read, repeats cannot be told apart. The wording was not tried on a real AI before the deploy.
+- Known issues: a store with fewer than four different sent emails has no repeats yet. The wording was not tried on a real AI before the deploy.
 - Next consumer: ANGLE-002.
 
 ### 2026-12-28 — ANGLE-005 — The reader's answer format is one Google accepts

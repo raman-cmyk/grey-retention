@@ -240,6 +240,52 @@ describe('reading the angles of past emails (ANGLE-001)', () => {
     })
   })
 
+  it('compares a new email with those read before, and never waits for them', async () => {
+    const before = () => ({
+      klaviyo_campaigns: [
+        ...sent(1),
+        ...sent(6)
+          .slice(1)
+          .map((r) => ({ ...r, angle_read_at: 'before' }))
+      ]
+    })
+    const own = (id: string) =>
+      Array.from({ length: 12 }, (_, i) => `${id}x${i}`).join(' ')
+    const ok = klaviyo()
+    const client = (fails: (path: string) => boolean = () => false) => ({
+      get: vi.fn(async (path: string) => {
+        if (fails(path))
+          throw new KlaviyoError('rate_limited', { endpoint: '/' })
+        const read = await ok.get(path)
+        const id = /templates\/(TM\d+)/.exec(path)?.[1]
+        if (!id) return read
+        const { data } = template(id)
+        const html = `<p>${own(id)}</p>${data.attributes.html}`
+        return { data: { ...data, attributes: { ...data.attributes, html } } }
+      })
+    })
+    const ask = reader()
+    expect(
+      await readTenantAngles(fakeDb(before()).db, T, deps(client(), ask))
+    ).toEqual({ state: 'read', emails: 1, left: false })
+    expect(ask.mock.calls[0]![1].emails).toMatchObject([
+      { says: own('TM1'), repeats: 'One pan does the work of five.' }
+    ])
+    // Klaviyo fails on the others: the new one is read as it is.
+    const alone = reader()
+    expect(
+      await readTenantAngles(
+        fakeDb(before()).db,
+        T,
+        deps(
+          client((path) => !/M1(?:\D|$)/.test(path)),
+          alone
+        )
+      )
+    ).toEqual({ state: 'read', emails: 1, left: false })
+    expect(alone.mock.calls[0]![1].emails).toMatchObject([{ repeats: '' }])
+  })
+
   it('only ever reads Klaviyo', async () => {
     const { db } = fakeDb({ klaviyo_campaigns: sent(1) })
     const client = klaviyo()
