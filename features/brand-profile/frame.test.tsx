@@ -1,7 +1,9 @@
-import { render, screen, within } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import { cleanup, render, screen, within } from '@testing-library/react'
+import { afterEach, describe, expect, it } from 'vitest'
 import { needsOf } from '@/tests/fixtures/needs'
 import { BrandFrame, partsThatWait } from './frame'
+
+afterEach(cleanup)
 
 describe('the Brand menu (UI-BRAND-8)', () => {
   it('points at the parts that wait for this person only', () => {
