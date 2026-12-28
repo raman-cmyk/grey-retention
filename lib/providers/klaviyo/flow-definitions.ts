@@ -57,6 +57,8 @@ export type FlowAction =
       hours: number
       /** False when it also waits for a day, a time or an event. */
       exact: boolean
+      /** GROS cannot tell how long it takes: a date, a countdown, a new unit. */
+      unknown?: true
       backInStock: boolean
       next: string | null
     }
@@ -194,6 +196,7 @@ function actionOf(raw: unknown): FlowAction | null {
       id,
       hours: known ? value * unit + extra * smaller : 0,
       exact: known && !until,
+      ...(known ? {} : { unknown: true as const }),
       backInStock: false,
       next
     }
@@ -208,6 +211,7 @@ function actionOf(raw: unknown): FlowAction | null {
       id,
       hours: 0,
       exact: false,
+      unknown: true,
       backInStock: type === 'back-in-stock-delay',
       next
     }

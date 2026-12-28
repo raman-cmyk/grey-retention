@@ -1,4 +1,10 @@
-import { cleanup, render, screen, within } from '@testing-library/react'
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within
+} from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('server-only', () => ({}))
@@ -449,7 +455,7 @@ describe('the Build click', () => {
     vi.stubEnv('JOURNEY_BUILD', 'on')
     mocks.context.mockResolvedValueOnce({ ...owner, tenantRole: 'staff' })
     expect(await refusal()).toBe('Only the workspace owner can do this.')
-    expect((await click({ kind: 'winback', request })).error).toBe(
+    expect((await click({ kind: 'other', request })).error).toBe(
       'Reload the page and try again.'
     )
     mocks.journey.mockResolvedValueOnce({ ...(await ready()), sample: true })
@@ -847,12 +853,12 @@ describe('turning a saved flow on and off (FLOW-104)', () => {
     ...row(...(both as [object?, object?])),
     save: { state: 'saved', flow: 'FlwNew1', note: '', held: true, ...save }
   })
-  const show = async (save: object, props: object = {}) => {
-    const flow = (await builtFlow(
-      db([savedRow(save)]) as never,
-      tenant,
-      flowId
-    ))!
+  const show = async (
+    save: object,
+    props: object = {},
+    flowRow: object = savedRow(save)
+  ) => {
+    const flow = (await builtFlow(db([flowRow]) as never, tenant, flowId))!
     render(
       <BuiltFlowScreen
         changes={[]}
@@ -889,6 +895,32 @@ describe('turning a saved flow on and off (FLOW-104)', () => {
     ).toBeVisible()
     expect(button('Turn off')).toBeVisible()
     expect(button('Turn on')).toBeNull()
+  })
+
+  it('says how long it takes before a late flow writes (FLOW-111)', async () => {
+    const late = {
+      ...savedRow(),
+      kind: 'winback',
+      messages: savedRow().messages.map((m, i) => ({
+        ...m,
+        wait_hours: [90, 97][i]! * 24
+      }))
+    }
+    const soon = /It can take that long before anyone gets one/
+    await show({}, { klaviyo: { status: 'draft', archived: false } }, late)
+    expect(screen.getByText(soon)).toBeVisible()
+    const asked = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    fireEvent.click(button('Turn on')!)
+    expect(asked).toHaveBeenCalledWith(
+      expect.stringContaining('90 days after someone places an order')
+    )
+    asked.mockRestore()
+    cleanup()
+    await show({}, { klaviyo: { status: 'live', archived: false } }, late)
+    expect(
+      screen.getByText(/^On in Klaviyo. Its first email goes out 90 days after/)
+    ).toBeVisible()
+    expect(screen.queryByText(soon)).toBeNull()
   })
 
   it('goes by what Klaviyo says now, not by what GROS last recorded', async () => {

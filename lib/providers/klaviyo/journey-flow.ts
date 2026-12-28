@@ -7,9 +7,9 @@
  *
  * The flow is started by one event, or by joining one list (FLOW-109). It
  * stops for anyone who did one of the `stops` events after entering, lets a
- * person in again only after `reentryDays`, or never, and sends its emails after fixed waits. Klaviyo makes every
- * new flow a draft and every email here is a draft too: nothing is sent
- * until the owner turns it on.
+ * person in again only after `reentryDays`, or never, and sends its emails
+ * after fixed waits. Klaviyo makes every new flow a draft and every email here
+ * is a draft too: nothing is sent until the owner turns it on.
  *
  * The shape is Klaviyo's Create Flow at revision 2026-10-15 (a metric
  * or list trigger, `profile_filter`, `reentry_criteria`, `time-delay` and
@@ -17,6 +17,8 @@
  * docs/FLOW_LEFT_A_CART_PLAN.md, "Must be proved first".
  */
 
+/** The longest wait before an email, in hours: 210 days. */
+const longestWait = 5040
 const kid = /^[A-Za-z0-9_-]{1,64}$/
 const email = /^[^\s@<>"]{1,64}@[^\s@<>"]{1,190}\.[A-Za-z]{2,24}$/
 /** Words an email shows as they are: no template tag can be written in them. */
@@ -96,7 +98,10 @@ export type JourneyFlowInput = {
    * are in another flow of GROS's then, and nobody gets both (FLOW-108).
    */
   recentStops?: { metricIds: string[]; days: number }
-  /** A person comes in again only after this many days; null: never. */
+  /**
+   * A person comes in again only after this many days; 0: every time; null:
+   * never.
+   */
   reentryDays: number | null
   emails: JourneyFlowEmail[]
   smartSending: boolean
@@ -135,7 +140,12 @@ export function journeyFlowBody(input: JourneyFlowInput) {
     stops.length > 10 ||
     !stops.every((id) => kid.test(id)) ||
     new Set(stops).size !== stops.length ||
-    stops.includes(input.start.id) ||
+    recent.metricIds.includes(input.start.id) ||
+    // FLOW-111: an order may start the flow and the next one stop it. Then
+    // every order has to count, or a second one ends the first wait and
+    // starts no other, and the first email has to come later.
+    (input.stopMetricIds.includes(input.start.id) &&
+      (input.reentryDays !== 0 || !((waits[0] ?? 0) > 0))) ||
     !Number.isInteger(recent.days) ||
     recent.days < 1 ||
     recent.days > 30 ||
@@ -144,7 +154,7 @@ export function journeyFlowBody(input: JourneyFlowInput) {
     (recent.metricIds.length > 0 && recent.days * 24 <= (waits.at(-1) ?? 0)) ||
     (input.reentryDays !== null &&
       (!Number.isInteger(input.reentryDays) ||
-        input.reentryDays < 1 ||
+        input.reentryDays < 0 ||
         input.reentryDays > 365)) ||
     input.emails.length < 1 ||
     input.emails.length > 6 ||
@@ -153,7 +163,7 @@ export function journeyFlowBody(input: JourneyFlowInput) {
       (h, i) =>
         Number.isInteger(h) &&
         h >= 0 &&
-        h <= 2160 &&
+        h <= longestWait &&
         (i === 0 || h > waits[i - 1]!)
     ) ||
     !input.emails.every(
@@ -230,7 +240,8 @@ export function journeyFlowBody(input: JourneyFlowInput) {
                 }
               }
             : {}),
-          // Klaviyo's "all time" with 1 means no second time.
+          // Klaviyo's "all time" with 1 means no second time; 0 days means
+          // every time, as in its own Create Flow example.
           reentry_criteria:
             input.reentryDays === null
               ? { duration: 1, unit: 'alltime' }
