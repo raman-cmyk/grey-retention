@@ -1,5 +1,6 @@
 import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { angleDb } from '@/features/angles/store'
 import { countedFindings } from '@/features/brand-data/read'
 import { fromBook, fromSources, hasWords } from '@/features/brand-data/coverage'
 import { readDesignFacts } from '@/features/client-design/brand-kit'
@@ -17,6 +18,7 @@ import {
   samplesAllowed
 } from '@/features/popups/photo-check'
 import { readStoreEmbed } from '@/features/popups/store-embed'
+import { readPages } from '@/lib/db/read-pages'
 import { logger } from '@/lib/logger'
 import type { Database } from '@/lib/supabase/database.types'
 import { evaluateNeeds, type Need, type NeedFacts } from './registry'
@@ -503,7 +505,7 @@ export async function readNeedFacts(
   const readAngles = async (): Promise<NeedFacts['angles']> => {
     const { data, error } = await untyped(db)
       .from('brand_angles')
-      .select('state')
+      .select('id,state,ad_source')
       .eq('tenant_id', tenantId)
       .in('state', ['approved', 'suggested'])
       .limit(500)
@@ -511,12 +513,30 @@ export async function readNeedFacts(
     if (error && ['PGRST205', '42P01'].includes(error.code ?? ''))
       return { available: false, approved: 0, waiting: 0 }
     if (error) throw error
-    const count = (state: string) =>
-      (data ?? []).filter((r) => r.state === state).length
+    const suggested = (data ?? []).filter((r) => r.state === 'suggested')
+    const approved = (data ?? []).filter((r) => r.state === 'approved').length
+    // What waits is only shown while none is approved. It counts what the
+    // Angles page offers: a suggestion from an ad, or one that an email that
+    // is read uses, never one whose emails are to be read again (ANGLE-005).
+    if (approved || !suggested.length)
+      return { available: true, approved, waiting: suggested.length }
+    const used = await readPages((from, to) =>
+      angleDb(db)
+        .from('klaviyo_campaigns')
+        .select('angle_id')
+        .eq('tenant_id', tenantId)
+        .eq('status', 'sent')
+        .not('angle_id', 'is', null)
+        .not('angle_read_at', 'is', null)
+        .order('message_id')
+        .range(from, to)
+    )
+    if (used.error) throw used.error
+    const inUse = new Set<unknown>((used.data ?? []).map((e) => e.angle_id))
     return {
       available: true,
-      approved: count('approved'),
-      waiting: count('suggested')
+      approved,
+      waiting: suggested.filter((a) => a.ad_source || inUse.has(a.id)).length
     }
   }
 
