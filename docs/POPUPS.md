@@ -113,3 +113,9 @@ New uploads automatically map common headline/body classes, the first heading/in
 Generated drafts use current workspace colors, logo, website fonts and photos, approved offers, website design tokens, and live Brand book token corrections. Known design rules are snapshotted in content and survive reload, reset, rendering and Klaviyo export. Unknown design tokens do not overwrite a selected layout with defaults. This uses saved brand data; the separately tracked PDF guideline reader is still required to extract rules from uploaded PDFs. No paid generation call is made by this path.
 
 Migration: `20260914090141_popup_brand_workflow.sql` adds atomic save/publication and version-bound draft creation, with existing operator/editor checks. No existing popup is made live by a library action.
+
+## POP-VISIT-301: words for each visitor
+
+Every popup has a version for a visitor who came back, one who bought before and one about to leave: the same popup and offer with another headline (`features/popups/visitors.ts`). The owner previews and changes them on the line above the preview, or turns them off from the … menu. The published payload carries them as `versions`; the embed asks for one with `?group=` once a visitor fits. A group with its own offer in the offer plan keeps that offer (`groups`).
+
+Who is who: **came back** is an earlier visit in the same browser (another session, over 30 minutes after the first); **bought before** is signed in to the store; **about to leave** is the mouse leaving the page on a computer. Known subscribers still never see the popup.

@@ -1,7 +1,12 @@
 # Project to-dos and owner decisions
 
+- 29 Dec 2026 (UI-BRAND-9, in review). Owner: remove “Claims you can prove” from everywhere. Implemented: gone from Home, Brand and the daily check. GROS still leaves out claims it has no evidence for.
 - 28 Dec 2026 (UI-BRAND-8, in review). Owner, after seeing UI-BRAND-7 live: the design is bad, features are missing, one big block is hard to navigate; redo it from a Claude design. Approved decision: the design on page "Brand" of the design file ("Okay cool love it"). Implemented in this step: the left menu that stays and one part at a time, needs on Overview with dots in the menu, sample email. Proposals still to build: push first / hide a product, hide a photo, filters and search, colors from the website to confirm, undo in Changes, tone scales.
 - 28 Dec 2026 (UI-BRAND-7, live, superseded by UI-BRAND-8). Owner, after seeing UI-BRAND-6 live: What GROS needs must never be a separate page; nothing on Brand may take him to a hidden page with no way back; the needs belong on Home and on the main Brand page; rethink the layout. Implemented: Brand is one page (links scroll, old addresses land right), needs inline and on Home. Uploads, Brand book and Angles stay their own pages, each with Back to Brand.
+
+- 29 Dec 2026 (SEND-CHECK-001, in review). Owner: scheduling must start working, fix the check that blocks Approve and schedule, and push it live. Implemented for the send checks. Proposals, not approved: let the weekly history read finish for bigger stores, and let owners set days with no emails.
+
+- 28 Dec 2026 (UI-BRAND-7, in review). Owner, after seeing UI-BRAND-6 live: What GROS needs must never be a separate page; nothing on Brand may take him to a hidden page with no way back; the needs belong on Home and on the main Brand page; rethink the layout. Implemented: Brand is one page (links scroll, old addresses land right), needs inline and on Home. Uploads, Brand book and Angles stay their own pages, each with Back to Brand.
 
 - 28 Dec 2026 (UI-BRAND-6, in review). Owner: find every issue on the Brand page, most of all on What GROS needs; make it very clean, and easy to change anything. Implemented: edit in place for facts, voice, logo, colors, fonts, footer and offers; each need shown once. Not verified on the live page. Not built: hiding one product or picture from emails.
 

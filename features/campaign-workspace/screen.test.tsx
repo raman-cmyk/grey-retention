@@ -274,9 +274,10 @@ describe('Campaigns workspace', () => {
     fireEvent.click(within(list).getByRole('button', { name: /Morning email/ }))
     const detail = screen.getByRole('dialog', { name: 'Morning email' })
     expect(within(detail).getByText('$1,284.00')).toBeInTheDocument()
+    expect(within(detail).getByText('4,086')).toBeInTheDocument()
     expect(
-      within(detail).getByRole('link', { name: 'View full results' })
-    ).toHaveAttribute('href', '/results/campaigns/Campaign01')
+      within(detail).getByText('Sent Tue, Dec 15 at 9:00 AM')
+    ).toBeInTheDocument()
     expect(
       within(detail).queryByRole('button', { name: 'Schedule campaign' })
     ).toBeNull()
@@ -303,7 +304,7 @@ describe('Campaigns workspace', () => {
       />
     )
     fireEvent.click(screen.getByRole('button', { name: /The jar review/ }))
-    expect(screen.getByText('Scheduled in Klaviyo')).toBeInTheDocument()
+    expect(screen.getByText(/Scheduled in Klaviyo/)).toBeInTheDocument()
     expect(screen.getByText('A customer rewrote the label')).toBeInTheDocument()
     rerender(
       <CampaignScreen
@@ -315,7 +316,7 @@ describe('Campaigns workspace', () => {
         }}
       />
     )
-    expect(screen.queryByText('Scheduled in Klaviyo')).toBeNull()
+    expect(screen.queryByText(/Scheduled in Klaviyo/)).toBeNull()
     expect(
       screen.getByRole('heading', { name: 'G | The jar review', hidden: true })
     ).toBeInTheDocument()

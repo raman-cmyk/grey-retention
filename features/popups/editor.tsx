@@ -8,9 +8,17 @@ import { PopupChat, type PopupChatHandle, type ChatTool } from './editor-chat'
 import { ChatPhotoPicker } from './chat-photo-picker'
 import { PopupOptimization } from './editor-optimization'
 import { OfferChooser } from './offer-chooser'
-import { shopperGroups } from '@/features/offers/plan'
-import { groupContent } from './groups'
 import { approvedOfferIds, changeOffer } from './offer-pick'
+import {
+  chatView,
+  fromChat,
+  fromView,
+  inView,
+  visitorContent,
+  visitorName,
+  visitorsOf,
+  type Visitor
+} from './visitors'
 import { TextArea } from './controls'
 import { AdvancedSection } from './editor-advanced'
 import {
@@ -37,8 +45,7 @@ import {
   offerLabel,
   showsSuccessCode,
   sourceWords,
-  type PopupContent,
-  type PopupGroup
+  type PopupContent
 } from './content'
 import { Answer } from './controls'
 import { stateWord } from './gallery'
@@ -180,17 +187,18 @@ function PopupDraftEditor({ view }: { view: PopupEditorView }) {
   )
   const showingAlternative =
     panel === 'optimize' && alternative?.base === JSON.stringify(draftContent)
-  // Whose version the preview shows (POP-OFFER-202); a new visitor's first.
-  const [seenBy, setSeenBy] = useState<PopupGroup['group'] | null>(null)
-  const group = draftContent.groups?.find((g) => g.group === seenBy)
+  // Whose version the preview shows and the words change (POP-OFFER-202,
+  // POP-VISIT-301); a new visitor's first.
+  const [seenBy, setSeenBy] = useState<Visitor | null>(null)
+  const others = visitorsOf(draftContent)
+  const visitor =
+    seenBy && panel !== 'optimize' && others.includes(seenBy) ? seenBy : null
   const shownContent = useMemo(
     () =>
       showingAlternative
         ? alternative!.content
-        : group
-          ? groupContent(draftContent, group)
-          : draftContent,
-    [showingAlternative, alternative, group, draftContent]
+        : visitorContent(draftContent, visitor),
+    [showingAlternative, alternative, visitor, draftContent]
   )
   const readOnly = !view.canEdit || popup.status === 'archived'
   const word = stateWord(view.stateWords)
@@ -303,18 +311,22 @@ function PopupDraftEditor({ view }: { view: PopupEditorView }) {
       setDirty(true)
     }
   const setValue = (slot: SlotKey, value: string) =>
-    change({
-      ...content,
-      values: { ...content.values, [slot]: value },
-      sources: { ...content.sources, [slot]: 'owner' }
+    changeViewed({
+      ...viewed,
+      values: { ...viewed.values, [slot]: value },
+      sources: { ...viewed.sources, [slot]: 'owner' }
     })
+  // The words and the chat work on the version in view.
+  const viewed = inView(content, visitor)
+  const changeViewed = (next: PopupContent) =>
+    change(fromView(content, visitor, next))
   const source = (slot: SlotKey) => {
-    const s = content.sources[slot]
+    const s = viewed.sources[slot]
     return s ? sourceWords[s] : sourceWords.template_default
   }
   const section: EditorSectionProps = {
-    content,
-    change,
+    content: viewed,
+    change: changeViewed,
     setValue,
     source,
     readOnly: readOnly || pending
@@ -557,6 +569,18 @@ function PopupDraftEditor({ view }: { view: PopupEditorView }) {
                   run: () => openPanel('optimize')
                 },
                 {
+                  label: content.visitors?.same
+                    ? 'Greet each visitor differently'
+                    : 'Same words for every visitor',
+                  run: () => {
+                    const { same, ...words } = content.visitors ?? {}
+                    change({
+                      ...content,
+                      visitors: same ? words : { ...words, same: true }
+                    })
+                  }
+                },
+                {
                   label: 'Duplicate',
                   run: () =>
                     start(async () => {
@@ -793,34 +817,31 @@ function PopupDraftEditor({ view }: { view: PopupEditorView }) {
                 {playing ? 'Stop' : 'Play it'}
               </button>
             </div>
-            {draftContent.groups?.length ? (
+            {others.length && panel !== 'optimize' ? (
               <div
                 className={styles.seenBy}
                 role="group"
                 aria-label="Who sees it"
               >
-                {[
-                  {
-                    key: null,
-                    name: 'New visitor',
-                    gets: offerLabel(draftContent.offer) ?? 'No offer'
-                  },
-                  ...draftContent.groups.map((g) => ({
-                    key: g.group,
-                    name: shopperGroups.find((x) => x.key === g.group)!.name,
-                    gets: offerLabel(g.offer)
-                  }))
-                ].map((x) => (
-                  <button
-                    key={x.name}
-                    type="button"
-                    aria-pressed={(group?.group ?? null) === x.key}
-                    onClick={() => setSeenBy(x.key)}
-                  >
-                    <span>{x.name}</span>
-                    <strong>{x.gets}</strong>
-                  </button>
-                ))}
+                {[null, ...others].map((key) => {
+                  const own = draftContent.groups?.find((g) => g.group === key)
+                  return (
+                    <button
+                      key={key ?? 'new'}
+                      type="button"
+                      aria-pressed={visitor === key}
+                      onClick={() => {
+                        setPlaying(false)
+                        setSeenBy(key)
+                        // Their headline is on the first step.
+                        setStep(firstStep)
+                      }}
+                    >
+                      {key ? visitorName(key) : 'New visitor'}
+                      {own ? <small> {offerLabel(own.offer)}</small> : null}
+                    </button>
+                  )
+                })}
               </div>
             ) : null}
             <div
@@ -975,7 +996,7 @@ function PopupDraftEditor({ view }: { view: PopupEditorView }) {
                   ref={chat}
                   id={popup.id}
                   revision={revision}
-                  content={withLists()}
+                  content={chatView(withLists(), visitor)}
                   step={step}
                   live={live}
                   testing={view.testing}
@@ -984,7 +1005,7 @@ function PopupDraftEditor({ view }: { view: PopupEditorView }) {
                   disabled={readOnly || pending}
                   onEngage={makeRoom}
                   onChange={(next) => {
-                    change(next)
+                    change(fromChat(content, visitor, next))
                     setOrigins(next.origins.join('\n'))
                     setInclude(next.display.include.join('\n'))
                     setExclude(next.display.exclude.join('\n'))

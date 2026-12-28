@@ -200,9 +200,6 @@ const full: Tables = {
     }
   ],
   brand_angles: [{ state: 'approved' }, { state: 'suggested' }],
-  brand_design_facts: [
-    { id: 'f1', approved_at: ago(hour), source_url: 'https://lab.example/a' }
-  ],
   competitor_subscriptions: [{ id: 's1' }],
   popup_store_embeds: {
     public_id: 'gs_1',
@@ -258,7 +255,6 @@ describe('readNeedFacts', () => {
       voice: { ready: true, source: 'From your past emails', reading: false },
       customers: { ready: true, source: 'From your reviews', reading: false },
       angles: { available: true, approved: 1, waiting: 1 },
-      claims: { proven: 1 },
       rivals: { following: 1 },
       storeLine: { installed: true, lastSeenAt: ago(hour), popupId: 'pop1' },
       // 50% is over the limit and one code has ended.
@@ -285,7 +281,6 @@ describe('readNeedFacts', () => {
     ['brand_logos', 'logo'],
     ['brand_kits', 'colors'],
     ['brand_photo_checks', 'photos'],
-    ['brand_design_facts', 'claims'],
     ['popup_store_embeds', 'storeLine'],
     ['discount_codes', 'codes'],
     ['onboarding_steps', 'website'],

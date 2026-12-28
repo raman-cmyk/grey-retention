@@ -115,6 +115,14 @@ export function angleProblem(words: string): AngleProblem | null {
   return null
 }
 
+/** 0: the words name an offer, a code or a holiday; 1: a price; 2: neither. */
+export const dealRank = (words: string) => {
+  const w = straight(words)
+  if (/%|\b(?:code|free|off)\b/i.test(w) || offer.test(w) || holiday.test(w))
+    return 0
+  return /[$£€¥₹]/.test(w) ? 1 : 2
+}
+
 /** The same in words for the owner. */
 export const angleProblemWords: Record<AngleProblem, string> = {
   length: `An angle is one short sentence, ${angleChars.min} to ${angleChars.max} characters.`,
