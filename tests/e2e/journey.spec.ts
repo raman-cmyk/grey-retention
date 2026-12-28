@@ -468,6 +468,9 @@ test('FLOW-111 Last try waits half a year and says so', async ({ page }) => {
   ).toBeVisible()
   await expect(page.getByText('Stops when they order again')).toBeVisible()
   await expect(
+    page.getByText('Only for people who agreed to marketing emails')
+  ).toBeVisible()
+  await expect(
     page.getByRole('link', { name: /Day 180: It has been a while/ }).first()
   ).toBeVisible()
   await expect(

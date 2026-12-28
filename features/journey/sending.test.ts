@@ -46,8 +46,26 @@ type Flow = {
   triggers?: { type: string; id?: string }[]
   /** What stops it; GROS's own flows stop on an order. */
   stop?: string | null
+  /** Who agreed; GROS's own flows ask for it (FLOW-113). */
+  agreed?: false
   /** Days until its first email; none: only its trigger is known. */
   firstDay?: number
+}
+const agreed = {
+  condition_groups: [
+    {
+      conditions: [
+        {
+          type: 'profile-marketing-consent',
+          consent: {
+            channel: 'email',
+            can_receive_marketing: true,
+            consent_status: { subscription: 'subscribed' }
+          }
+        }
+      ]
+    }
+  ]
 }
 type Sent = { method: string; path: string; body: unknown }
 /** A made-up Klaviyo account that keeps each flow's status. */
@@ -84,8 +102,8 @@ function account(
           { type: f.metric.startsWith('Lst') ? 'list' : 'metric', id: f.metric }
         ],
         profile_filter: {
-          condition_groups:
-            f.stop === null
+          condition_groups: [
+            ...(f.stop === null
               ? []
               : [
                   {
@@ -93,27 +111,31 @@ function account(
                       { type: 'profile-metric', metric_id: f.stop ?? 'MtrOrd' }
                     ]
                   }
-                ]
+                ])
+          ]
         },
-        ...(f.firstDay === undefined
-          ? {}
-          : {
-              entry_action_id: 'w',
-              actions: [
-                {
-                  id: 'w',
-                  type: 'time-delay',
-                  data: { unit: 'days', value: f.firstDay },
-                  links: { next: 'm' }
-                },
-                {
-                  id: 'm',
-                  type: 'send-email',
-                  data: { status: 'live', message: { name: 'Email 1' } },
-                  links: { next: null }
-                }
-              ]
-            })
+        entry_action_id: 'w',
+        actions: [
+          {
+            id: 'w',
+            // GROS cannot tell how long this one takes.
+            type: f.firstDay === undefined ? 'target-date' : 'time-delay',
+            data: { unit: 'days', value: f.firstDay },
+            links: { next: 'm' }
+          },
+          {
+            id: 'm',
+            type: 'send-email',
+            data: {
+              status: 'live',
+              message: {
+                name: 'Email 1',
+                ...(f.agreed === false ? {} : { additional_filters: agreed })
+              }
+            },
+            links: { next: null }
+          }
+        ]
       }
     }
   })
@@ -861,6 +883,37 @@ describe('a flow that starts with an order (FLOW-110)', () => {
     expect(await go({ status: 'draft', firstDay: 1 })).toMatchObject({
       state: 'live'
     })
+  })
+})
+
+describe('a flow for people who never agreed to marketing (FLOW-113)', () => {
+  it('waits when Klaviyo says "too many" on the last look', async () => {
+    let asked = 0
+    const a = account({
+      flows: [mine()],
+      first: (s) =>
+        s.path.startsWith('/api/flows/') && s.method === 'GET' && asked++ === 1
+          ? {
+              status: 429,
+              headers: { 'retry-after': '1' },
+              body: '{"errors":[{}]}'
+            }
+          : null
+    })
+    expect(await turn(a, record(), 'live')).toMatchObject({ state: 'live' })
+  })
+
+  it('is not turned on, and can still be turned off', async () => {
+    const a = account({ flows: [{ ...mine(), agreed: false }] })
+    expect(await turn(a, record(), 'live')).toMatchObject({
+      state: 'refused',
+      note: expect.stringContaining('did not agree to marketing')
+    })
+    expect(a.sent.every((s) => s.method === 'GET')).toBe(true)
+    const on = account({
+      flows: [{ ...mine(), agreed: false, status: 'live' }]
+    })
+    expect(await turn(on, record(), 'off')).toMatchObject({ state: 'off' })
   })
 })
 

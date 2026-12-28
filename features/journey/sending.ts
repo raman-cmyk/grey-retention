@@ -16,7 +16,8 @@ import {
 } from '@/lib/providers/klaviyo/flow-definitions'
 import {
   flowsStartedByPath,
-  journeyFlowNowPath
+  journeyFlowNowPath,
+  onlyWhoAgreed
 } from '@/lib/providers/klaviyo/journey-flow'
 import {
   flowsTriggeredPath,
@@ -25,7 +26,7 @@ import {
 import type { Database } from '@/lib/supabase/database.types'
 import { createClient } from '@/lib/supabase/server'
 import { journeySaveOn, type BuiltFlow } from './built'
-import { inTheWay } from './same-place'
+import { inTheWay, patiently } from './same-place'
 import { signalOf } from './map'
 import { recipes } from './recipes'
 import { scopeWords } from './save'
@@ -335,14 +336,26 @@ export async function setFlowSending(input: {
         )
       // Nor a flow that would go on writing to people who bought: one made
       // when the store sent no orders, or whose filter was taken out since.
-      if (recipe.stops.includes('order')) {
-        fits()
-        const { filters } = await readFlowDefinition(client, id)
-        if (!filters.flat().some((c) => orders.includes(String(c.metric_id))))
-          return refused(
-            'In Klaviyo this flow does not stop when someone places an order, so GROS did not turn it on. People who bought would get it too. Nothing was changed.'
-          )
-      }
+      fits()
+      // Right after the store's other flows, so Klaviyo may ask to wait.
+      const flowNow = await patiently(
+        () => readFlowDefinition(client, id),
+        fits
+      )
+      if (
+        recipe.stops.includes('order') &&
+        !flowNow.filters
+          .flat()
+          .some((c) => orders.includes(String(c.metric_id)))
+      )
+        return refused(
+          'In Klaviyo this flow does not stop when someone places an order, so GROS did not turn it on. People who bought would get it too. Nothing was changed.'
+        )
+      // FLOW-113: nor one that writes to people who never signed up.
+      if (!onlyWhoAgreed(flowNow))
+        return refused(
+          'In Klaviyo this flow also writes to people who did not agree to marketing emails, so GROS did not turn it on. Nothing was changed. Set each of its emails in Klaviyo to people who are subscribed, then turn it on again.'
+        )
     }
 
     fits()

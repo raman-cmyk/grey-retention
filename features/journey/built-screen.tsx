@@ -434,6 +434,9 @@ export function BuiltFlowScreen({
             <li className="type-label px-3 py-2 text-[var(--stone)]">
               Stops when {recipe.stopWords}
             </li>
+            <li className="type-label px-3 pb-2 text-[var(--stone)]">
+              Only for people who agreed to marketing emails
+            </li>
           </ol>
         </Card>
         <Card size="small">

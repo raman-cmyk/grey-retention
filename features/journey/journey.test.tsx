@@ -351,6 +351,7 @@ describe('the journey map', () => {
       ['Commerce Subscription Started', 'subStarted'],
       ['Skio: Subscription Cancelled', 'subCancelled'],
       ['Skio: Subscription Paused', 'subSkipped'],
+      ['Skio: Upcoming Order', 'subUpcoming'],
       ['Commerce Contract Order Skipped', 'subSkipped'],
       ['Subscription reactivated on Recharge', null]
     ] as const)
