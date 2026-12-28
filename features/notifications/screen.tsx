@@ -1,4 +1,10 @@
-import { CalendarDays, ChartColumn, CircleAlert, Mail } from 'lucide-react'
+import {
+  CalendarDays,
+  ChartColumn,
+  CircleAlert,
+  Coins,
+  Mail
+} from 'lucide-react'
 import { ActionAnswers, ActionButton } from '@/components/gros/action'
 import { ButtonLink, buttonClasses } from '@/components/gros/button'
 import { Card } from '@/components/gros/card'
@@ -106,7 +112,8 @@ const kindIcons: Record<NoticeKind, typeof Mail> = {
   plan_ready: CalendarDays,
   drafts_ready: Mail,
   results_in: ChartColumn,
-  popup_alert: CircleAlert
+  popup_alert: CircleAlert,
+  credits: Coins
 }
 
 function KindThumb({ kind }: { kind: NoticeKind }) {

@@ -351,7 +351,7 @@ describe('reference replication agent orchestration', () => {
       expect(result).toMatchObject({
         kind: 'blocked',
         uncertain: true,
-        message: expect.stringContaining('remains held')
+        message: expect.stringContaining('stay on hold')
       })
       expect(result).not.toHaveProperty('retryAfterSeconds')
     }

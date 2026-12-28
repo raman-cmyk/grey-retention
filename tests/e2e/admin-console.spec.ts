@@ -264,8 +264,8 @@ test('the super admin makes a plan and puts a store on it', async ({
   await page.getByLabel('Price in US dollars').fill('49')
   await page.getByLabel('Emails a cycle (empty: no limit)').fill('8')
   await page.getByLabel('Trial days (0: no trial)').fill('14')
-  await page.getByLabel('AI budget a cycle, US dollars').fill('5')
-  await page.getByLabel('Daily AI cap, US dollars').fill('0.50')
+  await page.getByLabel('Free GROS credits a cycle, US dollars').fill('5')
+  await page.getByLabel('Free credits a day at most, US dollars').fill('0.50')
   await page.getByRole('button', { name: 'Create plan' }).click()
   await expect(page.getByText(`Created Plan ${tag}.`)).toBeVisible()
   await page.reload()
@@ -310,8 +310,8 @@ test('the super admin makes a plan and puts a store on it', async ({
   // A per-store override changes this cycle without replacing the plan.
   const limits = page.getByRole('region', { name: 'Cycle limits' })
   await limits.getByText('Change cycle limits').click()
-  await limits.getByLabel('Cycle AI allowance, USD').fill('6')
-  await limits.getByLabel('Daily AI cap, USD').fill('0.75')
+  await limits.getByLabel('Free credits this cycle, USD').fill('6')
+  await limits.getByLabel('Free credits a day at most, USD').fill('0.75')
   await limits.getByLabel('Emails this cycle (empty: unlimited)').fill('10')
   await limits
     .getByLabel('Reason', { exact: true })

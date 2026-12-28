@@ -3,6 +3,7 @@
 import { useEffect, useState, type MouseEvent, type ReactNode } from 'react'
 import {
   CircleHelp,
+  Coins,
   History,
   Plug,
   Settings2,
@@ -21,6 +22,7 @@ const icons = {
   campaigns: ShieldCheck,
   connections: Plug,
   team: Users,
+  credits: Coins,
   activity: History,
   help: CircleHelp
 }

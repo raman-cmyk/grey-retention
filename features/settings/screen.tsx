@@ -24,6 +24,7 @@ import {
   saveMaxDiscount
 } from '@/features/offers/actions'
 import { discountCap, marginCap } from '@/features/offers/cap'
+import { CreditsSection, type CreditsView } from '@/features/credits/section'
 import type { ManagedCode, ManagedOffers } from '@/features/offers/source'
 import { formatBrandDate } from '@/lib/brand-time'
 import type { SettingsPart, SettingsView } from './page-model'
@@ -53,10 +54,13 @@ export function SettingsScreen({
   view,
   connection,
   initialSection = 'general',
+  credits,
   assistant = defaultAssistant,
   flows = null
 }: {
   view: SettingsView
+  /** GROS-CREDITS-001: the owner and managers only. */
+  credits?: CreditsView
   /** FLOW-104: the Smart Sending switch, once GROS saves flows in Klaviyo. */
   flows?: FlowSendingView
   connection?: string
@@ -131,6 +135,14 @@ export function SettingsScreen({
         <TeamCard view={view} unread={<Unread view={view} part="team" />} />
       )
     },
+    ...(credits
+      ? [
+          {
+            id: 'credits' as const,
+            content: <CreditsSection {...credits} />
+          }
+        ]
+      : []),
     ...(view.editor
       ? [
           {

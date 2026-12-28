@@ -22,6 +22,7 @@ describe('the go-live switches (OPS-LIVE)', () => {
       'Shopify reading',
       'Website reading',
       'Competitor inbox',
+      'Buying credits',
       'Background jobs'
     ])
     for (const label of [
@@ -36,7 +37,8 @@ describe('the go-live switches (OPS-LIVE)', () => {
       'Klaviyo drafts',
       'Shopify reading',
       'Website reading',
-      'Competitor inbox'
+      'Competitor inbox',
+      'Buying credits'
     ])
       expect(s[label]!.state, label).toBe('off')
     expect(s['Copy the chosen design']!.detail).toContain(
@@ -50,6 +52,19 @@ describe('the go-live switches (OPS-LIVE)', () => {
     expect(s['Klaviyo reading']!.detail).toContain('KLAVIYO_MODE=live')
     expect(s['Shopify reading']!.detail).toContain('SHOPIFY_MODE=live')
     expect(s['Background jobs']!.detail).toContain('SCHEDULED_JOBS_ENABLED')
+  })
+
+  it('says whether stores can buy credits, never a key', () => {
+    const buying = (key: string) =>
+      byLabel({
+        STRIPE_SECRET_KEY: key,
+        STRIPE_WEBHOOK_SECRET: 'whsec_fixture'
+      })['Buying credits']!
+    const test = buying(`sk_${'test'}_${'a'.repeat(24)}`)
+    expect(test.state).toBe('attention')
+    expect(test.detail).toContain('test mode')
+    expect(buying(`sk_${'live'}_${'a'.repeat(24)}`).state).toBe('on')
+    expect(test.detail).not.toContain('a'.repeat(24))
   })
 
   it('says which ways of connecting Shopify are on', () => {

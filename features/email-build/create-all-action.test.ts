@@ -19,6 +19,10 @@ vi.mock('next/navigation', () => ({ redirect: vi.fn() }))
 vi.mock('next/server', () => ({ after }))
 vi.mock('./worker', () => worker)
 vi.mock('./agents', () => agents)
+const credits = vi.hoisted(() => ({
+  creditRefusal: vi.fn(async (): Promise<string | null> => null)
+}))
+vi.mock('@/features/credits/data', () => credits)
 const pushers = vi.hoisted(() => ({
   draftPusherFor: vi.fn<
     (db: unknown, options?: { deadline?: number }) => { createDraft: unknown }
@@ -107,17 +111,6 @@ const command = async (
   return { data: open.get(args.slot), error: null }
 }
 const rpc = vi.fn(command)
-const cycle = vi.fn()
-const from = vi.fn(() => {
-  const q = {
-    select: () => q,
-    eq: () => q,
-    order: () => q,
-    limit: () => q,
-    maybeSingle: cycle
-  }
-  return q
-})
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -130,13 +123,10 @@ beforeEach(() => {
     tenantRole: 'owner',
     timezone: 'UTC'
   })
-  supabase.createClient.mockResolvedValue({ rpc, from })
+  supabase.createClient.mockResolvedValue({ rpc })
   load.latestPlanRun.mockResolvedValue({ ok: true, run: planRun() })
   agents.emailAgentsReady.mockReturnValue(false)
-  cycle.mockResolvedValue({
-    data: { allocation_micro: 100, used_micro: 10, reserved_micro: 0 },
-    error: null
-  })
+  credits.creditRefusal.mockResolvedValue(null)
 })
 
 const slotsAsked = () => rpc.mock.calls.map(([, a]) => a.slot)
@@ -385,29 +375,26 @@ describe('Create all emails (PICK-102)', () => {
     expect(after).not.toHaveBeenCalled()
   })
 
-  it('says when the AI allowance is used up: the emails are made by code only', async () => {
+  it('starts nothing without credits, only while the AI team makes them', async () => {
     agents.emailAgentsReady.mockReturnValue(true)
-    cycle.mockResolvedValue({
-      data: { allocation_micro: 100, used_micro: 90, reserved_micro: 10 },
-      error: null
+    credits.creditRefusal.mockResolvedValue('You are out of GROS credits.')
+    expect(await createAllEmails({}, form({ run: runId }))).toEqual({
+      error: 'You are out of GROS credits.'
     })
-    const used = await createAllEmails({}, form({ run: runId }))
-    expect(used.message).toContain(
-      'Your AI allowance is used up, so these emails are made by code only, without the AI.'
-    )
-    open.clear()
-    cycle.mockResolvedValue({
-      data: { allocation_micro: 100, used_micro: 10, reserved_micro: 0 },
-      error: null
+    expect(await createEmail({}, form({ run: runId, slot: '0' }))).toEqual({
+      error: 'You are out of GROS credits.'
     })
+    expect(rpc).not.toHaveBeenCalled()
+    expect(after).not.toHaveBeenCalled()
+    credits.creditRefusal.mockResolvedValue(null)
     const room = await createAllEmails({}, form({ run: runId }))
     expect(room.message).toContain('The AI team makes them one at a time')
-    // Without the agents, the allowance is not read and not mentioned.
+    // Made by code: no AI, so credits are not read.
     agents.emailAgentsReady.mockReturnValue(false)
-    cycle.mockClear()
+    credits.creditRefusal.mockClear()
     const code = await createAllEmails({}, form({ run: runId }))
     expect(code.message).not.toContain('AI')
-    expect(cycle).not.toHaveBeenCalled()
+    expect(credits.creditRefusal).not.toHaveBeenCalled()
   })
 
   it('is the owner’s only, before anything is read', async () => {

@@ -6,7 +6,7 @@ import { Field } from '@/components/gros/input'
 import { SelectField } from '@/features/admin/fields'
 import { addMember, changeInvite, changeMember, createStore } from './actions'
 import type { AdminStore, Plans, StoreRow, SupportVisits } from './data'
-import { StorePlanCard } from './plans-screen'
+import { StoreCreditsCard, StorePlanCard } from './plans-screen'
 import { SupportCard } from './support-screen'
 import { AdminTable, ClosedForm, NotOpened, Two, day, moment } from './ui'
 import { storeRoleLabel } from './words'
@@ -178,6 +178,7 @@ export function StoreScreen({
             storeId={s.id}
             showUsage={!controls?.cycle}
           />
+          <StoreCreditsCard plans={plans} storeId={s.id} />
         </>
       ) : null}
       {section === 'connections' ? (
