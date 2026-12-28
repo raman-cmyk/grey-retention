@@ -449,6 +449,133 @@ describe('the past email angle reader (ANGLE-001)', () => {
   })
 })
 
+describe('an angle is the email’s own, not the store’s slogan (ANGLE-006)', () => {
+  const slogan = 'One pan. Five jobs done. Nothing else.'
+  const own = [
+    'A baker wrote to us after a year of loaves.',
+    'We pour every pan from a single block of steel.',
+    'Find the seven hidden forks in this picture.',
+    'Your kitchen drawer asked for a word with you.'
+  ]
+  const store = (shared = slogan) =>
+    own.map((words, i) => ({
+      id: `M${i + 1}`,
+      campaign: null,
+      subject: `Letter ${i + 1}`,
+      preview: null as string | null,
+      words: `${words}\n${shared}`
+    }))
+  /** Every email gets the slogan's angle, resting on `line`. */
+  const everywhere = (
+    line: string | null,
+    restsOn: 'replaces' | 'reviews' = 'replaces'
+  ): EmailReaderOutput => ({
+    reasons: own.map((_, i) => ({ ref: `E${i + 1}`, line, reason: 'Why' })),
+    newAngles: [
+      { ref: 'N1', angle: 'One pan does five jobs', restsOn, onlyFor: null }
+    ],
+    emails: own.map((_, i) => ({
+      ref: `E${i + 1}`,
+      angle: 'N1',
+      offer: i ? null : 'Up to 40% off',
+      holiday: null
+    }))
+  })
+  const withAngle = async (
+    answer: EmailReaderOutput,
+    mails = store(),
+    beside: string[] = []
+  ) => {
+    const ask = answering(answer)
+    const r = await readEmailAngles('P', [], mails, ask, 'k', ask, beside)
+    return r.answered ? r.tags.filter((t) => t.words).map((t) => t.id) : null
+  }
+
+  it('drops one that rests on the slogan, also in slightly other words', async () => {
+    expect(await withAngle(everywhere(slogan))).toEqual([])
+    expect(
+      await withAngle(everywhere('One pan, 5 jobs done, nothing else'))
+    ).toEqual([])
+    // No line to rest on: a guess.
+    expect(await withAngle(everywhere(null))).toEqual([])
+    const r = await readEmailAngles(
+      'P',
+      [],
+      store(),
+      answering(everywhere(slogan)),
+      'k'
+    )
+    // The email is read all the same, with its offer.
+    expect(r).toMatchObject({
+      answered: true,
+      tags: [{ id: 'M1', offer: 'Up to 40% off' }, {}, {}, {}]
+    })
+  })
+
+  it('keeps it for the email that is about that line, and one with its own words', async () => {
+    const mails = store()
+    mails[2]!.subject = 'One pan, five jobs done: nothing else'
+    expect(await withAngle(everywhere(slogan), mails)).toEqual(['M3'])
+    expect(
+      await withAngle(everywhere(`We pour every pan from a single block`))
+    ).toEqual(['M1', 'M2', 'M3', 'M4'])
+  })
+
+  it('keeps what customers say, also when the store shows the quote often', async () => {
+    const quote = 'Best pan I ever had, says Kim.'
+    expect(
+      await withAngle(everywhere(quote, 'reviews'), store(quote))
+    ).toHaveLength(4)
+  })
+
+  it('knows the slogan of a new email that is read alone', async () => {
+    const [first, ...others] = store()
+    expect(await withAngle(everywhere(slogan), [first!])).toEqual(['M1'])
+    expect(
+      await withAngle(
+        everywhere(slogan),
+        [first!],
+        others.map((e) => e.words)
+      )
+    ).toEqual([])
+  })
+
+  it('gives the reader both, the offer first, within its limits', async () => {
+    const block = Array.from(
+      { length: 40 },
+      (_, i) => `Steel lid number ${i} for home €43.00`
+    ).join('\n')
+    const ask = answering(everywhere(null))
+    await readEmailAngles(
+      'P',
+      [],
+      store(`All our lids\n${block}\nUse code PAN20 for 20% off`),
+      ask,
+      'k'
+    )
+    const { emails } = vi.mocked(ask).mock.calls[0]![1] as {
+      emails: { says: string; repeats: string }[]
+    }
+    emails.forEach((e, i) => {
+      expect(e.says).toBe(own[i])
+      expect(e.repeats).toMatch(
+        /^Use code PAN20 for 20% off\nSteel lid number 0 for/
+      )
+      expect(e.repeats.length).toBeLessThanOrEqual(700)
+    })
+  })
+
+  it('tells the reader what repeats are for, and that reviews are a reason', () => {
+    const says = emailAngleReader.instructions as string
+    expect(says).toContain(
+      'The offer and the holiday may stand there, but never the reason'
+    )
+    expect(says).toContain(
+      'Such an email has a reason whenever it shows their words'
+    )
+  })
+})
+
 describe('what an email says', () => {
   it('reads text and picture words, not code, tags, links or the footer', () => {
     const words = emailWords(
@@ -470,5 +597,23 @@ describe('what an email says', () => {
       'A letter from the founder'
     )
     expect(emailWords(`${'<div>'.repeat(10_000)}deep`)).toContain('deep')
+  })
+  it('puts each block on its own line, and keeps a sentence together', () => {
+    expect(
+      emailWords(
+        `<h1>Fall<br>is here</h1><table><tr><td>One <b>pan</b> does
+        the <a href="#">work</a> of five.</td><td><img alt="A pan"></td></tr></table><p>It lasts</p>
+        ${'<p>and lasts</p>'.repeat(4)}`
+      ).split('\n')
+    ).toEqual([
+      'Fall is here',
+      'One pan does the work of five.',
+      'A pan',
+      'It lasts',
+      ...Array(4).fill('and lasts')
+    ])
+    expect(emailWords('', 'Dear cook,\nwelcome\n\nto us')).toBe(
+      'Dear cook, welcome\nto us'
+    )
   })
 })
