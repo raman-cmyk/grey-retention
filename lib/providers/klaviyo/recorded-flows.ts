@@ -245,12 +245,101 @@ function report(body: string | undefined) {
   }
 }
 
+/** The sample store's sign-up forms: one popup is live, one is off. */
+const formOf = (
+  name: string,
+  status: string,
+  trigger: string,
+  says: string
+) => ({
+  name,
+  status,
+  definition: {
+    versions: [
+      {
+        type: 'popup',
+        status,
+        specialties: trigger === 'back_in_stock' ? ['BACK_IN_STOCK'] : [],
+        triggers: [{ type: trigger }],
+        steps: [
+          {
+            columns: [
+              {
+                rows: [
+                  {
+                    blocks: [
+                      { type: 'image', properties: {} },
+                      {
+                        type: 'html_text',
+                        properties: { content: `<h1><span>${says}</span></h1>` }
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+})
+const forms: Record<string, ReturnType<typeof formOf>> = {
+  FrmPop: formOf('Popup new 2', 'live', 'delay', 'Get 10% off your first mat'),
+  FrmBis: formOf(
+    'Back in stock',
+    'live',
+    'back_in_stock',
+    'Tell me when it is back'
+  ),
+  FrmOld: formOf('Summer popup', 'draft', 'delay', 'Summer sale')
+}
+const formNumbers: Record<string, [views: number, submits: number]> = {
+  FrmPop: [6240, 287],
+  FrmBis: [94, 11]
+}
+
 export function recordedFlowsTransport(now: () => Date): KlaviyoTransport {
   return async ({ method, url, body }) => {
     const u = new URL(url)
     if (method === 'POST' && u.pathname === flowReportPath)
       return json(200, report(body))
+    if (method === 'POST' && u.pathname === '/api/form-values-reports')
+      return json(200, {
+        data: {
+          type: 'form-values-report',
+          attributes: {
+            results: Object.entries(formNumbers).map(
+              ([id, [views, submits]]) => ({
+                groupings: { form_id: id },
+                statistics: { viewed_form: views, submits }
+              })
+            )
+          }
+        }
+      })
     if (method !== 'GET') return notFound
+    if (u.pathname === '/api/forms')
+      return json(200, {
+        data: Object.entries(forms).map(([id, { name, status }]) => ({
+          type: 'form',
+          id,
+          attributes: { name, status }
+        }))
+      })
+    if (u.pathname.startsWith('/api/forms/')) {
+      const formId = u.pathname.split('/')[3] ?? ''
+      const form = forms[formId]
+      return form
+        ? json(200, {
+            data: {
+              type: 'form',
+              id: formId,
+              attributes: { definition: form.definition }
+            }
+          })
+        : notFound
+    }
     const path = decodeURIComponent(u.pathname + u.search)
     if (path === flowsPath)
       return json(200, {

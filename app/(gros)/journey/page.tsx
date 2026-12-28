@@ -10,6 +10,7 @@ import {
 } from '@/features/journey/parts'
 import { builtFlows, journeyBuildOn } from '@/features/journey/built'
 import { journeyView } from '@/features/journey/read'
+import { sitePopups } from '@/features/journey/site-popups-read'
 import { createClient } from '@/lib/supabase/server'
 
 export const metadata: Metadata = { title: 'Flows' }
@@ -25,7 +26,12 @@ export default async function JourneyPage({
 }) {
   const context = await requireRequestContext('client')
   const { stage } = await searchParams
-  const [view, db] = await Promise.all([journeyView(context), createClient()])
+  const [view, db, popups] = await Promise.all([
+    journeyView(context),
+    createClient(),
+    // FLOW-110: is a popup live on the website? Never fails the page.
+    sitePopups(context).catch(() => null)
+  ])
   // FLOW-102: the flows GROS is building, and Build for the owner.
   const flows = db ? await builtFlows(db, context.tenantId) : []
   const request =
@@ -42,6 +48,7 @@ export default async function JourneyPage({
         <JourneyScreen
           journey={view.journey}
           stage={stage}
+          popups={popups}
           building={{ flows, request }}
         />
       ) : (

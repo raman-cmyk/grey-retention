@@ -21,12 +21,15 @@ import {
   flowHref,
   FlowStatus,
   messageWords,
+  Row,
   setupHref,
   templatesHref
 } from './parts'
 import type { JourneyRead } from './read'
 import { recipes, type FlowKind } from './recipes'
+import type { SitePopups } from './site-popups'
 import { templateFor } from './templates'
+import { popupsCaption, Visitors } from './visitors'
 
 const stageHref = (key: string) => `/journey?stage=${key}` as Route
 
@@ -52,13 +55,24 @@ const kindOf = (slot: SlotView) =>
     (kind) => recipes[kind].slot === slot.key
   )
 
+/** What is live in a stage; null while its popups are not known. */
+const dotNumber = (stage: StageView, popups: SitePopups | null) =>
+  stage.slots.length
+    ? stage.live
+    : popups?.live.length || (popups && !popups.unread && !popups.tools.length)
+      ? popups.live.length
+      : null
+
 export function JourneyScreen({
   journey,
   stage,
+  popups = null,
   building = { flows: [], request: null }
 }: {
   journey: JourneyRead
   stage: unknown
+  /** FLOW-110: the popups on the store's website; null when not read. */
+  popups?: SitePopups | null
   building?: Building
 }) {
   const { stages } = journey
@@ -128,8 +142,8 @@ export function JourneyScreen({
                 }}
               >
                 <span className={cn(styles.dot, 'type-heading')}>
-                  {s.slots.length ? (
-                    <span aria-hidden>{s.live}</span>
+                  {dotNumber(s, popups) !== null ? (
+                    <span aria-hidden>{dotNumber(s, popups)}</span>
                   ) : (
                     <MessageCircle aria-hidden size={24} strokeWidth={2} />
                   )}
@@ -137,7 +151,7 @@ export function JourneyScreen({
                 <span className="type-body-strong">{s.name}</span>
                 <span className="type-caption text-[var(--stone)]">
                   {!s.slots.length
-                    ? 'Popups'
+                    ? popupsCaption(popups)
                     : journey.complete
                       ? `${s.live} of ${s.slots.length} live`
                       : `${s.live} live found`}
@@ -164,7 +178,11 @@ export function JourneyScreen({
           </div>
         </div>
       </Card>
-      <Stage stage={open} complete={journey.complete} building={building} />
+      {open.slots.length ? (
+        <Stage stage={open} complete={journey.complete} building={building} />
+      ) : (
+        <Visitors popups={popups} />
+      )}
       {journey.other.length || journey.unread.length ? (
         <Card>
           <h2 className="type-number-md">Other flows in Klaviyo</h2>
@@ -211,134 +229,72 @@ function Stage({
   return (
     <Card>
       <div className="flex flex-wrap items-center justify-between gap-[var(--space-3)]">
-        <h2 className="type-number-md">
-          {stage.slots.length ? `Flows for ${stage.people}` : stage.name}
-        </h2>
-        {stage.slots.length ? (
-          <ButtonLink
-            href={
-              groups.size === 1
-                ? (`${templatesHref}?kind=${group}` as Route)
-                : templatesHref
-            }
-            label="Browse templates"
-            kind="outline"
-          />
-        ) : null}
+        <h2 className="type-number-md">{`Flows for ${stage.people}`}</h2>
+        <ButtonLink
+          href={
+            groups.size === 1
+              ? (`${templatesHref}?kind=${group}` as Route)
+              : templatesHref
+          }
+          label="Browse templates"
+          kind="outline"
+        />
       </div>
-      {stage.slots.length ? (
-        <ul className="gros-rows mt-[var(--space-5)] flex flex-col">
-          {stage.slots.flatMap((slot) => {
-            const kind = kindOf(slot)
-            const built = building.flows.filter((f) => f.kind === kind)
-            // A flow GROS saved in Klaviyo shows once, as the one GROS built.
-            const saved = new Set(built.map((f) => f.save?.klaviyoFlow))
-            const theirs = slot.flows.filter((f) => !saved.has(f.id))
-            return [
-              ...theirs.map((f) => (
-                <FlowRow
-                  key={f.id}
-                  flow={f}
-                  title={slot.name}
-                  line={`Yours in Klaviyo: “${f.name}”`}
+      <ul className="gros-rows mt-[var(--space-5)] flex flex-col">
+        {stage.slots.flatMap((slot) => {
+          const kind = kindOf(slot)
+          const built = building.flows.filter((f) => f.kind === kind)
+          // A flow GROS saved in Klaviyo shows once, as the one GROS built.
+          const saved = new Set(built.map((f) => f.save?.klaviyoFlow))
+          const theirs = slot.flows.filter((f) => !saved.has(f.id))
+          return [
+            ...theirs.map((f) => (
+              <FlowRow
+                key={f.id}
+                flow={f}
+                title={slot.name}
+                line={`Yours in Klaviyo: “${f.name}”`}
+              />
+            )),
+            ...built.map((f) => (
+              <Row
+                key={f.id}
+                title={slot.name}
+                sends={<Sends channels={f.emails.map(() => 'email')} />}
+                line={builtLine(
+                  f,
+                  // Its status is Klaviyo's, read just now; gone only
+                  // when every flow was read and it is not among them.
+                  slot.flows.find((k) => k.id === f.save?.klaviyoFlow) ??
+                    (complete ? null : undefined)
+                )}
+              >
+                <ButtonLink
+                  href={builtHref(f.id)}
+                  label="Open"
+                  kind="outline"
+                  size="row"
                 />
-              )),
-              ...built.map((f) => (
-                <Row
-                  key={f.id}
-                  title={slot.name}
-                  sends={<Sends channels={f.emails.map(() => 'email')} />}
-                  line={builtLine(
-                    f,
-                    // Its status is Klaviyo's, read just now; gone only
-                    // when every flow was read and it is not among them.
-                    slot.flows.find((k) => k.id === f.save?.klaviyoFlow) ??
-                      (complete ? null : undefined)
-                  )}
-                >
-                  <ButtonLink
-                    href={builtHref(f.id)}
-                    label="Open"
-                    kind="outline"
-                    size="row"
+              </Row>
+            )),
+            ...(theirs.length || built.length
+              ? []
+              : [
+                  <EmptySlot
+                    key={slot.key}
+                    slot={slot}
+                    complete={complete}
+                    build={
+                      kind && complete && building.request
+                        ? { kind, request: building.request }
+                        : null
+                    }
                   />
-                </Row>
-              )),
-              ...(theirs.length || built.length
-                ? []
-                : [
-                    <EmptySlot
-                      key={slot.key}
-                      slot={slot}
-                      complete={complete}
-                      build={
-                        kind && complete && building.request
-                          ? { kind, request: building.request }
-                          : null
-                      }
-                    />
-                  ])
-            ]
-          })}
-        </ul>
-      ) : (
-        <div className="mt-[var(--space-5)] flex flex-wrap items-center justify-between gap-[var(--space-4)]">
-          <p className="type-body">
-            A popup turns visitors into people you can write to
-          </p>
-          <ButtonLink href="/popups" label="See popups" size="row" />
-        </div>
-      )}
+                ])
+          ]
+        })}
+      </ul>
     </Card>
-  )
-}
-
-/** One flow: what it is, what it sends, and the one thing to do. */
-function Row({
-  title,
-  line,
-  on = false,
-  mark,
-  sends,
-  children
-}: {
-  title: string
-  line?: string
-  on?: boolean
-  mark?: React.ReactNode
-  sends?: React.ReactNode
-  children?: React.ReactNode
-}) {
-  return (
-    <li
-      className={cn(styles.row, on ? 'bg-[var(--lime)]' : 'bg-[var(--mist)]')}
-    >
-      <div>
-        <p className="type-body-strong flex flex-wrap items-center gap-[var(--space-3)] break-words">
-          {title}
-          {mark}
-        </p>
-        {line ? (
-          <p
-            className={cn(
-              'type-caption mt-0.5 break-words',
-              on ? 'text-[var(--forest)]' : 'text-[var(--stone)]'
-            )}
-          >
-            {line}
-          </p>
-        ) : null}
-      </div>
-      <div
-        className={cn(
-          'type-caption flex flex-wrap items-center gap-[var(--space-3)]',
-          on ? 'text-[var(--forest)]' : 'text-[var(--stone)]'
-        )}
-      >
-        {sends}
-      </div>
-      <div className={styles.rowEnd}>{children}</div>
-    </li>
   )
 }
 
