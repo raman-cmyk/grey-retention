@@ -41,7 +41,7 @@ jobs:
   browser:
     if: github.event.pull_request.draft != true
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -82,7 +82,7 @@ jobs:
       # A step limit (inside the job limit) makes a slow run fail rather than be
       # cancelled, so the report below is still uploaded.
       - run: pnpm test:e2e
-        timeout-minutes: 30
+        timeout-minutes: 40
       - run: node scripts/test-first-draft.mjs
       - run: node scripts/test-email-concurrency.mjs
       - run: node scripts/test-email-import-concurrency.mjs

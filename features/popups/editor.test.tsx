@@ -1087,3 +1087,42 @@ describe('preview switches and leaving the editor', () => {
     )
   })
 })
+
+describe('who sees it (POP-VISIT-301)', () => {
+  it('previews each visitor and changes only that one’s headline', async () => {
+    mocks.save.mockResolvedValue({ revision: 2, message: 'Saved' })
+    const v = view()
+    render(<PopupEditor view={v} />)
+    await waitFor(() => expectSaved())
+    const who = screen.getByRole('group', { name: 'Who sees it' })
+    expect(who).toHaveTextContent(
+      'New visitorCame backBought beforeAbout to leave'
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Came back' }))
+    expect(
+      screen.getByTitle('Welcome popup preview').getAttribute('srcdoc')
+    ).toContain('Good to see you again')
+    // Looking is not a change.
+    expectSaved()
+    fireEvent.click(screen.getByRole('button', { name: 'Edit text' }))
+    fireEvent.change(screen.getByLabelText('Headline'), {
+      target: { value: 'Hello again' }
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Save for later' }))
+    await waitFor(() => expect(mocks.save).toHaveBeenCalled())
+    const { content } = mocks.save.mock.calls[0]![0]
+    expect(content.visitors).toEqual({ headings: { returning: 'Hello again' } })
+    expect(content.values.heading).toBe(v.popup.content.values.heading)
+  })
+
+  it('can say the same to everyone', () => {
+    render(<PopupEditor view={view()} />)
+    fireEvent.click(screen.getByRole('button', { name: 'More actions' }))
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Same words for every visitor' })
+    )
+    expect(
+      screen.queryByRole('group', { name: 'Who sees it' })
+    ).not.toBeInTheDocument()
+  })
+})
