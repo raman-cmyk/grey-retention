@@ -42,8 +42,6 @@
 
 - CAMP-UX-015 · Claude Code · Review. The window of one campaign shows the real email from Klaviyo and has a new layout. See [the handoff](handoffs/CAMP-UX-015.md).
 
-- CAMP-UX-016 · Claude Code · Review. Putting an approved email in Klaviyo has its own screens: before, during, scheduled and not confirmed. Owned paths: `features/email-replica/delivery-view.tsx`, `campaign-modal.tsx`, `campaign-modal.css`, `campaign-contract.ts`. See [the handoff](handoffs/CAMP-UX-016.md).
-
 - CAMP-UX-013 · Codex · In progress. Verify the Campaigns release in Chrome and close gaps against the supplied HTML.
 
 - CAMP-UX-012 · Codex · Review. Align Campaigns with the supplied HTML export and support in-place design revisions with GROS.
