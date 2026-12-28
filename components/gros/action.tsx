@@ -92,7 +92,10 @@ export function ActionAnswers({
   useEffect(() => {
     latest.current = answer
     focusIfGone(answer)
-  }, [answer, focusIfGone])
+    // The line can be above the screen when a button far down answers.
+    if (first && words(answer))
+      line.current?.scrollIntoView?.({ block: 'nearest' })
+  }, [answer, first, focusIfGone])
   const here = useCallback(
     (from: string, on: boolean) => {
       if (on) mounted.current.add(from)
@@ -113,7 +116,8 @@ export function ActionAnswers({
         aria-live="polite"
         className={cn(
           'type-caption',
-          first && 'empty:hidden',
+          // Always there for screen readers, without taking room.
+          first && 'scroll-my-[var(--space-7)] empty:sr-only',
           answer.error ? 'text-[var(--signal-ink)]' : 'text-[var(--ink)]'
         )}
       >

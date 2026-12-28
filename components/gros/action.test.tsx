@@ -1,4 +1,10 @@
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor
+} from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -243,6 +249,26 @@ describe('ActionButton (UI-HOMEb)', () => {
     expect(screen.queryByRole('button')).toBeNull()
     // The cursor goes to the answer, not to the page.
     await waitFor(() => expect(answer).toHaveFocus())
+  })
+
+  it('brings an answer above a long list into view, and keeps its line there', async () => {
+    const scroll = vi.fn()
+    Element.prototype.scrollIntoView = scroll
+    const { container } = render(
+      <ActionAnswers first>
+        <ActionButton
+          action={async () => ({ error: 'Not saved' })}
+          label="Choose"
+        />
+      </ActionAnswers>
+    )
+    const line = container.querySelector('[aria-live]')!
+    expect(line).not.toHaveClass('empty:hidden')
+    expect(scroll).not.toHaveBeenCalled()
+    fireEvent.click(await screen.findByRole('button', { name: 'Choose' }))
+    expect(await screen.findByText('Not saved')).toBe(line)
+    expect(scroll).toHaveBeenCalled()
+    Reflect.deleteProperty(Element.prototype, 'scrollIntoView')
   })
 
   it('hides a card’s old answer while a new press runs, and keeps cards apart', async () => {
