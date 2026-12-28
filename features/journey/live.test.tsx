@@ -213,6 +213,40 @@ describe('live flows (FLOW-106)', () => {
     expect((await shown()).live.total).toBeNull()
   })
 
+  it('does not call an answer whole when it has numbers of no flow', async () => {
+    store({
+      report: (answer) => ({
+        ...answer,
+        body: answer.body.replace(/"flow_id":"[^"]+"/, '"flow_id":null')
+      })
+    })
+    expect((await shown()).live.total).toBeNull()
+  })
+
+  it('asks again soon after a list with holes', async () => {
+    const clock = vi.spyOn(Date, 'now')
+    try {
+      store({
+        all: (answer, url) =>
+          /\/api\/metrics\/?(\?|$)/.test(url)
+            ? {
+                ...answer,
+                body: answer.body
+                  .replaceAll('"Placed Order"', '"Something else"')
+                  .replace('"data":[', '"data":[{"id":"x"},')
+              }
+            : answer
+      })
+      expect((await shown()).live.total).toBeNull()
+      store()
+      const later = Date.now() + 3 * 60_000
+      clock.mockImplementation(() => later)
+      expect((await shown()).live.total).not.toBeNull()
+    } finally {
+      clock.mockRestore()
+    }
+  })
+
   it('does not blame the store for events Klaviyo did not list', async () => {
     store({
       all: (answer, url) =>

@@ -275,7 +275,10 @@ export async function readJourney(
     unread,
     listed: all,
     complete: metricsComplete && !unread.length && all,
+    // Any hole is asked again soon, also a list that was cut.
     failed:
+      !all ||
+      !metricsComplete ||
       ordered.slice(0, maxFlows).some((f) => !definitions.has(f.id)) ||
       metrics.records.some((m) => signalOf(m) && !lastEvents.has(m.id))
   }
@@ -339,7 +342,7 @@ const remembered = (client: KlaviyoClient, store: string): Source => {
       remember(
         `${store}:metrics`,
         () => read.metrics(more),
-        (names) => (names.complete ? memoryMs : holesMs)
+        (names) => (names.complete && names.skipped === 0 ? memoryMs : holesMs)
       )
   }
 }
@@ -454,6 +457,7 @@ export async function liveView(
   if (!bare.rows.length) return ready(bare)
   const store = storeKey(context, opened)
   const until = Date.now() + 10_000
+  let counting = false
   try {
     const names = await patient(
       () => remembered(opened.client, store).metrics(() => Date.now() < until),
@@ -474,11 +478,12 @@ export async function liveView(
         bare,
         'Klaviyo gets no orders from your store yet, so there are no sales to show.'
       )
+    counting = true
     const totals = await remember(
       `${store}:totals:${orders.id}:${range}`,
       () =>
         patient(() => readFlowTotals(opened.client, orders.id, range), until),
-      () => totalsMs
+      (read) => (read.complete ? totalsMs : memoryMs)
     )
     return totals.complete
       ? ready(liveFlows(journey, totals.flows))
@@ -497,7 +502,9 @@ export async function liveView(
         ? `No numbers right now. ${why.reason}`
         : wait > 120
           ? 'No numbers right now. Klaviyo has answered as often as it allows for today.'
-          : 'No numbers right now. Klaviyo answers this twice a minute. Try again in a minute.',
+          : counting
+            ? 'No numbers right now. Klaviyo answers this twice a minute. Try again in a minute.'
+            : 'No numbers right now. Klaviyo is busy. Try again in a minute.',
       why.retry && (wait ?? 0) <= 120
     )
   }
