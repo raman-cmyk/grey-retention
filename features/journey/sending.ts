@@ -29,7 +29,7 @@ import { scopeWords } from './save'
  * made it; never an id from the page.
  *
  * Turn on first reads which flows the same event starts: when another one
- * is already on, GROS stops, so nobody gets two emails for one cart. After
+ * is already on, GROS stops, so nobody gets two emails for one thing. After
  * the change GROS reads the status back and says "on" or "off" only when
  * Klaviyo does.
  *

@@ -25,7 +25,7 @@ import { PackScreen } from './pack-screen'
 import { chosenPack } from './pack-store'
 import { packKeys, packOf, packs } from './packs'
 import { readJourney, type JourneyView } from './read'
-import { flowStepSchema, recipes } from './recipes'
+import { flowKinds, flowStepSchema, recipes } from './recipes'
 import { flowStepBrief, keepsLeadArtwork } from './step'
 import { templateFor, templates } from './templates'
 import { templateNext, TemplatesScreen } from './templates-screen'
@@ -222,6 +222,16 @@ describe('flow templates (FLOW-105)', () => {
     expect(cart.messages.map((m) => m.at)).toEqual(['1 hour', 'Day 1'])
     // Where GROS can build, the journey offers that one.
     expect(templateFor('cart')).toBe(cart)
+    // FLOW-108: every recipe is a template an owner can start.
+    for (const kind of flowKinds) {
+      expect(templateFor(recipes[kind].slot)?.kind).toBe(kind)
+      expect(
+        stages.flatMap((s) => s.slots).find((x) => x.key === recipes[kind].slot)
+      ).toMatchObject({
+        name: recipes[kind].name,
+        signal: recipes[kind].starts
+      })
+    }
   })
 
   it('offers Build only where Build works', async () => {

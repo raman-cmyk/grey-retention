@@ -91,6 +91,11 @@ export type JourneyFlowInput = {
   startMetricId: string
   /** Events that take a person out once they happen after entering. */
   stopMetricIds: string[]
+  /**
+   * Events that also keep a person out who did one in the last `days`: they
+   * are in another flow of GROS's then, and nobody gets both (FLOW-108).
+   */
+  recentStops?: { metricIds: string[]; days: number }
   /** A person comes in again only after this many days. */
   reentryDays: number
   emails: JourneyFlowEmail[]
@@ -100,14 +105,14 @@ export type JourneyFlowInput = {
   fromLabel?: string | null
 }
 
-const never = (metricId: string) => ({
+const never = (metricId: string, timeframe: Record<string, unknown>) => ({
   conditions: [
     {
       type: 'profile-metric',
       metric_id: metricId,
       measurement: 'count',
       measurement_filter: { type: 'numeric', operator: 'equals', value: 0 },
-      timeframe_filter: { type: 'date', operator: 'flow-start' }
+      timeframe_filter: { type: 'date', ...timeframe }
     }
   ]
 })
@@ -121,13 +126,21 @@ const delay = (hours: number) =>
 /** The create-flow request. Throws on anything that is not this flow. */
 export function journeyFlowBody(input: JourneyFlowInput) {
   const waits = input.emails.map((e) => e.afterHours)
+  const recent = input.recentStops ?? { metricIds: [], days: 1 }
+  const stops = [...input.stopMetricIds, ...recent.metricIds]
   if (
     !/^GROS · [^{}<>\r\n]{1,60} \([a-f0-9]{8}\)$/i.test(input.name) ||
     !kid.test(input.startMetricId) ||
-    input.stopMetricIds.length > 10 ||
-    !input.stopMetricIds.every((id) => kid.test(id)) ||
-    new Set(input.stopMetricIds).size !== input.stopMetricIds.length ||
-    input.stopMetricIds.includes(input.startMetricId) ||
+    stops.length > 10 ||
+    !stops.every((id) => kid.test(id)) ||
+    new Set(stops).size !== stops.length ||
+    stops.includes(input.startMetricId) ||
+    !Number.isInteger(recent.days) ||
+    recent.days < 1 ||
+    recent.days > 30 ||
+    // Klaviyo asks again before each email, so the days must reach back past
+    // the start: otherwise an early stop would be forgotten by the last one.
+    (recent.metricIds.length > 0 && recent.days * 24 <= (waits.at(-1) ?? 0)) ||
     !Number.isInteger(input.reentryDays) ||
     input.reentryDays < 1 ||
     input.reentryDays > 365 ||
@@ -197,10 +210,21 @@ export function journeyFlowBody(input: JourneyFlowInput) {
         definition: {
           triggers: [{ type: 'metric', id: input.startMetricId }],
           // Klaviyo joins the groups with "and": none of the stop events.
-          ...(input.stopMetricIds.length
+          ...(stops.length
             ? {
                 profile_filter: {
-                  condition_groups: input.stopMetricIds.map(never)
+                  condition_groups: [
+                    ...input.stopMetricIds.map((id) =>
+                      never(id, { operator: 'flow-start' })
+                    ),
+                    ...recent.metricIds.map((id) =>
+                      never(id, {
+                        operator: 'in-the-last',
+                        quantity: recent.days,
+                        unit: 'day'
+                      })
+                    )
+                  ]
                 }
               }
             : {}),
