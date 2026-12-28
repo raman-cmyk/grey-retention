@@ -21,6 +21,8 @@ export type CampaignDirection = {
   /** ANGLE-002: the owner's approved angle this email uses, with its proof. */
   approved_angle?: ApprovedAngle
   lead_product_id: string
+  /** FLOW-109: the products a brand email of a flow may show, kept for the job. */
+  product_ids?: string[]
   offer: OfferDirection
 }
 

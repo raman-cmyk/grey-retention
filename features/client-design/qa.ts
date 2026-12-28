@@ -104,6 +104,11 @@ export type DesignQaContext = {
   sendAt: string
   offer: { code: string; percent: number; expiresAt: string | null } | null
   omitPrices?: boolean
+  /**
+   * Which of `products` the email must show: every one (not set), at least
+   * one, or none. A flow email about the brand may do without (FLOW-109).
+   */
+  showProducts?: 'some' | 'none'
   requireProductPlacements?: boolean
   requireBrandLogo?: boolean
   brandLogoIds?: string[]
@@ -350,7 +355,12 @@ export function checkClientDesign(
       'brand',
       'Use the saved brand logo from the hosted logo choices in the header.'
     )
-  if (products.some((p) => !productsShown.has(p.id)))
+  if (context.showProducts === 'some' && !productsShown.size)
+    add(
+      'products',
+      'Show at least one of the products from get_job with its verified catalog image.'
+    )
+  if (!context.showProducts && products.some((p) => !productsShown.has(p.id)))
     add(
       'products',
       'Show the verified catalog image for each featured product.'

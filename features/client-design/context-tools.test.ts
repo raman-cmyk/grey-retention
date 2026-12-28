@@ -495,6 +495,51 @@ it('gives an email of a flow its flow rules, one stand-in product and no offer (
     await expect(tools.get_job.call({ job_id: jobId })).rejects.toThrow(
       'The changes the owner asked for could not be read.'
     )
+
+    // FLOW-109: an email about the brand gets a few products, without
+    // prices, and keeps the same ones when the bestsellers change.
+    changes = { data: [], error: null }
+    const given = async () => {
+      const got = (await tools.get_job.call({ job_id: jobId })) as unknown as {
+        brief: {
+          omit_prices: boolean
+          flow_step: { cart_block: unknown }
+          products: { id: string; price?: string }[]
+        }
+      }
+      return got.brief
+    }
+    expect((await given()).products).toHaveLength(1)
+    campaign.checkpoint.journeyFlow = {
+      ...step,
+      kind: 'welcome',
+      position: 3,
+      of: 3,
+      waitHours: 96
+    }
+    const again = (id: string) => ({
+      ...store.products[0]!,
+      id,
+      title: `Product ${id.at(-1)}`
+    })
+    store.products = [
+      ...store.products,
+      again('00000000-0000-4000-8000-0000000000a1'),
+      again('00000000-0000-4000-8000-0000000000a2'),
+      again('00000000-0000-4000-8000-0000000000a3')
+    ]
+    job = { ...job, status: 'queued', playbook: null, lease: null }
+    await tools.claim_job.call({ job_id: jobId, claim_request: lease })
+    const welcome = await given()
+    expect(welcome.omit_prices).toBe(true)
+    expect(welcome.flow_step.cart_block).toBeNull()
+    expect(welcome.products).toHaveLength(3)
+    expect(welcome.products.every((p) => !('price' in p))).toBe(true)
+    const ids = welcome.products.map((p) => p.id)
+    store.products = [...store.products].reverse()
+    job = { ...job, status: 'queued', lease: null }
+    await tools.claim_job.call({ job_id: jobId, claim_request: lease })
+    expect((await given()).products.map((p) => p.id)).toEqual(ids)
   } finally {
     offers.mockRestore()
   }

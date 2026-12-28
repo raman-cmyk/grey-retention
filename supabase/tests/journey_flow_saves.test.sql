@@ -55,7 +55,7 @@ select throws_ok(format($$select public.cancel_journey_flow('00000000-0000-4000-
 select throws_ok(format($$select public.note_journey_flow_save('00000000-0000-4000-8000-000000000101',%L,%L,'{}')$$,(select v from js where k='flow'),(select v from js where k='tok')),'42501',null,'the owner’s session cannot record progress');
 select pg_temp.as_user('00000000-0000-4000-8000-000000000005');
 select is(public.journey_flows_built('00000000-0000-4000-8000-000000000101')#>>'{0,save,state}','saving','staff see where it stands');
-select is((select count(*)::integer from jsonb_object_keys(public.journey_flows_built('00000000-0000-4000-8000-000000000101')#>'{0,save}') k where k not in ('state','flow','note','held','sending','asked')),0,'and nothing of what was made so far');
+select is((select count(*)::integer from jsonb_object_keys(public.journey_flows_built('00000000-0000-4000-8000-000000000101')#>'{0,save}') k where k not in ('state','flow','note','held','sending','asked','list')),0,'and nothing of what was made so far');
 
 set local role service_role;
 select set_config('request.jwt.claims','{}',true);
@@ -71,6 +71,10 @@ select is(public.note_journey_flow_save('00000000-0000-4000-8000-000000000101',(
 select is(public.note_journey_flow_save('00000000-0000-4000-8000-000000000101',(select v::uuid from js where k='flow'),(select v::uuid from js where k='tok'),'{"images":{"b":"https://x.example/2","a":null},"templates":{"1":"Tpl1"},"asked":null}'),true,'and the next thing; a null takes nothing away');
 select is((select progress from public.journey_flow_saves where flow_id=(select v::uuid from js where k='flow')),
   '{"images":{"a":"https://x.example/1","b":"https://x.example/2"},"fields":{"name":"Name"},"templates":{"1":"Tpl1"}}'::jsonb,'what was made is added to, never lost');
+-- FLOW-109: the list the owner chose; the newest choice counts.
+select public.note_journey_flow_save('00000000-0000-4000-8000-000000000101',(select v::uuid from js where k='flow'),(select v::uuid from js where k='tok'),'{"list":{"id":"LstA"}}');
+select public.note_journey_flow_save('00000000-0000-4000-8000-000000000101',(select v::uuid from js where k='flow'),(select v::uuid from js where k='tok'),'{"list":{"id":"LstB"}}');
+select is((select progress->'list' from public.journey_flow_saves where flow_id=(select v::uuid from js where k='flow')),'{"id":"LstB"}'::jsonb,'another list takes the first one’s place');
 select throws_ok(format($$select public.finish_journey_flow_save('00000000-0000-4000-8000-000000000101',%L,%L,'live','Flw1')$$,(select v from js where k='flow'),(select v from js where k='tok')),'22023',null,'a save ends saved, paused or failed, never live');
 select throws_ok(format($$select public.finish_journey_flow_save('00000000-0000-4000-8000-000000000101',%L,%L,'saved')$$,(select v from js where k='flow'),(select v from js where k='tok')),'22023',null,'saved needs the flow’s id');
 select throws_ok(format($$select public.finish_journey_flow_save('00000000-0000-4000-8000-000000000101',%L,%L,null)$$,(select v from js where k='flow'),(select v from js where k='tok')),'22023',null,'an end must be named');
@@ -83,6 +87,7 @@ select is(public.note_journey_flow_save('00000000-0000-4000-8000-000000000101',(
 set local role authenticated;
 select pg_temp.as_user('00000000-0000-4000-8000-000000000001');
 select is(public.journey_flows_built('00000000-0000-4000-8000-000000000101')#>>'{0,save,note}','Klaviyo is busy','the owner reads why it paused');
+select is(public.journey_flows_built('00000000-0000-4000-8000-000000000101')#>>'{0,save,list}','LstB','and the list they chose is still chosen');
 select is(public.journey_flows_built('00000000-0000-4000-8000-000000000101')#>'{0,save,held}','false'::jsonb,'a paused save that never asked Klaviyo for the flow does not hold it: it can still be deleted');
 insert into js values('tok2',public.claim_journey_flow_save('00000000-0000-4000-8000-000000000101',(select v::uuid from js where k='flow'))::text);
 select isnt((select v::jsonb->>'token' from js where k='tok2'),(select v from js where k='tok'),'the next click gets a new token');
@@ -97,7 +102,7 @@ select is(public.finish_journey_flow_save('00000000-0000-4000-8000-000000000101'
 
 set local role authenticated;
 select pg_temp.as_user('00000000-0000-4000-8000-000000000001');
-select is(public.journey_flows_built('00000000-0000-4000-8000-000000000101')#>'{0,save}','{"state":"saved","flow":"Flw1","note":"","held":true,"sending":null,"asked":null}'::jsonb,'the screens show the saved draft');
+select is(public.journey_flows_built('00000000-0000-4000-8000-000000000101')#>'{0,save}','{"state":"saved","flow":"Flw1","note":"","held":true,"sending":null,"asked":null,"list":"LstB"}'::jsonb,'the screens show the saved draft');
 select is(public.journey_flows_built('00000000-0000-4000-8000-000000000101',(select v::uuid from js where k='flow'))#>>'{0,save,flow}','Flw1','and so does the flow’s own page');
 select is(public.claim_journey_flow_save('00000000-0000-4000-8000-000000000101',(select v::uuid from js where k='flow')),null,'a saved flow is not saved again');
 select throws_ok(format($$select public.cancel_journey_flow('00000000-0000-4000-8000-000000000101',%L)$$,(select v from js where k='flow')),'PT409',null,'a saved flow is not deleted from GROS alone');

@@ -5,14 +5,14 @@
  * another definition. Like every write, nothing is sent while the Klaviyo
  * write lock is on (docs/KLAVIYO_WRITE_LOCK.md).
  *
- * The flow is started by one event, stops for anyone who did one of the
- * `stops` events after entering, lets a person in again only after
- * `reentryDays`, and sends its emails after fixed waits. Klaviyo makes every
+ * The flow is started by one event, or by joining one list (FLOW-109). It
+ * stops for anyone who did one of the `stops` events after entering, lets a
+ * person in again only after `reentryDays`, or never, and sends its emails after fixed waits. Klaviyo makes every
  * new flow a draft and every email here is a draft too: nothing is sent
  * until the owner turns it on.
  *
  * The shape is Klaviyo's Create Flow at revision 2026-10-15 (a metric
- * trigger, `profile_filter`, `reentry_criteria`, `time-delay` and
+ * or list trigger, `profile_filter`, `reentry_criteria`, `time-delay` and
  * `send-email` actions). It has not been tried against a real account yet:
  * docs/FLOW_LEFT_A_CART_PLAN.md, "Must be proved first".
  */
@@ -87,8 +87,8 @@ export type JourneyFlowEmail = {
 export type JourneyFlowInput = {
   /** From `journeyFlowName`. */
   name: string
-  /** The event that starts the flow. */
-  startMetricId: string
+  /** The event that starts the flow, or the list whose new members start it. */
+  start: { type: 'metric' | 'list'; id: string }
   /** Events that take a person out once they happen after entering. */
   stopMetricIds: string[]
   /**
@@ -96,8 +96,8 @@ export type JourneyFlowInput = {
    * are in another flow of GROS's then, and nobody gets both (FLOW-108).
    */
   recentStops?: { metricIds: string[]; days: number }
-  /** A person comes in again only after this many days. */
-  reentryDays: number
+  /** A person comes in again only after this many days; null: never. */
+  reentryDays: number | null
   emails: JourneyFlowEmail[]
   smartSending: boolean
   /** The account's default sender (Klaviyo's own), when it has one. */
@@ -130,20 +130,22 @@ export function journeyFlowBody(input: JourneyFlowInput) {
   const stops = [...input.stopMetricIds, ...recent.metricIds]
   if (
     !/^GROS · [^{}<>\r\n]{1,60} \([a-f0-9]{8}\)$/i.test(input.name) ||
-    !kid.test(input.startMetricId) ||
+    (input.start.type !== 'metric' && input.start.type !== 'list') ||
+    !kid.test(input.start.id) ||
     stops.length > 10 ||
     !stops.every((id) => kid.test(id)) ||
     new Set(stops).size !== stops.length ||
-    stops.includes(input.startMetricId) ||
+    stops.includes(input.start.id) ||
     !Number.isInteger(recent.days) ||
     recent.days < 1 ||
     recent.days > 30 ||
     // Klaviyo asks again before each email, so the days must reach back past
     // the start: otherwise an early stop would be forgotten by the last one.
     (recent.metricIds.length > 0 && recent.days * 24 <= (waits.at(-1) ?? 0)) ||
-    !Number.isInteger(input.reentryDays) ||
-    input.reentryDays < 1 ||
-    input.reentryDays > 365 ||
+    (input.reentryDays !== null &&
+      (!Number.isInteger(input.reentryDays) ||
+        input.reentryDays < 1 ||
+        input.reentryDays > 365)) ||
     input.emails.length < 1 ||
     input.emails.length > 6 ||
     typeof input.smartSending !== 'boolean' ||
@@ -208,7 +210,7 @@ export function journeyFlowBody(input: JourneyFlowInput) {
       attributes: {
         name: input.name,
         definition: {
-          triggers: [{ type: 'metric', id: input.startMetricId }],
+          triggers: [{ type: input.start.type, id: input.start.id }],
           // Klaviyo joins the groups with "and": none of the stop events.
           ...(stops.length
             ? {
@@ -228,7 +230,11 @@ export function journeyFlowBody(input: JourneyFlowInput) {
                 }
               }
             : {}),
-          reentry_criteria: { duration: input.reentryDays, unit: 'day' },
+          // Klaviyo's "all time" with 1 means no second time.
+          reentry_criteria:
+            input.reentryDays === null
+              ? { duration: 1, unit: 'alltime' }
+              : { duration: input.reentryDays, unit: 'day' },
           actions,
           entry_action_id: String(actions[0]!.temporary_id)
         }

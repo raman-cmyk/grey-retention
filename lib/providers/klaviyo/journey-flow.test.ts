@@ -17,7 +17,7 @@ const key = 'pk_' + 'a'.repeat(34)
 const flowId = '1a2b3c4d-0000-4000-8000-000000000901'
 const input: JourneyFlowInput = {
   name: journeyFlowName('Left a cart', flowId),
-  startMetricId: 'MtrCart',
+  start: { type: 'metric' as 'metric' | 'list', id: 'MtrCart' },
   stopMetricIds: ['MtrChk', 'MtrOrd'],
   reentryDays: 30,
   smartSending: true,
@@ -153,9 +153,29 @@ describe('the journey flow GROS makes in Klaviyo (FLOW-103)', () => {
     expect(definition.actions[1]!.data).toEqual({ unit: 'days', value: 2 })
   })
 
+  it('starts from a list, once per person (FLOW-109)', () => {
+    const { definition } = journeyFlowBody({
+      ...input,
+      start: { type: 'list', id: 'LstNews' },
+      reentryDays: null
+    }).data.attributes
+    expect(definition.triggers).toEqual([{ type: 'list', id: 'LstNews' }])
+    expect(definition.reentry_criteria).toEqual({
+      duration: 1,
+      unit: 'alltime'
+    })
+  })
+
   it.each([
     ['another name', { name: 'My flow' }],
-    ['a start that is not an id', { startMetricId: '../lists' }],
+    [
+      'a start that is not an id',
+      { start: { type: 'metric' as const, id: '../lists' } }
+    ],
+    [
+      'a start of another type',
+      { start: { type: 'segment' as unknown as 'list', id: 'SegOne' } }
+    ],
     ['a stop that is the start', { stopMetricIds: ['MtrCart'] }],
     [
       'a recent stop that is a stop already',

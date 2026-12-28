@@ -10,6 +10,7 @@ import {
   klaviyoClient,
   type KlaviyoClient
 } from '@/lib/providers/klaviyo/client'
+import { readPages } from '@/lib/providers/klaviyo/catalog'
 import type { Database } from '@/lib/supabase/database.types'
 import type { PopupList } from './content'
 
@@ -29,11 +30,27 @@ export type ListsRead = {
   sample: boolean
   /** Why the real lists could not be read, in the owner's words. */
   error?: string
+  /** The account has more lists than the ones read here. */
+  more?: true
 }
 
-/** One page of up to 50 lists with their names and opt-in setting. */
+/** One page of lists with their names and opt-in setting; Klaviyo gives 10 at most. */
 export const popupListsPath =
-  '/api/lists?fields[list]=name,opt_in_process&page[size]=50'
+  '/api/lists?fields[list]=name,opt_in_process&page[size]=10'
+/** The lists shown to choose from: this many pages, while the time allows. */
+const listPages = 20
+/** After this no next page is asked for: the page is waiting. */
+const listsTotalMs = 6_000
+
+/** One list by its id: an answer without it means the account has it not. */
+export const listByIdPath = (id: string) => {
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(id))
+    throw new KlaviyoError('rejected', { endpoint: '/api/lists' })
+  return `/api/lists?${new URLSearchParams({
+    'fields[list]': 'name,opt_in_process',
+    filter: `equals(id,"${id}")`
+  })}`
+}
 
 /** One GET at most this long: the editor page should not wait on Klaviyo. */
 const listsCallMs = 8_000
@@ -90,13 +107,38 @@ export function listsErrorWords(error: unknown): string {
   }
 }
 
-/** The account's lists through an existing client: one GET, `lists:read`. */
+/**
+ * The account's lists through an existing client: `lists:read`, page by page.
+ * `keep`: the list chosen before. When not every page was read, it is looked
+ * up by its id, so "not in these lists" always means it is gone.
+ */
 export async function readKlaviyoLists(
-  client: KlaviyoClient
+  client: KlaviyoClient,
+  keep?: string | null
 ): Promise<ListsRead> {
   try {
-    const lists = parseLists(await client.get(popupListsPath, 'lists:read'))
-    return { lists, sample: false }
+    const until = Date.now() + listsTotalMs
+    const read = await readPages(
+      client,
+      popupListsPath,
+      'lists:read',
+      listPages,
+      () => Date.now() < until,
+      (body) => ({ records: parseLists(body), skipped: 0 })
+    )
+    let kept: PopupList[] = []
+    if (!read.complete && keep && !read.records.some((l) => l.id === keep)) {
+      const body = await client.get(listByIdPath(keep), 'lists:read')
+      kept = parseLists(body).filter((l) => l.id === keep)
+      // Something came back that GROS cannot read: not the same as gone.
+      if (!kept.length && (body as { data: unknown[] }).data.length)
+        throw new KlaviyoError('invalid_response', { endpoint: '/api/lists' })
+    }
+    return {
+      lists: [...kept, ...read.records],
+      sample: false,
+      ...(read.complete ? {} : { more: true as const })
+    }
   } catch (error) {
     const e = error instanceof KlaviyoError ? error : null
     logger.warn('popups.lists_unavailable', {
@@ -168,7 +210,8 @@ export async function readLists(
   db: Db,
   tenantId: string,
   timezone: string,
-  env: NodeJS.ProcessEnv = process.env
+  env: NodeJS.ProcessEnv = process.env,
+  keep?: string | null
 ): Promise<ListsRead> {
   try {
     const data = await klaviyoData(tenantId, timezone, Date.now())
@@ -190,7 +233,7 @@ export async function readLists(
       return { lists: [], sample: false, error: 'Klaviyo is not connected.' }
     const live = await liveKlaviyoClient(db, tenantId, env)
     if ('error' in live) return { lists: [], sample: false, error: live.error }
-    return await readKlaviyoLists(live.client)
+    return await readKlaviyoLists(live.client, keep)
   } catch {
     return {
       lists: [],

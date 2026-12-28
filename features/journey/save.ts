@@ -25,6 +25,7 @@ import {
   importImage
 } from '@/lib/providers/klaviyo/drafts'
 import {
+  readFlowDefinition,
   readLastEvent,
   readMetricNames
 } from '@/lib/providers/klaviyo/flow-definitions'
@@ -38,8 +39,10 @@ import {
   accountSenderOf,
   accountSenderPath,
   flowIdOf,
+  flowsTriggeredPath,
   triggeredFlowsOf
 } from '@/lib/providers/klaviyo/popup-setup'
+import { listByIdPath, parseLists } from '@/features/popups/lists'
 import type { Database } from '@/lib/supabase/database.types'
 import { builtFlow, type BuiltFlow } from './built'
 import {
@@ -101,7 +104,9 @@ const made = z.object({
     )
     .optional(),
   /** The event that starts the flow, chosen once. */
-  event: z.object({ metric: z.string() }).optional()
+  event: z.object({ metric: z.string() }).optional(),
+  /** The list that starts the flow instead (FLOW-109), as the owner chose it. */
+  list: z.object({ id: z.string() }).optional()
 })
 export type SaveProgress = z.infer<typeof made>
 
@@ -148,7 +153,8 @@ const scopeNames: Record<string, string> = {
   images: 'Images',
   events: 'Events',
   metrics: 'Metrics',
-  accounts: 'Accounts'
+  accounts: 'Accounts',
+  lists: 'Lists'
 }
 export function scopeWords(scope: string | undefined) {
   const [what, how] = (scope ?? '').split(':')
@@ -167,7 +173,7 @@ export function saveFailureWords(error: unknown): string {
     case 'bad_key':
       return 'Your Klaviyo key no longer works. Connect Klaviyo again.'
     case 'missing_scope':
-      return `Your Klaviyo key may not do this. ${scopeWords(e.details.scope)}GROS needs write permission for Flows, Templates and Images, and read permission for Events, Metrics and Accounts.`
+      return `Your Klaviyo key may not do this. ${scopeWords(e.details.scope)}GROS needs write permission for Flows, Templates and Images, and read permission for Events, Metrics and Accounts. A Welcome flow also needs read permission for Lists.`
     case 'rate_limited':
     case 'unavailable':
       return 'Klaviyo is busy and did not answer. Click Save again in a minute.'
@@ -253,6 +259,8 @@ export async function saveFlowToKlaviyo(input: {
   store: { site: string | null }
   client: KlaviyoClient
   ports: SavePorts
+  /** The list the owner chose, for a flow that starts from one (FLOW-109). */
+  list?: string | null
   /** Email Smart Sending, from brand settings once they have it. */
   smartSending?: boolean
   now?: () => number
@@ -264,6 +272,8 @@ export async function saveFlowToKlaviyo(input: {
   const refused = (note: string): SaveResult => ({ state: 'refused', note })
   const problem = saveProblem(flow, input.store)
   if (problem) return refused(problem)
+  if (recipe.starts === null && !input.list)
+    return refused('Choose the list that starts this flow.')
   const site = input.store.site!
   const create = client.createJourneyFlow?.bind(client)
   if (!create) return refused('Klaviyo is not connected live.')
@@ -355,20 +365,21 @@ export async function saveFlowToKlaviyo(input: {
     Object.assign(progress.asked, step.asked)
     if (step.fields) progress.fields = step.fields
     if (step.event) progress.event = step.event
+    if (step.list) progress.list = step.list
   }
   /**
-   * The flows the events start, read in full: GROS's own under its exact
-   * name, and everyone else's. An answer GROS cannot read in full pauses the
+   * The flows these events or lists start, read in full: GROS's own under
+   * its exact name, and everyone else's. An answer GROS cannot read in full pauses the
    * save; it is never taken as "there is none".
    */
-  const startedBy = async (metricIds: string[]) => {
+  const startedBy = async (paths: string[]) => {
     const others: string[] = []
     let own: string | null = null
-    for (const id of metricIds) {
+    for (const path of paths) {
       fits()
       const read = await readPages(
         client,
-        flowsStartedByPath(id),
+        path,
         'flows:read',
         flowPages,
         more,
@@ -406,6 +417,45 @@ export async function saveFlowToKlaviyo(input: {
     )
   }
 
+  /** One list, as Klaviyo has it now. Null: it is not there. */
+  const listOf = async (id: string) => {
+    fits()
+    const body = await client.get(listByIdPath(id), 'lists:read')
+    const list = parseLists(body).find((l) => l.id === id)
+    // Something came back that GROS cannot read: not the same as nothing.
+    if (!list && (body as { data: unknown[] }).data.length)
+      throw new Pause(
+        'GROS could not read your Klaviyo list. Click Save again in a minute.'
+      )
+    return list ?? null
+  }
+  const startsFrom = (list: { name: string }) =>
+    `It starts when someone joins “${list.name.slice(0, 80)}”.`
+  /**
+   * What the owner reads when the flow was there already: it keeps the list
+   * it was made with, which is not always the one chosen now.
+   */
+  const adopted = async (id: string) => {
+    if (recipe.starts !== null) return ''
+    try {
+      fits()
+      const { triggers } = await readFlowDefinition(client, id)
+      const [trigger] = triggers
+      if (triggers.length !== 1 || trigger?.type !== 'list' || !trigger.id)
+        return 'GROS had already made this flow. Check in Klaviyo what starts it.'
+      await note({ list: { id: trigger.id } })
+      const list = await listOf(trigger.id)
+      if (!list)
+        return 'GROS had already made this flow, but the list that starts it is no longer in your Klaviyo. Choose another list for it there.'
+      return trigger.id === input.list
+        ? startsFrom(list)
+        : `GROS had already made this flow with another list. ${startsFrom(list)} To use the list you chose now, change it in Klaviyo.`
+    } catch (error) {
+      if (error instanceof Lost) throw error
+      return 'GROS had already made this flow. Check in Klaviyo which list starts it.'
+    }
+  }
+
   const run = async (): Promise<Ending> => {
     // 1. The store's events, read in full: what starts and what stops it.
     fits()
@@ -414,7 +464,11 @@ export async function saveFlowToKlaviyo(input: {
       throw new Pause(
         'GROS could not read all of your store’s events from Klaviyo. Click Save again in a minute.'
       )
-    const starts = metrics.records.filter((m) => signalOf(m) === recipe.starts)
+    const list = recipe.starts === null ? await listOf(input.list!) : null
+    const starts =
+      recipe.starts === null
+        ? []
+        : metrics.records.filter((m) => signalOf(m) === recipe.starts)
     const idsOf = (signals: SignalKey[]) =>
       metrics.records
         .filter((m) => signals.some((s) => signalOf(m) === s))
@@ -424,35 +478,59 @@ export async function saveFlowToKlaviyo(input: {
 
     // 2. Again: a flow this event already starts. GROS's own (an answer
     //    lost on the way back) is adopted; anyone else's stops the save.
-    const found = await startedBy(starts.map((m) => m.id))
+    const found = await startedBy(
+      list
+        ? [flowsTriggeredPath(list.id)]
+        : starts.map((m) => flowsStartedByPath(m.id))
+    )
+    // Asked for with another list before: it may be there.
+    const before = progress.asked.flow ? progress.list?.id : undefined
+    if (before && before !== list?.id)
+      found.own ??= await startedBy([flowsTriggeredPath(before)]).then(
+        (old) => old.own,
+        (error) => {
+          // That list was deleted since, so it starts nothing.
+          if (error instanceof KlaviyoError && error.details.status === 404)
+            return null
+          throw error
+        }
+      )
     // After a create whose answer never came, also ask for it by name:
     // Klaviyo may list a new flow under its event a little later.
-    const own = found.own ?? (progress.asked.flow ? await byName() : null)
-    if (own) return { outcome: 'saved', flowId: own, words: '' }
+    // With a list also later: the flow may be under a list chosen before.
+    const own =
+      found.own ??
+      (progress.asked.flow || progress.list ? await byName() : null)
+    if (own) return { outcome: 'saved', flowId: own, words: await adopted(own) }
     const asked = Date.parse(progress.asked.flow ?? '')
     if (Number.isFinite(asked) && now() - asked < settleMs)
       throw new Pause(inDoubtWords)
     // Asked long enough ago and not there: it was not made.
     if (progress.asked.flow) await note({ asked: { flow: '' } })
-    if (!starts.length)
+    if (!list && !starts.length)
       return {
         outcome: 'failed',
         flowId: null,
         words:
-          'Your store does not send this signal to Klaviyo yet. Connect it first.'
+          recipe.starts === null
+            ? 'The list you chose is no longer in your Klaviyo. Choose another one.'
+            : 'Your store does not send this signal to Klaviyo yet. Connect it first.'
       }
     if (found.others.length)
       return {
         outcome: 'failed',
         flowId: null,
-        words: `Your Klaviyo already has a flow that starts when ${recipe.startWords}: “${found.others[0]!.slice(0, 80)}”. GROS did not make a second one.`
+        words: `Your Klaviyo already has a flow that starts when ${list ? 'someone joins this list' : recipe.startWords}: “${found.others[0]!.slice(0, 80)}”. GROS did not make a second one.`
       }
 
     // 3. The event that arrives: the latest one starts the flow, and its
     //    newest events say which product fields this store sends. Both are
     //    chosen once, so every try builds the same flow.
+    //    A list carries no event, so no product fields either.
+    if (list && progress.list?.id !== list.id)
+      await note({ list: { id: list.id } })
     let start = starts.find((m) => m.id === progress.event?.metric)
-    if (!start) {
+    if (!start && !list) {
       start = starts[0]!
       let latest = ''
       for (const m of starts.length > 1 ? starts : []) {
@@ -466,7 +544,7 @@ export async function saveFlowToKlaviyo(input: {
       }
       await note({ event: { metric: start.id } })
     }
-    if (!progress.fields) {
+    if (start && !progress.fields) {
       fits()
       const events = await readEvents(
         client,
@@ -576,7 +654,9 @@ export async function saveFlowToKlaviyo(input: {
     fits()
     /** After a create with no clear answer: is it there? Else wait. */
     const lookAgain = async () => {
-      const id = await startedBy([start.id])
+      const id = await startedBy([
+        list ? flowsTriggeredPath(list.id) : flowsStartedByPath(start!.id)
+      ])
         .then((again) => again.own ?? byName())
         .catch(() => null)
       if (!id) throw new Pause(inDoubtWords)
@@ -588,10 +668,13 @@ export async function saveFlowToKlaviyo(input: {
       flowId = flowIdOf(
         await create({
           name,
-          startMetricId: start.id,
+          start: list
+            ? { type: 'list', id: list.id }
+            : { type: 'metric', id: start!.id },
           stopMetricIds: stops,
           recentStops: { metricIds: recent, days: recipe.recentStops.days },
-          reentryDays,
+          // A welcome is sent to a person once.
+          reentryDays: list ? null : reentryDays,
           smartSending: input.smartSending ?? true,
           emails: flow.emails.map((e, i) => ({
             afterHours: e.waitHours,
@@ -621,9 +704,11 @@ export async function saveFlowToKlaviyo(input: {
     return {
       outcome: 'saved',
       flowId,
-      words: product
-        ? ''
-        : 'The event your store sends does not carry every product detail GROS knows, so some parts use the version without them.'
+      words: list
+        ? `${startsFrom(list)}${recent.length ? '' : ' Your store sends no orders to Klaviyo, so people who order get it too.'}`
+        : product
+          ? ''
+          : 'The event your store sends does not carry every product detail GROS knows, so some parts use the version without them.'
     }
   }
 
