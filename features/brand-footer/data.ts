@@ -1,4 +1,6 @@
 import 'server-only'
+import { readOwnerLook } from '@/features/brand-look/choice'
+import { logger } from '@/lib/logger'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { brandFromKit, type BlockBrand } from '@/features/blocks/brand'
 import { readBrandSocials } from '@/features/client-design/brand-kit'
@@ -54,7 +56,7 @@ export async function readFooterBrand(
   db: Db,
   tenantId: string
 ): Promise<FooterBrandView> {
-  const [profile, kit, logos, style, socials] = await Promise.all([
+  const [profile, kit, logos, style, socials, ownLook] = await Promise.all([
     db
       .from('brand_profiles')
       .select('brand_name,domain')
@@ -71,7 +73,14 @@ export async function readFooterBrand(
       .eq('tenant_id', tenantId)
       .maybeSingle(),
     readFooterStyle(db, tenantId),
-    readBrandSocials(db, tenantId)
+    readBrandSocials(db, tenantId),
+    // Optional: without it the roles are worked out, as before.
+    readOwnerLook(db, tenantId).catch((error: unknown) => {
+      logger.warn('Owner look unreadable', {
+        code: String((error as { code?: unknown })?.code ?? 'unknown')
+      })
+      return null
+    })
   ])
   if (profile.error || kit.error || logos.error)
     throw new Error('The brand could not be read.')
@@ -88,7 +97,8 @@ export async function readFooterBrand(
       colors: kit.data?.colors ?? [],
       fonts: kit.data?.fonts ?? [],
       logo: logo(own?.on_light),
-      logoOnDark: logo(own?.on_dark)
+      logoOnDark: logo(own?.on_dark),
+      own: ownLook
     }),
     style,
     socials: socials.map(({ platform, url }) => ({ platform, url }))

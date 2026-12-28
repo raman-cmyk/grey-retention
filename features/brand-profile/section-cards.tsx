@@ -6,7 +6,8 @@ import {
   useEffect,
   useId,
   useRef,
-  useState
+  useState,
+  type ReactNode
 } from 'react'
 import { useFormStatus } from 'react-dom'
 import { buttonClasses } from '@/components/gros/button'
@@ -15,19 +16,25 @@ import { Field } from '@/components/gros/input'
 import { useHydrated } from '@/components/ui/use-hydrated'
 import { cn } from '@/lib/utils'
 import { redoBrandSection, saveBrandSection } from './actions'
-import { fieldText, sections, type FieldSpec, type Term } from './sections'
+import {
+  fieldText,
+  hasFacts,
+  sections,
+  type FieldSpec,
+  type SectionKey,
+  type Term
+} from './sections'
 import type { SectionView } from './view'
 
 /**
- * The Brand profile's six sections (UI-BRAND) on the GROS components: one
- * card each, read as label and value, with the owner's Edit (inline form)
- * and Redo with AI (the sample writer fills empty fields only). The same
- * server actions and checks as before: `saveBrandSection` with the
- * section's revision (and the brand's on Identity and Tone, whose brand
- * facts the agents read once the owner approves), `redoBrandSection`
- * with the section's revision. BRAND.md has no multi-line field or
- * checkbox yet: they are plain controls on the GROS tokens, as on
- * Settings.
+ * Voice (UI-BRAND-6): the owner's own words. Brand identity and Tone of
+ * voice hold what the agents read, so they come first; the four note
+ * sections the agents do not read sit closed below. A card shows only what
+ * is filled in; Edit opens its form in place, with the fields the agents
+ * read on top and the notes closed under them (still sent, so a save never
+ * loses one). Same server actions as before: `saveBrandSection` with the
+ * section's revision (and the brand's on the two fact cards), and
+ * `redoBrandSection` where the sample writer is on.
  */
 type Section = (typeof sections)[number]
 type Answer = { error?: string; message?: string }
@@ -67,33 +74,14 @@ export function valueLines(field: FieldSpec, value: unknown): string[] {
   )
 }
 
-function FieldValue({
-  field,
-  view,
-  locked,
-  assistant
-}: {
-  field: FieldSpec
-  view: SectionView
-  locked: boolean
-  assistant: string
-}) {
+function FieldValue({ field, view }: { field: FieldSpec; view: SectionView }) {
   const shown = valueLines(field, valueOf(field, view))
-  const notes = [
-    field.fact ? `${assistant} reads this` : '',
-    locked ? 'Kept when redone' : ''
-  ].filter(Boolean)
   return (
     <>
-      <dt className="type-label flex flex-col gap-[var(--space-1)] pt-[2px] text-[var(--stone)]">
-        {field.label}
-        {notes.length ? (
-          <span className="type-caption">{notes.join(' · ')}</span>
-        ) : null}
-      </dt>
+      <dt className="type-label pt-[2px] text-[var(--stone)]">{field.label}</dt>
       <dd className="min-w-0">
         {shown.length === 0 ? (
-          <p className="type-body text-[var(--stone)]">Not set yet</p>
+          <p className="type-body text-[var(--stone)]">Not written yet</p>
         ) : shown.length === 1 && field.kind !== 'list' ? (
           <p className="type-body break-words whitespace-pre-wrap">
             {shown[0]}
@@ -112,27 +100,21 @@ function FieldValue({
   )
 }
 
-function ReadView({
-  section,
-  view,
-  assistant
-}: {
-  section: Section
-  view: SectionView
-  assistant: string
-}) {
-  const locked = new Set(view.locked)
+function ReadView({ section, view }: { section: Section; view: SectionView }) {
+  // What the agents read always shows, even empty; an empty note does not.
+  const shown = [
+    ...section.fields.filter((f) => f.fact),
+    ...section.fields.filter(
+      (f) => !f.fact && valueLines(f, valueOf(f, view)).length
+    )
+  ]
+  if (!shown.length)
+    return <p className="type-body text-[var(--stone)]">Nothing written yet.</p>
   // The Brand page's one grid: label on the left, value beside it.
   return (
-    <dl className="grid grid-cols-[200px_minmax(0,1fr)] gap-x-[var(--space-8)] gap-y-[var(--space-6)]">
-      {section.fields.map((field) => (
-        <FieldValue
-          key={field.key}
-          field={field}
-          view={view}
-          locked={locked.has(field.key)}
-          assistant={assistant}
-        />
+    <dl className="grid grid-cols-[200px_minmax(0,1fr)] gap-x-[var(--space-8)] gap-y-[var(--space-5)]">
+      {shown.map((field) => (
+        <FieldValue key={field.key} field={field} view={view} />
       ))}
     </dl>
   )
@@ -170,16 +152,90 @@ function Submit({
   )
 }
 
+/** One field of the form, with its help and (where AI can write) its lock. */
+function FieldBox({
+  section,
+  field,
+  view,
+  autoFocus,
+  lock
+}: {
+  section: Section
+  field: FieldSpec
+  view: SectionView
+  autoFocus: boolean
+  /** Whether the owner's wording is kept; null: no lock is offered. */
+  lock: boolean | null
+}) {
+  const id = `${section.key}-${field.key}`
+  const value = fieldText(field, valueOf(field, view))
+  const helpText = help(field)
+  return (
+    <div
+      className={cn(
+        'flex min-w-0 flex-col gap-[var(--space-2)]',
+        field.kind !== 'text' && 'sm:col-span-2'
+      )}
+    >
+      {field.kind === 'text' ? (
+        <Field
+          id={id}
+          label={field.label}
+          name={field.key}
+          defaultValue={value}
+          maxLength={field.max}
+          autoFocus={autoFocus}
+        />
+      ) : (
+        <>
+          <label htmlFor={id} className="gros-field-label text-[var(--ink)]">
+            {field.label}
+          </label>
+          <textarea
+            id={id}
+            name={field.key}
+            autoFocus={autoFocus}
+            className={box}
+            rows={field.kind === 'long' && !field.fact ? 3 : 4}
+            maxLength={field.kind === 'long' ? field.max : undefined}
+            defaultValue={value}
+            aria-describedby={helpText ? `${id}-help` : undefined}
+          />
+        </>
+      )}
+      {helpText ? (
+        <p id={`${id}-help`} className="type-caption text-[var(--stone)]">
+          {helpText}
+        </p>
+      ) : null}
+      {lock === null ? null : (
+        <label className="type-caption flex min-h-[var(--control-sm)] items-center gap-[var(--space-2)] text-[var(--stone)]">
+          <input
+            type="checkbox"
+            name="lock"
+            value={field.key}
+            defaultChecked={lock}
+            className="size-5 accent-[var(--forest)]"
+          />
+          Keep my wording (AI won’t change {field.label.toLowerCase()})
+        </label>
+      )}
+    </div>
+  )
+}
+
 function EditView({
   section,
   view,
   assistant,
+  canRedo,
   onSaved,
   onCancel
 }: {
   section: Section
   view: SectionView
   assistant: string
+  canRedo: boolean
   onSaved: (message: string) => void
   onCancel: () => void
 }) {
@@ -192,7 +248,21 @@ function EditView({
   }, [state, onSaved])
   const errorId = useId()
   const locked = new Set(view.locked)
-  const hasFacts = section.fields.some((f) => f.fact)
+  const read = section.fields.filter((f) => f.fact)
+  const notes = section.fields.filter((f) => !f.fact)
+  const facts = read.length > 0
+  // The version he opened: a change made meanwhile is refused, not replaced.
+  const [opened] = useState(view)
+  const boxOf = (field: FieldSpec, index: number) => (
+    <FieldBox
+      key={field.key}
+      section={section}
+      field={field}
+      view={view}
+      autoFocus={index === 0}
+      lock={canRedo && !field.fact ? locked.has(field.key) : null}
+    />
+  )
   return (
     <form
       action={dispatch}
@@ -203,87 +273,35 @@ function EditView({
       onReset={(event) => event.preventDefault()}
     >
       <input type="hidden" name="section" value={section.key} />
-      <input type="hidden" name="revision" value={view.revision} />
-      {hasFacts ? (
-        <input type="hidden" name="brand_revision" value={view.brandRevision} />
+      <input type="hidden" name="revision" value={opened.revision} />
+      {facts ? (
+        <input
+          type="hidden"
+          name="brand_revision"
+          value={opened.brandRevision}
+        />
       ) : null}
+      {/* Without the writer nothing can change a note; the locks stay. */}
+      {canRedo
+        ? null
+        : opened.locked.map((key) => (
+            <input key={key} type="hidden" name="lock" value={key} />
+          ))}
       <div className="grid gap-[var(--space-5)] sm:grid-cols-2">
-        {section.fields.map((field, index) => {
-          const id = `${section.key}-${field.key}`
-          const value = fieldText(field, valueOf(field, view))
-          const helpText = help(field)
-          return (
-            <div
-              key={field.key}
-              className={cn(
-                'flex min-w-0 flex-col gap-[var(--space-2)]',
-                field.kind !== 'text' && 'sm:col-span-2'
-              )}
-            >
-              {field.kind === 'text' ? (
-                <Field
-                  id={id}
-                  label={field.label}
-                  name={field.key}
-                  defaultValue={value}
-                  maxLength={field.max}
-                  autoFocus={index === 0}
-                />
-              ) : (
-                <>
-                  <label
-                    htmlFor={id}
-                    className="gros-field-label text-[var(--ink)]"
-                  >
-                    {field.label}
-                  </label>
-                  <textarea
-                    id={id}
-                    name={field.key}
-                    autoFocus={index === 0}
-                    className={box}
-                    rows={field.kind === 'long' && !field.fact ? 3 : 4}
-                    maxLength={field.kind === 'long' ? field.max : undefined}
-                    defaultValue={value}
-                    aria-describedby={helpText ? `${id}-help` : undefined}
-                  />
-                </>
-              )}
-              {helpText ? (
-                <p
-                  id={`${id}-help`}
-                  className="type-caption text-[var(--stone)]"
-                >
-                  {helpText}
-                </p>
-              ) : null}
-              {field.fact ? (
-                <p className="type-caption text-[var(--stone)]">
-                  {assistant} reads this once you approve the brand. Only you
-                  change it.
-                </p>
-              ) : (
-                <label className="type-caption flex min-h-[var(--control-sm)] items-center gap-[var(--space-2)] text-[var(--stone)]">
-                  <input
-                    type="checkbox"
-                    name="lock"
-                    value={field.key}
-                    defaultChecked={locked.has(field.key)}
-                    className="size-5 accent-[var(--forest)]"
-                  />
-                  Keep my wording (AI won’t change {field.label.toLowerCase()})
-                </label>
-              )}
-            </div>
-          )
-        })}
+        {(facts ? read : notes).map(boxOf)}
       </div>
-      {hasFacts ? (
-        <p className="type-body rounded-[var(--radius-md)] bg-[var(--mist)] px-[var(--space-4)] py-[var(--space-3)]">
-          Changing a field {assistant} reads means you approve the brand again,
-          and campaigns not sent yet go back to draft so their copy can be
-          checked.
-        </p>
+      {facts ? (
+        <details>
+          <summary className="type-body-strong cursor-pointer text-[var(--forest)] underline">
+            More notes
+          </summary>
+          <p className="type-caption mt-[var(--space-2)] text-[var(--stone)]">
+            {assistant} does not read these.
+          </p>
+          <div className="mt-[var(--space-4)] grid gap-[var(--space-5)] sm:grid-cols-2">
+            {notes.map((field) => boxOf(field, -1))}
+          </div>
+        </details>
       ) : null}
       <div className="flex flex-wrap items-center gap-[var(--space-3)]">
         <Submit label={`Save ${section.title.toLowerCase()}`} />
@@ -311,15 +329,19 @@ function SectionCard({
   view,
   owner,
   assistant,
-  products
+  products,
+  canRedo,
+  startOpen
 }: {
   section: Section
   view: SectionView
   owner: boolean
   assistant: string
   products: { title: string }[]
+  canRedo: boolean
+  startOpen: boolean
 }) {
-  const [editing, setEditing] = useState(false)
+  const [editing, setEditing] = useState(owner && startOpen)
   const [notice, setNotice] = useState<string | null>(null)
   const [redo, dispatchRedo, redoing] = useActionState<Answer, FormData>(
     redoBrandSection,
@@ -348,21 +370,11 @@ function SectionCard({
           <div className="flex flex-wrap items-start justify-between gap-[var(--space-3)]">
             <div className="flex min-w-0 flex-col gap-[var(--space-1)]">
               <h2 className="type-heading">{section.title}</h2>
-              <p className="type-caption text-[var(--stone)]">
-                {[
-                  view.updated
-                    ? `Updated ${view.updated}`
-                    : 'Not filled in yet',
-                  view.sample
-                    ? 'Has sample text (not real AI): replace it with your own words'
-                    : ''
-                ]
-                  .filter(Boolean)
-                  .join(' · ')}
-              </p>
-              <p className="type-caption text-[var(--stone)]">
-                {section.aiNote}
-              </p>
+              {view.sample ? (
+                <p className="type-caption text-[var(--stone)]">
+                  Has sample text (not real AI): replace it with your own words
+                </p>
+              ) : null}
             </div>
             {owner && !editing ? (
               <div className="flex flex-wrap items-center gap-[var(--space-2)]">
@@ -374,19 +386,25 @@ function SectionCard({
                     setNotice(null)
                     setEditing(true)
                   }}
-                  className={buttonClasses('quiet')}
+                  className={buttonClasses('outline', 'row')}
                 >
                   Edit
                 </button>
-                <form action={dispatchRedo} onSubmit={() => setNotice(null)}>
-                  <input type="hidden" name="section" value={section.key} />
-                  <input type="hidden" name="revision" value={view.revision} />
-                  <Submit
-                    label="Redo with AI"
-                    spoken={`Redo with AI: ${section.title}`}
-                    kind="quiet"
-                  />
-                </form>
+                {canRedo ? (
+                  <form action={dispatchRedo} onSubmit={() => setNotice(null)}>
+                    <input type="hidden" name="section" value={section.key} />
+                    <input
+                      type="hidden"
+                      name="revision"
+                      value={view.revision}
+                    />
+                    <Submit
+                      label="Redo with AI"
+                      spoken={`Redo with AI: ${section.title}`}
+                      kind="quiet"
+                    />
+                  </form>
+                ) : null}
               </div>
             ) : null}
           </div>
@@ -407,11 +425,12 @@ function SectionCard({
               section={section}
               view={view}
               assistant={assistant}
+              canRedo={canRedo}
               onSaved={close}
               onCancel={() => close(null)}
             />
           ) : (
-            <ReadView section={section} view={view} assistant={assistant} />
+            <ReadView section={section} view={view} />
           )}
         </div>
       </Card>
@@ -456,34 +475,61 @@ function ProductTitles({ products }: { products: { title: string }[] }) {
   )
 }
 
-/** The six sections in the profile's order. */
+/** What the agents read first, then `children`, then the notes, closed. */
 export function ProfileSections({
   views,
   owner,
   products,
-  assistant
+  assistant,
+  canRedo = false,
+  startEditing = null,
+  children
 }: {
   views: SectionView[]
   owner: boolean
   products: { title: string }[]
   assistant: string
+  /** The writer behind Redo with AI is switched on. */
+  canRedo?: boolean
+  /** The card already open to edit. */
+  startEditing?: SectionKey | null
+  children?: ReactNode
 }) {
   const byKey = new Map(views.map((v) => [v.section, v]))
+  const card = (section: Section) => {
+    const view = byKey.get(section.key)
+    return view ? (
+      <SectionCard
+        key={section.key}
+        section={section}
+        view={view}
+        owner={owner}
+        assistant={assistant}
+        products={products}
+        canRedo={canRedo}
+        startOpen={startEditing === section.key}
+      />
+    ) : null
+  }
+  const read = sections.filter((s) => hasFacts(s.key))
+  const notes = sections.filter((s) => !hasFacts(s.key))
   return (
     <>
-      {sections.map((section) => {
-        const view = byKey.get(section.key)
-        return view ? (
-          <SectionCard
-            key={section.key}
-            section={section}
-            view={view}
-            owner={owner}
-            assistant={assistant}
-            products={products}
-          />
-        ) : null
-      })}
+      {read.map(card)}
+      {children}
+      <details open={notes.some((s) => s.key === startEditing)}>
+        <summary className="type-body-strong cursor-pointer px-[var(--space-2)] py-[var(--space-3)]">
+          Notes for your team
+          <span className="type-body text-[var(--stone)]">
+            {' '}
+            · Products, words, sample copy and audience. {assistant} does not
+            read these.
+          </span>
+        </summary>
+        <div className="mt-[var(--space-3)] flex flex-col gap-[var(--space-5)]">
+          {notes.map(card)}
+        </div>
+      </details>
     </>
   )
 }

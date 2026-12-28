@@ -98,6 +98,7 @@ import {
   brandLogoUrls,
   clientAssetUrl,
   hostedClientAsset,
+  ownLogoRead,
   saveClientAsset
 } from './assets'
 import {
@@ -989,7 +990,8 @@ export function clientDesignTools(
                 url === store.brand.logo ? 'light_surface' : 'dark_surface',
               ...(await saveClientAsset(db, actor, job, origin, {
                 role: 'lifestyle',
-                url
+                url,
+                ...ownLogoRead(db, origin, url)
               }))
             }))
           ),

@@ -13,6 +13,7 @@ import {
   assetDownloadError,
   emailSafeImage,
   normalizeClientImage,
+  ownLogoRead,
   registeredAssetUrls
 } from './assets'
 
@@ -128,4 +129,20 @@ it('trusts only the finished images of this workspace and job', async () => {
   await expect(registeredAssetUrls('tenant', 'job')).rejects.toThrow(
     'could not be checked'
   )
+})
+
+it('reads an uploaded logo from its file and leaves other addresses alone', async () => {
+  const id = '6f9619ff-8b86-4d01-b42d-00cf4fc964ff'
+  const download = vi.fn().mockResolvedValue({
+    data: new Blob([new Uint8Array([1, 2])]),
+    error: null
+  })
+  const from = vi.fn(() => ({ download }))
+  const db = { storage: { from } } as never
+  const origin = 'https://gros.example'
+  expect(ownLogoRead(db, origin, 'https://cdn.example/logo.png')).toEqual({})
+  const { read } = ownLogoRead(db, origin, `${origin}/api/brand/logo/${id}`)
+  expect(await read!()).toEqual(new Uint8Array([1, 2]))
+  expect(from).toHaveBeenCalledWith('brand-logos')
+  expect(download).toHaveBeenCalledWith(`${id}.png`)
 })

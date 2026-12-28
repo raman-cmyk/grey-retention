@@ -25,7 +25,7 @@ async function fits(page: Page) {
   expect(found).toEqual({ sideways: false, small: [] })
 }
 
-test('ONB-203 a new owner sees what is left, opens a line and checks again', async ({
+test('ONB-203 a new owner sees what is left, once, and checks again', async ({
   page
 }) => {
   await newOwner(page, { prefix: 'needs', name: 'Cedar Lane' })
@@ -38,20 +38,17 @@ test('ONB-203 a new owner sees what is left, opens a line and checks again', asy
   await expect(
     page.getByRole('heading', { name: /^\d+ of 16 ready$/ })
   ).toBeVisible()
-  await expect(page.locator('main details')).toHaveCount(16)
+  // Every need once: what is left for him, then the rest.
+  await expect(page.getByRole('main').getByRole('listitem')).toHaveCount(16)
+  await expect(
+    page.getByRole('navigation', { name: 'Brand sections' })
+  ).toBeVisible()
   // A new workspace has no store line yet, so popups wait for the owner.
-  await expect(region(page, 'Left for you')).toContainText(
-    'GROS line on the store'
-  )
-  const line = region(page, 'Store')
-    .locator('details')
-    .filter({ hasText: 'GROS line on the store' })
-  await expect(line).toContainText('Needs you')
-  await expect(line.getByText('popups wait')).toBeVisible()
-  // A line opens and closes with the keyboard.
-  await line.locator('summary').focus()
-  await page.keyboard.press('Enter')
-  await expect(line.getByText('popups wait')).toBeHidden()
+  await expect(
+    region(page, 'Left for you')
+      .getByRole('listitem')
+      .filter({ hasText: 'GROS line on the store' })
+  ).toContainText('Until then: popups wait')
   await fits(page)
 
   await page.getByRole('button', { name: 'Check now', exact: true }).click()
