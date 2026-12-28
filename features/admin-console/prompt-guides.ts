@@ -48,6 +48,7 @@ export const promptGuides: Record<string, PromptGuide> = {
     [
       'The flow, which email this is, when it is sent and what stops the flow',
       'The design pack the owner chose, when the flow was built with one',
+      'The changes the owner asked for in their own words, open and earlier ones',
       'The stand-in catalog product and the data-gros-cart markers for the parts that change per reader',
       'Everything the reference design playbook already supplies'
     ],
@@ -56,6 +57,7 @@ export const promptGuides: Record<string, PromptGuide> = {
     'features/journey/step.ts',
     'features/journey/recipes.ts',
     'features/journey/packs.ts',
+    'features/journey/changes.ts',
     'features/journey/cart-block.ts',
     'features/client-design/engine.ts'
   ),

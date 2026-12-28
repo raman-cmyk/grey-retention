@@ -74,7 +74,10 @@ function row() {
     flow: null as string | null,
     note: '',
     progress: {} as Record<string, unknown>,
-    claims: 0
+    claims: 0,
+    /** What the click read, and what the owner changed it to since. */
+    shown: [] as BuiltFlow['emails'],
+    changed: null as BuiltFlow['emails'] | null
   }
   const ports: SavePorts = {
     async claim() {
@@ -82,6 +85,9 @@ function row() {
       state.state = 'saving'
       state.token = `tok-${++state.claims}`
       return { token: state.token, progress: structuredClone(state.progress) }
+    },
+    async current() {
+      return state.changed ?? state.shown
     },
     async note(token, step) {
       if (state.state !== 'saving' || state.token !== token) return false
@@ -268,14 +274,17 @@ const save = (
   a: ReturnType<typeof account>,
   r: ReturnType<typeof row>,
   over: Partial<Parameters<typeof saveFlowToKlaviyo>[0]> = {}
-) =>
-  saveFlowToKlaviyo({
-    flow: built(),
+) => {
+  const flow = over.flow ?? built()
+  r.state.shown = flow.emails
+  return saveFlowToKlaviyo({
     store: { site },
     client: a.client,
     ports: r.ports,
-    ...over
+    ...over,
+    flow
   })
+}
 
 beforeEach(() => vi.stubEnv('KLAVIYO_WRITE_LOCK', 'unlocked'))
 afterEach(() => vi.unstubAllEnvs())
@@ -454,6 +463,20 @@ describe('what stops a save before anything is asked of Klaviyo', () => {
     ]
   ])('%s', (_what, flow, store, words) => {
     expect(saveProblem(flow, { site: store })).toContain(words)
+  })
+
+  it('writes nothing when an email was changed or undone after the click read it', async () => {
+    const a = account({ events: [cartEvent] })
+    const r = row()
+    r.state.changed = built().emails.map((e) =>
+      e.position === 2 ? { ...e, html: `${e.html}<p>Before</p>` } : e
+    )
+    expect(await save(a, r)).toMatchObject({
+      state: 'paused',
+      note: 'An email changed while you clicked. Click Save again.'
+    })
+    expect(a.made.templates).toEqual([])
+    expect(a.made.flows).toEqual([])
   })
 
   it('claims nothing then', async () => {

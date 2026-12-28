@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto'
+import sharp from 'sharp'
 import { describe, expect, it, vi } from 'vitest'
 vi.mock('server-only', () => ({}))
 vi.mock('@/features/campaign-workspace/reference-layout', () => ({
@@ -14,7 +16,12 @@ vi.mock('./brand-kit', async (original) => ({
 }))
 vi.mock('./product-photos', async (original) => ({
   ...(await original<typeof import('./product-photos')>()),
-  readClientProductPhotos: async () => []
+  readClientProductPhotos: async (
+    _db: unknown,
+    _tenant: unknown,
+    products: unknown[]
+  ) => products.map(() => ({ photos: [], variants: [] })),
+  productPhotoOptions: async () => []
 }))
 import { readReferenceOriginal } from '@/features/campaign-workspace/reference-layout'
 import { ownStoreSource } from '@/features/onboarding/store-source'
@@ -222,7 +229,12 @@ it('gives an email of a flow its flow rules, one stand-in product and no offer (
   const owner = '49dd3d77-289d-4c46-a74a-be1fd8f1aa38'
   const campaignId = '3ed0768a-70cc-48bd-b076-1324cefebece'
   const referenceId = 'ca404d7f-7ab3-4f2e-9159-97ad07b98654'
-  const store = { ...(await sampleStoreSource.read('fixture')), sample: false }
+  const sample = await sampleStoreSource.read('fixture')
+  const store = {
+    ...sample,
+    sample: false,
+    brand: { ...sample.brand, logo: undefined, logoOnDark: undefined }
+  }
   vi.mocked(ownStoreSource).mockReturnValue({ read: async () => store })
   const offers = vi
     .spyOn(SupabaseOfferSource.prototype, 'offers')
@@ -253,6 +265,13 @@ it('gives an email of a flow its flow rules, one stand-in product and no offer (
     of: 2,
     waitHours: 24
   }
+  let changes: { data: unknown; error: unknown } = { data: [], error: null }
+  const shown = {
+    subject: 'Still thinking it over?',
+    preview: 'Your cart is saved',
+    html: '<h1>Your cart is saved</h1>',
+    links: []
+  }
   const campaign = {
     id: campaignId,
     tenant_id: tenant,
@@ -263,7 +282,7 @@ it('gives an email of a flow its flow rules, one stand-in product and no offer (
     state: 'generating',
     progress: 'Waiting for your Claude design task',
     error: null,
-    draft: null,
+    draft: null as null | typeof shown,
     edits: null,
     checkpoint: {
       referenceEngine: 'client_claude',
@@ -292,7 +311,15 @@ it('gives an email of a flow its flow rules, one stand-in product and no offer (
       is: vi.fn().mockReturnThis(),
       in: vi.fn().mockReturnThis(),
       order: vi.fn().mockReturnThis(),
-      limit: vi.fn().mockResolvedValue({ data: [], error: null }),
+      limit: vi.fn(() =>
+        table === 'client_design_submissions'
+          ? select
+          : Promise.resolve(
+              table === 'journey_flow_changes'
+                ? changes
+                : { data: [], error: null }
+            )
+      ),
       maybeSingle: vi.fn(async () => ({
         data:
           table === 'client_design_jobs'
@@ -306,6 +333,32 @@ it('gives an email of a flow its flow rules, one stand-in product and no offer (
       }))
     }
     return select
+  }
+  // The saved phone capture of the reference, and its receipt.
+  const capture = await sharp({
+    create: { width: 375, height: 900, channels: 3, background: '#fff' }
+  })
+    .jpeg()
+    .toBuffer()
+  const storage = {
+    from: () => ({
+      download: async (path: string) => ({
+        data: new Blob([
+          path.endsWith('.json')
+            ? JSON.stringify({
+                sha256: createHash('sha256').update(capture).digest('hex'),
+                leadArtwork: true
+              })
+            : new Uint8Array(capture)
+        ]),
+        error: null
+      }),
+      upload: async () => ({ data: {}, error: null }),
+      createSignedUrl: async () => ({
+        data: { signedUrl: 'https://gros.example/file' },
+        error: null
+      })
+    })
   }
   const rpc = vi.fn(
     async (_name: string, args: { p_playbook: DesignJob['playbook'] }) => {
@@ -322,7 +375,7 @@ it('gives an email of a flow its flow rules, one stand-in product and no offer (
   )
   try {
     const tools = clientDesignTools(
-      { from, rpc } as unknown as ClientDesignDb,
+      { from, rpc, storage } as unknown as ClientDesignDb,
       { id: 'connector', tenant_id: tenant, actor_id: owner },
       'https://gros.example'
     )
@@ -345,6 +398,32 @@ it('gives an email of a flow its flow rules, one stand-in product and no offer (
     store.products = [...store.products].reverse()
     await tools.claim_job.call({ job_id: jobId, claim_request: lease })
     expect(job.playbook?.campaign_direction).toEqual(direction)
+
+    // FLOW-107: the owner's words reach Claude, with the email they look at.
+    const said = (n: number, state: string) => ({
+      id: `00000000-0000-4000-8000-00000000000${n}`,
+      campaign_id: campaignId,
+      words: `Change ${n}`,
+      state,
+      before_version: 1
+    })
+    changes = {
+      data: [said(1, 'done'), said(2, 'undone'), said(3, 'open')],
+      error: null
+    }
+    campaign.draft = shown
+    const claim = { job_id: jobId, lease_token: lease }
+    expect(JSON.stringify(await tools.get_job.call({ job_id: jobId }))).toMatch(
+      /asked\W+Change 3\W+earlier\W+Change 1\W/
+    )
+    expect(JSON.stringify(await tools.get_saved_design.call(claim))).toContain(
+      'owner_sees'
+    )
+    // Never a design that misses the request without a word.
+    changes = { data: null, error: { code: 'x' } }
+    await expect(tools.get_job.call({ job_id: jobId })).rejects.toThrow(
+      'The changes the owner asked for could not be read.'
+    )
   } finally {
     offers.mockRestore()
   }

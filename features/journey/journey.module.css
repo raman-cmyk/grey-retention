@@ -310,6 +310,17 @@
     overflow-y: auto;
   }
 }
+/* FLOW-107: the sequence, the email and the chat side by side. */
+@media (min-width: 1200px) {
+  .withChat {
+    grid-template-columns: 286px minmax(0, 1fr) 360px;
+  }
+}
+@media (min-width: 900px) and (max-width: 1199px) {
+  .withChat > :last-child {
+    grid-column: 2;
+  }
+}
 @media (max-width: 899px) {
   .arch {
     height: auto;
