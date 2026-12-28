@@ -52,6 +52,8 @@ export type CampaignCard = {
   referenceCampaign?: string
   referenceDesign?: string
   klaviyoCampaignId?: string
+  /** The message in Klaviyo that holds the design, when GROS has no copy. */
+  klaviyoMessageId?: string
   /**
    * KLV-MIRROR: a campaign that lives only in Klaviyo and is not sent or
    * scheduled (made there, or cancelled there).
