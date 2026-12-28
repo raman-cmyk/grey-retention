@@ -1,5 +1,5 @@
 import 'server-only'
-import { getServerEnvironment, klaviyoWritesUnlocked } from '@/lib/env/server'
+import { klaviyoWritesUnlocked } from '@/lib/env/server'
 import { logger } from '@/lib/logger'
 import {
   KlaviyoError,
@@ -7,7 +7,7 @@ import {
   type KlaviyoClient
 } from '@/lib/providers/klaviyo/client'
 import { offerInline } from './content'
-import { liveKlaviyoClient, type Db } from './lists'
+import { liveKlaviyoClient, popupsAreLive, type Db } from './lists'
 import { codeProperty, offerProperty } from './welcome-email'
 
 /**
@@ -253,7 +253,5 @@ export function klaviyoSubscriber(db: Db): PopupSubscriber {
 }
 
 export function popupSubscriber(db: Db): PopupSubscriber {
-  return getServerEnvironment().ADAPTER_MODE === 'real'
-    ? klaviyoSubscriber(db)
-    : fakeSubscriber
+  return popupsAreLive() ? klaviyoSubscriber(db) : fakeSubscriber
 }

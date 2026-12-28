@@ -7,7 +7,7 @@ import { getServerEnvironment } from '@/lib/env/server'
 import { logger } from '@/lib/logger'
 import { createClient } from '@/lib/supabase/server'
 import { readBrandInputs } from './data'
-import { liveKlaviyoClient } from './lists'
+import { liveKlaviyoClient, popupsAreLive } from './lists'
 import { appOrigin } from './page-model'
 import {
   hasGrosLine,
@@ -44,7 +44,7 @@ export type StorePagesAnswer = {
 export async function checkStorePages(): Promise<StorePagesAnswer> {
   const unknown: StorePagesAnswer = { line: 'unknown', pages: 0, tools: [] }
   const s = await session()
-  if (!s || getServerEnvironment().ADAPTER_MODE !== 'real') return unknown
+  if (!s || !popupsAreLive()) return unknown
   try {
     const [brand, embed] = await Promise.all([
       readBrandInputs(s.db, s.context.tenantId, s.context, {

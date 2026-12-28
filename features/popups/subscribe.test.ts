@@ -235,7 +235,16 @@ describe('the real adapter', () => {
     expect(outcome.detail).toContain('not connected live')
   })
 
-  it('is the fake one unless the adapters are real', async () => {
+  it('is the real one as soon as Klaviyo is live, whatever the other adapters', async () => {
+    vi.stubEnv('KLAVIYO_MODE', 'live')
+    vi.stubEnv('KLAVIYO_WRITE_LOCK', '')
+    expect(getServerEnvironment().ADAPTER_MODE).toBe('fake')
+    const outcome = await popupSubscriber(db(null)).subscribe(signup)
+    expect(outcome.detail).toContain('write lock')
+  })
+
+  it('is the fake one in sample mode', async () => {
+    vi.stubEnv('KLAVIYO_MODE', '')
     expect(getServerEnvironment().ADAPTER_MODE).toBe('fake')
     const outcome = await popupSubscriber(db(null)).subscribe(signup)
     expect(outcome).toMatchObject({ state: 'held' })

@@ -99,12 +99,33 @@ beforeEach(() => {
 describe('readLists', () => {
   it('gives the sample lists in sample mode and never calls Klaviyo', async () => {
     mocks.data.mockResolvedValue(sample)
-    const read = await readLists(connected, tenant, 'Europe/London', live)
-    expect(read).toEqual({
-      sample: true,
-      lists: [{ id: 'SAMPLE1', name: 'Newsletter', optIn: 'double' }]
-    })
+    const off = {} as NodeJS.ProcessEnv
+    const sampleOnly = db({ mode: 'sample', status: 'connected' }, '')
+    for (const [who, env] of [
+      [connected, off],
+      [sampleOnly, live]
+    ] as const)
+      expect(await readLists(who, tenant, 'Europe/London', env)).toEqual({
+        sample: true,
+        lists: [{ id: 'SAMPLE1', name: 'Newsletter', optIn: 'double' }]
+      })
     expect(mocks.client).not.toHaveBeenCalled()
+  })
+
+  // Production: KLAVIYO_MODE=live with ADAPTER_MODE=fake said "Not connected"
+  // beside popups read from that same Klaviyo.
+  it('reads the real lists of a live account while other data is sample', async () => {
+    mocks.data.mockResolvedValue(sample)
+    const list = {
+      type: 'list',
+      id: 'Lst001',
+      attributes: { name: 'Newsletter', opt_in_process: 'single_opt_in' }
+    }
+    mocks.client.mockReturnValue(client({ data: [list] }, []))
+    expect(await readLists(connected, tenant, 'Europe/London', live)).toEqual({
+      sample: false,
+      lists: [{ id: 'Lst001', name: 'Newsletter', optIn: 'single' }]
+    })
   })
 
   it('reads the real lists with one GET and maps both opt-in kinds', async () => {

@@ -7,6 +7,7 @@ import {
   type PopupContent
 } from './content'
 import { DisplayMode } from './display-mode'
+import { WhoSees } from './who-sees'
 import { Field } from '@/components/gros/input'
 import { TextArea, Select } from './controls'
 import { SourcedField, type EditorSectionProps } from './ui-field'
@@ -302,6 +303,13 @@ export function DisplaySettings(
         content={props.currentContent}
         change={change}
         readOnly={readOnly}
+      />
+      <WhoSees
+        rules={d}
+        disabled={readOnly}
+        onChange={(hideFrom) =>
+          change({ ...content, display: { ...d, hideFrom } })
+        }
       />
       <TeaserSettings {...props} />
       <CodeDelivery {...props} />

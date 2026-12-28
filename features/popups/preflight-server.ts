@@ -3,9 +3,9 @@ import {
   createImageFetcher,
   sampleImageFetcher
 } from '@/features/inbox/image-fetch'
-import { getServerEnvironment } from '@/lib/env/server'
 import { logger } from '@/lib/logger'
 import type { PopupContent } from './content'
+import { popupsAreLive } from './lists'
 import {
   runPreflight,
   type Preflight,
@@ -13,8 +13,8 @@ import {
 } from './preflight'
 
 /**
- * POP-AUTO-102: the preflight's fetchers. Live only when the server runs
- * with real adapters (`ADAPTER_MODE=real`); otherwise the sample fetcher,
+ * POP-AUTO-102: the preflight's fetchers. Live only when popups are
+ * (`popupsAreLive`); otherwise the sample fetcher,
  * which never touches the network.
  */
 const live: PreflightFetchers = {
@@ -37,7 +37,7 @@ const sample: PreflightFetchers = {
 }
 
 export function preflightFetchers(): PreflightFetchers {
-  return getServerEnvironment().ADAPTER_MODE === 'real' ? live : sample
+  return popupsAreLive() ? live : sample
 }
 
 /** The preflight, never throwing: a check that cannot run counts as broken. */
