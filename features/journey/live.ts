@@ -23,7 +23,10 @@ export type LiveFlows = {
 const none: FlowTotal = { sent: 0, delivered: 0, clicked: 0, sales: 0 }
 
 export function liveFlows(
-  journey: Pick<JourneyMap, 'stages' | 'other'>,
+  journey: Pick<JourneyMap, 'stages' | 'other'> & {
+    /** Flows whose steps could not be read; their status is known. */
+    unread?: Pick<FlowCard, 'id' | 'name' | 'status'>[]
+  },
   totals: Map<string, FlowTotal> | null
 ): LiveFlows {
   const placed = journey.stages.flatMap((stage) =>
@@ -33,7 +36,12 @@ export function liveFlows(
   )
   const rows = [
     ...placed,
-    ...journey.other.map((flow) => ({ ...flow, place: 'Your own flow' }))
+    ...journey.other.map((flow) => ({ ...flow, place: 'Your own flow' })),
+    ...(journey.unread ?? []).map((flow) => ({
+      ...flow,
+      channels: [],
+      place: 'Not checked yet'
+    }))
   ]
     .filter((flow) => flow.status === 'live')
     // Klaviyo leaves out a flow that sent nothing in the range.

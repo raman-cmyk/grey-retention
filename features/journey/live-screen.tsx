@@ -16,27 +16,48 @@ export function LiveScreen({
   live,
   range,
   currency,
-  note
+  notes,
+  retry
 }: {
   live: LiveFlows
   range: FlowRange
   /** The Klaviyo account's; null: plain amounts. */
   currency: string | null
   /** Why there are no numbers, or what is missing from the list. */
-  note: string | null
+  notes: string[]
+  /** Offer to ask Klaviyo again. */
+  retry: boolean
 }) {
+  const again = (
+    <ButtonLink
+      href={`${liveHref}?days=${range}` as Route}
+      label="Try again"
+      kind="outline"
+      size="row"
+    />
+  )
   const { rows, total } = live
   if (!rows.length)
     return (
       <Card>
-        <h1 className="type-title">No flow is live yet</h1>
-        {note ? (
-          <p className="type-body mt-[var(--space-2)] text-[var(--stone)]">
+        {/* Only a whole list can say that nothing is live. */}
+        <h1 className="type-title">
+          {notes.length ? 'No live flow found' : 'No flow is live yet'}
+        </h1>
+        {notes.map((note) => (
+          <p
+            key={note}
+            className="type-body mt-[var(--space-2)] text-[var(--stone)]"
+          >
             {note}
           </p>
-        ) : null}
+        ))}
         <div className="mt-[var(--space-6)]">
-          <ButtonLink href={journeyHref} label="Build flows" />
+          {retry ? (
+            again
+          ) : (
+            <ButtonLink href={journeyHref} label="Build flows" />
+          )}
         </div>
       </Card>
     )
@@ -76,8 +97,8 @@ export function LiveScreen({
                 <dt className="type-body-strong">
                   Sales from live flows, last {range} days
                 </dt>
-                <dd className={'type-number-xl mt-[var(--space-3)]'}>
-                  {money(total.sales, currency)}
+                <dd className="type-number-xl mt-[var(--space-3)]">
+                  {money(Math.round(total.sales), currency)}
                 </dd>
               </div>
               <Total name="Messages sent" value={count(total.sent)} />
@@ -85,7 +106,18 @@ export function LiveScreen({
           ) : null}
           <Total name="Flows live" value={count(rows.length)} />
         </dl>
-        {note ? <p className="type-body">{note}</p> : null}
+        {notes.length ? (
+          <div className="flex flex-wrap items-center gap-[var(--space-4)]">
+            <div>
+              {notes.map((note) => (
+                <p key={note} className="type-body">
+                  {note}
+                </p>
+              ))}
+            </div>
+            {retry ? again : null}
+          </div>
+        ) : null}
       </section>
       <Card>
         <h1 className="type-number-md">Live flows</h1>
@@ -120,7 +152,7 @@ function Row({ row, currency }: { row: LiveRow; currency: string | null }) {
     ? [
         ['Sent', count(total.sent)],
         ['Clicked', percent(rate) ?? 'None yet'],
-        ['Sales', money(total.sales, currency)]
+        ['Sales', money(Math.round(total.sales), currency)]
       ]
     : []
   return (
@@ -143,6 +175,7 @@ function Row({ row, currency }: { row: LiveRow; currency: string | null }) {
       <ButtonLink
         href={flowHref(row.id)}
         label="See flow"
+        spokenLabel={`See flow ${row.name}`}
         kind="outline"
         size="row"
       />

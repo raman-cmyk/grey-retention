@@ -322,6 +322,10 @@ export function metricSourceRank(source: string | null | undefined) {
     : storePlatforms.length + 1
 }
 
+/** Sent by the store's own platform (Shopify, WooCommerce…). */
+export const fromStorePlatform = (source: string | null | undefined) =>
+  metricSourceRank(source) < storePlatforms.length
+
 /**
  * The store's Placed Order and Viewed Product metrics; a store's own
  * integration (Shopify, WooCommerce…) is preferred over one sent by hand.

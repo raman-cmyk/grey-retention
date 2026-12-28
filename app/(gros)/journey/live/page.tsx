@@ -31,7 +31,8 @@ export default async function LiveFlowsPage({
           live={view.live}
           range={range}
           currency={view.currency}
-          note={view.note}
+          notes={view.notes}
+          retry={view.retry}
         />
       ) : (
         <Problem problem={view} here={liveHref} />

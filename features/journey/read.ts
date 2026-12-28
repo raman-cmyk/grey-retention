@@ -11,7 +11,10 @@ import {
   klaviyoClient,
   type KlaviyoClient
 } from '@/lib/providers/klaviyo/client'
-import { metricSourceRank } from '@/lib/providers/klaviyo/catalog'
+import {
+  fromStorePlatform,
+  metricSourceRank
+} from '@/lib/providers/klaviyo/catalog'
 import {
   isFlowId,
   readFlowDefinition,
@@ -32,7 +35,7 @@ import {
 import { recordedFlowsTransport } from '@/lib/providers/klaviyo/recorded-flows'
 import type { Database } from '@/lib/supabase/database.types'
 import { createClient } from '@/lib/supabase/server'
-import { journeyMap, signalOf, type JourneyMap } from './map'
+import { journeyMap, signalOf, type FlowCard, type JourneyMap } from './map'
 import { liveFlows, type LiveFlows } from './live'
 import type { Message } from './sequence'
 
@@ -185,7 +188,9 @@ const statusRank = (f: Flow) =>
 
 export type JourneyRead = JourneyMap & {
   /** Flows Klaviyo did not give us in full, said plainly on the page. */
-  unread: { id: string; name: string }[]
+  unread: Pick<FlowCard, 'id' | 'name' | 'status'>[]
+  /** Klaviyo gave its whole list of flows, each with its status. */
+  listed: boolean
   /** An answer is missing that Klaviyo may give if asked again soon. */
   failed: boolean
   /** Every flow was read and every event is known: an empty place is empty. */
@@ -250,9 +255,14 @@ export async function readJourney(
         })
     )
   ])
-  const unread = ordered
+  const unread: JourneyRead['unread'] = ordered
     .filter((f) => !definitions.has(f.id))
-    .map((f) => ({ id: f.id, name: f.name }))
+    .map((f) => ({
+      id: f.id,
+      name: f.name,
+      status: f.status === 'live' || f.status === 'manual' ? f.status : 'draft'
+    }))
+  const all = listed.complete && listed.skipped === 0
   const metricsComplete = metrics.complete && metrics.skipped === 0
   return {
     ...journeyMap({
@@ -263,11 +273,8 @@ export async function readJourney(
       now
     }),
     unread,
-    complete:
-      metricsComplete &&
-      !unread.length &&
-      listed.complete &&
-      listed.skipped === 0,
+    listed: all,
+    complete: metricsComplete && !unread.length && all,
     failed:
       ordered.slice(0, maxFlows).some((f) => !definitions.has(f.id)) ||
       metrics.records.some((m) => signalOf(m) && !lastEvents.has(m.id))
@@ -398,11 +405,10 @@ export async function checkJourney(
 /** The store's own Placed Order; the same choice as the campaign results. */
 const placedOrderOf = (metrics: NamedMetric[]) =>
   metrics
-    .filter((m) => m.name === 'Placed Order')
+    .filter((m) => signalOf(m) === 'order')
     .sort((a, b) => metricSourceRank(a.from) - metricSourceRank(b.from))[0]
-    ?.id ?? null
 /** Klaviyo allows this question 225 times a day for the whole account. */
-const totalsMs = 30 * 60_000
+const totalsMs = 60 * 60_000
 export type LiveView =
   | ReadProblem
   | {
@@ -411,7 +417,9 @@ export type LiveView =
       live: LiveFlows
       currency: string | null
       /** What is missing, in plain words. */
-      note: string | null
+      notes: string[]
+      /** Asking again soon may help. */
+      retry: boolean
     }
 
 /** FLOW-106: the live flows and what they did in the last `range` days. */
@@ -424,17 +432,22 @@ export async function liveView(
   const view = await journeyView(context)
   if (view.state !== 'ready') return view
   const { journey, sample } = view
-  const ready = (live: LiveFlows, note: string | null = null): LiveView => ({
+  const ready = (
+    live: LiveFlows,
+    note: string | null = null,
+    retry = false
+  ): LiveView => ({
     state: 'ready',
     sample,
     live,
     currency: opened.currency,
-    // A live flow may be among those we could not read.
-    note:
-      note ??
-      (journey.complete
-        ? null
-        : 'GROS could not read every flow in Klaviyo, so some may be missing here.')
+    notes: [
+      ...(note ? [note] : []),
+      ...(journey.listed
+        ? []
+        : ['Klaviyo did not list all your flows, so some may be missing here.'])
+    ],
+    retry: retry || !journey.listed
   })
   const bare = liveFlows(journey, null)
   // No live flow, no question.
@@ -447,29 +460,46 @@ export async function liveView(
       until
     )
     const orders = placedOrderOf(names.records)
+    // A list with holes cannot say there are no orders, nor that this is
+    // the store's own order event.
+    const whole = names.complete && names.skipped === 0
+    if (!whole && !(orders && fromStorePlatform(orders.from)))
+      return ready(
+        bare,
+        'No numbers right now. Klaviyo did not list all your events.',
+        true
+      )
     if (!orders)
       return ready(
         bare,
         'Klaviyo gets no orders from your store yet, so there are no sales to show.'
       )
     const totals = await remember(
-      `${store}:totals:${range}`,
-      () => patient(() => readFlowTotals(opened.client, orders, range), until),
+      `${store}:totals:${orders.id}:${range}`,
+      () =>
+        patient(() => readFlowTotals(opened.client, orders.id, range), until),
       () => totalsMs
     )
     return totals.complete
       ? ready(liveFlows(journey, totals.flows))
-      : ready(bare, 'Klaviyo did not give all the numbers. Try again later.')
+      : ready(bare, 'No numbers right now. Klaviyo did not give all of them.')
   } catch (error) {
     const why = problem(error)
-    return why.state === 'reconnect'
-      ? why
-      : ready(
-          bare,
-          why.state === 'unavailable'
-            ? `No numbers right now. ${why.reason}`
-            : null
-        )
+    if (why.state !== 'unavailable') return why
+    // Two of these questions a minute, and 225 a day: say which one it is.
+    const wait =
+      error instanceof KlaviyoError && error.kind === 'rate_limited'
+        ? (error.details.retryAfterSeconds ?? 60)
+        : null
+    return ready(
+      bare,
+      wait === null
+        ? `No numbers right now. ${why.reason}`
+        : wait > 120
+          ? 'No numbers right now. Klaviyo has answered as often as it allows for today.'
+          : 'No numbers right now. Klaviyo answers this twice a minute. Try again in a minute.',
+      why.retry && (wait ?? 0) <= 120
+    )
   }
 }
 

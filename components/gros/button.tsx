@@ -85,13 +85,19 @@ export function ButtonLink({
   label,
   kind = 'main',
   size = 'app',
-  className
-}: Common & { href: Route; label: string }) {
+  className,
+  spokenLabel
+}: Common & {
+  href: Route
+  label: string
+  /** For one of many alike: starts with the label's own words. */
+  spokenLabel?: string
+}) {
   return (
     <Link
       href={href}
       className={cn(buttonClasses(kind, size), className)}
-      aria-label={kind === 'round' ? label : undefined}
+      aria-label={spokenLabel ?? (kind === 'round' ? label : undefined)}
     >
       {kind === 'round' ? (
         <ArrowRight aria-hidden size={24} strokeWidth={2} />

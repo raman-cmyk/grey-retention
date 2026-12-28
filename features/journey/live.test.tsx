@@ -83,8 +83,8 @@ const shown = async (range: 7 | 30 | 90 = 30) => {
 
 describe('live flows (FLOW-106)', () => {
   it('adds up each flow’s emails and texts, best sales first', async () => {
-    const { live, note } = await shown()
-    expect(note).toBeNull()
+    const { live, notes } = await shown()
+    expect(notes).toEqual([])
     expect(live.rows.map((r) => [r.name, r.place, r.total?.sales])).toEqual([
       ['Checkout reminder (Jan)', 'Left checkout', 4386],
       ['New subs 2025 FINAL', 'Welcome', 3120],
@@ -118,11 +118,19 @@ describe('live flows (FLOW-106)', () => {
 
   it('shows the flows without numbers when the report fails', async () => {
     store({ report: () => ({ status: 429, headers: {}, body: '' }) })
-    const { live, note } = await shown()
+    const { live, notes } = await shown()
     expect(live.rows).toHaveLength(3)
     expect(live.total).toBeNull()
-    expect(note).toContain('No numbers right now')
-    render(<LiveScreen live={live} range={30} currency="EUR" note={note} />)
+    expect(notes).toEqual([
+      'No numbers right now. Klaviyo answers this twice a minute. Try again in a minute.'
+    ])
+    render(
+      <LiveScreen live={live} range={30} currency="EUR" notes={notes} retry />
+    )
+    expect(screen.getByRole('link', { name: 'Try again' })).toHaveAttribute(
+      'href',
+      '/journey/live?days=30'
+    )
     // Unknown is never shown as zero.
     expect(screen.queryByText(/Sales/)).toBeNull()
     expect(screen.queryByText(/€0/)).toBeNull()
@@ -142,9 +150,84 @@ describe('live flows (FLOW-106)', () => {
         })
       })
     })
-    const { live, note } = await shown()
+    const { live, notes } = await shown()
     expect(live.total).toBeNull()
-    expect(note).toContain('did not give all the numbers')
+    expect(notes[0]).toContain('did not give all of them')
+  })
+
+  it('never says nothing is live when Klaviyo did not answer in full', async () => {
+    // Every flow is listed as live or not; none of their steps can be read.
+    store({
+      all: (answer, url) =>
+        /\/api\/flows\/Flw/.test(url)
+          ? { status: 429, headers: { 'retry-after': '60' }, body: '' }
+          : answer
+    })
+    const { live, notes } = await shown()
+    expect(live.rows.map((r) => r.id)).toEqual(['FlwChk', 'FlwWel', 'FlwPost'])
+    expect(live.rows[0]!.place).toBe('Not checked yet')
+    expect(live.total?.sales).toBe(8821)
+    expect(notes).toEqual([])
+
+    render(
+      <LiveScreen
+        live={{ rows: [], total: null }}
+        range={30}
+        currency={null}
+        notes={[
+          'Klaviyo did not list all your flows, so some may be missing here.'
+        ]}
+        retry
+      />
+    )
+    expect(screen.queryByText('No flow is live yet')).toBeNull()
+    expect(
+      screen.getByRole('heading', { name: 'No live flow found' })
+    ).toBeVisible()
+    expect(screen.queryByRole('link', { name: 'Build flows' })).toBeNull()
+  })
+
+  it('offers no quick retry when the day’s answers are used up', async () => {
+    store({
+      report: () => ({
+        status: 429,
+        headers: { 'retry-after': '30000' },
+        body: ''
+      })
+    })
+    const view = await shown()
+    expect(view.notes[0]).toContain('for today')
+    expect(view.retry).toBe(false)
+  })
+
+  it('does not call a number Klaviyo left out zero', async () => {
+    store({
+      report: (answer) => ({
+        ...answer,
+        body: answer.body.replace(
+          /"conversion_value":\d+/,
+          '"conversion_value":null'
+        )
+      })
+    })
+    expect((await shown()).live.total).toBeNull()
+  })
+
+  it('does not blame the store for events Klaviyo did not list', async () => {
+    store({
+      all: (answer, url) =>
+        /\/api\/metrics\/?(\?|$)/.test(url)
+          ? {
+              ...answer,
+              body: answer.body
+                .replaceAll('"Placed Order"', '"Something else"')
+                .replace('"data":[', '"data":[{"id":"x"},')
+            }
+          : answer
+    })
+    const { notes } = await shown()
+    expect(notes[0]).toContain('did not list all your events')
+    expect(asked).toHaveLength(0)
   })
 
   it('says when the store’s orders do not reach Klaviyo', async () => {
@@ -154,9 +237,9 @@ describe('live flows (FLOW-106)', () => {
         body: answer.body.replaceAll('"Placed Order"', '"Something else"')
       })
     })
-    const { live, note } = await shown()
+    const { live, notes } = await shown()
     expect(live.rows.length).toBeGreaterThan(0)
-    expect(note).toContain('no orders')
+    expect(notes[0]).toContain('no orders')
     expect(asked).toHaveLength(0)
   })
 
@@ -164,16 +247,23 @@ describe('live flows (FLOW-106)', () => {
     const { live, currency } = await shown()
     expect(currency).toBe('EUR')
     render(
-      <LiveScreen live={live} range={30} currency={currency} note={null} />
+      <LiveScreen
+        live={live}
+        range={30}
+        currency={currency}
+        notes={[]}
+        retry={false}
+      />
     )
     expect(screen.getByText('€8,821')).toBeVisible()
     const row = screen.getByText('Checkout reminder (Jan)').closest('li')!
     expect(row).toHaveTextContent('675')
     expect(row).toHaveTextContent('13%')
-    expect(within(row).getByRole('link', { name: 'See flow' })).toHaveAttribute(
-      'href',
-      '/journey/FlwChk'
-    )
+    expect(
+      within(row).getByRole('link', {
+        name: 'See flow Checkout reminder (Jan)'
+      })
+    ).toHaveAttribute('href', '/journey/FlwChk')
     expect(screen.getByRole('link', { name: '30 days' })).toHaveAttribute(
       'aria-current',
       'true'
@@ -191,10 +281,18 @@ describe('live flows (FLOW-106)', () => {
         body: answer.body.replaceAll('"live"', '"draft"')
       })
     })
-    const { live, note } = await shown()
+    const { live, notes } = await shown()
     expect(live.rows).toEqual([])
     expect(asked).toHaveLength(0)
-    render(<LiveScreen live={live} range={30} currency={null} note={note} />)
+    render(
+      <LiveScreen
+        live={live}
+        range={30}
+        currency={null}
+        notes={notes}
+        retry={false}
+      />
+    )
     expect(
       screen.getByRole('heading', { name: 'No flow is live yet' })
     ).toBeVisible()

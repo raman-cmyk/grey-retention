@@ -56,9 +56,13 @@ export async function readFlowTotals(
     flowReportPath
   )
   const flows = new Map<string, FlowTotal>()
+  let whole = complete
   for (const { groupings, statistics } of rows) {
     const id = groupings.flow_id
     if (!id) continue
+    // A number Klaviyo left out is unknown, never zero.
+    if (flowTotalStatistics.some((key) => statistics[key] === undefined))
+      whole = false
     const was = flows.get(id)
     const add = (key: (typeof flowTotalStatistics)[number], old = 0) =>
       old + (statistics[key] ?? 0)
@@ -69,5 +73,5 @@ export async function readFlowTotals(
       sales: add('conversion_value', was?.sales)
     })
   }
-  return { flows, complete }
+  return { flows, complete: whole }
 }
