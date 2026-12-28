@@ -5,8 +5,10 @@ import {
   arrivedAlready,
   codes,
   firstOrder,
+  goodbyes,
   onADay,
   sentAlready,
+  stated,
   stockClaims
 } from './untrue'
 
@@ -70,8 +72,9 @@ export const moreRecipes: Record<
       avoid: `${noOffer} Never say or hint that the store saw them visit: many readers find that unpleasant. Never say anything is in their cart, saved or reserved, or that this would be their first order.`,
       untrue: anyOf(firstOrder, codes, [
         "(?:we|i)(?:[’']ve)? (?:saw|seen|noticed|spotted) (?:that )?you",
-        "(?:you|you[’']ve) (?:recently |just )?(?:visited|stopped by|dropped by|been browsing|were browsing)",
-        'thanks for (?:visiting|stopping by|dropping by|browsing)',
+        "(?:you|you[’']ve) (?:recently |just )?(?:visited|stopped by|dropped by|been browsing|were (?:just |recently )?(?:browsing|here|looking))",
+        '(?:thanks|thank you) for (?:visiting|stopping by|dropping by|browsing|(?:your|the) visit)',
+        'your (?:last |recent |latest )?visit\\b',
         "your (?:shopping )?(?:cart|bag|basket)(?:['’]s| is| are)",
         '(?:saved|reserved|held) for you\\b'
       ])
@@ -94,6 +97,8 @@ export const moreRecipes: Record<
     starts: 'backInStock',
     startWords: 'someone asks for a sold-out product',
     restock: true,
+    // They can ask for two products in one week, and wait for both.
+    reentryDays: 0,
     // Someone who buys another thing while they wait still wants to know.
     stops: [],
     recentStops: noRecent,
@@ -104,8 +109,7 @@ export const moreRecipes: Record<
       did: 'They asked to be told when a sold-out product is back, and it is back now.',
       link: 'the page of the product they asked for',
       say: ['it is back', 'what you were waiting for', 'the one you asked for'],
-      avoid:
-        'Never say how many there are, that it sells fast, that one is kept for them, or that the price is the same: GROS does not know.',
+      avoid: `Never say how many there are, that it sells fast or can sell out again, that one is kept for them, or that the price is the same: GROS does not know. ${noOffer}`,
       untrue: anyOf(stockClaims, codes),
       noPrice: 'The price can have changed while it was sold out.'
     },
@@ -172,9 +176,9 @@ export const moreRecipes: Record<
       did: 'Their order was just sent. It can hold more than one product, and the email shows the first one. GROS does not know when it arrives or how to follow it.',
       link: orderLink,
       say: ['your order', 'what you ordered', 'on its way'],
-      avoid: `Never say it has arrived, when it arrives or how long it takes, and never offer a tracking link: the store’s own shipping email has it. Never say everything they ordered is in it, or that this is their first order. ${receipt}`,
-      untrue: anyOf(arrivedAlready, onADay, firstOrder, [
-        'track (?:your|the|my) (?:order|package|parcel|shipment)\\b',
+      avoid: `${noOffer} Never say it has arrived, when it arrives or how long it takes, and never offer a tracking link: the store’s own shipping email has it. Never say everything they ordered is in it, or that this is their first order. ${receipt}`,
+      untrue: anyOf(arrivedAlready, onADay, firstOrder, codes, [
+        'track (?:it|your|the|my)\\b',
         'tracking (?:link|number|code)\\b'
       ]),
       noPrice: paid
@@ -205,8 +209,8 @@ export const moreRecipes: Record<
       did: 'The delivery service says their order arrived a day ago. It can hold more than one product, and the email shows the first one.',
       link: orderLink,
       say: ['your order', 'what you ordered', 'now that it is here'],
-      avoid: `Never say that they opened or used it already, or that this is their first order. ${receipt}`,
-      untrue: anyOf(firstOrder),
+      avoid: `${noOffer} Never say that they opened or used it already, or that this is their first order. ${receipt}`,
+      untrue: anyOf(firstOrder, codes),
       noPrice: paid
     },
     steps: [
@@ -229,13 +233,16 @@ export const moreRecipes: Record<
     stopEvents: [refunds],
     recentStops: noRecent,
     stopWords: 'they get a refund',
+    // Not after every order, and never after every box of a subscription.
+    reentryDays: 180,
+    noSubscribers: true,
     emailTypes: ['review_request', 'post_purchase', 'survey'],
     reader: {
       product: 'ordered',
       did: 'Their order was sent three weeks ago. It can hold more than one product, and the email shows the first one. GROS does not know whether it arrived or how they like it.',
       link: orderLink,
       say: ['your order', 'what you ordered', 'how you like it'],
-      avoid: `Never say that they love it, that it has arrived for sure, or that this is their first order. Never promise a reward for a review, ask only for a good one, or say where a review form is. ${receipt}`,
+      avoid: `${noOffer} Never say that they love it, that it has arrived for sure, or that this is their first order. Never promise a reward for a review, ask only for a good one, or say where a review form is. ${receipt}`,
       untrue: anyOf(arrivedAlready, firstOrder, codes, [
         '(?:5|five)[- ]stars?\\b',
         '(?:reward|points|discount|gift|credit)s? (?:for|when) (?:your|a|you) (?:review|leave|write|share)'
@@ -339,13 +346,15 @@ export const moreRecipes: Record<
     emailTypes: ['loyalty', 'post_purchase', 'story'],
     reader: {
       product: 'ordered',
-      did: 'They ordered three times or more, some of them through a subscription. This order can hold more than one product, and the email shows the first one. GROS does not know when it ships or arrives.',
+      did: 'They ordered three times or more. GROS does not know whether any of it came through a subscription. This order can hold more than one product, and the email shows the first one. GROS does not know when it ships or arrives.',
       link: orderLink,
       say: ['your order', 'one of our best customers', 'thank you for staying'],
       avoid: `${noOffer} Never say how many orders they placed, or give them a status, points or early access: GROS does not know of any. Never say the order has shipped, is on its way or has arrived. ${receipt}`,
       untrue: anyOf(firstOrder, codes, sentAlready, arrivedAlready, [
         'your (?:second|third|fourth|fifth|\\d+(?:nd|rd|th)) (?:order|purchase)\\b',
+        "you(?:[’']ve| have) (?:now )?(?:ordered|bought|shopped)(?: \\w+){0,3}? (?:\\d+|two|three|four|five|six|seven|eight|nine|ten) times\\b",
         "(?:you[’']re|you are|welcome to) (?:now |officially )?(?:a |an |our |the )?(?:vip|insider|gold|platinum)",
+        '(?:as (?:a|an|one of our)|(?:our|the)) (?:vips?|insiders?|(?:gold|platinum)(?: \\w+)?)\\b',
         '(?:early access|your points|points balance|reward points)\\b'
       ]),
       noPrice: paid
@@ -373,14 +382,15 @@ export const moreRecipes: Record<
     emailTypes: ['welcome', 'post_purchase', 'education'],
     reader: {
       ...subscriber,
-      did: 'They just started a subscription. GROS does not know what is in it, what it costs or when the next box ships. The store sends its own order confirmation.',
+      did: 'They started a subscription a day ago. GROS does not know what is in it, what it costs or when the next box ships. The store sends its own order confirmation.',
       say: ['your subscription', 'glad you are in', 'your next box'],
       avoid: subAvoid,
       untrue: anyOf(codes, sentAlready, arrivedAlready, onADay)
     },
     steps: [
       {
-        waitHours: 0,
+        // Their order starts Thank you in the same minute.
+        waitHours: 24,
         title: 'Welcome, and what happens next',
         goal: 'Make the reader glad they subscribed and sure of what happens.',
         angle:
@@ -388,7 +398,7 @@ export const moreRecipes: Record<
         look: { role: ['first_touch', 'single'] }
       },
       {
-        waitHours: 72,
+        waitHours: 5 * 24,
         title: 'How to get the most from it',
         goal: 'Help the reader make this part of their routine.',
         angle:
@@ -468,10 +478,10 @@ export const moreRecipes: Record<
       ...subscriber,
       did: 'They skipped a box or paused their subscription a day ago. It is not cancelled. GROS does not know why, or which of the two it was.',
       say: ['your subscription', 'no problem at all', 'when you are ready'],
-      avoid: `${subAvoid} Never say the subscription is cancelled, and never make them feel bad about skipping.`,
+      avoid: `${subAvoid} Never say the subscription is cancelled. Never say that they skipped or that they paused: say "a break". Never make them feel bad about it.`,
       untrue: anyOf(codes, onADay, [
-        'you (?:have |just )?cancell?ed\\b',
-        'subscription (?:is|was|has been)(?: now)? (?:cancell?ed|over|stopped)'
+        "you(?:[’']ve)? (?:have |just )?(?:cancell?ed|paused|skipped)\\b",
+        'subscription (?:is|was|has been)(?: now)? (?:cancell?ed|over|stopped|paused|on hold)'
       ])
     },
     steps: [
@@ -502,10 +512,13 @@ export const moreRecipes: Record<
       ...subscriber,
       did: 'A payment for their subscription did not go through. GROS does not know why, how much it was or whether the store tries again.',
       say: ['your payment', 'did not go through', 'your subscription'],
-      avoid: `${subAvoid} Never say why the payment failed, that the card is expired or declined, or that the subscription is stopped. Never ask for card details in the email or a reply.`,
+      avoid: `${subAvoid} Never say why the payment failed, that the card is expired or declined, that the store tries again, or that the subscription is stopped or will be. Never ask for card details in the email or a reply.`,
       untrue: anyOf(codes, onADay, [
-        'card (?:has |is |was |has been )?(?:expired|declined|rejected|refused)',
-        'subscription (?:is|was|has been)(?: now)? (?:cancell?ed|paused|stopped|on hold)',
+        stated(
+          '(?:card|payment) (?:has |is |was |has been )?(?:expired|declined|rejected|refused)'
+        ),
+        'subscription (?:is|was|has been|will be|gets)(?: now)? (?:cancell?ed|paused|stopped|on hold)',
+        "(?:we|we[’']ll|we will) (?:will )?(?:try|retry|charge)(?: \\w+){0,3}? (?:again|tomorrow|later|soon)\\b",
         '(?:reply|send us|email us)(?: with)? (?:your )?(?:new )?card\\b'
       ])
     },
@@ -515,7 +528,7 @@ export const moreRecipes: Record<
         title: 'Your payment did not go through',
         goal: 'Help the reader fix the payment quickly.',
         angle:
-          'Say calmly in the first line that a subscription payment did not go through, that this happens, and where to go to put it right: their account in the store. Say how to get help, using only approved facts. No alarm, no blame, nothing else in the email.',
+          'Say calmly in the first line that a subscription payment did not go through, that this happens, and how to put it right, using only an approved fact. When there is none, say how to get help: GROS does not know where the subscription is managed, and the button leads to the store, so never let it promise more than that. No alarm, no blame, nothing else in the email.',
         look: { role: ['single', 'first_touch'] }
       },
       {
@@ -536,7 +549,11 @@ export const moreRecipes: Record<
     stops: [],
     stopEvents: [
       {
-        names: signals.subStarted.pattern,
+        // Started a new one, or took the old one up again.
+        names: new RegExp(
+          `${signals.subStarted.pattern.source}|\\bsubscription ?(?:reactivated|resumed)\\b`,
+          'i'
+        ),
         missing:
           'Your store sends no new subscriptions to Klaviyo, so people who start again get these emails too.'
       }
@@ -550,9 +567,10 @@ export const moreRecipes: Record<
       did: 'They cancelled a subscription. GROS does not know why, or whether they have another one.',
       say: ['your subscription', 'thank you for being with us', 'any time'],
       avoid: `${subAvoid} Never ask them to stay or make them feel bad, never say this is the last email, and never say that a box still comes or does not come.`,
-      untrue: anyOf(codes, onADay, [
+      untrue: anyOf(codes, onADay, goodbyes, [
         "(?:don[’']t|do not|please don[’']t) (?:go|leave)\\b",
-        '(?:final|last) (?:box|e-?mail|message)\\b'
+        '(?:final|last) (?:box|e-?mail|message|note)\\b',
+        "won[’']t hear from us\\b"
       ])
     },
     steps: [

@@ -94,7 +94,8 @@ export type Recipe = {
   restock?: true
   /**
    * Not for people with a running subscription: their next box can be three
-   * months or more away, and they never left (FLOW-113).
+   * months or more away, and they never left (FLOW-113). Nor for a flow
+   * the subscription ones already do the job of (FLOW-114).
    */
   noSubscribers?: true
   /** Library email types whose layout suits this flow, best first. */
@@ -302,7 +303,10 @@ export const recipes: Record<FlowKind, Recipe> = {
       }
     ],
     recentStops: { signals: [], days: 1 },
-    stopWords: 'they cancel the order or get a refund',
+    // Its count of one order ends it at the second (FLOW-114).
+    stopWords: 'they order again, cancel the order or get a refund',
+    // Subscription welcome and How is it going are their thank you.
+    noSubscribers: true,
     emailTypes: ['post_purchase', 'education', 'review_request', 'story'],
     reader: {
       product: 'ordered',

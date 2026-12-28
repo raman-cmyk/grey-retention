@@ -79,6 +79,8 @@ function account(
     flows?: Flow[]
     /** Answers before the account's own. `lost`: done, but no answer came. */
     first?: (sent: Sent) => KlaviyoResponse | 'lost' | 'ignored' | null
+    /** Orders reach this account from a second place too. */
+    twoStores?: boolean
   } = {}
 ) {
   const flows: Flow[] = over.flows ?? [
@@ -123,7 +125,9 @@ function account(
                     conditions: [
                       {
                         type: 'profile-metric',
-                        metric_id: 'MtrOrd',
+                        metric_id: f.metric.startsWith('MtrOr')
+                          ? f.metric
+                          : 'MtrOrd',
                         measurement: 'count',
                         measurement_filter: {
                           type: 'numeric',
@@ -180,7 +184,8 @@ function account(
           ['MtrCart', 'Added to Cart', 'API'],
           ['MtrChk', 'Checkout Started', 'Shopify'],
           ['MtrOrd', 'Placed Order', 'Shopify'],
-          ['MtrBis', 'Subscribed to Back in Stock', 'Klaviyo']
+          ['MtrBis', 'Subscribed to Back in Stock', 'Klaviyo'],
+          ...(over.twoStores ? [['MtrOr2', 'Placed Order', 'API']] : [])
         ].map(([id, metric, from]) => ({
           type: 'metric',
           id,
@@ -1019,11 +1024,13 @@ describe('the flows for every other place (FLOW-114)', () => {
   const go = (
     kind: 'order' | 'second' | 'best' | 'firstproduct' | 'restock',
     over: Partial<Flow>,
-    others: Flow[] = []
+    others: Flow[] = [],
+    twoStores = false
   ) => {
     const { name, starts } = recipes[kind]
     const metric = { order: 'MtrOrd', backInStock: 'MtrBis' }[starts as 'order']
     const a = account({
+      twoStores,
       flows: [
         {
           ...mine(),
@@ -1087,6 +1094,19 @@ describe('the flows for every other place (FLOW-114)', () => {
       state: 'refused',
       note: expect.stringContaining('“Abandoned cart (old)”')
     })
+  })
+
+  it('trust a count only when both flows count the same orders', async () => {
+    // One purchase can be order two here and order one there.
+    const beside = (metric: string) =>
+      go(
+        'second',
+        { orders: ['equals', 2] },
+        [other({ metric, firstDay: 0, orders: ['equals', 1] })],
+        true
+      )
+    expect(await beside('MtrOrd')).toMatchObject({ state: 'live' })
+    expect(await beside('MtrOr2')).toMatchObject({ state: 'refused' })
   })
 
   it('back in stock is not turned on without its wait', async () => {

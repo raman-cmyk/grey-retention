@@ -132,7 +132,7 @@ export function sendingFailureWords(error: unknown): string {
     case 'bad_key':
       return 'Your Klaviyo key no longer works. Connect Klaviyo again.'
     case 'missing_scope':
-      return `Your Klaviyo key is not allowed to do this. ${scopeWords(e.details.scope)}GROS needs read and write permission for Flows, and read permission for Metrics. A Welcome flow also needs read permission for Lists.`
+      return `Your Klaviyo key is not allowed to do this. ${scopeWords(e.details.scope)}GROS needs read and write permission for Flows, and read permission for Metrics. A flow that starts from a list also needs read permission for Lists.`
     case 'rate_limited':
     case 'unavailable':
       return 'Klaviyo is busy and did not answer. Nothing was changed. Try again in a minute.'
@@ -251,6 +251,7 @@ export async function setFlowSending(input: {
       // full. An answer GROS cannot read in full is never "there is none".
       fits()
       let starts: string[] = []
+      let startIds: string[] = []
       let orders: string[] = []
       if (recipe.starts !== null || needsOrders(flow.kind)) {
         const metrics = await readMetricNames(client, more)
@@ -261,9 +262,10 @@ export async function setFlowSending(input: {
         orders = metrics.records
           .filter((m) => signalOf(m) === 'order')
           .map((m) => m.id)
-        starts = metrics.records
+        startIds = metrics.records
           .filter((m) => signalOf(m) === recipe.starts)
-          .map((m) => flowsStartedByPath(m.id))
+          .map((m) => m.id)
+        starts = startIds.map(flowsStartedByPath)
         fits()
       }
       if (recipe.starts === null) {
@@ -285,6 +287,11 @@ export async function setFlowSending(input: {
           )
         starts = list?.type === 'list' ? [flowsTriggeredPath(list.id!)] : []
       }
+      // With orders from two places, which of them this flow counts.
+      const metric =
+        ordersFor(flow.kind) && recipe.starts !== null && starts.length > 1
+          ? ((await readFlowDefinition(client, id)).triggers[0]?.id ?? null)
+          : (startIds[0] ?? null)
       let mine = false
       for (const path of starts) {
         fits()
@@ -312,7 +319,7 @@ export async function setFlowSending(input: {
         const known = on.filter(
           (f) => f.status === 'live' || f.status === 'manual'
         )
-        const there = await inTheWay(client, flow.kind, known, fits)
+        const there = await inTheWay(client, flow.kind, known, metric, fits)
         const other = there.same
         if (other)
           return refused(
@@ -324,7 +331,7 @@ export async function setFlowSending(input: {
           )
         // A status GROS does not know is never read as "off".
         const unclear = on.filter((f) => !known.includes(f))
-        const also = await inTheWay(client, flow.kind, unclear, fits)
+        const also = await inTheWay(client, flow.kind, unclear, metric, fits)
         const unread = also.same ?? also.unread
         if (unread)
           throw new Stop(

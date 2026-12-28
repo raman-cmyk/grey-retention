@@ -2159,11 +2159,12 @@ describe('the flows for every other place (FLOW-114)', () => {
       ],
       days(30)
     ],
-    ['restock', 'MtrBis', [], days(30)],
+    // Two products asked for in one week: both waits count.
+    ['restock', 'MtrBis', [], days(0)],
     ['firstproduct', 'LstNews', ['MtrOrd equals 0 alltime'], once],
     ['shipped', 'MtrShp', [], days(30)],
     ['delivered', 'MtrDlv', [never('MtrRef')], days(30)],
-    ['checkin', 'MtrShp', [never('MtrRef')], days(30)],
+    ['checkin', 'MtrShp', [never('MtrRef')], days(180)],
     ['again', 'MtrOrd', [never('MtrOrd')], days(0)],
     ['second', 'MtrOrd', ['MtrOrd equals 2 alltime'], once],
     ['best', 'MtrOrd', ['MtrOrd greater-than 2 alltime'], days(180)],
@@ -2298,6 +2299,40 @@ describe('the flows for every other place (FLOW-114)', () => {
     ])
     expect(skipped.definition!.triggers[0]!.id).toBe('MtrSkp')
     expect(skipped.note).toContain('“Order skipped on Recharge” only')
+  })
+
+  it('start with a cancel, not with a subscription that ended by itself', async () => {
+    const { definition, note } = await go('subcancelled', {
+      more: [
+        ['MtrExp', 'Subscription expired on ReCharge', app] as Event,
+        ...all
+      ]
+    })
+    expect(definition!.triggers[0]!.id).toBe('MtrEnd')
+    expect(note).toContain('“Subscription cancelled on Recharge” only')
+  })
+
+  it('back in stock needs one request to see how the store names a product', async () => {
+    const { a, state, note } = await go('restock', { events: [] })
+    expect(state).toBe('failed')
+    expect(note).toContain('Ask for a sold-out product')
+    expect(a.writes()).toEqual([])
+  })
+
+  it('counts of another order event never say that a flow is harmless', async () => {
+    // One purchase can be order two here and order one there.
+    const there = {
+      ...thanks('For first orders', 'equals', 1),
+      metric: 'MtrOr2'
+    }
+    there.profile_filter!.condition_groups[0]!.conditions[0]!.metric_id =
+      'MtrOr2'
+    const { a, state } = await go('second', {
+      more: [['MtrOr2', 'Placed Order', 'API'] as Event, ...all],
+      flows: [there]
+    })
+    expect(state).toBe('failed')
+    expect(a.writes()).toEqual([])
   })
 
   it('never stop on the event that starts them', async () => {

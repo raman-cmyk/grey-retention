@@ -83,7 +83,7 @@ export const signals: Record<
   subStarted: {
     name: 'Starts a subscription',
     pattern:
-      /^([\w .]+: |commerce )?(new )?subscription ?(started|created|activated)\b/i,
+      /^([\w .]+: |[\w .]+ - |commerce |loop_)?(new )?subscription[ _]?(started|created|activated)\b/i,
     source: 'Your subscription app',
     fix: 'Connect your subscription app'
   },
@@ -97,19 +97,22 @@ export const signals: Record<
   subSkipped: {
     name: 'Skips or pauses a box',
     pattern:
-      /^([\w .]+: |commerce )?((subscription|(contract )?order|charge|box) (skipped|paused)|skipped (order|charge|box))\b/i,
+      /^([\w .]+: |[\w .]+ - |commerce |loop_)?((subscription|(contract )?order|charge|box)[ _](skipped|paused)|skipped (order|charge|box))\b/i,
     source: 'Your subscription app',
     fix: 'Turn on this event in your subscription app'
   },
   subFailed: {
     name: 'Subscription payment fails',
-    pattern: /\b(charge|payment|billing)( attempt)? failed\b/i,
+    // Not a payment that fails in the checkout.
+    pattern:
+      /^(?!.*\bcheckout\b).*\b(charge|payment|billing)( attempt)? failed\b/i,
     source: 'Your subscription app',
     fix: 'Turn on this event in your subscription app'
   },
   subCancelled: {
     name: 'Cancels a subscription',
-    pattern: /^([\w .]+: |commerce )?subscription ?(cancell?ed|expired)\b/i,
+    pattern:
+      /^([\w .]+: |[\w .]+ - |commerce |loop_)?subscription[ _]?(cancell?ed|expired)\b/i,
     source: 'Your subscription app',
     fix: 'Turn on this event in your subscription app'
   }

@@ -438,6 +438,7 @@ export function BuiltFlowScreen({
             ) : null}
             <li className="type-label px-3 py-2 text-[var(--stone)]">
               Only for people who agreed to marketing emails
+              {recipe.noSubscribers ? ', and not for subscribers' : ''}
             </li>
           </ol>
         </Card>

@@ -430,7 +430,9 @@ test('FLOW-110 a Thank you flow starts with an order and has three emails', asyn
   ).toBeVisible()
   await expect(page.getByText('Someone places their first order')).toBeVisible()
   await expect(
-    page.getByText('Stops when they cancel the order or get a refund')
+    page.getByText(
+      'Stops when they order again, cancel the order or get a refund'
+    )
   ).toBeVisible()
   await expect(
     page.getByRole('link', { name: /Now: Thank you for the order/ }).first()

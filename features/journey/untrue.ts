@@ -40,12 +40,12 @@ export const goodbyes = [
 ]
 
 /** Said as a fact: "once it has arrived" and a question are fine. */
-const stated = (words: string) =>
+export const stated = (words: string) =>
   `(?<!\\b(?:once|when|whenever|whether|if|until|unless|after|before|as soon as)\\b[^.!?,;:\\n]{0,60}\\b)(?:${words})\\b(?![^.!?\\n]*\\?)`
 const box = '(?:order|package|parcel|box|it)'
 
 export const sentAlready = [
-  '(?:has|have) (?:already |just |now )?(?:been )?(?:shipped|sent out)',
+  '(?<!should )(?:has|have) (?:already |just |now )?(?:been )?(?:shipped|sent out)(?! (?:thousands|hundreds|millions|over|more|\\d))',
   '(?:was|were) (?:already |just )?shipped',
   `${box}(?:[’']s)? (?:already |just |now )?shipped`,
   "(?:is|are|\\w+[’'](?:s|re)) (?:already |now |just )?on (?:its|the|their) way",
@@ -53,21 +53,31 @@ export const sentAlready = [
 ].map(stated)
 
 export const arrivedAlready = [
-  '(?:has|have) (?:already |just |now )?(?:been )?(?:delivered|arrived)',
+  '(?<!should )(?:has|have) (?:already |just |now )?(?:been )?(?:delivered|arrived)',
   '(?:was|were) (?:already |just )?delivered',
-  `${box}(?:[’']s)? (?:already |just |now )?arrived`
+  `${box}(?:[’']s)? (?:already |just |now )?arrived`,
+  '(?:order|package|parcel|box) is (?:finally |now )?here'
 ].map(stated)
 
-/** When it ships or arrives: GROS never knows. */
+const number =
+  '(?:\\d+|an?|one|two|three|four|five|six|seven|eight|nine|ten|a few|a couple of|several|few)'
+const span = `${number}(?: ?(?:to|or|-|–|—) ?${number})? (?:(?:business|working|calendar) )?(?:hours?|days?|weeks?|months?)`
+const time = `(?:today|tonight|tomorrow|(?:this|next) (?:week|month)|(?:next |this |on )?(?:mon|tues|wednes|thurs|fri|satur|sun)day|(?:the )?(?:next|coming) (?:few |\\d+ )?(?:hours|days|weeks)|(?:every |in |within |under )?(?:about |just |around |the next )?${span})`
+/** When it ships, arrives or is charged: GROS never knows. */
 export const onADay = [
-  '(?:ships?|shipping|arrives?|arriving|leaves|be there|get there|be with you|delivered|charged?|renews?) (?:by |on |in |within |around )?(?:about |just |the next |a few |a couple of )?(?:today|tonight|tomorrow|this week|next week|(?:mon|tues|wednes|thurs|fri|satur|sun)day|\\d+ (?:to \\d+ )?(?:hours?|(?:business |working )?days?|weeks?)|(?:one|two|three|four|five|seven|ten) (?:hours?|(?:business |working )?days?|weeks?)|(?:hours|days))\\b'
+  // Close together in one sentence; "free shipping this week" is an offer.
+  `(?:ships?|(?<!free )shipping|arrives?|arriving|delivery|be there|get there|(?:be|is) with you|expect (?:it|your \\w+|delivery)|renews?|you(?:[’']ll| will)? (?:be |are )?charged|card (?:is|will be) charged)\\b[^.!?\\n]{0,24}?\\b${time}\\b`,
+  `leaves (?:us |our \\w+ |the \\w+ )?(?:by |in |on |within )?${time}\\b`
 ]
 
 /** Of a sold-out product that is back: how many there are, or that one waits. */
 export const stockClaims = [
-  '(?:saved|reserved|held|put aside|set aside) (?:one |it )?for you\\b',
+  '(?:saved|reserved|held|kept|put aside|set aside) (?:one |it )?(?:aside )?for you\\b',
   '(?:only|just) (?:a few|a handful|\\d+) (?:left|remain|in stock)',
-  '(?:selling|going) fast\\b',
+  '(?:selling|going|sells|goes) (?:out )?(?:fast|quickly)\\b',
   'almost (?:gone|sold out)\\b',
-  "(?:will|won[’']t|going to) (?:sell out|last long)\\b"
+  "(?:will|won[’']t|going to|might|may) (?:sell out|last long|be gone)\\b",
+  "(?:before|until) (?:it|they)(?:[’']s| is|[’']re| are)? (?:sells?|sold|gone|goes)\\b",
+  'limited (?:stock|quantit(?:y|ies)|supply|supplies|numbers?)\\b',
+  'while (?:supplies|supply|stocks?|it|they) lasts?\\b'
 ]

@@ -22,7 +22,9 @@ import { firstMessages } from './sequence'
  * the day of the first message says which, the way the Journey page places
  * them, so the flow is read in full. One path of a split is enough: the
  * people on it would get both. Right after an order, the flows are also told
- * apart by how many orders they ask for (FLOW-114).
+ * apart by how many orders they ask for (FLOW-114), when both count the same
+ * event: one purchase can reach Klaviyo twice, as order one here and as order
+ * two there.
  */
 const startOf = (kind: FlowKind): Start => recipes[kind].starts ?? 'list'
 
@@ -32,7 +34,9 @@ type Verdict = 'same' | 'other' | 'unread'
 async function verdictOf(
   client: KlaviyoClient,
   kind: FlowKind,
-  flowId: string
+  flowId: string,
+  /** The event that starts this flow; null: GROS cannot say. */
+  metricId: string | null
 ): Promise<Verdict> {
   try {
     const flow = await readFlowDefinition(client, flowId)
@@ -40,7 +44,13 @@ async function verdictOf(
     const start = startOf(kind)
     const mine = ordersFor(kind)
     // Nobody has both one order and two.
-    if (start === 'order' && mine && !overlaps(mine, ordersAtStart(flow)))
+    if (
+      start === 'order' &&
+      mine &&
+      metricId &&
+      flow.triggers[0]?.id === metricId &&
+      !overlaps(mine, ordersAtStart(flow))
+    )
       return 'other'
     // The three thank yous wait equally long.
     const slot = mine && start === 'order' ? 'order' : recipes[kind].slot
@@ -95,6 +105,7 @@ export async function inTheWay<F extends { id: string }>(
   client: KlaviyoClient,
   kind: FlowKind,
   flows: F[],
+  metricId: string | null,
   fits: () => void,
   pause: (ms: number) => Promise<void> = sleep
 ): Promise<{ same: F | null; unread: F | null }> {
@@ -107,7 +118,7 @@ export async function inTheWay<F extends { id: string }>(
     const some = flows.slice(i, i + together)
     const verdicts = await Promise.all(
       some.map((f) =>
-        patiently(() => verdictOf(client, kind, f.id), fits, pause)
+        patiently(() => verdictOf(client, kind, f.id, metricId), fits, pause)
       )
     )
     const same = some[verdicts.indexOf('same')]
