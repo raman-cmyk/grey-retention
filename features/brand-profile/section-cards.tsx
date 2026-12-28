@@ -9,6 +9,7 @@ import {
   useState,
   type ReactNode
 } from 'react'
+import Link from 'next/link'
 import { useFormStatus } from 'react-dom'
 import { buttonClasses } from '@/components/gros/button'
 import { Card } from '@/components/gros/card'
@@ -446,9 +447,9 @@ function ProductTitles({ products }: { products: { title: string }[] }) {
         <p className="type-body-strong">No products yet</p>
         <p className="type-body">
           Products come from Klaviyo by themselves once it is connected. See{' '}
-          <a href="/brand#products" className="font-semibold underline">
+          <Link href="/brand/products" className="font-semibold underline">
             Products
-          </a>
+          </Link>
           .
         </p>
       </div>
@@ -483,6 +484,7 @@ export function ProfileSections({
   assistant,
   canRedo = false,
   startEditing = null,
+  only,
   children
 }: {
   views: SectionView[]
@@ -493,6 +495,8 @@ export function ProfileSections({
   canRedo?: boolean
   /** The card already open to edit. */
   startEditing?: SectionKey | null
+  /** `identity`: that card and `children` alone; `voice`: all the others. */
+  only?: 'identity' | 'voice'
   children?: ReactNode
 }) {
   const byKey = new Map(views.map((v) => [v.section, v]))
@@ -511,8 +515,19 @@ export function ProfileSections({
       />
     ) : null
   }
-  const read = sections.filter((s) => hasFacts(s.key))
+  const read = sections.filter(
+    (s) =>
+      hasFacts(s.key) &&
+      (!only || (only === 'identity') === (s.key === 'identity'))
+  )
   const notes = sections.filter((s) => !hasFacts(s.key))
+  if (only === 'identity')
+    return (
+      <>
+        {read.map(card)}
+        {children}
+      </>
+    )
   return (
     <>
       {read.map(card)}
