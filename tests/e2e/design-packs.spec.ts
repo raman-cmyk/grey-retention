@@ -5,15 +5,27 @@ import { login } from './accounts'
 import { newOwner } from './new-owner'
 import { emailPicture, labelUpload, localUploads } from './pack-email'
 
-test('PACK-001 the admin makes a pack of emails and an owner chooses it', async ({
-  page,
-  browser
-}) => {
-  const service = createClient(
+const service = () =>
+  createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.SUPABASE_SERVICE_ROLE_KEY!,
     { auth: { persistSession: false } }
   )
+
+// Other journeys expect no shown pack, also when this one stops halfway.
+test.afterEach(async () => {
+  const db = service()
+  const shown = await db.from('design_packs').select('id').eq('published', true)
+  for (const { id } of shown.data ?? [])
+    await db.rpc('publish_design_pack', { pack: id, on_show: false })
+})
+
+test('PACK-001 the admin makes a pack of emails and an owner chooses it', async ({
+  page,
+  browser
+}) => {
+  // Two people in two browsers, slow on the CI's dev server.
+  test.setTimeout(90_000)
   const run = randomUUID().slice(0, 8)
   const name = `Soft ${run}`
   const files = [
@@ -36,11 +48,11 @@ test('PACK-001 the admin makes a pack of emails and an owner chooses it', async 
   await expect(page.getByText('GROS is reading this email')).toHaveCount(2)
   // Nothing an owner could see yet, so it cannot be shown.
   await page.getByRole('button', { name: 'Show to stores' }).click()
-  await expect(page.getByText('Shown to stores')).toHaveCount(0)
+  await expect(page.getByText(/^Add an email first, and wait/)).toBeVisible()
 
   const types = ['welcome', 'abandoned_cart']
   for (const [i, file] of files.entries())
-    await labelUpload(service, file, {
+    await labelUpload(service(), file, {
       industry: 'beauty',
       emailType: types[i]
     })
@@ -109,14 +121,5 @@ test('PACK-001 the admin makes a pack of emails and an owner chooses it', async 
     ).toBeVisible()
   } finally {
     await context.close()
-    // Other journeys expect no shown pack.
-    await service
-      .from('design_packs')
-      .select('id')
-      .eq('name', name)
-      .single()
-      .then(({ data }) =>
-        service.rpc('publish_design_pack', { pack: data!.id, on_show: false })
-      )
   }
 })
