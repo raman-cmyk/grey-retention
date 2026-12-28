@@ -9,6 +9,8 @@ import {
 import { askKlaviyoAnalytics } from '@/lib/providers/klaviyo/analytics'
 import { anglesForChat } from '@/features/angles/use'
 import { SupabaseOfferSource } from '@/features/offers/source'
+import { askStore } from '@/features/shopify/chat'
+import { storeConnected } from '@/features/shopify/connection'
 import { listCatalog } from '@/features/onboarding/catalog/read'
 import { listEmailResults } from '@/features/results/read'
 import { resultLine } from '@/features/results/read-model'
@@ -60,7 +62,8 @@ export const toolLabels: Record<ChatTool['name'], string> = {
   capabilities: 'Available Klaviyo tools',
   klaviyo_read: 'Klaviyo account inspection',
   work_item: 'Saved work',
-  file_query: 'Uploaded CSV calculation'
+  file_query: 'Uploaded CSV calculation',
+  shopify: 'Shopify store'
 }
 
 function providerFailure(error: unknown) {
@@ -257,29 +260,31 @@ export function databaseGrosTools(
         return r.data
       }
       case 'workspace': {
-        const [profile, campaigns, offers, connection] = await Promise.all([
-          db
-            .from('brand_profiles')
-            .select(
-              'brand_name,domain,positioning,voice,prohibitions,synthetic,updated_at'
-            )
-            .eq('tenant_id', tenant)
-            .maybeSingle(),
-          db
-            .from('campaigns')
-            .select('id,title,goal,delivery_state,copy_state,calendar_state')
-            .eq('tenant_id', tenant)
-            .is('superseded_by_plan', null)
-            .order('created_at', { ascending: false })
-            .limit(12),
-          new SupabaseOfferSource(db).offers(tenant),
-          db
-            .from('workspace_connections')
-            .select('mode,status,account_currency,account_timezone')
-            .eq('tenant_id', tenant)
-            .eq('provider', 'klaviyo')
-            .maybeSingle()
-        ])
+        const [profile, campaigns, offers, connection, shopify] =
+          await Promise.all([
+            db
+              .from('brand_profiles')
+              .select(
+                'brand_name,domain,positioning,voice,prohibitions,synthetic,updated_at'
+              )
+              .eq('tenant_id', tenant)
+              .maybeSingle(),
+            db
+              .from('campaigns')
+              .select('id,title,goal,delivery_state,copy_state,calendar_state')
+              .eq('tenant_id', tenant)
+              .is('superseded_by_plan', null)
+              .order('created_at', { ascending: false })
+              .limit(12),
+            new SupabaseOfferSource(db).offers(tenant),
+            db
+              .from('workspace_connections')
+              .select('mode,status,account_currency,account_timezone')
+              .eq('tenant_id', tenant)
+              .eq('provider', 'klaviyo')
+              .maybeSingle(),
+            storeConnected(db, tenant)
+          ])
         if (profile.error || campaigns.error || connection.error)
           throw new Error('workspace_unavailable')
         // Keep the read inside the 10,000-character tool limit: brand text
@@ -299,7 +304,8 @@ export function databaseGrosTools(
             goal: clipText(c.goal, 120)
           })),
           offers: offers && { ...offers, codes: offers.codes.slice(0, 10) },
-          connection: connection.data
+          connection: connection.data,
+          ...(shopify ? { shopify: 'connected' } : {})
         }
         // ANGLE-002: only what still fits the tool limit is added.
         const withAngles = { ...read, approved_angles: approvedAngles }
@@ -327,6 +333,8 @@ export function databaseGrosTools(
           ),
           note: 'Saved real catalog, limited to 40 products. Stock and prices must be revalidated before sending.'
         }
+      case 'shopify':
+        return askStore(db, tenant, { what: tool.id, words: tool.question })
       case 'results':
         return {
           items: (await listEmailResults(db, tenant, 30)).map(resultLine),

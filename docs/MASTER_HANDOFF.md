@@ -12,7 +12,7 @@ A small store owner who uses Klaviyo connects his store. He sets his biggest dis
 
 The edge is **design quality**: a polished email, 600 px wide and about 2,000 px tall, that looks made by a good agency designer. Text emails are a second format of their own.
 
-Hard rules: no human in the loop inside a run (D16). No weekly approval (D17). Drafts only until the owner schedules. The AI never invents a discount or a code. Klaviyo only. No Shopify. No human designer.
+Hard rules: no human in the loop inside a run (D16). No weekly approval (D17). Drafts only until the owner schedules. The AI never invents a discount or a code. Klaviyo is the only sender. Shopify is optional and read only (D2). No human designer.
 
 ## 2. What went wrong before, and what changes
 

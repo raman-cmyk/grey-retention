@@ -13,7 +13,8 @@ const m = vi.hoisted(() => ({
 vi.mock('@/features/onboarding/store-source', () => ({
   ownStoreSource: () => ({ read: m.store })
 }))
-vi.mock('@/features/offers/source', () => ({
+vi.mock('@/features/offers/source', async (actual) => ({
+  ...(await actual<typeof import('@/features/offers/source')>()),
   SupabaseOfferSource: class {
     managed = m.offers
   }
@@ -53,7 +54,9 @@ beforeEach(() => {
         ended: false,
         expiresAt: '2027-03-01T00:00:00Z'
       },
-      { code: 'TOOMUCH', percent: 30, ended: false }
+      { code: 'TOOMUCH', percent: 30, ended: false },
+      // Shopify has no such code.
+      { code: 'GONE', percent: 10, ended: false, problem: 'missing' }
     ]
   })
   m.audiences.mockResolvedValue([{ id: 'Engaged90', label: 'Engaged 90 days' }])
@@ -89,7 +92,7 @@ describe('setup preparation uses current tenant sources', () => {
     })
     expect(m.store).toHaveBeenCalledWith('tenant')
   })
-  it.each(['FAKE', 'TOOMUCH'])(
+  it.each(['FAKE', 'TOOMUCH', 'GONE'])(
     'refuses the unapproved offer %s',
     async (offerCode) => {
       await expect(

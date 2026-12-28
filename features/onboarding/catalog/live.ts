@@ -5,6 +5,12 @@ import { logger } from '@/lib/logger'
 import { klaviyoMode, revisionOk } from '@/features/connections/live-klaviyo'
 import { ProviderFault } from '@/features/integrations/failures'
 import {
+  openStore,
+  storeFailed,
+  type OpenStore
+} from '@/features/shopify/connection'
+import { ShopifyError } from '@/lib/providers/shopify/errors'
+import {
   KlaviyoError,
   klaviyoClient,
   type KlaviyoClient,
@@ -12,7 +18,12 @@ import {
 } from '@/lib/providers/klaviyo/client'
 import { recordedCatalogTransport } from '@/lib/providers/klaviyo/recorded-catalog'
 import { cappedEnv, jobFailure, siteAsk, siteCallTimeoutMs } from '../site/live'
-import { klaviyoCallMs, readBrandCatalog, type CatalogRun } from './worker'
+import {
+  catalogRunMs,
+  klaviyoCallMs,
+  readBrandCatalog,
+  type CatalogRun
+} from './worker'
 
 type Db = SupabaseClient<Database>
 type Job = Database['public']['Tables']['job_runs']['Row']
@@ -155,7 +166,9 @@ export async function pauseOnKlaviyo(
  * capped at `klaviyoCallMs`, the analyst's call at `siteCallTimeoutMs`.
  * Klaviyo's rate limit puts the job back for when Klaviyo says (no try
  * used); a refused key or a missing scope stops it and tells the owner.
- * An outage is tried again; anything else stops the job.
+ * An outage is tried again; anything else stops the job. With the brand's
+ * Shopify store connected, the products come from it (SHOPIFY-ACCESS); a
+ * store out of reach never replaces what was read from it before.
  */
 export async function runCatalogReadingJob(
   db: Db,
@@ -169,15 +182,62 @@ export async function runCatalogReadingJob(
     throw new ProviderFault('validation')
   }
   try {
+    const store = await catalogStore(db, job, capped, source.live)
     const run = await readBrandCatalog(db, job, {
       client: source.client,
       live: source.live,
+      store,
       ask: siteAsk(db, job.tenant_id, capped)(source.live),
       callMs: siteCallTimeoutMs
     })
     return { outcome: 'read', ...run }
   } catch (error) {
+    if (error instanceof ShopifyError) throw new ProviderFault('transient')
+    // The store was disconnected or changed while it was read: nothing was
+    // saved, and the next try reads what is connected then.
+    if ((error as { code?: unknown } | null)?.code === 'PT409')
+      throw new ProviderFault('transient')
     if (!(error instanceof KlaviyoError)) throw jobFailure(error)
     return pauseOnKlaviyo(db, job, error, 'Catalog read')
+  }
+}
+
+/** The brand's connected store for this read, or null without one. */
+async function catalogStore(
+  db: Db,
+  job: Job,
+  env: NodeJS.ProcessEnv,
+  live: boolean
+) {
+  const saved = await db
+    .from('catalog_status')
+    .select('source')
+    .eq('tenant_id', job.tenant_id)
+    .maybeSingle()
+  if (saved.error) throw saved.error
+  const keepStore = saved.data?.source === 'shopify'
+  let open: OpenStore | null = null
+  try {
+    open = await openStore(db, job.tenant_id, {
+      env,
+      timeoutMs: klaviyoCallMs,
+      // Half the run at most: the orders are read after the store.
+      waitUntil: Date.now() + catalogRunMs / 2
+    })
+  } catch (error) {
+    logger.warn('Catalog read: Shopify could not be opened', {
+      code: error instanceof ShopifyError ? error.kind : 'unknown'
+    })
+    if (keepStore) throw new ProviderFault('transient')
+  }
+  if (!open || open.live !== live) return null
+  const { revision, store, currency } = open
+  return {
+    ask: store,
+    currency,
+    revision,
+    keepStore,
+    failed: (error: ShopifyError) =>
+      storeFailed(db, job.tenant_id, revision, error, 'Catalog read')
   }
 }

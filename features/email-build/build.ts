@@ -508,7 +508,9 @@ export async function codeWorksNow(
   /**
    * The percent and end the email shows: a code removed and added again
    * at another percent or end since is refused too (the email would say
-   * what the code no longer gives).
+   * what the code no longer gives). An end only Shopify knows, learnt after
+   * the email was made, does not refuse one that names no end: the code
+   * still works when it sends.
    */
   shown?: { percent: number; expiresAt: string | null } | null
 ): Promise<'ok' | 'unsafe' | 'unreadable'> {
@@ -522,7 +524,8 @@ export async function codeWorksNow(
   if (!shown) return 'ok'
   const now = rules.codes.find((c) => codeKey(c.code) === codeKey(code))!
   return now.percent === shown.percent &&
-    sameEnd(now.expiresAt, shown.expiresAt)
+    (sameEnd(now.expiresAt, shown.expiresAt) ||
+      (now.storeEnd === true && shown.expiresAt === null))
     ? 'ok'
     : 'unsafe'
 }

@@ -9,6 +9,10 @@ vi.mock('@/features/auth/application/request-context', () => auth)
 vi.mock('@/lib/supabase/server', () => supabase)
 vi.mock('@/lib/env/server', () => ({ getServerEnvironment: () => env.values }))
 
+const shopify = vi.hoisted(() => ({ checkCode: vi.fn() }))
+vi.mock('@/features/shopify/check', () => shopify)
+vi.mock('@/lib/supabase/service', () => ({ createServiceClient: () => ({}) }))
+
 import { revalidatePath } from 'next/cache'
 import {
   addDiscountCode,
@@ -39,7 +43,10 @@ beforeEach(() => {
   rpc = vi.fn(async () => ({ data: null, error: null }))
   supabase.createClient.mockResolvedValue({ rpc })
 })
-afterEach(() => vi.clearAllMocks())
+afterEach(() => {
+  vi.unstubAllEnvs()
+  vi.clearAllMocks()
+})
 
 describe('saveMarginFloor (owner pick #39)', () => {
   it('saves the margin and the floor with the revision the page read, and says what it allows', async () => {
@@ -272,6 +279,33 @@ describe('addDiscountCode', () => {
       (await addDiscountCode({}, form({ code: 'OK10', percent: '10' }))).error
     ).toMatch(/owner or an admin/)
     expect(rpc).not.toHaveBeenCalled()
+  })
+
+  it('says at once when the connected store does not let it work', async () => {
+    const add = async () =>
+      (await addDiscountCode({}, form({ code: 'SAVE20', percent: '20' })))
+        .message
+    // Not connected to anything: Shopify is not asked.
+    expect(await add()).toBe('Added SAVE20. Agents can use it in new emails.')
+    expect(shopify.checkCode).not.toHaveBeenCalled()
+    vi.stubEnv('SHOPIFY_MODE', 'live')
+    for (const [said, words] of [
+      [{ state: 'missing', percent: null }, 'no such code'],
+      [{ state: 'ended', percent: 20 }, 'has ended'],
+      [{ state: 'other', percent: null }, 'not a plain percent off'],
+      [{ state: 'active', percent: 15 }, 'gives 15% off, not 20%'],
+      [{ state: 'scheduled', percent: 20 }, 'starts later'],
+      [{ state: 'active', percent: 20 }, 'Agents can use it'],
+      [{ state: 'active', percent: null }, 'Agents can use it'],
+      // Shopify away: the code is added all the same, and it says so.
+      ['failed', 'Shopify did not answer about it just now']
+    ] as const) {
+      shopify.checkCode.mockResolvedValueOnce(said)
+      expect(await add()).toContain(words)
+    }
+    // No store connected: nothing to say about one.
+    shopify.checkCode.mockResolvedValueOnce('none')
+    expect(await add()).toBe('Added SAVE20. Agents can use it in new emails.')
   })
 
   it('explains a duplicate, too many codes and a past end date', async () => {

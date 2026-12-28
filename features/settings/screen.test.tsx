@@ -336,6 +336,44 @@ describe('Settings screen (UI-SETa)', () => {
     ).toEqual(['Remove the December 2026 goal'])
   })
 
+  it('says why the connected store does not let a code be used (SHOPIFY-ACCESS)', () => {
+    const base = view()
+    const code = (n: number, over: object) => ({
+      id: `00000000-0000-4000-8000-0000000000d${n}`,
+      code: `CODE${n}`,
+      percent: 20,
+      expiresAt: null,
+      ended: false,
+      ...over
+    })
+    render(
+      <SettingsScreen
+        view={view({
+          offers: {
+            ...base.offers!,
+            codes: [
+              code(1, { problem: 'missing' }),
+              code(2, { problem: 'percent', storePercent: 15 }),
+              code(3, { startsAt: '2027-01-05T12:00:00Z' }),
+              // Its end is said once, not twice.
+              code(4, {
+                problem: 'ended',
+                ended: true,
+                expiresAt: '2026-11-01T12:00:00Z'
+              })
+            ]
+          }
+        })}
+      />
+    )
+    const rows = within(card('Discount codes')).getAllByRole('listitem')
+    expect(rows[0]).toHaveTextContent('Not found in Shopify, not used')
+    expect(rows[1]).toHaveTextContent('15% off in Shopify, not used')
+    expect(rows[2]).toHaveTextContent('Starts Jan 5, 2027 in Shopify')
+    expect(rows[3]).toHaveTextContent('20% off · Ended Nov 1, 2026')
+    expect(rows[3]).not.toHaveTextContent('Shopify')
+  })
+
   it('lists the codes, each with its own Remove, and adds a code', () => {
     render(<SettingsScreen view={view()} />)
     const codes = card('Discount codes')

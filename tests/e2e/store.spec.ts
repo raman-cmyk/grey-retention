@@ -1,9 +1,9 @@
 import { test, expect } from '@playwright/test'
 import { login } from './accounts'
 
-// v2 is Klaviyo only (BUILD_BRIEF D2): no Store tab and no Shopify anywhere
-// an owner looks. Products, prices and bestsellers come from Klaviyo.
-test('V2-D2 Shopify is hidden: no Store tab, and /store opens the Brand page', async ({
+// Shopify is read only and optional (BUILD_BRIEF D2, SHOPIFY-ACCESS): no Store
+// tab, and an owner who has not connected it reads of it in Settings alone.
+test('V2-D2 Shopify stays out of the way: no Store tab, and /store opens the Brand page', async ({
   page
 }) => {
   await login(page)
@@ -18,7 +18,6 @@ test('V2-D2 Shopify is hidden: no Store tab, and /store opens the Brand page', a
     '/brand/book',
     '/brand/assets',
     '/home',
-    '/settings',
     '/gros',
     '/plan'
   ]) {

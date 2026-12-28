@@ -1,6 +1,6 @@
 # Grey Retention MVP — Build Ledger
 
-- ANGLE-002 · Claude Code · Review. Use the owner's approved angles in planning and design: one per email, about 50/30/20, never twice in a row. Owned paths: features/angles; narrow changes in client-design, strategy, campaign-workspace setups, email-build reference choice and the GROS chat; `20261229130000`.
+- ANGLE-002 · Claude Code · Review. Use the owner's approved angles in planning and design: one per email, about 50/30/20, never twice in a row. Owned paths: features/angles; narrow changes in client-design, strategy, campaign-workspace setups, email-build reference choice and the GROS chat; `20261229140000`.
 - ANGLE-001 · Claude Code · Review. Pull the brand's angles (the reason to buy) from its sent emails and Meta ads, and let the owner approve them. Owned paths: features/angles, `/brand/angles`, internal angles route, email-angles workflow, `20261229100000`.
 
 - ADM-EMAIL-CATALOG-010 · Claude Code · Review. Count library emails by source, niche and type, and filter by source (Milled, Really Good Emails, Email Donut, Figma). Owned paths: admin-email-catalog counts, filters, upload source, `20261226170000`.
@@ -312,6 +312,12 @@ BRAND-OFFERS-001 release verification: CI, Database and Browser passed on `31b6f
 | FLOW-101 | Claude Code | review | Flows page, read only: the customer journey with the store's own Klaviyo flows recognised by what starts them, each flow as sequence and message with every split, and which store signals reach Klaviyo.                                                                                                                                                                             |
 | FLOW-102 | Claude Code | review | Build for Left a cart (plan step 2): a flow kept in GROS with one client-Claude design task per email, the reader's product marked for swapping, Continue for the unfinished email only, and Delete. Nothing is written to Klaviyo.                                                                                                                                                   |
 | FLOW-103 | Claude Code | review | Save in Klaviyo as a draft (plan step 3): one typed client method with a fixed body, a claim so one click makes the flow once, lookup by exact name after a lost answer, the reader's own product from the store's cart event, and plain words for write lock, permission, busy and refused. Behind `JOURNEY_SAVE=on` and the Klaviyo write lock; not yet run against a real account. |
+
+## Shopify access
+
+| Task           | Owner       | Status | Scope                                                                                                                                                           |
+| -------------- | ----------- | ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| SHOPIFY-ACCESS | Claude Code | review | GROS reads a connected Shopify store, never changes it. Two ways to connect: the store's own key, and signing in with Shopify (off until Shopify gives access). |
 
 ## Popup studio
 
@@ -985,6 +991,8 @@ AUD-INSIGHTS-001 — review, Claude Code (owner request, 7 Dec 2026: Audiences o
 
 ## Global decisions
 
+- SHOPIFY-ACCESS (27 December 2026): D2 and VISION rule 1 change from "No Shopify" to "Shopify, read only" (owner: "build 1 and 2"). One connection a workspace (`shopify_connections`, its key in Vault, no table grants). `ShopifyStore.ask` in `lib/providers/shopify/` takes only the fixed reads of `documents.ts`; both transports refuse any other text. `SHOPIFY_MODE=live` is the owner's switch, `sample` works only locally, `SHOPIFY_SIGN_IN=on` adds the sign-in. Products from the store stay `products.source = 'klaviyo'` (the Shopify product id is also Klaviyo's). `catalog_status.source` may be `shopify`, then with `store_domain`; `record_catalog_reading` then needs `summary.storeRevision` and refuses a store that was disconnected or changed meanwhile (`PT409`). `discount_codes` gets `store_*` columns with what Shopify says. `codeStanding` and `usableNow` in `features/offers/source.ts` are the one rule for whether a code may be used; a no from Shopify stops counting two days after its last check. `sync_client_photo_gallery` is replaced, only to lock the tenant first.
+
 - FLOW-101: main navigation gains `flows` (Flows, `/journey`; `/flows/:id` already redirects to Results). `lib/providers/klaviyo/flow-definitions.ts` adds read-only `readFlowDefinition`, `readMetricNames` and `readLastEvent` (`flows:read`, `metrics:read`, `events:read`). No write, schema, AI or prompt change.
 - FLOW-102: `journey_flows` and `journey_flow_messages` hold a flow GROS builds; each email is a parked client design (`reference_campaigns` row with `checkpoint.journeyFlow`, plus a `client_design_jobs` row of type `sequence_step`). Such a row never enters `pushing`, `scheduling`, `scheduled` or `pulling_back`, keeps its `journeyFlow` marker, and is left out of the Campaigns list and of Claude's previous designs. `client_design_jobs.status` gains `cancelled` (a deleted flow). `CampaignDirection.source` gains `journey_flow`; `get_design_playbook` accepts `sequence_step`; `get_job` returns `flow_step`; `push_to_klaviyo` sends a flow email's review to `/journey`. A flow email marks the reader's product with `data-gros-cart` (`image`, `name`, `price`, `link`). `accept_client_design`, `queue_reference_campaign` and `remove_campaign_list_item` refuse a flow email with `PT409`, and `ownReferenceCampaign` does not return one. A flow email may state the store's verified shipping terms although its offer is `none`. `JOURNEY_BUILD=on` shows Build; off by default. Any active member of the store can read a flow's emails through `journey_flows_built`; only the owner builds or deletes.
 - FLOW-103: `KlaviyoClient.createJourneyFlow` (`lib/providers/klaviyo/journey-flow.ts`) is the only way a journey flow is made in Klaviyo; `/api/flows` is not added to the general write list. `journey_flow_saves` holds the save of one built flow (claim token, what was made so far, the Klaviyo flow id); only the server reads it, and `journey_flows_built` now also returns `save` (`state`, `flow`, `note`, `held`). `cancel_journey_flow` refuses with `PT409` while the save holds the flow (saved, being saved now, or Klaviyo was asked for it and has not clearly refused). `readEvents` takes an optional `pageSize`; `features/klaviyo-push/html.ts` gains `withBackgrounds` and `hasUnquotedSrc`. New server switch `JOURNEY_SAVE` (off by default). `features/journey/cart-block.ts` gains `tagCartBlock` (Klaviyo event tags at the marked parts only) and `strangeTags`.
@@ -1600,6 +1608,8 @@ Merged: `090136` (INS-BRK-001, `20260914090136_competitor_breakdowns.sql`, #728)
 
 Merged: `090142` (META-ADS-001, `20260914090142_meta_ad_account.sql`), renamed at merge from `090141` to follow POP-002's `090141` (D24).
 Merged: `090140` (BRAND-FRESH-001, `20260914090140_brand_refresh.sql`, #738), renamed at merge from `090137` to follow #719's `090139` (D24).
+
+Open: `20261229130000_shopify_connection.sql` (SHOPIFY-ACCESS, after main's newest `20261229110000`); rename at merge to the next number after main's newest if main moves past it (D24).
 
 Open: `20261215100000_popup_go_live.sql` (POP-AUTO-101, after main's newest `20261215030000`); rename at merge to the next number after main's newest if main moves past it (D24).
 
@@ -7367,6 +7377,20 @@ Owner request (21 Dec 2026): "make sure these are continuously flowing to GROS" 
 - Known issues: no Claude draft has been pushed to a real Klaviyo account yet. 13 Figma test files fail in this cloud container because optional packages are missing; the same 13 fail on a clean `main` here.
 - Next consumer: none.
 
+### 2026-12-27 — SHOPIFY-ACCESS — GROS reads the store's own Shopify
+
+- Status: review
+- Branch/worktree: `claude/charming-wright-xpldrd`
+- Owner decision: "build 1 and 2", of four ways to connect Shopify. Read only: GROS never changes the store, and Klaviyo stays the only sender.
+- Settings, Connections has a Shopify card. Way 2: the owner makes an app in their own Shopify Dev Dashboard with `read_products` and `read_discounts` and pastes its client ID and secret. Way 1: "Sign in with Shopify" through Shopify's MCP server, built to the MCP standard and switched off.
+- What GROS does with it: the catalog job reads products, prices and stock from the store (sales still come from Klaviyo's orders); an hourly job checks stock, prices and each saved code; a code Shopify does not know, that ended, or that gives another percent is not used in emails, popups or plans, and the page says why; the GROS chat can look up a product or a code in the store.
+- Safe when Shopify is away: a catalog that came from the store is kept and the read is tried again. A refused key stops the reads, tells the owner once and goes back to Klaviyo.
+- Changed contracts: see Global decisions. `Offers.codes[].storeEnd`, `ManagedCode.problem`, `startsAt` and `storePercent` are new and optional. The chat's `workspace` tool says `shopify: "connected"` when there is a store. A paused popup is not turned on again when its offer can no longer be used.
+- Migrations: `20261229130000_shopify_connection.sql` (+ `supabase/tests/shopify_connection.test.sql`, 124 assertions).
+- Verification run: format, lint, typecheck and build; a clean local database reset, then the whole pgTAP suite (6,485 assertions); the whole unit suite; every browser journey on desktop and phone (202 passed, 44 skipped by their own rules; run before the last merge of `main`, then the settings, setup, store, brand, popup and chat journeys again after it), with `tests/e2e/shopify.spec.ts` connecting, checking and disconnecting the sample store. Not passing, and failing the same way on an unchanged copy of `main` in the same container: 13 Figma test files (their packages are not installed there) and one inbox picture journey (INB-002b, a redirect asked for twice).
+- Known issues: **no real Shopify store was read.** Everything ran on a made-up sample store; the questions were checked against Shopify's published schema only. The sign-in was never tried with Shopify, which has not published its details. Shopify's page (read 27 December 2026) says a direct connection to `mcp.shopify.com` covers only new stores today; managing an existing store needs the partner access that is asked for in the form. A code limited to some products, some customers or a minimum order counts as usable (only the chat shows Shopify's words for it). Offers that are not a percent are not checked in Shopify. A sign-in refused before its time is not renewed; the owner signs in again. After disconnecting, a made email that names an end date only Shopify gave must be made again. `database.types.ts` is not regenerated: `features/shopify/rpc.ts` holds the new types.
+- Next consumer: the owner names one real store for the first test, sets `SHOPIFY_MODE=live`, and asks Shopify for early access to the sign-in, for existing stores and read only.
+
 ### 2026-12-28 — ANGLE-001 — Pull angles from past emails and ads
 
 - Status: review
@@ -7381,6 +7405,22 @@ Owner request (21 Dec 2026): "make sure these are continuously flowing to GROS" 
 - Verification run: see the pull request.
 - Known issues: an email is read once; when its template changed after the send, the current template is what is read. The first pull reads 60 days of emails but results for 30, so an older email has an angle and no sales yet; the proof line says how many have results.
 - Next consumer: ANGLE-002.
+
+### 2026-12-28 — ANGLE-002 — Use approved angles in planning and design
+
+- Status: review
+- Branch/worktree: `claude/angle-002-use`
+- The rules are code (`features/angles/pick.ts`): the order is who, product, angle, offer, design. One angle per email; about 50% main, 30% supporting and 20% test over the last ten; never the angle of the email before or after (emails within 12 hours are one moment; a moved email counts on its new day, a deleted one no longer, one without a date after the last decided); a niche angle only for a segment whose name says those people and no others; an angle about another product is left out. When no angle fits, the email is made as before.
+- Order of say: the owner's own words, then an approved angle, then the reference email's idea. When his words hold an approved angle it is counted as that one. Text GROS filled in for him (`prefill` on a setup) and the bare launch facts of a sequence (price, date, audience) are not his idea.
+- Claude designs: the angle is picked once, when Claude first claims the job, and saved with its proof in `campaign_direction.approved_angle` (`get_job`, `get_campaign_context`). The proof is for judgment only and never printed.
+- 15-day plan: code puts the angles on the checked plan. A founder angle becomes a plain letter, within the one-in-three limit for text emails; the reference choice prefers sections that suit the angle. Campaign setups: each email without the owner's own idea gets one; the angles are read once and wait at most six seconds. GROS chat: the workspace read lists the approved angles and the order to use them in.
+- A campaign created before the approval keeps what it had. An email of a flow (FLOW-102) keeps its fixed direction and never takes or counts an angle. Nothing scheduled, planned or in Klaviyo is changed.
+- Without an approved angle, or when angles cannot be read, every path works as before; `/plan` shows the owner "Approve your angles". It never holds a campaign.
+- Changed contracts: new table `brand_angle_uses`; new RPC `use_brand_angle` (service role); optional `approvedAngle` on planned slots; optional `approved_angle` on the campaign direction; optional `prefill` on a campaign setup; design playbook `2026-12-28.20`; `gros-assistant` `2026-12-28.2`.
+- Migrations: `20261229140000_brand_angle_uses.sql` (additive).
+- Verification run: see the pull request.
+- Known issues: a segment is matched by its name only, so a niche angle needs the same words in both. In a chat plan the order is advice to the model; the design step counts what was used.
+- Next consumer: none.
 
 ### 2026-12-28 — FLOW-102 — Build for Left a cart (design job)
 
@@ -7413,19 +7453,3 @@ Owner request (21 Dec 2026): "make sure these are continuously flowing to GROS" 
 - Verification run: format, lint, typecheck and build; unit tests (the Figma worker files fail in this cloud container because optional packages are missing, as on `main`); `supabase:reset` then `test:db` with `journey_flow_saves.test.sql`; browser journeys `journey` and `smoke` (no browser journey clicks Save: locally Klaviyo is not live, so the click can only answer in words; the button's states are covered by component tests). Tests use a made-up Klaviyo account behind the real client, so the write lock, the allowed addresses and the answer shapes are the real code. Reviewed by `code-reviewer`, `rls-migration-reviewer` and `klaviyo-integration`; their blocking findings (a second flow after an unreadable list, pictures left on GROS, a made flow recorded as refused, a stale template) are fixed and tested.
 - Known issues: **nothing here has run against a real Klaviyo account.** The create-flow body follows Klaviyo's published shape for revision 2026-10-15 but is unproved (plan, "Must be proved first", points 1 and 2), and so are the event tags inside a flow email and the product field names of a real store (point 4). The first save in a test account, after the owner releases the write lock there, is that proof. A flow whose save failed, or paused before Klaviyo was asked for the flow, can be deleted in GROS; pictures or templates already made for it stay in Klaviyo (hidden pictures, unused templates). A lost answer to a picture import can leave one extra hidden picture. Product fields nested inside a list (`Items[0]…`) are not used: such a store gets the version without product details. The price is written with two decimals and a point, whatever the design showed. `lib/supabase/database.types.ts` is not regenerated (as for the popup and FLOW-102 functions); the three RPCs are called through a typed wrapper in `features/journey/save.ts`. A saved flow cannot be deleted from GROS; turning on and off, and what happens when the owner deletes the draft in Klaviyo, belong to step 4. Smart Sending is always on until brand settings have the switch (step 4).
 - Next consumer: FLOW-104 (turn on, turn off, the Smart Sending setting), after the real-account proof.
-
-### 2026-12-28 — ANGLE-002 — Use approved angles in planning and design
-
-- Status: review
-- Branch/worktree: `claude/angle-002-use`
-- The rules are code (`features/angles/pick.ts`): the order is who, product, angle, offer, design. One angle per email; about 50% main, 30% supporting and 20% test over the last ten; never the angle of the email before or after (emails within 12 hours are one moment; a moved email counts on its new day, a deleted one no longer, one without a date after the last decided); a niche angle only for a segment whose name says those people and no others; an angle about another product is left out. When no angle fits, the email is made as before.
-- Order of say: the owner's own words, then an approved angle, then the reference email's idea. When his words hold an approved angle it is counted as that one. Text GROS filled in for him (`prefill` on a setup) and the bare launch facts of a sequence (price, date, audience) are not his idea.
-- Claude designs: the angle is picked once, when Claude first claims the job, and saved with its proof in `campaign_direction.approved_angle` (`get_job`, `get_campaign_context`). The proof is for judgment only and never printed.
-- 15-day plan: code puts the angles on the checked plan. A founder angle becomes a plain letter, within the one-in-three limit for text emails; the reference choice prefers sections that suit the angle. Campaign setups: each email without the owner's own idea gets one; the angles are read once and wait at most six seconds. GROS chat: the workspace read lists the approved angles and the order to use them in.
-- A campaign created before the approval keeps what it had. An email of a flow (FLOW-102) keeps its fixed direction and never takes or counts an angle. Nothing scheduled, planned or in Klaviyo is changed.
-- Without an approved angle, or when angles cannot be read, every path works as before; `/plan` shows the owner "Approve your angles". It never holds a campaign.
-- Changed contracts: new table `brand_angle_uses`; new RPC `use_brand_angle` (service role); optional `approvedAngle` on planned slots; optional `approved_angle` on the campaign direction; optional `prefill` on a campaign setup; design playbook `2026-12-28.20`; `gros-assistant` `2026-12-28.1`.
-- Migrations: `20261229130000_brand_angle_uses.sql` (additive).
-- Verification run: see the pull request.
-- Known issues: a segment is matched by its name only, so a niche angle needs the same words in both. In a chat plan the order is advice to the model; the design step counts what was used.
-- Next consumer: none.

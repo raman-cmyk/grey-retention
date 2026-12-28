@@ -25,7 +25,8 @@ export const toolNames = [
   'capabilities',
   'klaviyo_read',
   'work_item',
-  'file_query'
+  'file_query',
+  'shopify'
 ] as const
 export const toolSchema = z.object({
   name: z.enum(toolNames),
