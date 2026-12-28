@@ -1,4 +1,5 @@
 import 'server-only'
+import { greetedAsLive } from './visitors'
 import { logger } from '@/lib/logger'
 import { publishPayload } from './build'
 import { parseContent, sendsCodeByEmail, type PopupContent } from './content'
@@ -370,12 +371,15 @@ async function photoCheck(
   if (next.imageFocus) changed.imageFocus = next.imageFocus
   if (next.imageUnchecked) changed.imageUnchecked = next.imageUnchecked
   const shown = (popup.published_payload as Payload | null)?.success?.showCode
-  const payload = publishPayload(
-    version.compiled,
-    typeof shown === 'boolean'
-      ? { ...next, success: { showCode: shown } }
-      : next,
-    await brandName(db, popup.tenant_id)
+  const payload = greetedAsLive(
+    publishPayload(
+      version.compiled,
+      typeof shown === 'boolean'
+        ? { ...next, success: { showCode: shown } }
+        : next,
+      await brandName(db, popup.tenant_id)
+    ),
+    popup.published_payload
   )
   const swapped = await untyped(db).rpc('swap_popup_photo', {
     t: popup.tenant_id,
@@ -516,12 +520,15 @@ async function checkOne(
       // Put back with the delivery visitors have now.
       const shown = live.success?.showCode
       const back = parseContent(old.content).content
-      const payload = publishPayload(
-        version.compiled,
-        typeof shown === 'boolean'
-          ? { ...back, success: { showCode: shown } }
-          : back,
-        await brandName(db, popup.tenant_id)
+      const payload = greetedAsLive(
+        publishPayload(
+          version.compiled,
+          typeof shown === 'boolean'
+            ? { ...back, success: { showCode: shown } }
+            : back,
+          await brandName(db, popup.tenant_id)
+        ),
+        popup.published_payload
       )
       const reverted = await untyped(db).rpc('revert_popup_revision', {
         t: popup.tenant_id,
@@ -535,10 +542,13 @@ async function checkOne(
   }
   // Only the version visitors have now is published again (no edits since).
   if (plan.codeOnScreen && popup.revision === publishedRevision) {
-    const payload = publishPayload(
-      version.compiled,
-      { ...content, success: { showCode: true } },
-      await brandName(db, popup.tenant_id)
+    const payload = greetedAsLive(
+      publishPayload(
+        version.compiled,
+        { ...content, success: { showCode: true } },
+        await brandName(db, popup.tenant_id)
+      ),
+      popup.published_payload
     )
     const shown = await untyped(db).rpc('show_popup_code_on_screen', {
       t: popup.tenant_id,

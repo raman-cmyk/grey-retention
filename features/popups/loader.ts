@@ -27,6 +27,10 @@
  * closing the page with an empty cart. The embed looks at Shopify's own
  * page data and cart, asks GROS for that group's popup, and keeps it: once
  * a shopper saw an offer, closing the popup never earns another one.
+ * POP-VISIT-301: a visitor who came back after an earlier visit, a customer
+ * and someone leaving can be greeted in their own words (`words`), with the
+ * same offer. That never changes when the popup opens. "Came back" is one
+ * date GROS keeps in the store's own browser storage.
  */
 export const popupLoader = `(function () {
   'use strict';
@@ -120,6 +124,18 @@ export const popupLoader = `(function () {
     post('/events', { kind: 'exposure', visitor: who, test: test, arm: arm }).catch(function () {});
     if (state.test) { state.test.exposed = true; write(localStorage, state); }
   }
+  // Came back: an earlier visit, not another page of this one.
+  var cameBack = false;
+  function visits() {
+    var k = 'gros-visit';
+    try {
+      var last = Number(localStorage.getItem(k)) || 0, now = Date.now(), here = sessionStorage.getItem(k);
+      // Kept fresh, so a new tab in the same visit is not coming back.
+      localStorage.setItem(k, String(now));
+      cameBack = here ? here === 'back' : last > 0 && now - last > 1800000;
+      sessionStorage.setItem(k, cameBack ? 'back' : 'new');
+    } catch (e) {}
+  }
   // POP-OFFER-202: which offer this shopper gets. '' is a new visitor.
   var group = '', base0 = null;
   function customer() {
@@ -142,15 +158,20 @@ export const popupLoader = `(function () {
         return { total: c.total_price / 100 / rate, items: c.item_count };
       }));
   }
+  // A group with an offer of its own; one that only differs in words has none.
+  function offers(name) { var g = cfg.groups[name]; return !!g && !g.words; }
   function fits(leaving) {
     var g = cfg.groups, seen = read(localStorage), kept = seen.group;
+    // Words fit the moment, and never stand before an offer.
+    var known = customer();
+    var words = known ? (g.bought && g.bought.words ? 'bought' : '') : leaving && g.leaving && g.leaving.words ? 'leaving' : g.returning && cameBack ? 'returning' : '';
     // Kept until the popup may show again; then a shopper can fit another group.
-    if (typeof kept === 'string' && Date.now() - (seen.groupAt || 0) < Math.max(1, cfg.display.dismissDays || 1) * day) return Promise.resolve(g[kept] ? kept : '');
-    if (g.bought && customer()) return Promise.resolve('bought');
-    if (!g.big_cart && !(leaving && g.leaving)) return Promise.resolve('');
+    if (typeof kept === 'string' && Date.now() - (seen.groupAt || 0) < Math.max(1, cfg.display.dismissDays || 1) * day) return Promise.resolve(offers(kept) ? kept : words);
+    if (offers('bought') && known) return Promise.resolve('bought');
+    if (!g.big_cart && !(leaving && offers('leaving'))) return Promise.resolve(words);
     return cartNow().then(function (cart) {
       if (g.big_cart && cart && cart.items > 0 && cart.total >= Number(g.big_cart.over)) return 'big_cart';
-      return leaving && g.leaving && !(cart && cart.items > 0) ? 'leaving' : '';
+      return leaving && offers('leaving') && !(cart && cart.items > 0) ? 'leaving' : words;
     });
   }
   function wear(name, c) {
@@ -175,7 +196,7 @@ export const popupLoader = `(function () {
   }
   function toFrame(m) { m.gros = 'popup'; m.v = 1; if (frame && frame.contentWindow) frame.contentWindow.postMessage(m, '*'); }
   function open() {
-    if (cfg.groups && !frame) { var s = read(localStorage); if (s.group !== group || !s.groupAt || Date.now() - s.groupAt >= Math.max(1, cfg.display.dismissDays || 1) * day) { s.group = group; s.groupAt = Date.now(); write(localStorage, s); } }
+    if (cfg.groups && !frame) { var s = read(localStorage), offered = offers(group) ? group : ''; if (s.group !== offered || !s.groupAt || Date.now() - s.groupAt >= Math.max(1, cfg.display.dismissDays || 1) * day) { s.group = offered; s.groupAt = Date.now(); write(localStorage, s); } }
     if (teaser) teaser.style.display = 'none';
     lastFocus = document.activeElement;
     overflow = document.documentElement.style.overflow;
@@ -262,6 +283,7 @@ export const popupLoader = `(function () {
       if (store) { if (typeof c.popup !== 'string' || !/^gp_[a-f0-9]{32}$/.test(c.popup)) return; use(c.popup); }
       joinTest(c);
       cfg = c;
+      visits();
       var rules = c.display;
       if (!pageAllowed(rules) || !deviceAllowed(rules) || knownSubscriber()) return;
       var state = read(localStorage);
@@ -292,7 +314,7 @@ export const popupLoader = `(function () {
       function leaving(e) { if (!e.relatedTarget && e.clientY <= 0) show(true); }
       // The offer for shoppers about to leave needs the moment they leave,
       // also when the owner set his own delay.
-      if ((automatic || (c.groups && c.groups.leaving)) && !mobile) document.addEventListener('mouseout', leaving);
+      if ((automatic || (c.groups && c.groups.leaving && !c.groups.leaving.words)) && !mobile) document.addEventListener('mouseout', leaving);
       if (delay >= 2) setTimeout(function () { if (!frame && !teaserClosed && !starting) dressed(false, function () { if (!frame && !teaserClosed && !starting) showTeaser('before'); }); }, 2000);
       autoTimer = setTimeout(function () { show(false); }, delay * 1000);
     })
