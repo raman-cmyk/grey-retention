@@ -23,7 +23,10 @@ vi.mock('@/lib/supabase/server', () => ({ createClient: mocks.db }))
 vi.mock('@/lib/supabase/service', () => ({
   createServiceClient: mocks.service
 }))
-vi.mock('next/navigation', () => ({ redirect: mocks.redirect }))
+vi.mock('next/navigation', () => ({
+  redirect: mocks.redirect,
+  useRouter: () => ({ refresh: vi.fn() })
+}))
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }))
 vi.mock('@/features/admin-email-catalog/references', () => ({
   readCatalogLooks: mocks.looks
@@ -293,6 +296,8 @@ describe('a flow being built', () => {
     ))!
     render(
       <BuiltFlowScreen
+        changes={[]}
+        request={'00000000-0000-4000-8000-0000000000aa'}
         flow={flow}
         asked={undefined}
         version={undefined}
@@ -469,6 +474,8 @@ describe('saving a built flow in Klaviyo (FLOW-103)', () => {
     const flow = (await builtFlow(db([flowRow]) as never, tenant, flowId))!
     render(
       <BuiltFlowScreen
+        changes={[]}
+        request={'00000000-0000-4000-8000-0000000000aa'}
         flow={flow}
         asked={undefined}
         version={undefined}
@@ -751,6 +758,8 @@ describe('turning a saved flow on and off (FLOW-104)', () => {
     ))!
     render(
       <BuiltFlowScreen
+        changes={[]}
+        request={'00000000-0000-4000-8000-0000000000aa'}
         flow={flow}
         asked={undefined}
         version={undefined}
