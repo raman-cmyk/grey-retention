@@ -3,6 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@/lib/supabase/database.types'
 import { hostOf } from '@/features/brand-profile/mismatch'
 import { minConfidence } from '@/features/onboarding/brand-facts'
+import { readPages } from '@/lib/db/read-pages'
 import {
   codeStanding,
   standingColumns,
@@ -22,6 +23,7 @@ import {
   type OwnerWords,
   type TopicFindings
 } from './coverage'
+import { isNonProduct } from '@/features/onboarding/catalog/non-product'
 
 /**
  * BDI-001: the reads behind the Brand data checklist (`./coverage`), with
@@ -40,7 +42,8 @@ import {
  * - a code counts while it is active and not expired, as the agents read
  *   them (`offersFrom`).
  *
- * Counts are head counts where the rows themselves are not needed. A
+ * Add-ons such as gift cards are not products (ONB-202). Counts are head
+ * counts where the rows themselves are not needed. A
  * failed read gives no checklist (logged); the rest of Brand still shows.
  */
 
@@ -172,22 +175,25 @@ export async function readCoverageInput(
   const live = status.data?.live === true
 
   // The catalog GROS may feature: the real one, or a sample workspace's sample.
-  const products = (filter?: 'bestseller' | 'photo') => async () => {
-    if (!status.data) return { count: 0, error: null }
-    const query = db
-      .from('products')
-      .select('id', { count: 'exact', head: true })
-      .eq('tenant_id', tenantId)
-      .eq('source', 'klaviyo')
-      .eq('synthetic', !live)
-      .eq('featurable', true)
-      .is('retired_at', null)
-    if (filter === 'bestseller')
-      return await query.not('bestseller_rank', 'is', null)
-    if (filter === 'photo') return await query.not('image_url', 'is', null)
-    return await query
+  // Add-ons (ONB-202) are told by their title, so the rows are read.
+  const products = async () => {
+    if (!status.data) return []
+    const read = await readPages((from, to) =>
+      db
+        .from('products')
+        .select('title,bestseller_rank,image_url')
+        .eq('tenant_id', tenantId)
+        .eq('source', 'klaviyo')
+        .eq('synthetic', !live)
+        .eq('featurable', true)
+        .is('retired_at', null)
+        .order('id')
+        .range(from, to)
+    )
+    fail(read)
+    return (read.data ?? []).filter((p) => !isNonProduct(p))
   }
-  const photos = (kind: 'product' | 'lifestyle') => async () => {
+  const photos = async (kind: 'product' | 'lifestyle') => {
     if (!set.data || !sameSite(set.data.domain))
       return { count: 0, error: null }
     return await db
@@ -197,19 +203,18 @@ export async function readCoverageInput(
       .eq('run_id', set.data.run_id)
       .eq('kind', kind)
   }
-  const counts = await Promise.all(
-    [
-      products(),
-      products('bestseller'),
-      // Sample pictures are never the brand's own.
-      live ? products('photo') : async () => ({ count: 0, error: null }),
-      photos('product'),
-      photos('lifestyle')
-    ].map((read) => read())
-  )
-  counts.forEach(fail)
-  const [catalog, bestsellers, catalogPhotos, siteProduct, siteLifestyle] =
-    counts.map((r) => r.count ?? 0)
+  const [featurable, siteProduct, siteLifestyle] = await Promise.all([
+    products(),
+    photos('product'),
+    photos('lifestyle')
+  ])
+  fail(siteProduct)
+  fail(siteLifestyle)
+  const bestsellers = featurable.filter((p) => p.bestseller_rank !== null)
+  // Sample pictures are never the brand's own.
+  const catalogPhotos = live
+    ? featurable.filter((p) => p.image_url !== null)
+    : []
 
   const approved =
     profile.data?.approved_revision != null &&
@@ -232,10 +237,17 @@ export async function readCoverageInput(
     kitFonts: (kit.data?.fonts ?? []).filter((f) => fontName.test(f)).length,
     designTokens: written?.tokens ?? { site: 0, owner: 0 },
     photos: {
-      site: { product: siteProduct!, lifestyle: siteLifestyle! },
-      catalog: catalogPhotos!
+      site: {
+        product: siteProduct.count ?? 0,
+        lifestyle: siteLifestyle.count ?? 0
+      },
+      catalog: catalogPhotos.length
     },
-    products: { count: catalog!, bestsellers: bestsellers!, live },
+    products: {
+      count: featurable.length,
+      bestsellers: bestsellers.length,
+      live
+    },
     maxDiscount: offers.data?.max_discount_percent ?? null,
     codes: (codes.data ?? []).filter((c) => usableNow(codeStanding(c, now)))
       .length,

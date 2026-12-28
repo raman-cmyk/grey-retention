@@ -150,7 +150,9 @@ export async function prepareV9Campaign(
       'Open Campaigns → Steal a design and save a campaign brief and featured products before running v9.'
     )
   const [store, book, tagged, original] = await Promise.all([
-    ownStoreSource(db).read(row.tenant_id),
+    ownStoreSource(db).read(row.tenant_id, {
+      keep: setup.products.map((p) => p.id)
+    }),
     new SupabaseMemoryStore(db).brandBook(row.tenant_id),
     readPhotoTags(db, row.tenant_id),
     row.checkpoint.v9Image === true

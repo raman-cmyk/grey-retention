@@ -99,7 +99,14 @@ describe('noticesReadModel (PICK-107)', () => {
       'in',
       'notifications',
       'kind',
-      ['plan_ready', 'drafts_ready', 'results_in', 'popup_alert', 'credits']
+      [
+        'plan_ready',
+        'drafts_ready',
+        'results_in',
+        'popup_alert',
+        'need_stopped',
+        'credits'
+      ]
     ])
     expect(filters).toContainEqual(['is', 'notifications', 'read_at', null])
   })

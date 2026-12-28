@@ -89,7 +89,11 @@ export async function POST(request: NextRequest) {
       revalidatePath('/plan')
     return reply(result)
   } catch (e) {
-    if (e instanceof SetupFailure) return reply({ error: e.message }, e.status)
+    if (e instanceof SetupFailure)
+      return reply(
+        { error: e.message, ...(e.need ? { need: e.need } : {}) },
+        e.status
+      )
     if (e instanceof z.ZodError || e instanceof SyntaxError)
       return reply({ error: 'Check the campaign setup fields.' }, 400)
     // Never expose database/provider messages or user data in errors.

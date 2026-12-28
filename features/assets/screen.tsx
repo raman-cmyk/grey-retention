@@ -1,6 +1,6 @@
 import Image from 'next/image'
 import Link from 'next/link'
-import { Cog, FileImage, ListChecks } from 'lucide-react'
+import { Cog, FileImage } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { ActionAnswers, ActionButton } from '@/components/gros/action'
 import { ButtonLink, buttonClasses } from '@/components/gros/button'
@@ -419,7 +419,7 @@ const fixtureTitle = {
 
 /**
  * The sample data tools, for the owner only (the actions refuse anyone
- * else): the setup jobs, readiness, sample sorting and the sample
+ * else): the setup jobs, sample sorting and the sample
  * connections. With live Klaviyo on there is no sample Klaviyo tool, and
  * the action refuses a Klaviyo sample status (KLV-001).
  */
@@ -475,8 +475,6 @@ function SampleTools({ view }: { view: Ready }) {
             </ActionAnswers>
           </Stack>
         </Card>
-      </CardRow>
-      <CardRow>
         <Card label="Sample kit reader">
           <Stack>
             <ActionAnswers>
@@ -512,26 +510,6 @@ function SampleTools({ view }: { view: Ready }) {
                 </div>
               </ActionButton>
             </ActionAnswers>
-          </Stack>
-        </Card>
-        <Card label="Readiness">
-          <Stack>
-            <Title text="Readiness" />
-            <p className="type-caption text-[var(--stone)]">
-              Sample evidence only: sorting and connections are simulated.
-            </p>
-            <RowList label="Readiness">
-              {view.readiness.gates.map((gate) => (
-                <ListRow
-                  key={gate.name}
-                  wrap
-                  thumbnail={<IconThumb icon={<ListChecks size={18} />} />}
-                  title={gate.name}
-                  details={[gate.met ? 'Done' : 'To do', gate.detail]}
-                  end={null}
-                />
-              ))}
-            </RowList>
           </Stack>
         </Card>
       </CardRow>

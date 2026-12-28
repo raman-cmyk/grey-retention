@@ -47,7 +47,12 @@ beforeEach(() => {
     chain.then = (resolve: (v: unknown) => unknown) =>
       resolve(
         table === 'products'
-          ? { data: [{ title: 'Field overshirt', url: 'https://x.example/p' }] }
+          ? {
+              data: [
+                { title: 'Package Protection', url: 'https://x.example/s' },
+                { title: 'Field overshirt', url: 'https://x.example/p' }
+              ]
+            }
           : { data: sectionRows, error: null }
       )
     return chain
@@ -355,6 +360,13 @@ describe('redoAllBrandSections', () => {
       ['sample_copy', 4],
       ['audience', 5]
     ])
+  })
+
+  it('names what the store sells, never an add-on (ONB-202)', async () => {
+    await redoAllBrandSections({}, form(revisions))
+    const sent = JSON.stringify(rpc.mock.calls)
+    expect(sent).toContain('Field overshirt')
+    expect(sent).not.toContain('Package Protection')
   })
 
   it('stops at the first conflict and says how far it got', async () => {

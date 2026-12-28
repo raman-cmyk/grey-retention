@@ -86,7 +86,8 @@ export async function restoreRefusal(
       run_id: input.runId
     })
     store = await (deps.stores ?? storeForPlan(db, plan, input.startOn)).read(
-      tenantId
+      tenantId,
+      { keep: 'all' }
     )
     if (store.sample !== plan.sample)
       return 'Your store data changed since this plan was made, so this version cannot be used. Plan next 15 days again.'

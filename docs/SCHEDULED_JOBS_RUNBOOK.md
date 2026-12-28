@@ -87,6 +87,15 @@ It reports, in plain words: the sweep not running for 6 hours; the inbox stuck r
 
 A code-default AI model whose shutdown day in `lib/providers/model-retirements.ts` has come is replaced automatically by the replacement recorded there. A model set explicitly in the environment is kept, and the watch raises an alarm for it instead.
 
+## What GROS needs (ONB-201)
+
+The **Needs check** workflow (`.github/workflows/needs-check.yml`) calls `/api/internal/needs` every hour at minute 38. The app hands out each active workspace once a day and saves the state of every need: Klaviyo, website, logo, photos, the GROS line on the store and the rest (`features/needs/registry.ts`). It needs nothing new: the same `CRON_SECRET` secret and `SCHEDULED_JOBS_ENABLED=true` variable.
+
+- **When something that was ready stops**, the team gets one notice. If the owner must act, it comes at once. If GROS uses a stand-in, it comes only when a check at least 12 hours later still finds it.
+- **A need that could not be read is never called missing.** It keeps its last state and counts in `unread`.
+- **Photos** that ran out of tries for a reason fixed since then are queued again first (`revived`; `null` means this step failed).
+- **Its log shows counts only**, for example `{"revived":0,"checked":3,"failed":0,"told":1,"unread":0}`. A workspace in `failed` is tried again by a run at least an hour later; the Vercel function logs show its code.
+
 ## Email angles
 
 **Email angles** (`.github/workflows/email-angles.yml`) runs every hour at minute 34. It gives each sent email its angle (the reason to buy), offer and holiday, once. It only reads Klaviyo and needs nothing new: the same `CRON_SECRET` secret and the same `SCHEDULED_JOBS_ENABLED=true` variable switch it on and off.

@@ -175,7 +175,7 @@ function Row({ row, currency }: { row: LiveRow; currency: string | null }) {
       <ButtonLink
         href={flowHref(row.id)}
         label="See flow"
-        spokenLabel={`See flow ${row.name}`}
+        spoken={`See flow ${row.name}`}
         kind="outline"
         size="row"
       />

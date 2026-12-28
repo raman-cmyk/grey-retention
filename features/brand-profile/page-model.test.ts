@@ -224,6 +224,22 @@ describe('brandPage', () => {
     ).toHaveLength(1)
   })
 
+  it('never shows an add-on as a product (ONB-202)', async () => {
+    supabase.createClient.mockResolvedValue(
+      db({
+        products: {
+          data: ['Gift Card', 'Order Protection', 'Soy candle'].map(
+            (title, id) => ({ id: `p${id}`, title })
+          ),
+          error: null
+        }
+      })
+    )
+    const view = await brandPage()
+    if (view.state !== 'ready') throw new Error('not ready')
+    expect(view.products.map((p) => p.title)).toEqual(['Soy candle'])
+  })
+
   it('starts independent reads before the brand identity finishes', async () => {
     let finish!: (result: Result) => void
     const pending = new Promise<Result>((resolve) => {

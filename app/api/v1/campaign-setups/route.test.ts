@@ -64,4 +64,17 @@ describe('campaign setup API boundary', () => {
       'SECRET_PROVIDER_VALUE'
     )
   })
+  it('answers with what is missing beside the reason', async () => {
+    const { SetupFailure } =
+      await import('@/features/campaign-workspace/setup-service')
+    m.request.mockRejectedValue(
+      new SetupFailure('Not connected', 409, 'klaviyo')
+    )
+    const response = await POST(req())
+    expect(response.status).toBe(409)
+    expect(await response.json()).toEqual({
+      error: 'Not connected',
+      need: 'klaviyo'
+    })
+  })
 })

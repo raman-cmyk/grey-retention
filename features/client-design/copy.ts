@@ -4,6 +4,7 @@ import { referenceBrief } from '@/features/campaign-workspace/setup-defaults'
 import { previewRepeat } from '@/features/email-build/preview-pair'
 import type { Store } from '@/features/email-build/ports'
 import type { CampaignCopy, DesignIssue } from './contracts'
+import { isNonProduct } from '@/features/onboarding/catalog/non-product'
 
 export const campaignSubjectKey = (value: string) =>
   value
@@ -22,9 +23,11 @@ const productTopics = [
 ]
 
 export function pickReferenceProduct<T extends { title: string }>(
-  products: readonly T[],
+  catalog: readonly T[],
   subject: string
 ): T[] {
+  // GROS chooses here, so never an add-on (ONB-202).
+  const products = catalog.filter((product) => !isNonProduct(product))
   const topics = productTopics.filter((topic) => topic.test(subject))
   if (topics.length === 1) {
     const match = products.find((product) => topics[0]!.test(product.title))
