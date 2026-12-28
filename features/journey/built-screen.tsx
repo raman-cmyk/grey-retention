@@ -407,6 +407,7 @@ function OpenEmail({
   store: { name: string | null; site: string | null }
 }) {
   const swaps = !!email.html?.includes(cartMarker)
+  const { product } = recipes[flow.kind].reader
   return (
     <>
       <h2 className="type-page-title">{atWords(email.waitHours)}, email</h2>
@@ -471,7 +472,7 @@ function OpenEmail({
               <p className="type-caption text-[var(--stone)]">
                 {plain
                   ? 'What a reader gets when Klaviyo has no details of their product'
-                  : 'The product is a sample. Each reader gets the one they left'}
+                  : `The product is a sample. Each reader gets the one they ${product}`}
               </p>
             ) : null}
           </div>

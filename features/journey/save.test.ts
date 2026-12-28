@@ -326,6 +326,150 @@ describe('the product fields of a store’s own cart event', () => {
       price: 'Price'
     })
   })
+
+  // FLOW-108
+  const line = {
+    title: 'Trail bottle',
+    price: '24.00',
+    product: { images: [{ src: 'https://cdn.store.example/b.jpg' }] }
+  }
+  const checkout = {
+    checkout_url: 'https://store.example/checkouts/abc/recover?key=1',
+    line_items: [line, { title: 'Bench mat', price: '48.00' }]
+  }
+  const checkoutFields = {
+    name: 'extra.line_items.0.title',
+    image: 'extra.line_items.0.product.images.0.src',
+    price: 'extra.line_items.0.price',
+    link: 'extra.checkout_url'
+  }
+
+  it('finds the first product and the way back inside a checkout', () => {
+    expect(
+      cartEventFields([{ props: { extra: checkout } }], 'checkout')
+    ).toEqual(checkoutFields)
+    // Klaviyo's API may name the same part `$extra`; the tag stays `extra`.
+    expect(
+      cartEventFields([{ props: { $extra: checkout } }], 'checkout')
+    ).toEqual(checkoutFields)
+    // Klaviyo's guide for a store that sends its own events.
+    expect(
+      cartEventFields(
+        [
+          {
+            props: {
+              CheckoutURL: 'https://store.example/checkout',
+              Items: [
+                {
+                  ProductName: 'Trail bottle',
+                  ImageURL: 'https://cdn.store.example/b.jpg',
+                  ItemPrice: 24
+                }
+              ]
+            }
+          }
+        ],
+        'checkout'
+      )
+    ).toEqual({
+      name: 'Items.0.ProductName',
+      image: 'Items.0.ImageURL',
+      price: 'Items.0.ItemPrice',
+      link: 'CheckoutURL'
+    })
+    // A cart event is never read as a checkout, nor the other way around.
+    expect(cartEventFields([{ props: { extra: checkout } }], 'cart')).toEqual(
+      {}
+    )
+    expect(cartEventFields([{ props: cartEvent }], 'checkout')).toEqual({})
+  })
+
+  it('never puts two products of a checkout together', () => {
+    // One list has the name, another list only a picture and a price.
+    expect(
+      cartEventFields(
+        [
+          {
+            props: {
+              extra: { line_items: [{ title: 'Trail bottle' }] },
+              Items: [
+                { ImageURL: 'https://cdn.store.example/m.jpg', ItemPrice: 48 }
+              ]
+            }
+          }
+        ],
+        'checkout'
+      )
+    ).toEqual({ name: 'extra.line_items.0.title' })
+    // An event with an empty list, or a list that is not one.
+    for (const line_items of [[], null, 'x'])
+      expect(
+        cartEventFields([{ props: { extra: { line_items } } }], 'checkout')
+      ).toEqual({})
+  })
+
+  it('takes a price that is already written out as it is', () => {
+    const viewed = {
+      Name: 'Bench mat',
+      URL: 'https://store.example/products/bench-mat',
+      Price: '$1,048.00'
+    }
+    const found = { name: 'Name', link: 'URL', priceText: 'Price' }
+    expect(cartEventFields([{ props: viewed }], 'browse')).toEqual(found)
+    expect(
+      cartEventFields([{ props: { ...viewed, Price: '48,00 €' } }], 'browse')
+    ).toEqual(found)
+    for (const Price of ['$0.00', 'free', '<b>$4</b>', '{{ x }}4', ''])
+      expect(
+        cartEventFields([{ props: { ...viewed, Price } }], 'browse')
+      ).toEqual({ name: 'Name', link: 'URL' })
+    const html = tagCartBlock(email, {
+      fields: found,
+      name: 'your item',
+      link: site
+    })!
+    expect(html).toContain(
+      `{% if event|lookup:'Price' %}<p data-gros-cart="price">{{ event|lookup:'Price' }}</p>{% endif %}`
+    )
+    expect(strangeTags(html, found)).toEqual([])
+  })
+
+  it('writes and knows a tag for a place inside the event', () => {
+    const html = tagCartBlock(email, {
+      fields: checkoutFields,
+      name: 'your item',
+      link: site
+    })!
+    expect(html).toContain(
+      `href="{{ event.extra.checkout_url|default:'https://store.example' }}"`
+    )
+    expect(html).toContain(
+      `{% if event.extra.line_items.0.product.images.0.src %}<a data-gros-cart="link"`
+    )
+    expect(html).toContain(
+      `\${{ event.extra.line_items.0.price|floatformat:2 }}`
+    )
+    expect(html).not.toMatch(/Bench mat|bench-mat|48\.00|assets\/a1/)
+    expect(strangeTags(html, checkoutFields)).toEqual([])
+    // The dots are dots, not "any character".
+    expect(
+      strangeTags('{{ eventXextra.checkout_url }}', checkoutFields)
+    ).toHaveLength(1)
+    for (const bad of [
+      'extra.__class__',
+      'extra..x',
+      'extra.x|safe',
+      "extra.x'",
+      'extra.x }}'
+    ])
+      expect(
+        tagCartBlock(email, {
+          fields: { name: bad },
+          name: 'your item',
+          link: site
+        })
+      ).toBeNull()
+  })
 })
 
 describe('the email as it is saved in Klaviyo', () => {
@@ -552,12 +696,79 @@ describe('saving a built flow in Klaviyo as a draft (FLOW-103)', () => {
     const { definition } = flow.data.attributes
     expect(flow.data.attributes.name).toBe(name)
     expect(definition.triggers).toEqual([{ type: 'metric', id: 'MtrCart' }])
-    expect(definition.profile_filter.condition_groups).toHaveLength(2)
+    expect(definition.profile_filter.condition_groups).toMatchObject([
+      {
+        conditions: [
+          {
+            metric_id: 'MtrOrd',
+            timeframe_filter: { operator: 'flow-start' }
+          }
+        ]
+      },
+      // In the checkout flow already: not in this one too (FLOW-108).
+      {
+        conditions: [
+          {
+            metric_id: 'MtrChk',
+            timeframe_filter: { operator: 'in-the-last', quantity: 2 }
+          }
+        ]
+      }
+    ])
     expect(definition.reentry_criteria).toEqual({ duration: 30, unit: 'day' })
     expect(
       definition.actions.filter((x) => x.type === 'send-email')
     ).toHaveLength(2)
     expect(JSON.stringify(flow)).not.toContain('"live"')
+  })
+
+  it('saves Left checkout with the reader’s own checkout link (FLOW-108)', async () => {
+    const extra = {
+      checkout_url: 'https://store.example/checkouts/abc/recover?key=secret',
+      line_items: [
+        {
+          title: 'Trail bottle',
+          price: '24.00',
+          product: { images: [{ src: 'https://cdn.store.example/b.jpg' }] }
+        }
+      ]
+    }
+    const a = account({ events: [{ extra }, { extra }] })
+    const r = row()
+    const flow = built({ kind: 'checkout', name: 'Left checkout' })
+    expect(await save(a, r, { flow })).toEqual({
+      state: 'saved',
+      flowId: 'Flw1',
+      note: ''
+    })
+    const { name: called, definition } = (
+      a.sent.find((s) => s.path === '/api/flows' && s.method === 'POST')!
+        .body as {
+        data: {
+          attributes: {
+            name: string
+            definition: {
+              triggers: unknown
+              profile_filter: {
+                condition_groups: { conditions: { metric_id: string }[] }[]
+              }
+            }
+          }
+        }
+      }
+    ).data.attributes
+    expect(called).toBe('GROS · Left checkout (1a2b3c4d)')
+    expect(definition.triggers).toEqual([{ type: 'metric', id: 'MtrChk' }])
+    // Only an order stops it: starting checkout is what started it.
+    expect(
+      definition.profile_filter.condition_groups.map(
+        (g) => g.conditions[0]!.metric_id
+      )
+    ).toEqual(['MtrOrd'])
+    for (const t of a.made.templates)
+      expect(t.html).toContain('{{ event.extra.checkout_url|default:')
+    // Field names are kept, never a customer's own checkout link.
+    expect(JSON.stringify([r.state, a.made])).not.toContain('secret')
   })
 
   it('two quick clicks leave exactly one draft flow', async () => {

@@ -43,7 +43,7 @@ import {
 import type { Database } from '@/lib/supabase/database.types'
 import { builtFlow, type BuiltFlow } from './built'
 import {
-  cartKey,
+  isEventKey,
   scanCart,
   strangeTags,
   tagCartBlock,
@@ -51,7 +51,7 @@ import {
   type CartTags
 } from './cart-block'
 import { cartEventFields, cartSample } from './cart-fields'
-import { signalOf } from './map'
+import { signalOf, type SignalKey } from './map'
 import { recipes } from './recipes'
 import { fallbackName } from './step'
 
@@ -62,7 +62,7 @@ import { fallbackName } from './step'
  * lost answer first looks in Klaviyo for what GROS already made under its
  * exact names. Nothing is turned on and nothing is sent.
  *
- * Order: claim, read again which flows the cart event already starts, the
+ * Order: claim, read again which flows this event already starts, the
  * pictures, one template per email, the flow, record its id.
  *
  * It runs inside the owner's click (the popup welcome flow's way), not as a
@@ -93,9 +93,12 @@ const made = z.object({
    * is not there: while it is set, the flow may exist in Klaviyo.
    */
   asked: z.record(z.string(), z.string()).default({}),
-  /** The cart event's fields, chosen once so every email uses the same. */
+  /** The starting event's fields, chosen once so every email uses the same. */
   fields: z
-    .partialRecord(z.enum(['image', 'name', 'price', 'link']), z.string())
+    .partialRecord(
+      z.enum(['image', 'name', 'price', 'priceText', 'link']),
+      z.string()
+    )
     .optional(),
   /** The event that starts the flow, chosen once. */
   event: z.object({ metric: z.string() }).optional()
@@ -393,9 +396,12 @@ export async function saveFlowToKlaviyo(input: {
         'GROS could not read all of your store’s events from Klaviyo. Click Save again in a minute.'
       )
     const starts = metrics.records.filter((m) => signalOf(m) === recipe.starts)
-    const stops = metrics.records
-      .filter((m) => recipe.stops.some((s) => signalOf(m) === s))
-      .map((m) => m.id)
+    const idsOf = (signals: SignalKey[]) =>
+      metrics.records
+        .filter((m) => signals.some((s) => signalOf(m) === s))
+        .map((m) => m.id)
+    const stops = idsOf(recipe.stops)
+    const recent = idsOf(recipe.recentStops.signals)
 
     // 2. Again: a flow this event already starts. GROS's own (an answer
     //    lost on the way back) is adopted; anyone else's stops the save.
@@ -455,12 +461,10 @@ export async function saveFlowToKlaviyo(input: {
         if (kindOf(error) === 'missing_scope') return { records: [] }
         throw error
       })
-      await note({ fields: cartEventFields(events.records) })
+      await note({ fields: cartEventFields(events.records, flow.kind) })
     }
     const fields: CartTags = Object.fromEntries(
-      Object.entries(progress.fields ?? {}).filter(([, key]) =>
-        cartKey.test(key)
-      )
+      Object.entries(progress.fields ?? {}).filter(([, key]) => isEventKey(key))
     )
 
     // 4. The pictures, into Klaviyo's library.
@@ -567,6 +571,7 @@ export async function saveFlowToKlaviyo(input: {
           name,
           startMetricId: start.id,
           stopMetricIds: stops,
+          recentStops: { metricIds: recent, days: recipe.recentStops.days },
           reentryDays,
           smartSending: input.smartSending ?? true,
           emails: flow.emails.map((e, i) => ({
@@ -599,7 +604,7 @@ export async function saveFlowToKlaviyo(input: {
       flowId,
       words: product
         ? ''
-        : 'Your store’s cart event does not send every product detail GROS knows, so some parts use the version without them.'
+        : 'The event your store sends does not carry every product detail GROS knows, so some parts use the version without them.'
     }
   }
 
