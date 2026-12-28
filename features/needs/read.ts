@@ -3,7 +3,6 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { angleDb } from '@/features/angles/store'
 import { countedFindings } from '@/features/brand-data/read'
 import { fromBook, fromSources, hasWords } from '@/features/brand-data/coverage'
-import { readDesignFacts } from '@/features/client-design/brand-kit'
 import { designDb } from '@/features/client-design/store'
 import { klaviyoMode } from '@/features/connections/live-klaviyo'
 import { klaviyoMcpState, klaviyoState } from '@/features/settings/read-model'
@@ -599,7 +598,6 @@ export async function readNeedFacts(
     voice,
     customers,
     angles,
-    claims,
     rivals,
     storeLine,
     codes,
@@ -624,12 +622,6 @@ export async function readNeedFacts(
     fact('voice', readVoice),
     fact('customers', readCustomers),
     fact('angles', readAngles),
-    fact('claims', async () => {
-      const facts = await readDesignFacts(db, tenantId)
-      return {
-        proven: facts.filter((f) => f.approved_at && f.source_url).length
-      }
-    }),
     fact('rivals', async () => {
       const rows = await must(
         db
@@ -685,7 +677,6 @@ export async function readNeedFacts(
     voice,
     customers,
     angles,
-    claims,
     rivals,
     storeLine,
     codes,
