@@ -18,6 +18,14 @@ export type BrandMenuView = {
   role: Role
 }
 
+/** The brand could not be read: the menu still leads to every part. */
+const unreadMenu: BrandMenuView = {
+  name: '',
+  logo: null,
+  needs: null,
+  role: 'staff'
+}
+
 /** The parts that wait for this person, so the menu can point at them. */
 export function partsThatWait(needs: readonly Need[] | null, role: Role) {
   const waits = new Set<BrandPart>()
@@ -120,7 +128,7 @@ export function BrandFrame({
   return (
     <AppPage current="brand" title="Brand" assistant={assistant}>
       <div className="flex items-start gap-[var(--space-5)] max-lg:flex-col">
-        {menu ? <BrandMenu current={current} menu={menu} /> : null}
+        <BrandMenu current={current} menu={menu ?? unreadMenu} />
         <div className="flex min-w-0 flex-1 flex-col gap-[var(--space-5)] max-lg:w-full">
           {/* The menu already says where he is: no title, no line under it. */}
           <h2 className="sr-only">{title}</h2>
