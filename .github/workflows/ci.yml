@@ -1,7 +1,8 @@
 name: CI
 
 # The required check for every pull request and every push to main:
-# format, lint, typecheck, unit tests and production build.
+# format, lint, typecheck, unit tests and production build. They run side by
+# side (CI-007); `verify` at the end is green only when every one passed.
 # Database (pgTAP) and browser journeys run in database.yml and browser.yml,
 # only when files they cover change, to keep private-repo minutes affordable.
 on:
@@ -13,6 +14,9 @@ on:
 permissions:
   contents: read
 
+env:
+  NODE_OPTIONS: --max-old-space-size=4096
+
 concurrency:
   group: ci-${{ github.ref }}
   # A newer push to a pull request replaces its older run; runs on main are
@@ -20,13 +24,9 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # Branch protection requires this job by name: keep the id `verify` and
-  # never give it a job-level `if:` or path filter.
-  verify:
+  static:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
-    env:
-      NODE_OPTIONS: --max-old-space-size=4096
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -41,5 +41,60 @@ jobs:
       - run: pnpm format:check
       - run: pnpm lint
       - run: pnpm typecheck
-      - run: pnpm test
+
+  unit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Two parts, not more: the account runs 20 jobs at once, and extra parts
+    # only wait in that line.
+    strategy:
+      # Every part reports, so one push shows all the failures.
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.19.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: npm ci --prefix workers/figma-proof --ignore-scripts
+      - run: pnpm test --shard=${{ matrix.shard }}/2
+
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.19.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: npm ci --prefix workers/figma-proof --ignore-scripts
       - run: pnpm build
+
+  # The one check to look at (and to require): keep the id `verify`. It must
+  # always run: GitHub counts a skipped required check as passed, so without
+  # `always()` a failed job above would let a broken pull request through.
+  verify:
+    if: always()
+    needs: [static, unit, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every check passed
+        env:
+          STATIC: ${{ needs.static.result }}
+          UNIT: ${{ needs.unit.result }}
+          BUILD: ${{ needs.build.result }}
+        run: |
+          echo "static: $STATIC, unit: $UNIT, build: $BUILD"
+          [ "$STATIC" = success ] && [ "$UNIT" = success ] && [ "$BUILD" = success ]

@@ -11,6 +11,7 @@ import {
   LayoutTemplate,
   Mail,
   LogOut,
+  Palette,
   MessageSquareCode,
   PanelTop,
   PlugZap,
@@ -88,6 +89,12 @@ export const adminNavGroups = [
         label: 'Email library',
         href: '/admin/templates?view=email-library',
         icon: Mail
+      },
+      {
+        key: 'design-packs',
+        label: 'Design packs',
+        href: '/admin/design-packs',
+        icon: Palette
       },
       {
         key: 'templates',

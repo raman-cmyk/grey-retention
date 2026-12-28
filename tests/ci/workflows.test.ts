@@ -84,18 +84,47 @@ describe('CI workflows', () => {
       /\non:\n {2}pull_request:\n {2}push:\n {4}branches: \[main\]\n/
     )
     expect(pathFilters(ci)).toEqual([])
-    // Branch protection requires the job by this exact id, unconditionally.
-    expect(ci).toMatch(/\njobs:\n(?: {2}#.*\n)* {2}verify:\n {4}runs-on: /)
-    expect(ci).not.toMatch(/\n {4}if: /)
+    // CI-007: the checks run side by side and `verify` waits for all of them.
+    // It always runs and fails unless each one succeeded: GitHub counts a
+    // skipped required check as passed.
+    const jobs = [
+      ...ci.split('\njobs:\n')[1]!.matchAll(/^ {2}([a-z]+):$/gm)
+    ].map((m) => m[1]!)
+    expect(jobs).toEqual(['static', 'unit', 'build', 'verify'])
+    expect(ci).toMatch(
+      /\n {2}verify:\n {4}if: always\(\)\n {4}needs: \[static, unit, build\]\n/
+    )
+    expect(ci.match(/\n {4}if: /g)).toHaveLength(1)
+    const script = ci.split('        run: |\n')[1]!
+    const gate = (STATIC: string, UNIT: string, BUILD: string) =>
+      spawnSync('bash', ['-e', '-c', script], {
+        env: { NODE_ENV: 'test', PATH: process.env.PATH, STATIC, UNIT, BUILD }
+      }).status
+    expect(gate('success', 'success', 'success')).toBe(0)
+    for (const bad of ['failure', 'cancelled', 'skipped']) {
+      expect(gate(bad, 'success', 'success'), bad).not.toBe(0)
+      expect(gate('success', bad, 'success'), bad).not.toBe(0)
+      expect(gate('success', 'success', bad), bad).not.toBe(0)
+    }
+    // Every part of the unit tests runs: 1 and 2 of 2.
+    expect(ci).toContain('shard: [1, 2]\n')
     for (const step of [
       'pnpm install --frozen-lockfile',
       'pnpm format:check',
       'pnpm lint',
       'pnpm typecheck',
-      'pnpm test',
+      'pnpm test --shard=${{ matrix.shard }}/2',
       'pnpm build'
     ])
       expect(ci).toContain(`- run: ${step}\n`)
+  })
+
+  it('runs the browser journeys on desktop only (CI-007)', () => {
+    const config = readFileSync(join(root, 'playwright.config.ts'), 'utf8')
+    expect([...config.matchAll(/ name: '([^']+)'/g)].map((m) => m[1])).toEqual([
+      'desktop-chromium',
+      'scheduled-sweep'
+    ])
   })
 
   it('gives every job a time limit and every workflow explicit permissions', () => {
@@ -299,8 +328,8 @@ describe('CI workflows', () => {
     const browser = read('browser.yml')
     // A step limit below the job limit turns a slow run into a failure, so
     // the failure-only upload still runs.
-    expect(browser).toMatch(/- run: pnpm test:e2e\n {8}timeout-minutes: 30\n/)
-    expect(browser).toMatch(/\n {4}timeout-minutes: 40\n/)
+    expect(browser).toMatch(/- run: pnpm test:e2e\n {8}timeout-minutes: 40\n/)
+    expect(browser).toMatch(/\n {4}timeout-minutes: 50\n/)
     expect(browser).toContain('if: failure()')
     expect(readFileSync(join(root, 'playwright.config.ts'), 'utf8')).toContain(
       "['html', { open: 'never' }]"
