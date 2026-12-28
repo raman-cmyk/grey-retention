@@ -73,7 +73,7 @@ describe('client control centre', () => {
     expect(screen.getByText('$4.00')).toBeVisible()
     expect(screen.getByText('$1.00')).toBeVisible()
     expect(screen.getByText('Change cycle limits')).toBeVisible()
-    expect(screen.getByLabelText('Cycle AI allowance, USD')).toHaveValue(
+    expect(screen.getByLabelText('Free credits this cycle, USD')).toHaveValue(
       '20.00'
     )
     page.rerender(<StoreLimits controls={data} isSuper={false} />)
@@ -81,7 +81,7 @@ describe('client control centre', () => {
   })
   it('refreshes edited limit fields with the new server snapshot instead of submitting an old value against a new revision', () => {
     const page = render(<StoreLimits controls={data} isSuper={true} />)
-    fireEvent.change(screen.getByLabelText('Cycle AI allowance, USD'), {
+    fireEvent.change(screen.getByLabelText('Free credits this cycle, USD'), {
       target: { value: '15' }
     })
     page.rerender(
@@ -93,7 +93,7 @@ describe('client control centre', () => {
         isSuper={true}
       />
     )
-    expect(screen.getByLabelText('Cycle AI allowance, USD')).toHaveValue(
+    expect(screen.getByLabelText('Free credits this cycle, USD')).toHaveValue(
       '30.00'
     )
   })

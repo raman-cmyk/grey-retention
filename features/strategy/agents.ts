@@ -29,18 +29,23 @@ export const strategySlackMs = 5_000
 export const strategyAgentsOn = (env: NodeJS.ProcessEnv) =>
   env.STRATEGY_AGENTS === 'on'
 
+/** Whether a plan is made by the metered AI agents (else by code). */
+export function strategyAgentsReady(env: NodeJS.ProcessEnv = process.env) {
+  if (!strategyAgentsOn(env)) return false
+  // Sample Klaviyo data never spends paid AI (it reads as the store's own).
+  if (klaviyoMode(env) !== 'live') return false
+  return (['plan', 'review'] as const).every((purpose) => {
+    const setup = aiSetup(purpose, env)
+    return setup.ready && setup.provider !== 'fake'
+  })
+}
+
 /** Uses the same metered provider gateway and memory as the email agents. */
 export function strategyAgentsFor(
   db: SupabaseClient<Database>,
   env: NodeJS.ProcessEnv = process.env
 ): StrategyAgents | null {
-  if (!strategyAgentsOn(env)) return null
-  // Sample Klaviyo data never spends paid AI (it reads as the store's own).
-  if (klaviyoMode(env) !== 'live') return null
-  for (const purpose of ['plan', 'review'] as const) {
-    const setup = aiSetup(purpose, env)
-    if (!setup.ready || setup.provider === 'fake') return null
-  }
+  if (!strategyAgentsReady(env)) return null
   const ledger = new SupabaseBudgetLedger(db)
   return {
     memory: new SupabaseMemoryStore(db),

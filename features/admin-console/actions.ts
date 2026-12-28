@@ -539,7 +539,8 @@ const count = (form: FormData, key: string) =>
 
 /**
  * ADM-PLANS: creates or changes a plan. Running cycles keep the plan as it
- * was; stores get the change at their next cycle. Payments stay fake.
+ * was; stores get the change at their next cycle. Plan payments are not
+ * connected.
  */
 export async function savePlan(
   _: ActionResult,
@@ -556,13 +557,13 @@ export async function savePlan(
         .max(80, 'Keep the name under 80 letters.'),
       price: dollarsToMinor('the price', 100000),
       cycleDays: whole(1, 366, 'A cycle is 1 to 366 days.'),
-      budget: dollarsToMinor('the AI budget', 1000).refine(
+      budget: dollarsToMinor('the free amount', 1000).refine(
         (c) => c >= 1,
-        'The AI budget is at least $0.01.'
+        'The free amount is at least $0.01.'
       ),
-      daily: dollarsToMinor('the daily AI cap', 1000).refine(
+      daily: dollarsToMinor('the daily limit', 1000).refine(
         (c) => c >= 1,
-        'The daily AI cap is at least $0.01.'
+        'The daily limit is at least $0.01.'
       ),
       emails: z.union([
         z.literal(''),
@@ -576,7 +577,7 @@ export async function savePlan(
       active: z.enum(['yes', 'no'])
     })
     .refine((p) => p.daily <= p.budget, {
-      message: 'The daily AI cap cannot be above the AI budget.'
+      message: 'The daily limit cannot be above the free credits.'
     })
     .safeParse({
       plan: text(form, 'plan'),
@@ -642,7 +643,7 @@ const storeBillingForm = (form: FormData, planTrial = false) =>
 
 /**
  * ADM-PLANS: puts a store on a plan. A new cycle starts now with the
- * plan's limits (emails and AI budget), and the billing status is set.
+ * plan's limits (emails and free credits), and the billing status is set.
  */
 export async function setStorePlan(
   _: ActionResult,
@@ -691,6 +692,77 @@ export async function setStoreBilling(
     },
     'Billing status saved.',
     ['/admin/plans', `/admin/clients/${v.data.store}`]
+  )
+}
+
+/** GROS-CREDITS-001: how many dollars of credits $1 of real AI uses. */
+export async function setCreditRate(
+  _: ActionResult,
+  form: FormData
+): Promise<ActionResult> {
+  const v = z
+    .object({
+      rate: dollarsToMinor('the rate', 10).refine(
+        (percent) => percent >= 100,
+        'The rate is at least $1.00: below it, GROS loses money.'
+      ),
+      revision: z.coerce.number().int()
+    })
+    .safeParse({ rate: money(form, 'rate'), revision: text(form, 'revision') })
+  if (!v.success)
+    return { error: v.error.issues[0]?.message ?? 'Check the rate.' }
+  return run(
+    'admin_set_credit_markup',
+    // Dollars in cents are the same number as a percent of real cost.
+    { markup: v.data.rate, shown_revision: v.data.revision },
+    'Rate saved. New AI work uses it from now on.',
+    ['/admin/plans']
+  )
+}
+
+/**
+ * GROS-CREDITS-001: adds credits by hand (a gift, a payment outside
+ * Stripe), or removes some after a refund made in Stripe.
+ */
+export async function adjustCredits(
+  _: ActionResult,
+  form: FormData
+): Promise<ActionResult> {
+  const v = z
+    .object({
+      store: id,
+      direction: z.enum(['add', 'remove'], 'Choose add or remove.'),
+      amount: dollarsToMinor('the amount', 1000).refine(
+        (c) => c >= 1,
+        'The amount is at least $0.01.'
+      ),
+      reason: z
+        .string()
+        .trim()
+        .min(3, 'Say why, so the next admin knows.')
+        .max(300, 'Keep the reason under 300 letters.'),
+      entries: z.coerce.number().int().min(0)
+    })
+    .safeParse({
+      store: form.get('store'),
+      direction: text(form, 'direction'),
+      amount: money(form, 'amount'),
+      reason: text(form, 'reason'),
+      entries: text(form, 'entries')
+    })
+  if (!v.success)
+    return { error: v.error.issues[0]?.message ?? 'Check the credits.' }
+  const { store, direction, amount, reason, entries } = v.data
+  return run(
+    'admin_adjust_credits',
+    {
+      store,
+      amount_micro: (direction === 'add' ? 1 : -1) * amount * 10_000,
+      reason,
+      shown_entries: entries
+    },
+    direction === 'add' ? 'Credits added.' : 'Credits removed.',
+    ['/admin/plans', `/admin/clients/${store}`]
   )
 }
 

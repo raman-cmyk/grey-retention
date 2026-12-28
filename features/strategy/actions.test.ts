@@ -21,6 +21,17 @@ vi.mock('next/navigation', () => ({ redirect: vi.fn() }))
 vi.mock('next/server', () => ({ after }))
 const worker = vi.hoisted(() => ({ runStrategyRuns: vi.fn() }))
 vi.mock('./worker', () => worker)
+const ai = vi.hoisted(() => ({
+  ready: vi.fn(() => false),
+  planningRefusal: vi.fn(async (): Promise<string | null> => null)
+}))
+vi.mock('./agents', async (actual) => ({
+  ...(await actual<typeof import('./agents')>()),
+  strategyAgentsReady: ai.ready
+}))
+vi.mock('@/features/credits/data', () => ({
+  planningRefusal: ai.planningRefusal
+}))
 
 import { redirect } from 'next/navigation'
 import { pickOffers, startPlan } from './actions'
@@ -72,6 +83,16 @@ describe('starting a plan', () => {
     expect(deadline).toBeLessThanOrEqual(Date.now() + strategyBudgetMs)
   })
 
+  it('starts no plan without credits, only while the AI team makes it', async () => {
+    ai.planningRefusal.mockResolvedValue('You are out of GROS credits.')
+    expect(await startPlan()).toBeUndefined()
+    expect(ai.planningRefusal).not.toHaveBeenCalled()
+    rpc.mockClear()
+    ai.ready.mockReturnValueOnce(true)
+    expect(await startPlan()).toEqual({ error: 'You are out of GROS credits.' })
+    expect(rpc).not.toHaveBeenCalled()
+  })
+
   it('is the owner’s only', async () => {
     auth.requireRequestContext.mockResolvedValue({
       tenantId,
@@ -109,6 +130,16 @@ describe('picking offers', () => {
     })
     expect(after).toHaveBeenCalledOnce()
     expect(redirect).toHaveBeenCalledWith('/plan/strategy')
+  })
+
+  it('does not go on without credits, and keeps the plan where it is', async () => {
+    ai.planningRefusal.mockResolvedValue('You are out of GROS credits.')
+    ai.ready.mockReturnValueOnce(true)
+    expect(await pick([['mode', 'auto']])).toEqual({
+      error: 'You are out of GROS credits.'
+    })
+    expect(rpc).not.toHaveBeenCalled()
+    expect(after).not.toHaveBeenCalled()
   })
 
   it('sends "you choose" and "none" when nothing is ticked', async () => {

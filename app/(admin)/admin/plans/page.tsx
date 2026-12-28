@@ -5,6 +5,7 @@ import { readPlans } from '@/features/admin-console/data'
 import { PlansScreen } from '@/features/admin-console/plans-screen'
 import { adminAlsoMember } from '@/features/auth/application/admin-member'
 import { requireRequestContext } from '@/features/auth/application/request-context'
+import { paymentsSetup } from '@/lib/providers/payments'
 
 export const metadata: Metadata = { title: 'Plans and billing' }
 
@@ -19,7 +20,11 @@ export default async function AdminPlansPage({
   const [plans, member] = await Promise.all([readPlans(), adminAlsoMember()])
   return (
     <AdminPage current="plans" title="Plans and billing" member={member}>
-      <PlansScreen plans={plans} editing={edit.success ? edit.data : null} />
+      <PlansScreen
+        plans={plans}
+        editing={edit.success ? edit.data : null}
+        payments={paymentsSetup(process.env).mode}
+      />
     </AdminPage>
   )
 }

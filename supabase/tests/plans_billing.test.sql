@@ -69,11 +69,11 @@ select throws_ok($$select public.admin_save_plan(null, null, 'growth', 100, 30, 
   'PT409', 'Plan name taken', 'plan names are unique, any case');
 select throws_ok($$select public.admin_save_plan((select id from ids where name = 'growth'), 7, 'Growth', 9900, 30,
   5000000, 500000, 2, 14, null, true)$$, 'PT409', 'Plan changed elsewhere', 'an old page cannot overwrite a plan');
-select throws_ok($$select public.admin_save_plan((select id from ids where name = 'default'), 1, 'Basic', 0, 30,
+select throws_ok($$select public.admin_save_plan((select id from ids where name = 'default'), 2, 'Basic', 0, 30,
   20000000, 2000000, null, 0, null, false)$$, 'PT409', 'The default plan stays offered', 'the default plan cannot be retired');
-select lives_ok($$select public.admin_save_plan((select id from ids where name = 'default'), 1, 'Basic', 0, 30,
+select lives_ok($$select public.admin_save_plan((select id from ids where name = 'default'), 2, 'Basic', 0, 30,
   20000000, 2000000, null, 0, 'For stores without a plan', true)$$, 'but it can be renamed');
-select is((select revision from public.packages where id = (select id from ids where name = 'default')), 2,
+select is((select revision from public.packages where id = (select id from ids where name = 'default')), 3,
   'a change raises the revision');
 
 -- Put the demo store on Growth, in a trial of the plan's own length.

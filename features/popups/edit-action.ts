@@ -153,7 +153,7 @@ export async function editPopup(input: {
       return {
         error:
           !result.ok && result.code === 'cap_reached'
-            ? 'Your AI allowance is used up. Use the tools in chat to keep editing.'
+            ? 'There are not enough GROS credits for this right now. The owner can check Credits in Settings. You can keep editing with the tools in chat.'
             : 'The AI could not finish this edit. Your popup has not changed. Try again.'
       }
     if (valid.data.intent === 'display' && !displayOnlyPatch(result.output))

@@ -322,7 +322,7 @@ describe('running the Brand pulse', () => {
     expect(JSON.stringify(fallbacks.entries())).not.toMatch(/CANDLE|Oak/)
   })
 
-  it('does not retry when the AI is unavailable or the allowance is used up', async () => {
+  it('does not retry when the AI is unavailable or the credits ran out', async () => {
     const ai = reply({ fail: true })
     const { ctx, fallbacks } = context(ai)
     const result = await runBrandPulse(store, ctx)
