@@ -80,7 +80,7 @@ const places: Partial<Record<NeedKey, Route>> = {
     })
   ),
   website: editSectionHref('identity') as Route,
-  stock: '/brand#products' as Route
+  stock: '/brand/products' as Route
 }
 
 type Role = 'owner' | 'admin' | 'staff'

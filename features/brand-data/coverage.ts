@@ -99,17 +99,17 @@ const klaviyo: CoverageFix = {
 }
 const assets: CoverageFix = { href: '/brand/assets', label: 'Open assets' }
 const identity: CoverageFix = {
-  href: '/brand#identity',
+  href: '/brand/about#identity',
   label: 'Edit'
 }
-const tone: CoverageFix = { href: '/brand#tone', label: 'Edit' }
+const tone: CoverageFix = { href: '/brand/voice#tone', label: 'Edit' }
 const approve: CoverageFix = { href: '/brand#version', label: 'Approve' }
 const designFix: CoverageFix = {
-  href: '/brand#look',
+  href: '/brand/look',
   label: 'Choose'
 }
 const guidelinesFix: CoverageFix = {
-  href: '/brand#look',
+  href: '/brand/look',
   label: 'Upload'
 }
 

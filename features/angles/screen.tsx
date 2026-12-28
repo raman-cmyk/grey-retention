@@ -4,8 +4,9 @@ import { ActionAnswers, ActionButton } from '@/components/gros/action'
 import { ButtonLink, buttonClasses } from '@/components/gros/button'
 import { Card } from '@/components/gros/card'
 import { Field } from '@/components/gros/input'
-import { AppPage, defaultAssistant } from '@/components/gros/nav'
+import { defaultAssistant } from '@/components/gros/nav'
 import { ErrorState } from '@/components/gros/states'
+import { BrandFrame, type BrandMenuView } from '@/features/brand-profile/frame'
 import { controlClass } from '@/features/brand-profile/screen'
 import { KeepFresh } from '@/features/strategy/refresh'
 import { decideAngle, saveAdsAnswer } from './actions'
@@ -22,16 +23,21 @@ import { maxAngles, type Angle } from './view'
  */
 export function AnglesScreen({
   view,
+  menu = null,
   assistant = defaultAssistant
 }: {
   view: AnglesView
+  /** The Brand menu beside it (UI-BRAND-8); null when Brand did not open. */
+  menu?: BrandMenuView | null
   assistant?: string
 }) {
   return (
-    <AppPage current="brand" title="Angles" assistant={assistant}>
-      <div>
-        <ButtonLink href="/brand" label="Back to Brand" kind="quiet" />
-      </div>
+    <BrandFrame current="angles" menu={menu} assistant={assistant}>
+      {menu ? null : (
+        <div>
+          <ButtonLink href="/brand" label="Back to Brand" kind="quiet" />
+        </div>
+      )}
       {view.state === 'error' ? (
         <ErrorState
           title="Angles did not open"
@@ -46,7 +52,7 @@ export function AnglesScreen({
           {view.owner ? <LearnFromAds prompt={view.adsPrompt} /> : null}
         </>
       )}
-    </AppPage>
+    </BrandFrame>
   )
 }
 
@@ -208,7 +214,7 @@ function LearnFromAds({ prompt }: { prompt: string | null }) {
               Learn from my ads
             </a>
           ) : (
-            <ButtonLink href="/brand#voice" label="Add your website" />
+            <ButtonLink href="/brand/voice" label="Add your website" />
           )}
         </div>
         {prompt ? (
