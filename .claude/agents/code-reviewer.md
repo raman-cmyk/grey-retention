@@ -19,7 +19,7 @@ Check every item and cite file:line for each finding:
 6. **Jobs** — long or retryable work uses the job abstraction, is idempotent, has explicit state, bounded retries and lease/stale recovery; tenant lock precedes campaign/job/usage locks; business conflicts use `PT409`.
 7. **Migrations** — new files only, correct domain number range, no edits to committed migrations, generated types regenerated not hand-edited.
 8. **Tests** — new behavior has tests for the happy path, authorization denial (including a foreign tenant), state transitions and failure paths.
-9. **Contracts and dependencies** — any shared contract or dependency change is justified and recorded in `docs/BUILD_LEDGER.md` Global decisions.
+9. **Contracts and dependencies** — any shared contract or dependency change is justified and recorded in `docs/handoffs/<TASK-ID>.md`.
 10. **White-label** — no hardcoded "Grey Retention" branding, colors or copy where tenant brand data should be used.
 11. **Next.js 16** — APIs used match the installed version's docs in `node_modules/next/dist/docs/`.
 

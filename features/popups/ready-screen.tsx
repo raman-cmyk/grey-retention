@@ -3,7 +3,7 @@
 import type { Route } from 'next'
 import { useCallback, useEffect, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
-import { ArrowRight, Bell, Check, Mail, Sparkles } from 'lucide-react'
+import { ArrowRight, Bell, Check, Mail, Sparkles, Undo2 } from 'lucide-react'
 import { NavigationLink as Link } from '@/components/gros/navigation-link'
 import { FixHere } from '@/features/needs/fix-here'
 import { needFrom } from '@/features/needs/missing'
@@ -11,6 +11,7 @@ import {
   checkInstall,
   goLivePopup,
   makeWelcomeEmail,
+  setPopupAudience,
   turnOnWelcomeEmail,
   type GoLiveAnswer
 } from './actions'
@@ -29,6 +30,8 @@ import {
   type StorePagesAnswer
 } from './store-check-actions'
 import { StudioDialog } from './studio-dialog'
+import type { Audience } from './audience'
+import { WhoSees } from './who-sees'
 import styles from './studio.module.css'
 
 /**
@@ -234,6 +237,37 @@ function CheckScreen({
   const [run, setRun] = useState(0)
   /** The missing thing whose way on is open. */
   const [fixing, setFixing] = useState<'line' | 'klaviyo' | null>(null)
+  // Who sees it: saved at once, so leaving to fix something keeps it. What
+  // the server says wins as soon as it knows of this choice or a later one.
+  const [saving, startSaving] = useTransition()
+  const [chosen, setChosen] = useState<{
+    hideFrom: Audience[] | undefined
+    revision: number
+  } | null>(null)
+  const ahead =
+    chosen && (saving || chosen.revision > view.popup.revision) ? chosen : null
+  const audience = ahead
+    ? { ...view.audience, hideFrom: ahead.hideFrom }
+    : view.audience
+  const revision = Math.max(view.popup.revision, chosen?.revision ?? 0)
+  const chooseAudience = (hideFrom: Audience[] | undefined) => {
+    setAnswer({})
+    setChosen({ hideFrom, revision })
+    startSaving(async () => {
+      const result: { error?: string; revision?: number } =
+        await setPopupAudience({
+          id: view.popup.id,
+          expected: revision,
+          hideFrom
+        }).catch(() => ({ error: 'That was not saved. Try again.' }))
+      if (result.revision) setChosen({ hideFrom, revision: result.revision })
+      else {
+        setChosen(null)
+        setAnswer({ error: result.error })
+      }
+      router.refresh()
+    })
+  }
   const { canEdit } = view
   const live = view.popup.status === 'published'
   useEffect(() => {
@@ -317,7 +351,7 @@ function CheckScreen({
                   state: 'note',
                   detail: lineMissing
                     ? 'You add it after this'
-                    : 'GROS could not open your store to look'
+                    : 'GROS could not open your store'
                 })
     },
     {
@@ -332,10 +366,14 @@ function CheckScreen({
           : !klaviyo.read && !store.pages
             ? { state: 'note', detail: 'GROS could not look for them' }
             : {
-                state: 'ok',
+                state: store.pages && klaviyo.read ? 'ok' : 'note',
                 detail: keep.length
                   ? 'You kept the other one on'
-                  : 'Only your new one'
+                  : store.pages
+                    ? klaviyo.read
+                      ? 'Only your new one'
+                      : 'None found in your store. GROS could not look in Klaviyo'
+                    : 'None in Klaviyo. GROS could not open your store'
               })
     },
     welcome
@@ -365,27 +403,31 @@ function CheckScreen({
   const fixes = items.filter((i) => i.state === 'fix')
   const klaviyoItem = fixes.find((i) => i.need === 'klaviyo')
   const ready = canGoLive(items) && fit === 'ok' && !busy.length && !bad.length
-  /** GROS could not look at the store or at Klaviyo's popups. */
-  const unseen = !!store && !!klaviyo && (!store.pages || !klaviyo.read)
-  const says = busy[0]
-    ? ({
-        'GROS line': `Opening ${view.host ?? 'your store'} to look for my line.`,
-        'Other popups':
-          'Looking at your pages and your Klaviyo for another popup.',
-        'New popup': 'Opening your new popup. Only I can see it.'
-      }[busy[0].name] ?? 'Checking the last things.')
-    : bad.length
-      ? `${bad.length === 1 ? 'One thing needs' : `${bad.length} things need`} you: ${bad.map((b) => b.name.toLowerCase()).join(' and ')}.`
-      : unseen
-        ? 'Your popup fits on both screens. I could not open your store myself, so have a quick look that no other popup shows there.'
-        : 'All good. Your new popup fits on both screens and is ready to go live.'
+  const others = [
+    ...(klaviyo?.forms ?? []).map((f) => ({ ...f, tool: false })),
+    ...(store?.tools ?? []).map((t) => ({ id: t, name: t, tool: true }))
+  ]
+  const undecided = openForms.length + openTools.length
+  // Each problem is said once: beside its fix, or else in the list.
+  const lineCard = canEdit && ((lineMissing && !skipLine) || lineQuiet)
+  const listed = canEdit
+    ? rows.filter(
+        (r) =>
+          r.state !== 'bad' &&
+          !(r.name === 'GROS line' && lineCard) &&
+          !(r.name === 'Other popups' && others.length && !busyLook) &&
+          !(r.name === 'Welcome email' && (!welcome || welcome.action))
+      )
+    : rows
+  const toFix =
+    fixes.length + (undecided ? 1 : 0) + (lineMissing && !skipLine ? 1 : 0)
 
   const goLive = () =>
     start(async () => {
       setAnswer({})
       const result = await goLivePopup({
         id: view.popup.id,
-        expected: view.popup.revision,
+        expected: revision,
         fit: 'ok',
         ...(replacing.length ? { replace: replacing.map((o) => o.id) } : {}),
         ...(turnOff.length ? { offForms: turnOff } : {}),
@@ -422,18 +464,17 @@ function CheckScreen({
       foot={
         <>
           <div>
-            <strong>
-              {changed
-                ? 'Your store still shows the version from before.'
-                : 'Nothing new is live yet.'}
-            </strong>
-            <span>You can turn it off any time.</span>
+            {changed ? (
+              <strong>Your store still shows the version from before.</strong>
+            ) : null}
           </div>
           {canEdit ? (
             <button
               type="button"
               className={styles.dark}
-              disabled={pending || !ready || view.popup.status === 'archived'}
+              disabled={
+                pending || saving || !ready || view.popup.status === 'archived'
+              }
               onClick={goLive}
             >
               {pending
@@ -441,7 +482,7 @@ function CheckScreen({
                 : busy.length
                   ? 'GROS is checking'
                   : bad.length
-                    ? `Fix ${bad.length} to go live`
+                    ? `Fix ${toFix} to go live`
                     : changed
                       ? 'Update live popup'
                       : 'Go live'}
@@ -453,17 +494,21 @@ function CheckScreen({
       }
     >
       <div className={styles.columns}>
-        <StoreView view={view} says={says} busy={busy.length > 0} />
+        <StoreView view={view}>
+          <WhoSees
+            rules={audience}
+            disabled={!canEdit || pending || saving}
+            onChange={chooseAudience}
+          />
+        </StoreView>
         <div className={styles.checks}>
           <div className={styles.checksTop}>
-            <h2>
+            <h2 aria-live="polite">
               {busy.length
                 ? 'Checking your store'
                 : bad.length
-                  ? `${bad.length} ${bad.length === 1 ? 'thing' : 'things'} to fix`
-                  : unseen
-                    ? 'Ready to go live'
-                    : 'All clear'}
+                  ? `${toFix} ${toFix === 1 ? 'thing' : 'things'} to fix`
+                  : 'Ready to go live'}
             </h2>
             {busy.length ? (
               <span>
@@ -497,7 +542,7 @@ function CheckScreen({
               </select>
             </label>
           ) : null}
-          {((lineMissing && !skipLine) || lineQuiet) && canEdit ? (
+          {lineCard ? (
             <Card
               tone={lineQuiet ? 'warn' : 'bad'}
               title={lineNeed.label}
@@ -512,68 +557,97 @@ function CheckScreen({
               </button>
             </Card>
           ) : null}
-          {openForms.map((f) => (
-            <Card
-              key={f.id}
-              tone="bad"
-              title="Another popup is live in your Klaviyo"
-              words={`“${f.name}”. Shoppers could see two popups.`}
+          {others.length && canEdit && !busyLook ? (
+            <div
+              className={styles.others}
+              data-tone={undecided ? 'bad' : undefined}
             >
-              <button
-                type="button"
-                className={styles.pillDark}
-                aria-label={`Turn off ${f.name}`}
-                onClick={() => setTurnOff([...turnOff, f.id])}
-              >
-                Turn it off
-              </button>
-              <button
-                type="button"
-                className={styles.pill}
-                aria-label={`Keep ${f.name} on`}
-                onClick={() => setKeep([...keep, f.id])}
-              >
-                Keep both
-              </button>
-            </Card>
-          ))}
-          {openTools.map((t) => (
-            <Card
-              key={t}
-              tone="bad"
-              title={`${t} is on your store`}
-              words={`If it shows a popup, shoppers see two. Turn its popup off in ${t}.`}
-            >
-              <button
-                type="button"
-                className={styles.pillDark}
-                aria-label={`The ${t} popup is off`}
-                onClick={() => setKeep([...keep, t])}
-              >
-                It is off
-              </button>
-            </Card>
-          ))}
-          {(klaviyo?.forms ?? [])
-            .filter((f) => turnOff.includes(f.id))
-            .map((f) => (
-              <Card
-                key={f.id}
-                title="Old popup turns off when you go live"
-                words={`Shoppers will only see ${view.popup.name}.`}
-              >
-                <button
-                  type="button"
-                  className={styles.pill}
-                  aria-label={`Undo: keep ${f.name} on`}
-                  onClick={() =>
-                    setTurnOff(turnOff.filter((id) => id !== f.id))
-                  }
-                >
-                  Undo
-                </button>
-              </Card>
-            ))}
+              <div className={styles.othersTop}>
+                <strong>
+                  {others.length === 1
+                    ? 'Another popup is on'
+                    : `${others.length} other popups are on`}
+                </strong>
+                {openForms.length > 1 ? (
+                  <button
+                    type="button"
+                    className={styles.pillDark}
+                    onClick={() =>
+                      setTurnOff([...turnOff, ...openForms.map((f) => f.id)])
+                    }
+                  >
+                    Turn all off
+                  </button>
+                ) : null}
+              </div>
+              <ul aria-label="Other popups">
+                {others.map((o) => {
+                  const off = turnOff.includes(o.id)
+                  const kept = keep.includes(o.id)
+                  return (
+                    <li key={o.id}>
+                      <div>
+                        <span>{o.name}</span>
+                        {off || kept || o.tool ? (
+                          <small>
+                            {off
+                              ? 'Turns off when you go live'
+                              : kept
+                                ? o.tool
+                                  ? 'You turned it off'
+                                  : 'Stays on'
+                                : `If it shows a popup, turn it off in ${o.name}`}
+                          </small>
+                        ) : null}
+                      </div>
+                      {off || kept ? (
+                        <button
+                          type="button"
+                          className={styles.quiet}
+                          aria-label={`Undo for ${o.name}`}
+                          onClick={() => {
+                            setTurnOff(turnOff.filter((id) => id !== o.id))
+                            setKeep(keep.filter((id) => id !== o.id))
+                          }}
+                        >
+                          <Undo2 size={15} aria-hidden="true" />
+                          Undo
+                        </button>
+                      ) : o.tool ? (
+                        <button
+                          type="button"
+                          className={styles.quiet}
+                          aria-label={`The ${o.name} popup is off`}
+                          onClick={() => setKeep([...keep, o.id])}
+                        >
+                          It is off
+                        </button>
+                      ) : (
+                        <>
+                          <button
+                            type="button"
+                            className={styles.quiet}
+                            aria-label={`Turn off ${o.name}`}
+                            onClick={() => setTurnOff([...turnOff, o.id])}
+                          >
+                            Turn off
+                          </button>
+                          <button
+                            type="button"
+                            className={styles.quiet}
+                            aria-label={`Keep ${o.name} on`}
+                            onClick={() => setKeep([...keep, o.id])}
+                          >
+                            Keep
+                          </button>
+                        </>
+                      )}
+                    </li>
+                  )
+                })}
+              </ul>
+            </div>
+          ) : null}
           {welcome?.action === 'make_welcome' && canEdit ? (
             <Card
               tone="warn"
@@ -631,7 +705,7 @@ function CheckScreen({
             ) : null
           )}
           <ul className={styles.list} aria-label="What GROS checks">
-            {rows.map((r) => (
+            {listed.map((r) => (
               <li key={r.name}>
                 <span
                   className={styles.mark}
@@ -659,6 +733,15 @@ function CheckScreen({
                   </strong>
                   <p>{r.detail}</p>
                 </div>
+                {r.name === 'GROS line' && r.state === 'note' && canEdit ? (
+                  <button
+                    type="button"
+                    className={styles.quiet}
+                    onClick={onLine}
+                  >
+                    Show the line
+                  </button>
+                ) : null}
               </li>
             ))}
           </ul>
@@ -734,24 +817,16 @@ function Card({
   )
 }
 
-/** The popup on a laptop and a phone, on a plain page of the store. */
+/** The popup on a laptop and a phone, and who sees it. */
 function StoreView({
   view,
-  says,
-  busy
+  children
 }: {
   view: ReadyView
-  says: string
-  busy: boolean
+  children: React.ReactNode
 }) {
   return (
     <section className={styles.store} aria-label="Your popup on your store">
-      <span className={styles.storeTitle}>
-        <span className={styles.spark} aria-hidden="true">
-          <Sparkles size={16} />
-        </span>
-        {busy ? 'GROS is on your store' : 'What shoppers will see'}
-      </span>
       <div className={styles.browser}>
         <div className={styles.browserBar} aria-hidden="true">
           <i />
@@ -782,9 +857,7 @@ function StoreView({
             />
           </div>
         </div>
-        <p className={styles.says} role="status">
-          {says}
-        </p>
+        {children}
       </div>
     </section>
   )

@@ -119,3 +119,7 @@ Migration: `20260914090141_popup_brand_workflow.sql` adds atomic save/publicatio
 Every popup has a version for a visitor who came back, one who bought before and one about to leave: the same popup and offer with another headline (`features/popups/visitors.ts`). The owner previews and changes them on the line above the preview, or turns them off from the … menu. The published payload carries them as `versions`; the embed asks for one with `?group=` once a visitor fits. A group with its own offer in the offer plan keeps that offer (`groups`).
 
 Who is who: **came back** is an earlier visit in the same browser (another session, over 30 minutes after the first); **bought before** is signed in to the store; **about to leave** is the mouse leaving the page on a computer. Known subscribers still never see the popup.
+
+## POP-VISIT-302: who sees the popup
+
+`display.hideFrom` leaves visitors out (`features/popups/audience.ts`). The embed judges each visitor when the popup would open: a customer who is signed in, someone who came back, else new. A visitor who is left out never sees the popup or its teaser, also not on leaving, and is not counted in a test. At least one kind of visitor always stays. `leaving` in that list is a moment, not a visitor: the popup then no longer opens because someone closes the page (computers only, and only without the owner's own delay).

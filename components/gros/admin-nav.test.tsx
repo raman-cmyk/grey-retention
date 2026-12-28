@@ -23,6 +23,7 @@ describe('the admin sidebar (UI-ADM-2)', () => {
       ['Plans and billing', '/admin/plans'],
       ['Competitor inbox', '/admin/inbox'],
       ['Email library', '/admin/templates?view=email-library'],
+      ['Design packs', '/admin/design-packs'],
       ['Templates', '/admin/templates'],
       ['Popups', '/admin/popups'],
       ['Prompt library', '/admin/prompts'],
