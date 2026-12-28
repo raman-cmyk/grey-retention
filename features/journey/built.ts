@@ -116,6 +116,7 @@ const rpc = (db: Db) =>
       | 'cancel_journey_flow'
       | 'set_journey_smart_sending'
       | 'set_journey_design_pack'
+      | 'choose_design_pack'
       | 'ask_journey_flow_change'
       | 'undo_journey_flow_change',
     args: Record<string, unknown>

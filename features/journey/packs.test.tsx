@@ -19,7 +19,7 @@ vi.mock('./read', async (original) => ({
 
 import { klaviyoClient } from '@/lib/providers/klaviyo/client'
 import { recordedFlowsTransport } from '@/lib/providers/klaviyo/recorded-flows'
-import { checkSignal, chooseDesignPack } from './actions'
+import { checkSignal, chooseDesignPack, chooseDesigns } from './actions'
 import { stages } from './map'
 import { PackScreen } from './pack-screen'
 import { chosenPack } from './pack-store'
@@ -169,7 +169,7 @@ describe('design packs (FLOW-105)', () => {
     }
     expect(
       await chosenPack(db({ data: { design_pack: 'clean' }, error: null }), 't')
-    ).toEqual({ pack: packOf('clean'), failed: false })
+    ).toEqual({ pack: packOf('clean'), designs: null, failed: false })
     expect(
       (await chosenPack(db({ data: null, error: null }), 't')).pack
     ).toBeNull()
@@ -194,6 +194,25 @@ describe('design packs (FLOW-105)', () => {
     )
     mocks.context.mockResolvedValueOnce({ ...owner, tenantRole: 'staff' })
     expect((await chooseDesignPack({}, form({ pack: 'bold' }))).error).toBe(
+      'Only the workspace owner can do this.'
+    )
+    expect(rpc).not.toHaveBeenCalled()
+  })
+
+  it('saves a pack of real emails the same way (PACK-001)', async () => {
+    const pack = '00000000-0000-4000-8000-000000000009'
+    const rpc = vi.fn().mockResolvedValue({ data: null, error: null })
+    mocks.db.mockResolvedValue({ rpc })
+    expect((await chooseDesigns({}, form({ pack }))).message).toBeTruthy()
+    expect(rpc).toHaveBeenCalledWith('choose_design_pack', { t: tenant, pack })
+    rpc.mockResolvedValueOnce({ data: null, error: { code: 'PT409' } })
+    expect((await chooseDesigns({}, form({ pack }))).error).toMatch(
+      /no longer offered/
+    )
+    rpc.mockClear()
+    expect((await chooseDesigns({}, form({ pack: 'x' }))).error).toBeTruthy()
+    mocks.context.mockResolvedValueOnce({ ...owner, tenantRole: 'staff' })
+    expect((await chooseDesigns({}, form({ pack }))).error).toBe(
       'Only the workspace owner can do this.'
     )
     expect(rpc).not.toHaveBeenCalled()
@@ -299,6 +318,38 @@ describe('flow templates (FLOW-105)', () => {
       'aria-current',
       'true'
     )
+  })
+
+  it('shows a real pack until the store chooses one (PACK-001)', () => {
+    const email = {
+      id: 'a',
+      title: 'Hello',
+      thumb: 'https://pictures.test/a.jpg',
+      htmlPreview: null,
+      emailType: 'abandoned_cart',
+      role: 'single',
+      quality: 4,
+      forCampaign: true
+    }
+    const example = {
+      id: 'p',
+      name: 'Soft',
+      note: '',
+      published: true,
+      emails: [email]
+    }
+    const { container } = render(
+      <TemplatesScreen
+        group="cart"
+        pack={null}
+        example={example}
+        next={() => ({ do: 'later' })}
+      />
+    )
+    expect(screen.getByText(/^These emails are from Soft\./)).toBeVisible()
+    expect(
+      container.querySelectorAll(`img[src="${email.thumb}"]`).length
+    ).toBeGreaterThan(1)
   })
 })
 

@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 import { AppPage } from '@/components/gros/nav'
 import { requireRequestContext } from '@/features/auth/application/request-context'
 import { builtFlows, journeyBuildOn } from '@/features/journey/built'
-import { chosenPack } from '@/features/journey/pack-store'
+import { chosenPack, firstPack } from '@/features/journey/pack-store'
 import {
   Problem,
   SampleNote,
@@ -37,6 +37,8 @@ export default async function FlowTemplatesPage({
         chosenPack(db, context.tenantId)
       ])
     : [[], null]
+  const undecided = choice && !choice.failed && !choice.pack && !choice.designs
+  const example = undecided ? await firstPack() : null
   const buildOn = journeyBuildOn()
   const request =
     buildOn && context.tenantRole === 'owner' ? crypto.randomUUID() : null
@@ -52,6 +54,8 @@ export default async function FlowTemplatesPage({
       <TemplatesScreen
         group={isTemplateGroup(kind) ? kind : null}
         pack={choice?.pack ?? null}
+        designs={choice?.designs?.emails ?? null}
+        example={example}
         next={(template) =>
           templateNext(template, { view, flows, buildOn, request })
         }
