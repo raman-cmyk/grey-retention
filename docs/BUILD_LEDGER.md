@@ -1,6 +1,6 @@
 # Grey Retention MVP — Build Ledger
 
-- POP-VISIT-301 · Claude Code · Review. The popup the owner chose greets each visitor in its own words: new, came back, bought before, about to leave. One quiet line in the popup editor; no new page. Owned paths: `features/popups/visitors.ts`, editor preview, storefront loader and config, `20261230160000`.
+- POP-VISIT-301 · Claude Code · Review. The popup the owner chose greets each visitor in its own words: new, came back, bought before, about to leave. One quiet line in the popup editor; no new page. Owned paths: `features/popups/visitors.ts`, editor preview, storefront loader and config, `20261230180000`.
 
 - UI-BRAND-7 · Claude Code · Review. Brand is one page: every part on it, the links at the top scroll, nothing opens a separate page; What GROS needs is a part of it and a card on Home. Owned paths: `features/brand-profile`, `features/needs/screen.tsx`, `app/(gros)/brand`, `app/(gros)/home/page.tsx`.
 - UI-BRAND-6 · Claude Code · Review. Make the whole Brand page easy to read and edit: every fact, logo, color, font and footer choice can be changed where it is shown; What GROS needs lists each need once. Owned paths: `features/brand-look`, `features/brand-profile`, `features/needs/screen.tsx`, `features/brand-footer`, `app/(gros)/brand`, `app/api/brand/logo`, `20261230120000`.
@@ -7653,7 +7653,7 @@ Owner request (21 Dec 2026): "make sure these are continuously flowing to GROS" 
 - What he sees: one quiet line above the popup preview (New visitor, Came back, Bought before, About to leave). Picking one shows that version; Edit text and the chat then change that headline only. "Same words for every visitor" in the … menu turns it off.
 - Rules: same popup, look and offer. Coming back or leaving never earns a better offer; another offer for a group still comes only from the offer plan. A popup that is live now changes the next time it goes live. Words alone never change when a popup opens.
 - Changed contracts: see Global decisions POP-VISIT-301.
-- Migrations: `20261230160000_popup_visitor_words.sql` (+ `supabase/tests/popup_visitor_words.test.sql`).
+- Migrations: `20261230180000_popup_visitor_words.sql` (+ `supabase/tests/popup_visitor_words.test.sql`).
 - Verification run: format, lint, typecheck, build, unit tests (the Figma worker files fail in this container, as on `main`), a clean local database and the whole pgTAP suite (7,056 assertions); popup browser journeys on desktop and phone; each visitor checked in a real browser on the practice storefront.
 - Known issues: "Bought before" needs the shopper signed in to the store; "Came back" is per browser and cannot know a purchase made signed out. About to leave is computers only. GROS's greetings are in English. During a headline test every visitor sees the tested headline. A native Klaviyo form shows only the new visitor's words. The journey "POP-002 admin adds an uploaded design" fails in the cloud container on `main` too (it expects "Not connected").
 - Next consumer: results per visitor.
