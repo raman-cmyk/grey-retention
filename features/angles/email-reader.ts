@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import type { AgentDefinition } from '@/features/agents/runtime'
 import type { Ask } from '@/features/intelligence/passes'
+import { saidIn, splitRepeats } from './email-words'
 import {
   angleKey,
   angleKinds,
@@ -13,10 +14,14 @@ import {
 } from './words'
 
 /** The past email reader's prompt version (ANGLE-001). */
-export const emailAngleReaderVersion = 'email-angles-v4'
+export const emailAngleReaderVersion = 'email-angles-v5'
 
 /** The most emails one call reads. */
 export const emailsPerRead = 20
+
+/** The most characters of an email's own words, and of its repeats. */
+const maxOwn = 1_800
+const maxRepeats = 700
 
 export type EmailToRead = {
   id: string
@@ -36,6 +41,8 @@ export type EmailReaderInput = {
     subject: string | null
     preview: string | null
     says: string
+    /** What it repeats from several other emails: never its reason. */
+    repeats: string
   }[]
 }
 
@@ -105,7 +112,7 @@ export const emailAngleReader: AgentDefinition<
     "You read a store's sent emails and give each email its one angle.",
     'An angle is the reason to buy, as one short plain sentence of 3 to 12 words, for example "One pan replaces five pots". It holds one reason, never two joined: what a product is made of and what it replaces are two angles.',
     'A discount, a holiday, low stock, a launch by itself or a joke is not an angle. Put the discount or gift in offer and the holiday in holiday, in a few words, and still look for the reason to buy behind it. A holiday is a named day such as Christmas or Black Friday, never a season or the weather. When an email gives no reason to buy, its angle is null. Never guess one.',
-    'Work in this order. First reasons: read each email by itself. In line, copy the sentence of that email that gives its reason to buy, word for word, or null when it has none. In reason, say that one reason in plain words, or null. An email that only lists products, asks the reader to choose, plays a game or counts down to a sale often has none. A store repeats the same product lines in many emails: such a line is the reason only of an email that is about it. An email built on what customers say rests on their reviews, one told by the founder about why or how it is made on that story.',
+    'Work in this order. First reasons: read each email by itself. In line, copy the sentence of that email that gives its reason to buy, word for word, or null when it has none. In reason, say that one reason in plain words, or null. An email that only lists products, asks the reader to choose, plays a game or counts down to a sale often has none. repeats holds the lines an email shares with several others of the store, such as its slogan: look there for the offer and the holiday only, never for the reason. An email built on reviews or customer stories always has a reason, also when it only shows their words: the one thing those customers praise most, for example "Runners say it outlasts their old pair", and it rests on reviews. One told by the founder about why or how it is made rests on that story.',
     'Then newAngles: bring together only the emails whose reason is the same, even in other words, as one angle with its own ref (N1, N2). Then emails: give each email the ref of its angle, or null. Most brands use three to eight angles, so do not write one per email, and never put an email under an angle that is not its reason.',
     'restsOn: ingredients (what it is made of), replaces (it does the job of other products), reviews (what customers say), founder (the story behind it), other.',
     'onlyFor: who the angle is for when it only fits some customers, for example "runners"; null when it fits everyone.',
@@ -347,6 +354,7 @@ export async function readEmailAngles(
   askMatch: Ask = ask
 ): Promise<EmailRead> {
   const batch = emails.slice(0, emailsPerRead)
+  const split = splitRepeats(batch.map((e) => e.words))
   const read = await answerOf(
     ask,
     emailAngleReader,
@@ -357,7 +365,8 @@ export async function readEmailAngles(
         campaign: e.campaign?.slice(0, 160) ?? null,
         subject: e.subject?.slice(0, 200) ?? null,
         preview: e.preview?.slice(0, 200) ?? null,
-        says: e.words
+        says: split[i]!.own.slice(0, maxOwn),
+        repeats: split[i]!.repeats.slice(0, maxRepeats)
       }))
     },
     callerKey
@@ -383,14 +392,27 @@ export async function readEmailAngles(
     byText.set(angleKey(words), found)
     if (uses.get(a.ref) === 1) byRef.set(a.ref, found)
   }
+  // A reason that rests on a line many emails repeat is not this email's.
+  const lines = new Map(read.content.reasons?.map((r) => [r.ref, r.line]))
+  const borrowed = (ref: string, at: number) => {
+    const line = lines.get(ref)
+    const email = batch[at]!
+    return (
+      !!line &&
+      saidIn(line, split[at]!.repeats) &&
+      !saidIn(line, [email.subject, email.preview, split[at]!.own].join(' / '))
+    )
+  }
   const tags = new Map<string, { found?: Found; tag: EmailTagWrite }>()
   for (const e of read.content.emails) {
-    const email = batch[Number(/^E(\d{1,2})$/.exec(e.ref)?.[1] ?? 0) - 1]
+    const at = Number(/^E(\d{1,2})$/.exec(e.ref)?.[1] ?? 0) - 1
+    const email = batch[at]
     if (!email || tags.has(email.id)) continue
     tags.set(email.id, {
-      found: e.angle
-        ? (byRef.get(e.angle.trim()) ?? byText.get(angleKey(e.angle)))
-        : undefined,
+      found:
+        e.angle && !borrowed(e.ref, at)
+          ? (byRef.get(e.angle.trim()) ?? byText.get(angleKey(e.angle)))
+          : undefined,
       tag: {
         id: email.id,
         offer: short(e.offer, 120),
