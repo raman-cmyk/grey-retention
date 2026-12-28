@@ -5,6 +5,8 @@
     "AI_DEFAULT_PROVIDER": "fake",
     "KLAVIYO_MODE": "fake",
     "KLAVIYO_DRAFT_PUSH": "off",
+    "SHOPIFY_MODE": "off",
+    "SHOPIFY_SIGN_IN": "off",
     "EMAIL_BUILD_AGENTS": "off",
     "STRATEGY_AGENTS": "off",
     "DESIGN_STUDIO": "off",

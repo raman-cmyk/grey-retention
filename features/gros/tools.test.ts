@@ -12,6 +12,11 @@ vi.mock('./mcp-connection', () => ({
   connectedMcp: m.connected,
   executeMcpRead: m.execute
 }))
+const shop = vi.hoisted(() => ({ askStore: vi.fn(), connected: vi.fn() }))
+vi.mock('@/features/shopify/chat', () => ({ askStore: shop.askStore }))
+vi.mock('@/features/shopify/connection', () => ({
+  storeConnected: shop.connected
+}))
 import { databaseGrosTools } from './tools'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@/lib/supabase/database.types'
@@ -94,6 +99,51 @@ describe('workspace snapshot', () => {
     expect(data.campaigns[0]!.goal).toHaveLength(121)
     expect(data.offers.codes).toHaveLength(10)
     expect(JSON.stringify(data).length).toBeLessThan(10000)
+  })
+})
+describe('the connected Shopify store', () => {
+  it('is named in the workspace only when there is one to ask', async () => {
+    const query = {
+      select: () => query,
+      eq: () => query,
+      is: () => query,
+      order: () => query,
+      limit: async () => ({ data: [], error: null }),
+      maybeSingle: async () => ({ data: null, error: null })
+    }
+    const db = {
+      from: () => query
+    } as unknown as SupabaseClient<Database>
+    const read = async () =>
+      (
+        await databaseGrosTools(db, tenant).execute({
+          name: 'workspace',
+          question: null,
+          id: null
+        })
+      ).data
+    shop.connected.mockResolvedValueOnce(true)
+    expect(await read()).toMatchObject({ shopify: 'connected' })
+    expect(shop.connected).toHaveBeenCalledWith(db, tenant)
+    shop.connected.mockResolvedValueOnce(false)
+    expect(await read()).not.toHaveProperty('shopify')
+  })
+  it('asks this workspace’s store only, for products or codes', async () => {
+    shop.askStore.mockResolvedValueOnce({
+      products: [{ title: 'Canvas Tote' }]
+    })
+    const { db } = database()
+    expect(
+      await databaseGrosTools(db, tenant).execute({
+        name: 'shopify',
+        question: 'canvas tote',
+        id: 'products'
+      })
+    ).toMatchObject({ data: { products: [{ title: 'Canvas Tote' }] } })
+    expect(shop.askStore).toHaveBeenCalledWith(db, tenant, {
+      what: 'products',
+      words: 'canvas tote'
+    })
   })
 })
 describe('real-brand campaign planning', () => {

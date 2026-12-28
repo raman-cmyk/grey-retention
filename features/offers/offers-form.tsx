@@ -172,6 +172,7 @@ export function OffersForm({
       ? view.capPercent
       : 100
   const over = (card: OfferCard): string | null => {
+    if (card.problem) return card.problem
     if (card.percent !== null) {
       if (percentLimit === null || card.percent > percentLimit)
         return percentLimit === null

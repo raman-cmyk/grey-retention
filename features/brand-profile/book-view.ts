@@ -166,7 +166,7 @@ const days = (n: number) => (n === 1 ? '1 day' : `${n} days`)
 
 const sourceWords: Record<string, string> = {
   site: 'Your website',
-  catalog: 'Your Klaviyo catalog',
+  catalog: 'Your product catalog',
   klaviyo_history: 'Your past Klaviyo emails',
   ads: 'Your ads',
   reviews: 'Your reviews',

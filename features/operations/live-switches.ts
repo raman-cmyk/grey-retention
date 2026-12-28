@@ -3,6 +3,7 @@ import { aiSetup } from '@/features/ai/setup'
 import { emailAgentsOn } from '@/features/email-build/agents'
 import { draftPushLive } from '@/features/klaviyo-push/live'
 import { klaviyoMode } from '@/features/connections/live-klaviyo'
+import { shopifyMode, signInConfig } from '@/features/shopify/mode'
 import { designStudioOn } from '@/features/studio/waits'
 import { libraryCopyOn } from '@/features/email-build/library-copy'
 import { uploadCopyOn } from '@/features/email-uploads/switch'
@@ -206,6 +207,19 @@ export function liveSwitches(env: Env = process.env): LiveSwitch[] {
               detail:
                 'Off: sample drafts only. Set KLAVIYO_DRAFT_PUSH=live (with KLAVIYO_MODE=live).'
             },
+    // SHOPIFY-ACCESS: read only, both ways of connecting.
+    shopifyMode(env) === 'live'
+      ? {
+          label: 'Shopify reading',
+          state: 'on',
+          detail: `On: owners connect their Shopify store with its own key${signInConfig(env) ? ' or by signing in' : ''}, read only. Stock, prices and codes are checked every hour where the scheduled jobs are on (SCHEDULED_JOBS_ENABLED).${signInConfig(env) ? '' : ' Signing in with Shopify waits for Shopify’s early access (SHOPIFY_SIGN_IN=on).'}`
+        }
+      : {
+          label: 'Shopify reading',
+          state: 'off',
+          detail:
+            'Off: no Shopify store can be connected. Set SHOPIFY_MODE=live.'
+        },
     env.SITE_READER_MODE === 'live'
       ? {
           label: 'Website reading',
