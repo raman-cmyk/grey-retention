@@ -12,6 +12,7 @@ import {
   safeFontName,
   safeImageUrl,
   slotDefaults,
+  textLimits,
   type SlotKey,
   type SlotProblem,
   type SlotValues,
@@ -136,12 +137,22 @@ export type PopupGroup = {
   over: number | null
 }
 
+export type VisitorWords = {
+  same?: true
+  headings?: Partial<Record<'returning' | ShopperGroup, string>>
+}
+
 export type PopupContent = {
   /**
    * Shoppers who get another offer than `offer`; from the owner's plan,
    * never typed. Absent: everyone gets the same.
    */
   groups?: PopupGroup[]
+  /**
+   * POP-VISIT-301: how other visitors are greeted. `headings`: the owner's
+   * own words for one (GROS writes the rest). `same`: one greeting for all.
+   */
+  visitors?: VisitorWords
   values: SlotValues
   sources: Partial<Record<SlotKey, ValueSource>>
   offer: PopupOffer
@@ -291,6 +302,24 @@ const groupsSchema = z
   )
   .max(3)
 
+const visitorHeading = z
+  .string()
+  .trim()
+  .max(textLimits.heading)
+  .regex(/^[^<>]*$/)
+  .optional()
+const visitorsSchema = z.object({
+  same: z.literal(true).optional(),
+  headings: z
+    .object({
+      returning: visitorHeading,
+      bought: visitorHeading,
+      big_cart: visitorHeading,
+      leaving: visitorHeading
+    })
+    .optional()
+})
+
 const listSchema = z.object({
   id: z
     .string()
@@ -339,6 +368,17 @@ export function parseContent(input: unknown): {
   const groups = groupsSchema.safeParse(o.groups ?? [])
   if (!groups.success)
     problems.push({ field: 'offer', message: 'Choose an offer again' })
+  const visitors = visitorsSchema.safeParse(o.visitors ?? {})
+  if (!visitors.success)
+    problems.push({
+      field: 'heading',
+      message: `Keep a headline under ${textLimits.heading} characters, without < or >`
+    })
+  // An emptied headline is GROS's greeting again.
+  const headings = Object.fromEntries(
+    Object.entries(visitors.data?.headings ?? {}).filter(([, h]) => h)
+  )
+  const same = visitors.data?.same
   let list: PopupList | null = null
   if (o.list != null) {
     const l = listSchema.safeParse(o.list)
@@ -407,6 +447,14 @@ export function parseContent(input: unknown): {
       offer: offer.success ? offer.data : { mode: 'none' },
       ...(groups.success && groups.data.length
         ? { groups: groups.data as PopupGroup[] }
+        : {}),
+      ...(same || Object.keys(headings).length
+        ? {
+            visitors: {
+              ...(same ? { same } : {}),
+              ...(Object.keys(headings).length ? { headings } : {})
+            }
+          }
         : {}),
       list,
       sms: { enabled: sms.enabled === true },
