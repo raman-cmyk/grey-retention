@@ -7,6 +7,10 @@ import type {
 
 /** Klaviyo's flow rules in the owner's words. Pure. */
 
+/** FLOW-104: a flow GROS saved that Klaviyo no longer has. */
+export const goneWords =
+  'GROS cannot find this flow in the Klaviyo account that is connected now. It may have been deleted there.'
+
 const obj = (v: unknown) => (v ?? {}) as Record<string, unknown>
 const plural = (n: number, unit: string) => `${n} ${unit}${n === 1 ? '' : 's'}`
 

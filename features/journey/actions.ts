@@ -16,9 +16,19 @@ import {
   builtStore,
   journeyBuildOn,
   journeyRpc,
-  journeySaveOn
+  journeySaveOn,
+  journeyTurnOnOn
 } from './built'
 import { saveFlowToKlaviyo, savePorts } from './save'
+import {
+  journeySettings,
+  readFlowNow,
+  sendingCallMs,
+  sendingFailureWords,
+  sendingPorts,
+  setFlowSending
+} from './sending'
+import { goneWords } from './words'
 import { journeyView } from './read'
 import { flowKinds, pickLooks, recipes } from './recipes'
 
@@ -169,7 +179,11 @@ export async function saveBuiltFlow(
   ])
   if (!flow) return { error: 'Reload the page and try again.' }
   if (flow.save?.state === 'saved')
-    return { message: 'This flow is already saved in Klaviyo as a draft.' }
+    return { message: 'This flow is already saved in Klaviyo.' }
+  // The store's own choice, read now: a flow is never saved with a guess.
+  const settings = await journeySettings(db, context.tenantId)
+  if (!settings)
+    return { error: 'GROS could not read your settings. Try again.' }
   const live = await liveKlaviyoClient(
     db,
     context.tenantId,
@@ -187,7 +201,8 @@ export async function saveBuiltFlow(
     flow,
     store,
     client: live.client,
-    ports: savePorts(db, service, context.tenantId, flow.id)
+    ports: savePorts(db, service, context.tenantId, flow.id),
+    smartSending: settings.smartSending
   })
   revalidatePath('/journey')
   revalidatePath(`/journey/built/${flow.id}`)
@@ -204,5 +219,180 @@ export async function saveBuiltFlow(
       result.state === 'refused'
         ? result.note
         : 'Not saved in Klaviyo yet. The reason is beside the flow’s name.'
+  }
+}
+
+const connectWords = 'Connect your own Klaviyo account first.'
+const turnForm = z.object({ flow: z.uuid(), want: z.enum(['live', 'off']) })
+
+/**
+ * FLOW-104: the owner's Turn on or Turn off for a flow GROS saved in the
+ * store's own Klaviyo. The flow's id comes from GROS's own record, never
+ * from the page. While the Klaviyo write lock is on, nothing is written.
+ */
+export async function turnBuiltFlow(
+  _state: ActionResult,
+  form: FormData
+): Promise<ActionResult> {
+  const context = await requireRequestContext('client')
+  if (!journeyTurnOnOn())
+    return { error: 'Turning flows on from GROS is not switched on yet.' }
+  if (context.tenantRole !== 'owner') return { error: ownerOnly }
+  const parsed = turnForm.safeParse(Object.fromEntries(form))
+  if (!parsed.success) return { error: 'Reload the page and try again.' }
+  const db = await createClient()
+  const service = createServiceClient()
+  if (!db || !service || process.env.AUTH_MODE === 'demo')
+    return { error: 'Please sign in again.' }
+  const flow = await builtFlow(db, context.tenantId, parsed.data.flow)
+  if (!flow) return { error: 'Reload the page and try again.' }
+  const live = await liveKlaviyoClient(
+    db,
+    context.tenantId,
+    process.env,
+    sendingCallMs
+  )
+  if ('error' in live)
+    return {
+      error:
+        live.error === 'Klaviyo is not connected live.'
+          ? connectWords
+          : live.error
+    }
+  const result = await setFlowSending({
+    flow,
+    want: parsed.data.want,
+    client: live.client,
+    ports: sendingPorts(service, context.tenantId, flow.id, context.userId)
+  })
+  revalidatePath('/journey')
+  revalidatePath(`/journey/built/${flow.id}`)
+  switch (result.state) {
+    case 'live':
+      return {
+        message: result.changed
+          ? 'This flow is on. Klaviyo confirmed it.'
+          : 'This flow was already on in Klaviyo.'
+      }
+    case 'off':
+      return {
+        message: result.changed
+          ? 'This flow is off. Klaviyo confirmed it.'
+          : 'This flow was already off in Klaviyo.'
+      }
+    case 'gone':
+      return { error: goneWords }
+    default:
+      return { error: result.note }
+  }
+}
+
+const removeForm = z.object({ flow: z.uuid() })
+
+/**
+ * FLOW-104: a saved flow that Klaviyo no longer has is removed from GROS,
+ * so the owner can build it again. GROS asks Klaviyo first; it deletes
+ * nothing there.
+ */
+export async function removeGoneFlow(
+  _state: ActionResult,
+  form: FormData
+): Promise<ActionResult> {
+  const context = await requireRequestContext('client')
+  if (context.tenantRole !== 'owner') return { error: ownerOnly }
+  const parsed = removeForm.safeParse(Object.fromEntries(form))
+  if (!parsed.success) return { error: 'Reload the page and try again.' }
+  const db = await createClient()
+  const service = createServiceClient()
+  if (!db || !service || process.env.AUTH_MODE === 'demo')
+    return { error: 'Please sign in again.' }
+  const flow = await builtFlow(db, context.tenantId, parsed.data.flow)
+  const id = flow?.save?.state === 'saved' ? flow.save.klaviyoFlow : null
+  if (!flow || !id) return { error: 'Reload the page and try again.' }
+  const live = await liveKlaviyoClient(
+    db,
+    context.tenantId,
+    process.env,
+    sendingCallMs
+  )
+  if ('error' in live)
+    return {
+      error:
+        live.error === 'Klaviyo is not connected live.'
+          ? connectWords
+          : live.error
+    }
+  let now: Awaited<ReturnType<typeof readFlowNow>>
+  try {
+    now = await readFlowNow(live.client, id)
+  } catch (error) {
+    return {
+      error: sendingFailureWords(error).replace(
+        'Nothing was changed.',
+        'Nothing was removed.'
+      )
+    }
+  }
+  if (now !== 'gone')
+    return {
+      error:
+        'This flow is still in your Klaviyo, so GROS keeps it. Reload the page.'
+    }
+  const recorded = await sendingPorts(
+    service,
+    context.tenantId,
+    flow.id,
+    context.userId
+  ).mark('gone', id)
+  if (!recorded) return { error: 'The flow could not be removed. Try again.' }
+  const removed = await journeyRpc(db)('cancel_journey_flow', {
+    t: context.tenantId,
+    flow: flow.id
+  })
+  if (removed.error)
+    return {
+      error:
+        removed.error.code === '42501'
+          ? ownerOnly
+          : 'The flow could not be removed. Try again.'
+    }
+  revalidatePath('/journey')
+  redirect('/journey' as Route)
+}
+
+const smartForm = z.object({ enabled: z.enum(['on', 'off']) })
+
+/**
+ * FLOW-104: the owner's Smart Sending switch for the flows GROS makes. It
+ * is read when a flow is saved; nothing is changed in Klaviyo here.
+ */
+export async function setSmartSending(
+  _state: ActionResult,
+  form: FormData
+): Promise<ActionResult> {
+  const context = await requireRequestContext('client')
+  if (context.tenantRole !== 'owner') return { error: ownerOnly }
+  const parsed = smartForm.safeParse(Object.fromEntries(form))
+  if (!parsed.success) return { error: 'Reload the page and try again.' }
+  const db = await createClient()
+  if (!db || process.env.AUTH_MODE === 'demo')
+    return { error: 'Please sign in again.' }
+  const on = parsed.data.enabled === 'on'
+  const saved = await journeyRpc(db)('set_journey_smart_sending', {
+    t: context.tenantId,
+    enabled: on
+  })
+  if (saved.error)
+    return {
+      error:
+        saved.error.code === '42501'
+          ? ownerOnly
+          : 'The setting could not be saved. Try again.'
+    }
+  revalidatePath('/settings')
+  return {
+    message: on
+      ? 'Smart Sending is on for flows GROS saves from now on.'
+      : 'Smart Sending is off for flows GROS saves from now on.'
   }
 }

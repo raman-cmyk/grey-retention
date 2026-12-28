@@ -29,6 +29,8 @@ const serverEnvironmentSchema = z.object({
   JOURNEY_BUILD: z.string().optional(),
   /** `on` shows Save in Klaviyo on a built flow (FLOW-103); the owner's switch, off by default. The write lock still decides whether anything is written. */
   JOURNEY_SAVE: z.string().optional(),
+  /** `on` shows Turn on and Turn off on a flow GROS saved in Klaviyo (FLOW-104); the owner's switch, off by default. The write lock still decides whether anything is written. */
+  JOURNEY_TURN_ON: z.string().optional(),
   /** `on` enables metered planning from the owner's action; off by default. */
   STRATEGY_AGENTS: z.string().optional(),
   /** `on` lets "Create email" design its heroes as pictures (DST-006, D25), with the agents on; the owner's switch, off by default. */

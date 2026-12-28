@@ -23,6 +23,7 @@ export function sectionForAnchor(hash: string): SettingsSection | null {
     campaigns: 'campaigns',
     offers: 'campaigns',
     codes: 'campaigns',
+    flows: 'campaigns',
     connections: 'connections',
     klaviyo: 'connections',
     'klaviyo-mcp': 'connections',

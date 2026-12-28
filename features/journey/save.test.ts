@@ -467,6 +467,21 @@ describe('what stops a save before anything is asked of Klaviyo', () => {
 })
 
 describe('saving a built flow in Klaviyo as a draft (FLOW-103)', () => {
+  it('saves the flow with the store’s Smart Sending choice, on unless told otherwise', async () => {
+    const smart = async (over: { smartSending?: boolean }) => {
+      const a = account()
+      expect((await save(a, row(), over)).state).toBe('saved')
+      const body = JSON.stringify(
+        a.sent.find((s) => s.method === 'POST' && s.path === '/api/flows')!.body
+      )
+      return [...body.matchAll(/"smart_sending_enabled":(true|false)/g)].map(
+        (m) => m[1]
+      )
+    }
+    expect(await smart({})).toEqual(['true', 'true'])
+    expect(await smart({ smartSending: false })).toEqual(['false', 'false'])
+  })
+
   it('moves the pictures, makes one template per email, then one draft flow, and records it', async () => {
     const a = account()
     const r = row()
