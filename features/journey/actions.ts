@@ -5,7 +5,10 @@ import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { z } from 'zod'
 import type { ActionResult } from '@/components/gros/action'
-import { readCatalogLooks } from '@/features/admin-email-catalog/references'
+import {
+  readCatalogLooks,
+  catalogOpen
+} from '@/features/admin-email-catalog/references'
 import { requireRequestContext } from '@/features/auth/application/request-context'
 import { createClient } from '@/lib/supabase/server'
 import { createServiceClient } from '@/lib/supabase/service'
@@ -30,6 +33,7 @@ import {
 } from './sending'
 import { goneWords } from './words'
 import { signalKeys, signals } from './map'
+import { chosenPack } from './pack-store'
 import { packKeys, packOf } from './packs'
 import { checkJourney, forgetFlows, journeyView } from './read'
 import { flowKinds, needsOrders, pickLooks, recipes } from './recipes'
@@ -102,14 +106,37 @@ export async function buildFlow(
         error:
           'Your store does not send orders to Klaviyo yet, so this flow would not stop for people who buy. Connect your store platform to Klaviyo first.'
       }
-    const library = await readCatalogLooks(
-      service,
-      context.tenantId,
-      recipe.emailTypes
-    ).catch(() => null)
+    // The store's own design pack comes first, whatever its niche (PACK-001).
+    const choice = await chosenPack(db, context.tenantId)
+    if (choice.failed)
+      return { error: 'GROS could not read your design pack. Try again.' }
+    if (choice.designs) {
+      const open = await catalogOpen(service, context.tenantId).catch(
+        () => null
+      )
+      if (!open)
+        return {
+          error:
+            open === null
+              ? 'GROS could not read your brand. Try again.'
+              : 'GROS does not know your brand yet. Set it up in Brand first.'
+        }
+    }
+    const library =
+      choice.designs?.emails ??
+      (await readCatalogLooks(
+        service,
+        context.tenantId,
+        recipe.emailTypes
+      ).catch(() => null))
     if (!library)
       return { error: 'GROS could not read its designs. Try again.' }
     const looks = pickLooks(kind, library)
+    if (!looks && choice.designs)
+      return {
+        error:
+          'Your design pack has no emails right now. Choose another one in Design pack.'
+      }
     if (!looks)
       return {
         error:
@@ -459,6 +486,42 @@ export async function chooseDesignPack(
   return {
     message: `Flows you build from now on use ${packOf(parsed.data.pack)?.name}.`
   }
+}
+
+const designsForm = z.object({ pack: z.uuid() })
+
+/**
+ * PACK-001: the owner picks a pack of real emails. Flows built from now on
+ * are laid out from its emails; a built flow keeps the ones it has.
+ */
+export async function chooseDesigns(
+  _state: ActionResult,
+  form: FormData
+): Promise<ActionResult> {
+  const context = await requireRequestContext('client')
+  if (context.tenantRole !== 'owner') return { error: ownerOnly }
+  const parsed = designsForm.safeParse(Object.fromEntries(form))
+  if (!parsed.success) return { error: 'Reload the page and try again.' }
+  const db = await createClient()
+  if (!db || process.env.AUTH_MODE === 'demo')
+    return { error: 'Please sign in again.' }
+  const saved = await journeyRpc(db)('choose_design_pack', {
+    t: context.tenantId,
+    pack: parsed.data.pack
+  })
+  if (saved.error)
+    return {
+      error:
+        saved.error.code === '42501'
+          ? ownerOnly
+          : saved.error.code === 'PT409'
+            ? 'This pack is no longer offered. Reload the page.'
+            : 'Your choice could not be saved. Try again.'
+    }
+  revalidatePath('/journey/design')
+  revalidatePath(`/journey/design/${parsed.data.pack}`)
+  revalidatePath('/journey/templates')
+  return { message: 'Flows you build from now on use this pack.' }
 }
 
 const signalForm = z.object({ signal: z.enum(signalKeys) })
