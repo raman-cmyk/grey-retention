@@ -12,6 +12,10 @@ import {
   type KlaviyoClient
 } from '@/lib/providers/klaviyo/client'
 import {
+  fromStorePlatform,
+  metricSourceRank
+} from '@/lib/providers/klaviyo/catalog'
+import {
   isFlowId,
   readFlowDefinition,
   readLastEvent,
@@ -24,10 +28,15 @@ import {
   readMessageBodies,
   type Flow
 } from '@/lib/providers/klaviyo/history'
+import {
+  readFlowTotals,
+  type FlowRange
+} from '@/lib/providers/klaviyo/flow-totals'
 import { recordedFlowsTransport } from '@/lib/providers/klaviyo/recorded-flows'
 import type { Database } from '@/lib/supabase/database.types'
 import { createClient } from '@/lib/supabase/server'
-import { journeyMap, signalOf, type JourneyMap } from './map'
+import { journeyMap, signalOf, type FlowCard, type JourneyMap } from './map'
+import { liveFlows, type LiveFlows } from './live'
 import type { Message } from './sequence'
 
 /**
@@ -47,18 +56,31 @@ type Opened = {
   sample: boolean
   /** Changes when the store connects again, maybe to another account. */
   since: string
+  /** The Klaviyo account's; null when it is not known. */
+  currency: string | null
 }
 
 const memoryMs = 10 * 60_000
 const holesMs = 2 * 60_000
 /** Klaviyo allows few of these a second; more flows than this wait. */
 export const maxFlows = 40
+/** 50 flows a page: only a store with more than 500 has a cut list. */
+const maxListPages = 10
 const together = 3
 const budgetMs = 25_000
 
 function problem(error: unknown): ReadProblem {
   const kind = error instanceof KlaviyoError ? error.kind : 'unknown'
-  logger.warn('journey.read_failed', { kind })
+  logger.warn('journey.read_failed', {
+    kind,
+    ...(error instanceof KlaviyoError
+      ? {
+          endpoint: error.details.endpoint,
+          status: error.details.status,
+          code: error.details.code
+        }
+      : {})
+  })
   switch (kind) {
     case 'bad_key':
       return { state: 'reconnect' }
@@ -88,6 +110,7 @@ const sampleClient = (): Opened => ({
   state: 'open',
   sample: true,
   since: '',
+  currency: 'USD',
   // Not a key: the recorded answers never look at it.
   client: klaviyoClient(`pk_${'0'.repeat(34)}`, {
     transport: recordedFlowsTransport(() => new Date())
@@ -110,7 +133,7 @@ async function open(
     }
   const { data, error } = await db
     .from('workspace_connections')
-    .select('mode,status,updated_at')
+    .select('mode,status,updated_at,account_currency')
     .eq('tenant_id', context.tenantId)
     .eq('provider', 'klaviyo')
     .maybeSingle()
@@ -137,7 +160,8 @@ async function open(
         state: 'open',
         client: live.client,
         sample: false,
-        since: data.updated_at
+        since: data.updated_at,
+        currency: data.account_currency ?? null
       }
 }
 
@@ -175,7 +199,9 @@ const statusRank = (f: Flow) =>
 
 export type JourneyRead = JourneyMap & {
   /** Flows Klaviyo did not give us in full, said plainly on the page. */
-  unread: { id: string; name: string }[]
+  unread: Pick<FlowCard, 'id' | 'name' | 'status'>[]
+  /** Klaviyo gave its whole list of flows, each with its status. */
+  listed: boolean
   /** An answer is missing that Klaviyo may give if asked again soon. */
   failed: boolean
   /** Every flow was read and every event is known: an empty place is empty. */
@@ -200,7 +226,7 @@ export async function readJourney(
   const until = Date.now() + budgetMs
   const more = () => Date.now() < until
   const [listed, metrics] = await Promise.all([
-    patient(() => readFlows(client, more), until),
+    patient(() => readFlows(client, more, maxListPages), until),
     patient(() => source.metrics(more), until)
   ])
   const ordered = [...listed.records].sort(
@@ -240,9 +266,14 @@ export async function readJourney(
         })
     )
   ])
-  const unread = ordered
+  const unread: JourneyRead['unread'] = ordered
     .filter((f) => !definitions.has(f.id))
-    .map((f) => ({ id: f.id, name: f.name }))
+    .map((f) => ({
+      id: f.id,
+      name: f.name,
+      status: f.status === 'live' || f.status === 'manual' ? f.status : 'draft'
+    }))
+  const all = listed.complete && listed.skipped === 0
   const metricsComplete = metrics.complete && metrics.skipped === 0
   return {
     ...journeyMap({
@@ -253,12 +284,12 @@ export async function readJourney(
       now
     }),
     unread,
-    complete:
-      metricsComplete &&
-      !unread.length &&
-      listed.complete &&
-      listed.skipped === 0,
+    listed: all,
+    complete: metricsComplete && !unread.length && all,
+    // Any hole is asked again soon, also a list that was cut.
     failed:
+      !all ||
+      !metricsComplete ||
       ordered.slice(0, maxFlows).some((f) => !definitions.has(f.id)) ||
       metrics.records.some((m) => signalOf(m) && !lastEvents.has(m.id))
   }
@@ -276,6 +307,16 @@ const memory = new Map<
 >()
 /** For tests. */
 export const forgetJourneys = () => memory.clear()
+
+/**
+ * GROS just turned a flow of this store on or off: what was read before is
+ * no longer true. The numbers and event names did not change.
+ */
+export function forgetFlows(tenantId: string) {
+  for (const key of memory.keys())
+    if (key.startsWith(`${tenantId}:`) && /:(journey|flow:[^:]+)$/.test(key))
+      memory.delete(key)
+}
 
 /** One read per key at a time; its answer is kept for `keepMs`, a failure never. */
 function remember<T>(
@@ -322,7 +363,7 @@ const remembered = (client: KlaviyoClient, store: string): Source => {
       remember(
         `${store}:metrics`,
         () => read.metrics(more),
-        (names) => (names.complete ? memoryMs : holesMs)
+        (names) => (names.complete && names.skipped === 0 ? memoryMs : holesMs)
       )
   }
 }
@@ -383,6 +424,120 @@ export async function checkJourney(
     if (names?.done !== null) memory.delete(metrics)
   }
   return journeyView(context)
+}
+
+/** The store's own Placed Order; the same choice as the campaign results. */
+const placedOrderOf = (metrics: NamedMetric[]) =>
+  metrics
+    .filter((m) => signalOf(m) === 'order')
+    .sort((a, b) => metricSourceRank(a.from) - metricSourceRank(b.from))[0]
+/** Klaviyo allows this question 225 times a day for the whole account. */
+const totalsMs = 60 * 60_000
+export type LiveView =
+  | ReadProblem
+  | {
+      state: 'ready'
+      sample: boolean
+      live: LiveFlows
+      currency: string | null
+      /** What is missing, in plain words. */
+      notes: string[]
+      /** Asking again soon may help. */
+      retry: boolean
+    }
+
+/** FLOW-106: the live flows and what they did in the last `range` days. */
+export async function liveView(
+  context: ClientRequestContext,
+  range: FlowRange
+): Promise<LiveView> {
+  const opened = await open(context)
+  if (opened.state !== 'open') return opened
+  const view = await journeyView(context)
+  if (view.state !== 'ready') return view
+  const { journey, sample } = view
+  const ready = (
+    live: LiveFlows,
+    note: string | null = null,
+    retry = false
+  ): LiveView => ({
+    state: 'ready',
+    sample,
+    live,
+    currency: opened.currency,
+    notes: [
+      ...(note ? [note] : []),
+      ...(journey.listed
+        ? []
+        : ['Klaviyo did not list all your flows, so some may be missing here.'])
+    ],
+    retry: retry || !journey.listed
+  })
+  const bare = liveFlows(journey, null)
+  // No live flow, no question.
+  if (!bare.rows.length) return ready(bare)
+  const store = storeKey(context, opened)
+  const until = Date.now() + 10_000
+  let counting = false
+  try {
+    const names = await patient(
+      () => remembered(opened.client, store).metrics(() => Date.now() < until),
+      until
+    )
+    const orders = placedOrderOf(names.records)
+    // A list with holes cannot say there are no orders, nor that this is
+    // the store's own order event.
+    const whole = names.complete && names.skipped === 0
+    if (!whole && !(orders && fromStorePlatform(orders.from)))
+      return ready(
+        bare,
+        'No numbers right now. Klaviyo did not list all your events.',
+        true
+      )
+    if (!orders)
+      return ready(
+        bare,
+        'Klaviyo gets no orders from your store yet, so there are no sales to show.'
+      )
+    counting = true
+    const totals = await remember(
+      `${store}:totals:${orders.id}:${range}`,
+      () =>
+        patient(() => readFlowTotals(opened.client, orders.id, range), until),
+      (read) => (read.complete && !read.unknown.size ? totalsMs : memoryMs)
+    )
+    if (!totals.complete)
+      return ready(
+        bare,
+        'No numbers right now. Klaviyo did not give all of them.'
+      )
+    const live = liveFlows(journey, totals.flows, totals.unknown)
+    return ready(
+      live,
+      live.total
+        ? null
+        : 'Klaviyo did not give every number, so there is no total right now.'
+    )
+  } catch (error) {
+    const why = problem(error)
+    if (why.state !== 'unavailable') return why
+    // Two of these questions a minute, and 225 a day: say which one it is.
+    const wait =
+      error instanceof KlaviyoError && error.kind === 'rate_limited'
+        ? (error.details.retryAfterSeconds ?? 60)
+        : null
+    return ready(
+      bare,
+      wait === null
+        ? `No numbers right now. ${why.reason}`
+        : wait > 120
+          ? 'No numbers right now. Klaviyo has answered as often as it allows for today.'
+          : counting
+            ? 'No numbers right now. Klaviyo answers this twice a minute. Try again in a minute.'
+            : 'No numbers right now. Klaviyo is busy. Try again in a minute.',
+      why.retry && (wait ?? 0) <= 120
+    )
+  }
 }
 
 export type FlowView =

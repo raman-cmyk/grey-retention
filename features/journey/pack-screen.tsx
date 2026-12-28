@@ -20,12 +20,15 @@ export function PackScreen({
   chosen,
   failed,
   owner,
-  store
+  store,
+  buildOn
 }: {
   chosen: Pack | null
   failed: boolean
   owner: boolean
   store: string
+  /** GROS's own switch for building flows. */
+  buildOn: boolean
 }) {
   return (
     <>
@@ -37,7 +40,9 @@ export function PackScreen({
           <div>
             <h1 className="type-title">Your style is {chosen.name}</h1>
             <div className="mt-[var(--space-4)] flex flex-wrap items-center gap-[var(--space-2)]">
-              <p className="type-body mr-1.5">Your flow emails get</p>
+              <p className="type-body mr-1.5">
+                Flows you build from now on get
+              </p>
               {chosen.likes.map((like) => (
                 <span
                   key={like}
@@ -48,7 +53,10 @@ export function PackScreen({
               ))}
             </div>
           </div>
-          <ButtonLink href={journeyHref} label="Build flows" />
+          <ButtonLink
+            href={journeyHref}
+            label={buildOn ? 'Build flows' : 'See your flows'}
+          />
         </section>
       ) : (
         <div>

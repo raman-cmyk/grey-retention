@@ -10,6 +10,7 @@ import type { Message } from './sequence'
 
 export const journeyHref: Route = '/journey'
 export const setupHref: Route = '/journey/setup'
+export const liveHref: Route = '/journey/live'
 export const templatesHref: Route = '/journey/templates'
 export const designHref: Route = '/journey/design'
 export const flowHref = (id: string) => `/journey/${id}` as Route
@@ -68,13 +69,14 @@ export function FlowStatus({ status }: { status: FlowDefinition['status'] }) {
 export function Tabs({
   current
 }: {
-  current: 'journey' | 'templates' | 'design' | 'setup'
+  current: 'journey' | 'live' | 'templates' | 'design' | 'setup'
 }) {
   return (
     <nav aria-label="Flows" className="flex flex-wrap gap-[var(--space-2)]">
       {(
         [
           ['journey', 'Journey', journeyHref],
+          ['live', 'Live flows', liveHref],
           ['templates', 'Templates', templatesHref],
           ['design', 'Design pack', designHref],
           ['setup', 'Setup', setupHref]

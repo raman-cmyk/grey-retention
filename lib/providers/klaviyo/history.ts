@@ -565,36 +565,32 @@ const flowRecord = z.object({
   })
 })
 
-export function readFlows(client: KlaviyoClient, more: MorePages) {
-  return readPages(
-    client,
-    flowsPath,
-    'flows:read',
-    maxFlowPages,
-    more,
-    (body) => {
-      let skipped = 0
-      const records: Flow[] = body.data.flatMap((raw) => {
-        const f = flowRecord.safeParse(raw)
-        if (!f.success) {
-          skipped++
-          return []
+export function readFlows(
+  client: KlaviyoClient,
+  more: MorePages,
+  pages = maxFlowPages
+) {
+  return readPages(client, flowsPath, 'flows:read', pages, more, (body) => {
+    let skipped = 0
+    const records: Flow[] = body.data.flatMap((raw) => {
+      const f = flowRecord.safeParse(raw)
+      if (!f.success) {
+        skipped++
+        return []
+      }
+      return [
+        {
+          id: f.data.id,
+          name: f.data.attributes.name?.trim().slice(0, 200) || 'Untitled flow',
+          status: (f.data.attributes.status ?? 'unknown')
+            .toLowerCase()
+            .slice(0, 20),
+          trigger: f.data.attributes.trigger_type?.slice(0, 40) ?? null
         }
-        return [
-          {
-            id: f.data.id,
-            name:
-              f.data.attributes.name?.trim().slice(0, 200) || 'Untitled flow',
-            status: (f.data.attributes.status ?? 'unknown')
-              .toLowerCase()
-              .slice(0, 20),
-            trigger: f.data.attributes.trigger_type?.slice(0, 40) ?? null
-          }
-        ]
-      })
-      return { records, skipped }
-    }
-  )
+      ]
+    })
+    return { records, skipped }
+  })
 }
 
 const groupRecord = (type: 'list' | 'segment') =>
