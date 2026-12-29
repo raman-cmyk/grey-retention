@@ -43,7 +43,8 @@ const review = {
   images: [],
   content_flags: []
 }
-const html = '<p>Welcome in</p>'
+// The sample store’s main colour.
+const html = '<p style="color:#2f4a3a">Welcome in</p>'
 const design = {
   job_id: jobId,
   lease_token: lease,
@@ -62,7 +63,8 @@ async function submit(
   try_count: number,
   flow_review?: Omit<typeof review, 'content_flags'> & {
     content_flags: string[]
-  }
+  },
+  html = design.html
 ) {
   const store = { ...(await sampleStoreSource.read('fixture')), sample: false }
   vi.mocked(ownStoreSource).mockReturnValue({ read: async () => store })
@@ -114,6 +116,8 @@ async function submit(
     const query = {
       select: () => query,
       eq: () => query,
+      order: () => query,
+      limit: () => query,
       then: (done: (value: unknown) => unknown) =>
         done({ data: [], error: null }),
       maybeSingle: async () => ({ data: rows[table] ?? null, error: null })
@@ -129,7 +133,12 @@ async function submit(
     { from, rpc, storage } as unknown as ClientDesignDb,
     { id: 'connector', tenant_id: tenant, actor_id: owner },
     'https://gros.example'
-  ).submit_design.call({ ...design, flow_review })
+  ).submit_design.call({
+    ...design,
+    html,
+    sections: [{ ...design.sections[0], html }],
+    flow_review
+  })
   return rpc.mock.calls[0]![1] as {
     p_qa: { passed: boolean; issues: { message: string }[] }
     p_phone: string | null
@@ -159,6 +168,20 @@ describe('submitting a flow email (FLOW-DESIGN-001)', () => {
   it('is not held by a fact Claude points out (FLOW-OFFER-001)', async () => {
     const flagged = { ...review, content_flags: ['The help page is a guess'] }
     expect((await submit(0, flagged)).p_qa.passed).toBe(true)
+  })
+
+  it('refuses the design pack’s colours, every time (FLOW-BRAND-001)', async () => {
+    for (const time of [0, 1]) {
+      rpc.mockClear()
+      const saved = await submit(
+        time,
+        review,
+        `${html}<p style="background-color:#fdf0c8">Hi</p>`
+      )
+      expect(saved.p_qa.issues.map((issue) => issue.message)).toEqual([
+        expect.stringContaining('not the store’s')
+      ])
+    }
   })
 
   it('asks once for a better version, then takes it', async () => {

@@ -68,7 +68,7 @@ import {
   recoverProductSource
 } from './product-source-previews'
 import { readFooterBrand } from '@/features/brand-footer/data'
-import { footerLogo } from '@/features/brand-footer/render'
+import { footerLogo, withoutFooter } from '@/features/brand-footer/render'
 import { ownFooterIssues, withGrosFooter } from './brand-footer'
 import { checkClientDesign } from './qa'
 import {
@@ -141,6 +141,7 @@ import {
 } from './image-tool-policy'
 import { flowOffer } from '@/features/journey/flow-offer'
 import { flowFontChoices, withFlowFonts, withoutFlowFonts } from './flow-fonts'
+import { checkFlowBrand, flowBrandLook } from './flow-brand'
 import { readFlowChanges } from '@/features/journey/changes'
 import {
   flowPackFor,
@@ -298,6 +299,16 @@ type Campaign = Awaited<ReturnType<typeof campaignAndBrand>>['campaign']
 /** The brand's own font files. None is no reason to stop a design. */
 const readFlowFonts = async (db: ClientDesignDb, tenant: string) =>
   (await brandFonts(db, tenant).catch(() => [])).flatMap(({ faces }) => faces)
+
+/** Every colour GROS found on the store's site, beside the four it uses. */
+const readKitColours = async (db: ClientDesignDb, tenant: string) => {
+  const kit = await db
+    .from('brand_kits')
+    .select('colors')
+    .eq('tenant_id', tenant)
+    .maybeSingle()
+  return (kit.data?.colors ?? []).slice(0, 16)
+}
 
 async function flowEmailChanges(
   db: ClientDesignDb,
@@ -880,6 +891,28 @@ export function clientDesignTools(
         })
       )
     }
+    if (step && job.playbook?.flow_design) {
+      const [changes, faces, colours] = await Promise.all([
+        flowEmailChanges(db, actor, campaign),
+        readFlowFonts(db, actor.tenant_id),
+        readKitColours(db, actor.tenant_id)
+      ])
+      const fonts = flowFontChoices(faces, store.brand.font)
+      const pack = job.playbook.flow_pack
+      issues.push(
+        // The footer is the owner's own choice already.
+        ...checkFlowBrand(withoutFooter(input.html), {
+          brand: store.brand,
+          colours,
+          fonts: fonts.brand,
+          openFonts: fonts.headline_serifs,
+          pack: !!pack && 'id' in pack,
+          asked: changes
+            .filter(({ state }) => state !== 'undone')
+            .map(({ words }) => words)
+        })
+      )
+    }
     if (direction?.offer.kind === 'needs_review')
       issues.push({ check: 'brief', message: direction.offer.reason })
     if (job.playbook?.copy_stage) {
@@ -1312,12 +1345,14 @@ export function clientDesignTools(
           socials
         } = context
         const flowDesign = !!step && !!job.playbook?.flow_design
-        const [changes, packEmails, made, brandFaces] = await Promise.all([
-          flowEmailChanges(db, actor, campaign),
-          readFlowPack(db, job.playbook?.flow_pack),
-          flowDesign ? madeFlowEmails(db, actor.tenant_id, step.flow) : [],
-          flowDesign ? readFlowFonts(db, actor.tenant_id) : []
-        ])
+        const [changes, packEmails, made, brandFaces, kitColours] =
+          await Promise.all([
+            flowEmailChanges(db, actor, campaign),
+            readFlowPack(db, job.playbook?.flow_pack),
+            flowDesign ? madeFlowEmails(db, actor.tenant_id, step.flow) : [],
+            flowDesign ? readFlowFonts(db, actor.tenant_id) : [],
+            flowDesign ? readKitColours(db, actor.tenant_id) : []
+          ])
         const pinned = job.playbook?.flow_pack
         // A claim from before FLOW-DESIGN-001 keeps the look of its build.
         const looked =
@@ -1472,7 +1507,8 @@ export function clientDesignTools(
                   ),
                   ...(flowDesign
                     ? {
-                        fonts: flowFontChoices(brandFaces),
+                        brand_look: flowBrandLook(store.brand, kitColours),
+                        fonts: flowFontChoices(brandFaces, store.brand.font),
                         other_emails: made
                           .filter(
                             (email) =>
@@ -1573,7 +1609,7 @@ export function clientDesignTools(
     ),
     open_pack_email: tool(
       claimKey.extend({ email_id: z.uuid() }),
-      'Open one email of the design pack a flow is designed in, as a full picture. Use the IDs in flow_step.design_pack.emails. It shows the look to design in: never reuse its pictures, logo, words or offers.',
+      'Open one email of the design pack a flow is designed in, as a full picture. Use the IDs in flow_step.design_pack.emails. It can be of any brand and only sets the standard of the design: never reuse its colours, fonts, pictures, logo, words or offers.',
       async ({ job_id, lease_token, email_id }) => {
         const job = await ownDesignJob(db, actor, job_id)
         checkLease(job, actor, lease_token)
