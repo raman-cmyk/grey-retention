@@ -1,9 +1,8 @@
 import type { Route } from 'next'
+import { ArrowLeft, Check, Square, Zap } from 'lucide-react'
 import { ActionButton } from '@/components/gros/action'
-import { buttonClasses, ButtonLink } from '@/components/gros/button'
-import { Card } from '@/components/gros/card'
+import { buttonClasses } from '@/components/gros/button'
 import { NavigationLink as Link } from '@/components/gros/navigation-link'
-import { flowClaudeUrl } from '@/features/client-design/skill'
 import { SelectField } from '@/features/admin/fields'
 import { cn } from '@/lib/utils'
 import {
@@ -22,6 +21,7 @@ import {
 import { cartMarker } from './cart-block'
 import { ChangePanel } from './change-panel'
 import type { FlowChange } from './changes'
+import { EmailFrame } from './email-frame'
 import styles from './journey.module.css'
 import { messageClaudeUrl } from './message-link'
 import { ChannelIcon, FlowStatus, journeyHref, messageWords } from './parts'
@@ -61,6 +61,7 @@ const shortState: Record<EmailState, string> = {
 
 /** Its messages in words: "2 emails", or "2 emails, 1 text" (FLOW-115). */
 const counted = (flow: BuiltFlow) => messageWords(builtChannels(flow))
+const capital = (words: string) => words.replace(/^./, (c) => c.toUpperCase())
 const kinds = (flow: BuiltFlow) => (flow.texts ? 'emails and texts' : 'emails')
 
 /**
@@ -173,7 +174,7 @@ function standing(flow: BuiltFlow, now: SavedNow | null) {
     return save.note || 'Not in Klaviyo yet: the last save did not finish'
   return flow.ready === n
     ? `All ${kinds(flow)} are ready. This flow is saved in GROS only, not in Klaviyo yet`
-    : `${flow.ready} of ${n} ${kinds(flow)} ready. Your Claude ${flow.texts ? 'makes' : 'designs'} them one by one`
+    : `${flow.ready} of ${n} ${kinds(flow)} ready`
 }
 
 /** The message Claude should work on next: the first one that is not ready. */
@@ -189,8 +190,8 @@ const wordsFor = (m: BuiltEmail) =>
     : stateWords[m.state]
 
 /**
- * FLOW-102: a flow GROS is building, in the same two panes as a Klaviyo
- * flow: the sequence on the left, the open email beside it.
+ * FLOW-102, FLOW-119: a flow GROS is building, on one screen: its path on
+ * the left, the open message as an inbox shows it, and GROS to talk to.
  */
 export function BuiltFlowScreen({
   flow,
@@ -268,27 +269,36 @@ export function BuiltFlowScreen({
     <>
       <section
         aria-label="Flow"
-        className="flex flex-wrap items-center justify-between gap-[var(--space-4)] rounded-[var(--radius-lg)] bg-[var(--white)] px-[var(--space-7)] py-[var(--space-4)]"
+        className="flex flex-wrap items-center justify-between gap-[var(--space-4)]"
       >
-        <div className="min-w-0">
-          <h1 className="type-page-title flex flex-wrap items-center gap-[var(--space-3)] break-words">
-            {recipe.name}
-            {now === 'live' || now === 'manual' || now === 'off' ? (
-              <FlowStatus status={now === 'off' ? 'draft' : now} />
-            ) : null}
-          </h1>
-          <p className="type-caption break-words text-[var(--stone)]">
-            {standing(flow, now)}
-          </p>
-          {late && !on && !gone && now !== 'archived' ? (
-            <p className="type-caption mt-1">
-              Its first email waits {late} days after an order. It can take that
-              long before anyone gets one.
+        <div className="flex min-w-0 flex-1 items-center gap-[var(--space-4)]">
+          <Link
+            href={journeyHref}
+            aria-label="Back to Flows"
+            className={styles.back}
+          >
+            <ArrowLeft aria-hidden size={20} strokeWidth={2} />
+          </Link>
+          <div className="min-w-0">
+            <h1 className="type-title flex flex-wrap items-center gap-[var(--space-3)] break-words">
+              {recipe.name}
+              {now === 'live' || now === 'manual' || now === 'off' ? (
+                <FlowStatus status={now === 'off' ? 'draft' : now} />
+              ) : null}
+            </h1>
+            <p className="type-label break-words text-[var(--stone)]">
+              {standing(flow, now)}
             </p>
-          ) : null}
-          {noLists || someLists ? (
-            <p className="type-caption mt-1">{noLists ?? someLists}</p>
-          ) : null}
+            {late && done && !on && !gone && now !== 'archived' ? (
+              <p className="type-label text-[var(--stone)]">
+                Its first email goes out {late} days after {recipe.startWords}.
+                It can take that long before anyone gets one.
+              </p>
+            ) : null}
+            {noLists || someLists ? (
+              <p className="type-label">{noLists ?? someLists}</p>
+            ) : null}
+          </div>
         </div>
         <div
           className={cn(
@@ -297,17 +307,11 @@ export function BuiltFlowScreen({
             saving && lists ? 'items-end' : 'items-start'
           )}
         >
-          <ButtonLink
-            href={journeyHref}
-            label="Back"
-            kind="outline"
-            size="row"
-          />
           {owner && !inKlaviyo && !now ? (
             <ActionButton
               action={deleteBuiltFlow}
               label="Delete"
-              kind="outline"
+              kind="quiet"
               size="row"
               fields={{ flow: flow.id }}
               confirm={`Delete this flow and its ${kinds(flow)}?`}
@@ -400,70 +404,90 @@ export function BuiltFlowScreen({
           ) : null}
         </div>
       </section>
-      <div className={cn(styles.flow, styles.withChat)}>
-        <Card size="small">
-          <h2 className="type-page-title">
-            {recipe.startWords.replace(/^./, (c) => c.toUpperCase())}
-          </h2>
-          <ol
-            aria-label="Sequence"
-            className={cn(
-              styles.steps,
-              'mt-[var(--space-4)] flex flex-col gap-1'
-            )}
-          >
+      <div className={styles.workspace}>
+        <section aria-label="Steps" className={cn(styles.pane, styles.path)}>
+          <p className={styles.pathStart}>
+            <span aria-hidden className={styles.pathDot}>
+              <Zap size={16} strokeWidth={2} />
+            </span>
+            <span className="type-body-strong">
+              {capital(recipe.startWords)}
+            </span>
+          </p>
+          <ol aria-label="Sequence">
             {flow.emails.map((e) => (
-              <li key={e.position}>
+              <li key={e.position} className={styles.pathStep}>
                 <Link
                   href={builtHref(flow.id, e.position)}
                   scroll={false}
                   aria-current={e === open ? 'true' : undefined}
                   aria-label={`${e.channel === 'text' ? 'Text' : 'Email'}, ${emailAt(flow.kind, e.waitHours, e.waitMinutes)}: ${lineOf(e)}, ${wordsFor(e)}`}
-                  className={styles.message}
+                  className={styles.pathLink}
                 >
-                  <ChannelIcon channel={e.channel ?? 'email'} />
+                  <span aria-hidden className={styles.pathPicture}>
+                    {e.html ? (
+                      <iframe
+                        title=""
+                        tabIndex={-1}
+                        loading="lazy"
+                        sandbox=""
+                        referrerPolicy="no-referrer"
+                        srcDoc={builtPreview(e.html, 'sample', store)}
+                      />
+                    ) : (
+                      <ChannelIcon channel={e.channel ?? 'email'} />
+                    )}
+                  </span>
                   <span className="min-w-0 flex-1">
-                    <span className="type-label flex justify-between gap-2 font-semibold">
-                      <span className="whitespace-nowrap">
-                        {emailAt(flow.kind, e.waitHours, e.waitMinutes)}
-                      </span>
-                      <span
-                        className={
-                          e.state === 'ready'
-                            ? 'text-[var(--forest)]'
-                            : 'text-[var(--stone)]'
-                        }
-                      >
-                        {e.channel === 'text' && e.state === 'designing'
-                          ? 'Writing'
-                          : shortState[e.state]}
-                      </span>
+                    <span className="type-body-strong block">
+                      {emailAt(flow.kind, e.waitHours, e.waitMinutes)}
                     </span>
-                    <span className="type-caption block truncate text-[var(--stone)]">
+                    <span className="type-label line-clamp-2 break-words">
                       {lineOf(e)}
+                    </span>
+                    <span
+                      className={cn(
+                        'type-caption mt-1 flex items-center gap-1',
+                        e.state === 'ready'
+                          ? 'text-[var(--forest)]'
+                          : 'text-[var(--stone)]'
+                      )}
+                    >
+                      {e.state === 'ready' ? (
+                        <Check aria-hidden size={14} strokeWidth={2.5} />
+                      ) : null}
+                      {e.channel === 'text' && e.state === 'designing'
+                        ? 'Writing'
+                        : shortState[e.state]}
                     </span>
                   </span>
                 </Link>
               </li>
             ))}
-            {recipe.stopWords ? (
-              <li className="type-label px-3 pt-2 text-[var(--stone)]">
-                Stops when {recipe.stopWords}
-              </li>
-            ) : null}
-            <li className="type-label px-3 py-2 text-[var(--stone)]">
-              {flow.texts
-                ? 'Emails only for people who agreed to emails, texts only for people who agreed to texts'
-                : 'Only for people who agreed to marketing emails'}
-              {recipe.noSubscribers
-                ? flow.texts
-                  ? '. Not for subscribers'
-                  : ', and not for subscribers'
-                : ''}
-            </li>
           </ol>
-        </Card>
-        <Card size="small">
+          {recipe.stopWords ? (
+            <p className={cn(styles.pathStart, 'text-[var(--stone)]')}>
+              <span aria-hidden className={cn(styles.pathDot, styles.pathStop)}>
+                <Square size={12} strokeWidth={2.5} />
+              </span>
+              <span className="type-label">Stops when {recipe.stopWords}</span>
+            </p>
+          ) : null}
+          <p className="type-caption mt-auto pt-[var(--space-5)] text-[var(--stone)]">
+            {flow.texts
+              ? 'Emails only for people who agreed to emails, texts only for people who agreed to texts'
+              : 'Only for people who agreed to marketing emails'}
+            {recipe.noSubscribers
+              ? flow.texts
+                ? '. Not for subscribers'
+                : ', and not for subscribers'
+              : ''}
+          </p>
+        </section>
+        <section
+          aria-label={open.channel === 'text' ? 'Open text' : 'Open email'}
+          className={styles.pane}
+        >
           {open.channel === 'text' ? (
             <OpenText flow={flow} text={open} owner={owner} store={store} />
           ) : (
@@ -475,7 +499,7 @@ export function BuiltFlowScreen({
               store={store}
             />
           )}
-        </Card>
+        </section>
         <ChangePanel
           flow={flow}
           email={open}
@@ -486,6 +510,91 @@ export function BuiltFlowScreen({
         />
       </div>
     </>
+  )
+}
+
+/** The open message as an inbox shows it: who it is from, and its subject. */
+function MessageHead({
+  flow,
+  message,
+  store,
+  children
+}: {
+  flow: BuiltFlow
+  message: BuiltEmail
+  store: { name: string | null }
+  children?: React.ReactNode
+}) {
+  const text = message.channel === 'text'
+  const from = store.name ?? 'Your store'
+  const problem =
+    message.state === 'look'
+      ? (message.problem ??
+        `Claude could not finish this ${text ? 'text' : 'email'}.`)
+      : message.state === 'stopped'
+        ? `Claude stopped before this ${text ? 'text' : 'email'} was finished. Continue to pick it up where it stopped.`
+        : null
+  return (
+    <header className={styles.inbox}>
+      <h2 className="sr-only">
+        {emailAt(flow.kind, message.waitHours, message.waitMinutes)},{' '}
+        {text ? 'text' : 'email'}
+      </h2>
+      <span aria-hidden className={styles.sender}>
+        {from.charAt(0).toUpperCase()}
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="type-caption text-[var(--stone)]">{from}</p>
+        <p className="type-heading break-words">
+          {message.subject ?? message.title}
+        </p>
+        {message.preview ? (
+          <p className="type-label break-words text-[var(--stone)]">
+            {message.preview}
+          </p>
+        ) : null}
+        {problem ? (
+          <p className="type-body mt-[var(--space-2)] break-words">{problem}</p>
+        ) : null}
+        {children}
+      </div>
+    </header>
+  )
+}
+
+/** Nothing to show yet: where it is made, and the way there. */
+function NotMadeYet({
+  message,
+  owner
+}: {
+  message: BuiltEmail
+  owner: boolean
+}) {
+  const text = message.channel === 'text'
+  const it = text ? 'text' : 'email'
+  return (
+    <div className={styles.notYet}>
+      <span aria-hidden className={styles.icon}>
+        <ChannelIcon channel={message.channel ?? 'email'} />
+      </span>
+      <p className="type-body max-w-[340px]">
+        {message.state === 'designing'
+          ? `Claude is ${text ? 'writing' : 'designing'} this ${it} now. It shows here when it is saved.`
+          : owner
+            ? `This ${it} is ${text ? 'written' : 'designed'} in your own Claude. Open it there to start.`
+            : `The workspace owner starts this ${it} in their Claude.`}
+      </p>
+      {owner && message.state !== 'designing' ? (
+        <a
+          href={messageClaudeUrl(message)}
+          target="_blank"
+          rel="noreferrer"
+          className={buttonClasses('outline', 'row')}
+        >
+          Open this {it} in Claude
+        </a>
+      ) : null}
+    </div>
   )
 }
 
@@ -506,51 +615,21 @@ function OpenText({
 }) {
   return (
     <>
-      <h2 className="type-page-title">
-        {emailAt(flow.kind, text.waitHours, text.waitMinutes)}, text
-      </h2>
-      <p className="type-label mt-1 text-[var(--stone)]">{text.title}</p>
-      {text.state === 'look' || text.state === 'stopped' ? (
-        <p className="type-body mt-[var(--space-3)] break-words">
-          {text.state === 'look'
-            ? (text.problem ?? 'Claude could not finish this text.')
-            : 'Claude stopped before this text was finished. Continue to pick it up where it stopped.'}
-        </p>
-      ) : null}
-      <div className={cn(styles.stagePreview, 'mt-[var(--space-4)]')}>
-        {text.text ? (
-          <div className="flex w-full flex-col items-center gap-2">
-            <p className={cn(styles.text, 'type-body')}>
-              {`${store.name ? `${store.name}: ` : ''}${text.text}\n[link]\n\nReply STOP to opt out`}
-            </p>
-            <p className="type-caption max-w-[420px] text-center text-[var(--stone)]">
-              The link opens {recipes[flow.kind].reader.link}. Klaviyo adds your
-              store’s name and the opt out line, so they can look a little
-              different.
-            </p>
-          </div>
-        ) : (
-          <div className="flex max-w-[420px] flex-col items-start gap-[var(--space-3)]">
-            <p className="type-body">
-              {text.state === 'designing'
-                ? 'Claude is writing this text now. It shows here when it is saved.'
-                : owner
-                  ? 'This text is written in your own Claude. Open it there to start.'
-                  : 'The workspace owner starts this text in their Claude.'}
-            </p>
-            {owner && text.state !== 'designing' ? (
-              <a
-                href={messageClaudeUrl(text)}
-                target="_blank"
-                rel="noreferrer"
-                className={buttonClasses('outline', 'row')}
-              >
-                Open this text in Claude
-              </a>
-            ) : null}
-          </div>
-        )}
-      </div>
+      <MessageHead flow={flow} message={text} store={store} />
+      {text.text ? (
+        <div className={styles.notYet}>
+          <p className={cn(styles.text, 'type-body text-left')}>
+            {`${store.name ? `${store.name}: ` : ''}${text.text}\n[link]\n\nReply STOP to opt out`}
+          </p>
+          <p className="type-caption max-w-[420px] text-[var(--stone)]">
+            The link opens {recipes[flow.kind].reader.link}. Klaviyo adds your
+            store’s name and the opt out line, so they can look a little
+            different.
+          </p>
+        </div>
+      ) : (
+        <NotMadeYet message={text} owner={owner} />
+      )}
     </>
   )
 }
@@ -572,96 +651,50 @@ function OpenEmail({
   const { product } = recipes[flow.kind].reader
   return (
     <>
-      <h2 className="type-page-title">
-        {emailAt(flow.kind, email.waitHours, email.waitMinutes)}, email
-      </h2>
-      <p className="type-label mt-1 text-[var(--stone)]">{email.title}</p>
-      {email.subject ? (
-        <>
-          <p className="type-body-strong mt-[var(--space-3)] break-words">
-            {email.subject}
-          </p>
-          {email.preview ? (
-            <p className="type-caption break-words text-[var(--stone)]">
-              {email.preview}
-            </p>
-          ) : null}
-        </>
-      ) : null}
-      {email.state === 'look' || email.state === 'stopped' ? (
-        <p className="type-body mt-[var(--space-3)] break-words">
-          {email.state === 'look'
-            ? (email.problem ?? 'Claude could not finish this email.')
-            : 'Claude stopped before this email was finished. Continue to pick it up where it stopped.'}
-        </p>
-      ) : null}
-      {email.html && swaps ? (
-        <nav
-          aria-label="Preview"
-          className="mt-[var(--space-3)] flex flex-wrap gap-1.5"
-        >
-          {(
-            [
-              ['With a product', undefined],
-              ['Without product details', 'plain']
-            ] as const
-          ).map(([label, v]) => (
-            <Link
-              key={label}
-              href={builtHref(flow.id, email.position, v)}
-              scroll={false}
-              aria-current={plain === !!v ? 'true' : undefined}
-              className={cn(styles.way, styles.pick)}
+      <MessageHead flow={flow} message={email} store={store}>
+        {email.html && swaps ? (
+          <>
+            <nav
+              aria-label="Preview"
+              className="mt-[var(--space-3)] flex flex-wrap gap-1.5"
             >
-              {label}
-            </Link>
-          ))}
-        </nav>
-      ) : null}
-      <div className={cn(styles.stagePreview, 'mt-[var(--space-4)]')}>
-        {email.html ? (
-          <div className="flex w-full flex-col items-center gap-2">
-            <iframe
-              title={email.subject ?? 'Email'}
-              sandbox=""
-              referrerPolicy="no-referrer"
-              srcDoc={builtPreview(
-                email.html,
-                plain && swaps ? 'plain' : 'sample',
-                store
-              )}
-              className={styles.design}
-            />
-            {swaps ? (
-              <p className="type-caption text-[var(--stone)]">
-                {plain
-                  ? 'What a reader gets when Klaviyo has no details of their product'
-                  : `The product is a sample. Each reader gets the one they ${product}`}
-              </p>
-            ) : null}
-          </div>
-        ) : (
-          <div className="flex max-w-[420px] flex-col items-start gap-[var(--space-3)]">
-            <p className="type-body">
-              {email.state === 'designing'
-                ? 'Claude is designing this email now. It shows here when it is saved.'
-                : owner
-                  ? 'This email is designed in your own Claude. Open it there to start.'
-                  : 'The workspace owner starts this email in their Claude.'}
+              {(
+                [
+                  ['With a product', undefined],
+                  ['Without product details', 'plain']
+                ] as const
+              ).map(([label, v]) => (
+                <Link
+                  key={label}
+                  href={builtHref(flow.id, email.position, v)}
+                  scroll={false}
+                  aria-current={plain === !!v ? 'true' : undefined}
+                  className={cn(styles.way, styles.pick)}
+                >
+                  {label}
+                </Link>
+              ))}
+            </nav>
+            <p className="type-caption mt-[var(--space-2)] text-[var(--stone)]">
+              {plain
+                ? 'What a reader gets when Klaviyo has no details of their product'
+                : `The product is a sample. Each reader gets the one they ${product}`}
             </p>
-            {owner && email.state !== 'designing' ? (
-              <a
-                href={flowClaudeUrl(email.job)}
-                target="_blank"
-                rel="noreferrer"
-                className={buttonClasses('outline', 'row')}
-              >
-                Open this email in Claude
-              </a>
-            ) : null}
-          </div>
-        )}
-      </div>
+          </>
+        ) : null}
+      </MessageHead>
+      {email.html ? (
+        <EmailFrame
+          title={email.subject ?? 'Email'}
+          html={builtPreview(
+            email.html,
+            plain && swaps ? 'plain' : 'sample',
+            store
+          )}
+        />
+      ) : (
+        <NotMadeYet message={email} owner={owner} />
+      )}
     </>
   )
 }

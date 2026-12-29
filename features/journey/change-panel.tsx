@@ -1,11 +1,14 @@
 import { ActionAnswers, ActionButton } from '@/components/gros/action'
 import { buttonClasses } from '@/components/gros/button'
-import { Card } from '@/components/gros/card'
+import { Mark } from '@/components/gros/mark'
 import { cn } from '@/lib/utils'
 import { undoFlowChange } from './actions'
 import type { BuiltEmail, BuiltFlow } from './built'
-import { ChangeForm, ChangeLog, FreshOnReturn } from './change-form'
 import type { FlowChange } from './changes'
+import { FlowChat } from './flow-chat'
+import { fromGros, fromOwner } from './bubbles'
+import { FreshOnReturn } from './fresh-on-return'
+import styles from './journey.module.css'
 import { goesOut, lasting, laterTime, messageName, seenOf } from './times'
 import { messageClaudeUrl } from './message-link'
 
@@ -15,9 +18,6 @@ const textIdeas = [
   'Make it friendlier',
   'Say it another way'
 ] as const
-
-const bubble =
-  'type-body max-w-[340px] rounded-[var(--radius-md)] px-4 py-3 break-words'
 
 /**
  * FLOW-107: talk to GROS about the open email. The owner's own Claude makes
@@ -67,100 +67,95 @@ export function ChangePanel({
       : working
         ? `Claude is working on this ${isText ? 'text' : 'email'}. You can ask again when it is saved.`
         : null
+  const waiting = owner && open && !working && !inKlaviyo
   return (
-    <Card size="small">
-      <div className="flex flex-col items-stretch gap-[var(--space-4)]">
-        <h2 className="type-heading">What do you want to change?</h2>
-        <ActionAnswers>
-          <ChangeLog count={mine.length}>
-            <li className={cn(bubble, 'self-start bg-[var(--mist)]')}>
-              {isText
-                ? 'The words of this text, or when it goes out.'
-                : 'Words, photos and look of this email, or when it goes out.'}
-              {later && !stop
-                ? ` For example: “Send ${messageName(email, flow.emails).toLowerCase()} after ${lasting(later)}”.`
-                : null}
-            </li>
-            {changes ? null : (
-              <li className={cn(bubble, 'self-start bg-[var(--mist)]')}>
-                Your earlier changes could not be read just now.
-              </li>
-            )}
-            {mine.map((change) => (
-              <li key={change.id} className="flex flex-col gap-[6px]">
-                <p className={cn(bubble, 'self-end bg-[var(--lime-soft)]')}>
-                  {change.words}
-                </p>
-                <div className="flex flex-wrap items-center gap-x-3">
-                  <p className="type-caption text-[var(--stone)]">
+    <section aria-label="Talk to GROS" className={styles.pane}>
+      <header className={styles.chatHead}>
+        <Mark size={36} decorative />
+        <div className="min-w-0">
+          <h2 className="type-heading">Talk to GROS</h2>
+          <p className="type-caption text-[var(--stone)]">
+            About {messageName(email, flow.emails).toLowerCase()}
+          </p>
+        </div>
+      </header>
+      <ActionAnswers>
+        <FlowChat
+          // Another message is another conversation.
+          key={email.position}
+          intro={
+            changes
+              ? `What do you think of this ${it}? Ask me anything about it, or tell me what to change.`
+              : 'Your earlier changes could not be read just now.'
+          }
+          items={mine.map((change) => ({
+            id: change.id,
+            node: (
+              <>
+                <p className={fromOwner}>{change.words}</p>
+                <div className={fromGros}>
+                  <p>
                     {change.time && change.state === 'done'
                       ? change.time.to === null
-                        ? `${change.time.message} is out of this flow`
-                        : `${change.time.message} goes out ${goesOut(change.time.to)}. Before: ${goesOut(change.time.from)}`
+                        ? `Done. ${change.time.message} is out of this flow.`
+                        : `Done. ${change.time.message} goes out ${goesOut(change.time.to)}. Before: ${goesOut(change.time.from)}.`
                       : change.state === 'done'
-                        ? isText
-                          ? 'New words saved'
-                          : 'New design saved'
+                        ? `Done. The new ${isText ? 'words are' : 'design is'} saved.`
                         : change.state === 'undone'
-                          ? 'Taken back'
+                          ? 'Taken back.'
                           : working
-                            ? 'Your Claude is on it'
-                            : 'Waiting for your Claude'}
+                            ? 'Your Claude is on it.'
+                            : 'Got it. Your Claude makes this change.'}
                   </p>
                   {change.undo &&
                   owner &&
                   !inKlaviyo &&
                   (!working || (!!change.time && change.job !== email.job)) ? (
-                    <ActionButton
-                      action={undoFlowChange}
-                      label="Undo"
-                      spokenLabel={change.words}
-                      kind="quiet"
-                      fields={{ flow: flow.id, change: change.id }}
-                    />
+                    <div className="-mb-2 -ml-3">
+                      <ActionButton
+                        action={undoFlowChange}
+                        label="Undo"
+                        spokenLabel={change.words}
+                        kind="quiet"
+                        fields={{ flow: flow.id, change: change.id }}
+                      />
+                    </div>
                   ) : null}
                 </div>
-              </li>
-            ))}
-          </ChangeLog>
-          <FreshOnReturn />
-          {owner && open && !working && !inKlaviyo ? (
-            <a
-              href={messageClaudeUrl(email)}
-              target="_blank"
-              rel="noreferrer"
-              className={cn(buttonClasses('outline', 'row'), 'self-start')}
-            >
-              Make the change in Claude
-            </a>
-          ) : null}
-          {stop ? (
-            <p className="type-caption text-[var(--stone)]">{stop}</p>
-          ) : (
-            <ChangeForm
-              key={email.position}
-              ideas={
-                mine.some((c) => c.job === email.job)
-                  ? []
-                  : [
-                      ...(isText ? textIdeas : ideas),
-                      ...(later ? [`Send it after ${lasting(later)}`] : []),
-                      ...(isText || spare ? [`Remove this ${it}`] : [])
-                    ]
-              }
-              example={
-                isText ? 'Make it sound like us' : 'Make the photo bigger'
-              }
-              fields={{
-                request,
-                flow: flow.id,
-                email: String(email.position),
-                seen: seenOf(flow.emails)
-              }}
-            />
-          )}
-        </ActionAnswers>
-      </div>
-    </Card>
+              </>
+            )
+          }))}
+          foot={
+            waiting ? (
+              <a
+                href={messageClaudeUrl(email)}
+                target="_blank"
+                rel="noreferrer"
+                className={cn(buttonClasses('lime', 'row'), 'mt-3')}
+              >
+                Make the change in Claude
+              </a>
+            ) : null
+          }
+          stop={stop}
+          ideas={
+            mine.some((c) => c.job === email.job)
+              ? []
+              : [
+                  ...(isText ? textIdeas : ideas),
+                  ...(later ? [`Send it after ${lasting(later)}`] : []),
+                  ...(isText || spare ? [`Remove this ${it}`] : [])
+                ]
+          }
+          fields={{
+            request,
+            flow: flow.id,
+            email: String(email.position),
+            seen: seenOf(flow.emails)
+          }}
+        />
+      </ActionAnswers>
+      <FreshOnReturn />
+    </section>
   )
 }

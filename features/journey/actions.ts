@@ -33,6 +33,7 @@ import {
   setFlowSending
 } from './sending'
 import { askedFor } from './ask-time'
+import { needsAnswer, talkAboutFlow, talkTurns } from './talk'
 import {
   goesOut,
   messageName,
@@ -656,18 +657,30 @@ const askForm = z.object({
   email: z.coerce.number().int().min(1).max(6),
   /** Each message and its time, as the page showed them (FLOW-118). */
   seen: z.string().max(200),
-  words: z.string().trim().min(1).max(500)
+  words: z.string().trim().min(1).max(500),
+  /** What was said before in this conversation (FLOW-119). */
+  turns: z.string().max(12_000).optional()
 })
+const turnsOf = (value?: string) => {
+  try {
+    return talkTurns.safeParse(JSON.parse(value ?? '[]')).data ?? []
+  } catch {
+    return []
+  }
+}
+/** `reply`: GROS answered and changed nothing. `note`: said after a change. */
+export type FlowAnswer = ActionResult & { reply?: string; note?: string }
 
 /**
  * FLOW-107: the owner asks for a change to one email. GROS keeps the words
  * and opens the email again; their own Claude makes the change. FLOW-118:
  * another time, or a message to take out, GROS does itself at once.
+ * FLOW-119: a question gets an answer, and changes nothing.
  */
 export async function askFlowChange(
   _state: ActionResult,
   form: FormData
-): Promise<ActionResult> {
+): Promise<FlowAnswer> {
   const context = await requireRequestContext('client')
   if (context.tenantRole !== 'owner') return { error: ownerOnly }
   const parsed = askForm.safeParse(Object.fromEntries(form))
@@ -677,6 +690,7 @@ export async function askFlowChange(
   if (!db || process.env.AUTH_MODE === 'demo')
     return { error: 'Please sign in again.' }
   const { request, flow, email, seen, words } = parsed.data
+  const turns = turnsOf(parsed.data.turns)
   const now = await builtFlow(db, context.tenantId, flow)
   if (!now) return { error: 'This flow could not be read just now. Try again.' }
   const asked = askedFor(words, now.kind, now.emails, email)
@@ -721,15 +735,34 @@ export async function askFlowChange(
       message:
         minutes === null
           ? `${name} is out of this flow.`
-          : `${name} goes out ${goesOut(minutes)} now.${about.state === 'waiting' ? '' : ' Its words stay the same: read them once more.'}`
+          : `${name} goes out ${goesOut(minutes)} now.`,
+      ...(minutes === null || about.state === 'waiting'
+        ? {}
+        : { note: 'Its words stay the same, so read them once more.' })
     }
   }
+  // Refused below anyway: no AI for it.
+  const closed =
+    now.save?.held ||
+    now.emails.find((e) => e.position === email)?.state === 'designing'
+  const talk = closed
+    ? null
+    : await talkAboutFlow(context.tenantId, now, email, words, turns)
+  if (talk?.kind === 'answer') return { reply: talk.reply }
+  // Asking for a change opens the email again, so a question never may.
+  if (!talk && !closed && needsAnswer(words, turns))
+    return {
+      error:
+        'I cannot answer right now, and nothing was changed. Try again in a moment, or tell me exactly what to change.'
+    }
+  // "Yes, do that" says nothing to Claude without what was said before.
+  const change = (turns.length && talk?.request) || words
   const made = await journeyRpc(db)('ask_journey_flow_change', {
     t: context.tenantId,
     request,
     flow,
     email,
-    words
+    words: change
   })
   // Refused too: what the page shows is then not how the email stands.
   revalidatePath(`/journey/built/${flow}`)

@@ -258,9 +258,13 @@ test('FLOW-102 the owner builds Left a cart, sees each email, and deletes it', a
   await steps
     .getByRole('link', { name: new RegExp(subject.slice(0, 12)) })
     .click()
-  await expect(page.frameLocator('iframe').getByText('Bench mat')).toBeVisible()
+  await expect(
+    page
+      .frameLocator('iframe[title="Still thinking it over?"]')
+      .getByText('Bench mat')
+  ).toBeVisible()
   await page.getByRole('link', { name: 'Without product details' }).click()
-  const plain = page.frameLocator('iframe')
+  const plain = page.frameLocator('iframe[title="Still thinking it over?"]')
   await expect(plain.getByText('You left your item behind.')).toBeVisible()
   await expect(plain.getByText('$48.00')).toHaveCount(0)
   expect(
@@ -269,13 +273,15 @@ test('FLOW-102 the owner builds Left a cart, sees each email, and deletes it', a
 
   // FLOW-107: the owner asks for a change; their Claude makes it; it can be
   // undone.
-  const box = page.getByLabel('Tell GROS what to change')
+  const box = page.getByLabel('Message GROS')
   await page.getByRole('button', { name: 'Bigger photo' }).click()
   await expect(box).toHaveValue('Bigger photo')
-  await page.getByRole('button', { name: 'Ask', exact: true }).click()
-  const asked = page.getByRole('list', { name: 'Changes' })
+  await page.getByRole('button', { name: 'Send', exact: true }).click()
+  const asked = page.getByRole('log', { name: 'Conversation' })
   await expect(asked.getByText('Bigger photo')).toBeVisible()
-  await expect(asked.getByText('Waiting for your Claude')).toBeVisible()
+  await expect(
+    asked.getByText('Got it. Your Claude makes this change.')
+  ).toBeVisible()
   await expect(box).toHaveValue('')
   await expect(
     page.getByRole('link', { name: 'Make the change in Claude' })
@@ -310,9 +316,7 @@ test('FLOW-102 the owner builds Left a cart, sees each email, and deletes it', a
   )
   expect(changed.error).toBeNull()
   await page.reload()
-  await expect(
-    asked.getByText('New design saved', { exact: true })
-  ).toBeVisible()
+  await expect(asked.getByText('Done. The new design is saved.')).toBeVisible()
   await expect(
     page.getByText('Your mat, up close', { exact: true }).last()
   ).toBeVisible()
@@ -443,7 +447,7 @@ test('FLOW-110 a Thank you flow starts with an order and has three emails', asyn
   ).toBeVisible()
 })
 
-test('FLOW-111 Last try waits half a year and says so', async ({ page }) => {
+test('FLOW-111 Last try waits half a year and shows it', async ({ page }) => {
   const owner = await newOwner(page, {
     prefix: 'flow-last',
     name: 'Last try studio'
@@ -465,9 +469,6 @@ test('FLOW-111 Last try waits half a year and says so', async ({ page }) => {
   await page.goto(`/journey/built/${last.data as unknown as string}`)
   await expect(
     page.getByRole('heading', { name: 'Last try', level: 1 })
-  ).toBeVisible()
-  await expect(
-    page.getByText(/Its first email waits 180 days after an order/)
   ).toBeVisible()
   await expect(page.getByText('Stops when they order again')).toBeVisible()
   await expect(
@@ -609,7 +610,7 @@ test('FLOW-115 a flow with texts shows each text as a phone does', async ({
   ).toBeVisible()
   await expect(page.getByText(/Reply STOP to opt out/)).toBeVisible()
   await page.getByRole('button', { name: 'Make it friendlier' }).click()
-  await page.getByRole('button', { name: 'Ask', exact: true }).click()
+  await page.getByRole('button', { name: 'Send', exact: true }).click()
   await expect(
     page.getByRole('link', { name: 'Make the change in Claude' })
   ).toHaveAttribute('href', /submit_text/)
@@ -622,8 +623,8 @@ test('FLOW-115 a flow with texts shows each text as a phone does', async ({
   ).toBeVisible()
 
   // FLOW-118: another time, and a message out of the flow, at once.
-  const box = page.getByLabel('Tell GROS what to change')
-  const ask = page.getByRole('button', { name: 'Ask', exact: true })
+  const box = page.getByLabel('Message GROS')
+  const ask = page.getByRole('button', { name: 'Send', exact: true })
   await box.fill('Send the second text after 1 day')
   await ask.click()
   await expect(
@@ -635,14 +636,14 @@ test('FLOW-115 a flow with texts shows each text as a phone does', async ({
   await expect(
     steps.getByRole('link', { name: /^Text, Day 6: A good place to start/ })
   ).toBeVisible()
-  const log = page.getByRole('list', { name: 'Changes' })
+  const log = page.getByRole('log', { name: 'Conversation' })
   await expect(
-    log.getByText('Text 2 goes out after 6 days. Before: after 5 days')
+    log.getByText('Done. Text 2 goes out after 6 days. Before: after 5 days.')
   ).toBeVisible()
   await box.fill('Remove this text')
   await ask.click()
   await expect(steps.getByRole('link')).toHaveCount(3)
-  await expect(log.getByText('Text 2 is out of this flow')).toBeVisible()
+  await expect(log.getByText('Done. Text 2 is out of this flow.')).toBeVisible()
   await page.getByRole('button', { name: 'Undo: Remove this text' }).click()
   await expect(steps.getByRole('link')).toHaveCount(4)
   await expect(

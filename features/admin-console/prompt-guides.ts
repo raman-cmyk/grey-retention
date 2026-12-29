@@ -67,6 +67,18 @@ export const promptGuides: Record<string, PromptGuide> = {
     'features/journey/cart-fields.ts',
     'features/client-design/engine.ts'
   ),
+  'flow-talk': guide(
+    'When the workspace owner writes to GROS beside a flow GROS built, and the words are not about when a message goes out (GROS handles those by fixed rules, without AI).',
+    [
+      'The owner’s latest message and up to eight earlier turns of this conversation',
+      'The flow: its name, what starts and stops it, and each message with its time, subject and state',
+      'The open message: subject, preview text and words'
+    ],
+    'Either an answer in a few short sentences, or a change request in one or two sentences for the owner’s own Claude.',
+    'It changes nothing itself. Without an answer (no AI, no credits, more than 15 seconds) a wish goes to the owner’s Claude as a change, and a question or a bare yes changes nothing. Answers are not saved; changes are kept in journey_flow_changes.',
+    'features/journey/talk.ts',
+    'features/journey/actions.ts'
+  ),
   'client-claude-flow-text': guide(
     'When a connected Claude account claims one text message (SMS) of a flow the owner asked GROS to build with texts.',
     [
