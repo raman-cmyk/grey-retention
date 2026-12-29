@@ -22,6 +22,8 @@ export type CampaignOpening = {
   audience?: AudienceIntent
   setup?: string
   gallery?: true
+  /** Opened from a holiday on the calendar: the one on `date`. */
+  holiday?: true
 }
 
 export function stealCampaignHref(reference: string): Route {
@@ -35,6 +37,7 @@ export function openingQuery(opening: CampaignOpening) {
   if (opening.audience) q.set('audience', opening.audience.key)
   if (opening.setup) q.set('setup', opening.setup)
   if (opening.gallery) q.set('gallery', '1')
+  if (opening.holiday) q.set('holiday', '1')
   return q.toString()
 }
 

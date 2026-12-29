@@ -37,6 +37,7 @@ import {
 import type { CampaignPageData } from './data'
 import { ReferenceCampaignModal } from '@/features/email-replica/campaign-modal'
 import { DesignFinder } from './design-finder'
+import { HolidayOffer, holidaySeed, type OfferChoice } from './holiday-offer'
 import { StealHandoff, StealSteps } from './steal-flow'
 import { KlaviyoAutoSync } from '@/features/klaviyo-mirror/auto-sync'
 import { CampaignRemovalDialog } from './removal-dialog'
@@ -171,7 +172,27 @@ export function CampaignScreen({
       (initial?.reference && !initial.chat && !initial.gallery))
   )
   const [direct, setDirect] = useState(initiallyDirect)
-  const [seed, setSeed] = useState<Partial<SetupInput>>()
+  const holidayOn = (date: string) =>
+    (data.holidays?.dates ?? [])
+      .filter((d) => d.date === date)
+      .map((d) => d.name)
+      .join(', ')
+  /** A reload on Check keeps the holiday's brief and "no offer". */
+  const openingSeed = (): Partial<SetupInput> | undefined => {
+    const name =
+      initiallyDirect && initial?.holiday && initial.reference
+        ? holidayOn(initial.date)
+        : ''
+    return name && initial?.reference
+      ? {
+          ...holidaySeed(name, initial.date, data.today),
+          mode: 'steal',
+          reference: initial.reference,
+          channel: 'email_design'
+        }
+      : undefined
+  }
+  const [seed, setSeed] = useState(openingSeed)
   const [newChoices, setNewChoices] = useState(false)
   const [sequenceQuery, setSequenceQuery] = useState('')
   const [allSequences, setAllSequences] = useState(false)
@@ -220,6 +241,8 @@ export function CampaignScreen({
   const [chosenDesign, setChosenDesign] = useState<CampaignDesign | null>(null)
   const [galleryQuery, setGalleryQuery] = useState('')
   const pickReference = Boolean(opening?.gallery)
+  const [holidayOffer, setHolidayOffer] = useState<OfferChoice | null>(null)
+  const holiday = opening?.holiday ? holidayOn(opening.date) : ''
   const resumeSetup = opening?.setup
   const incoming = initial ? openingQuery(initial) : ''
   const [route, setRoute] = useState({
@@ -250,7 +273,7 @@ export function CampaignScreen({
       setOpening(initial)
       setDirect(initiallyDirect)
       setChosenDesign(null)
-      setSeed(undefined)
+      setSeed(openingSeed())
       setSelected(null)
       setReferenceCampaign(null)
       setOpeningClaude(null)
@@ -336,7 +359,7 @@ export function CampaignScreen({
     chatId?: string,
     intent: Pick<
       Opening,
-      'purpose' | 'reference' | 'audience' | 'setup' | 'gallery'
+      'purpose' | 'reference' | 'audience' | 'setup' | 'gallery' | 'holiday'
     > = {}
   ) {
     if (!opening && !selected)
@@ -393,6 +416,14 @@ export function CampaignScreen({
     setDirect(false)
     open('month', `${nextMonth}-01`)
     if (newChoices) origin.current = newCampaignButton.current
+  }
+  function startHoliday(date: string) {
+    setSeed(undefined)
+    setDirect(false)
+    setGalleryQuery('')
+    setChosenDesign(null)
+    setHolidayOffer(null)
+    open('single', date, undefined, { gallery: true, holiday: true })
   }
   function startNew(
     kind: 'single' | 'sequence' | 'steal',
@@ -609,7 +640,7 @@ export function CampaignScreen({
                             <button
                               className="campaign-holiday"
                               type="button"
-                              onClick={() => open('single', day.date)}
+                              onClick={() => startHoliday(day.date)}
                               disabled={day.date < data.today}
                             >
                               {dates.map((d) => d.name).join(', ')}
@@ -902,7 +933,9 @@ export function CampaignScreen({
                 <header className="campaign-dialog-header">
                   <h2 id="campaign-dialog-title">
                     {pickReference
-                      ? 'Steal an email'
+                      ? holiday
+                        ? 'Holiday designs'
+                        : 'Steal an email'
                       : isSteal && direct
                         ? 'Steal this email'
                         : opening.mode === 'month'
@@ -928,6 +961,15 @@ export function CampaignScreen({
                 />
               ) : null}
               {pickReference ? <StealSteps stage={1} /> : null}
+              {pickReference && holiday && data.owner ? (
+                <HolidayOffer
+                  key={`${opening.date} ${holiday}`}
+                  holiday={holiday}
+                  date={opening.date}
+                  value={holidayOffer}
+                  onChange={setHolidayOffer}
+                />
+              ) : null}
               {opening.mode === 'single' && !direct && !pickReference ? (
                 <StealSteps stage={1} journey="send" />
               ) : null}
@@ -971,22 +1013,34 @@ export function CampaignScreen({
                 </p>
               ) : pickReference ? (
                 <DesignFinder
+                  key={holiday}
                   gallery
                   autoBrowse
+                  holiday={holiday}
+                  holidayDate={opening.date}
                   initialQuery={galleryQuery}
                   choose={(design) => {
                     setChosenDesign(design)
                     setSeed((existing) => ({
+                      ...(holiday
+                        ? holidaySeed(holiday, opening.date, data.today)
+                        : {}),
                       ...existing,
+                      ...(holiday ? holidayOffer : {}),
                       mode: 'steal',
                       reference: design.id,
                       channel: 'email_design',
-                      title: existing?.title ?? design.subject.slice(0, 120)
+                      title:
+                        existing?.title ??
+                        (holiday
+                          ? holidaySeed(holiday, opening.date, data.today).title
+                          : design.subject.slice(0, 120))
                     }))
                     setDirect(data.owner)
                     open('single', opening.date, undefined, {
                       reference: design.id,
-                      audience: opening.audience
+                      audience: opening.audience,
+                      holiday: opening.holiday
                     })
                   }}
                 />
@@ -1028,7 +1082,8 @@ export function CampaignScreen({
                           if (isSteal)
                             open('single', opening.date, opening.chat, {
                               audience: opening.audience,
-                              gallery: true
+                              gallery: true,
+                              holiday: opening.holiday
                             })
                         }
                   }

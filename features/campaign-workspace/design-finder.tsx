@@ -4,7 +4,7 @@ import { ArrowRight, Search } from 'lucide-react'
 import { NavigationLink as Link } from '@/components/gros/navigation-link'
 import { CampaignPreview } from './preview'
 import { formatLabel } from './contracts'
-import { searchCampaignDesigns } from './design-search'
+import { searchCampaignDesigns, searchHolidayDesigns } from './design-search'
 import type { CampaignDesign, DesignSearchResult } from './design-model'
 
 export function DesignFinder({
@@ -13,8 +13,13 @@ export function DesignFinder({
   autoBrowse = false,
   gallery = false,
   shelf = false,
+  holiday = '',
+  holidayDate,
   onBrowse
 }: {
+  /** Opens on this holiday's designs ("Christmas Day"). */
+  holiday?: string
+  holidayDate?: string
   initialQuery?: string
   autoBrowse?: boolean
   gallery?: boolean
@@ -33,7 +38,9 @@ export function DesignFinder({
     setResult(null)
     setSelected(null)
     try {
-      const next = await searchCampaignDesigns(value)
+      const next = await (holiday && !value
+        ? searchHolidayDesigns(holiday, holidayDate)
+        : searchCampaignDesigns(value))
       if (current === request.current) setResult(next)
     } catch {
       if (current === request.current)
@@ -49,7 +56,11 @@ export function DesignFinder({
     if (!initialQuery && !autoBrowse) return
     const current = ++request.current
     let cancelled = false
-    void searchCampaignDesigns(initialQuery).then(
+    void (
+      holiday && !initialQuery
+        ? searchHolidayDesigns(holiday, holidayDate)
+        : searchCampaignDesigns(initialQuery)
+    ).then(
       (next) => {
         if (!cancelled && request.current === current) {
           setResult(next)
@@ -69,9 +80,51 @@ export function DesignFinder({
     return () => {
       cancelled = true
     }
-  }, [initialQuery, autoBrowse])
+  }, [initialQuery, autoBrowse, holiday, holidayDate])
   if (shelf || gallery) {
     const designs = result?.items.slice(0, shelf ? 5 : undefined) ?? []
+    const tile = (design: CampaignDesign) => (
+      <article
+        key={design.id}
+        className={selected?.id === design.id ? 'is-selected' : ''}
+      >
+        {gallery ? (
+          <button
+            type="button"
+            className="campaign-reference-tile-choice"
+            aria-label={design.subject}
+            aria-pressed={selected?.id === design.id}
+            onClick={() => setSelected(design)}
+          >
+            <CampaignPreview
+              title={design.subject}
+              channel={design.channel}
+              html={design.html}
+              text={design.text}
+            />
+          </button>
+        ) : (
+          <CampaignPreview
+            title={design.subject}
+            channel={design.channel}
+            html={design.html}
+            text={design.text}
+          />
+        )}
+        <div className="campaign-reference-tile-footer">
+          <strong>{design.source}</strong>
+          {shelf ? (
+            <button
+              type="button"
+              aria-label={`Steal ${design.subject}`}
+              onClick={() => choose(design)}
+            >
+              Steal
+            </button>
+          ) : null}
+        </div>
+      </article>
+    )
     return (
       <section
         className={
@@ -148,7 +201,7 @@ export function DesignFinder({
                 void search('')
               }}
             >
-              Your niche
+              {holiday ? 'Holiday' : 'Your niche'}
             </button>
             <Link href="/inspiration">All</Link>
           </div>
@@ -167,54 +220,33 @@ export function DesignFinder({
           <p className="campaign-design-notice">
             {query
               ? 'No matching designs yet.'
-              : 'Designs from your competitor library will appear here.'}
+              : holiday
+                ? 'No holiday designs yet. Search for any email above.'
+                : 'Designs from your competitor library will appear here.'}
           </p>
         ) : null}
-        {designs.length ? (
+        {holiday && designs.length && designs.every((d) => d.otherHoliday) ? (
+          <p className="campaign-design-notice">
+            No {holiday} designs yet. These are from other holidays.
+          </p>
+        ) : null}
+        {designs.some((d) => !d.otherHoliday) ? (
           <div className="campaign-reference-tiles">
-            {designs.map((design) => (
-              <article
-                key={design.id}
-                className={selected?.id === design.id ? 'is-selected' : ''}
-              >
-                {gallery ? (
-                  <button
-                    type="button"
-                    className="campaign-reference-tile-choice"
-                    aria-label={design.subject}
-                    aria-pressed={selected?.id === design.id}
-                    onClick={() => setSelected(design)}
-                  >
-                    <CampaignPreview
-                      title={design.subject}
-                      channel={design.channel}
-                      html={design.html}
-                      text={design.text}
-                    />
-                  </button>
-                ) : (
-                  <CampaignPreview
-                    title={design.subject}
-                    channel={design.channel}
-                    html={design.html}
-                    text={design.text}
-                  />
-                )}
-                <div className="campaign-reference-tile-footer">
-                  <strong>{design.source}</strong>
-                  {shelf ? (
-                    <button
-                      type="button"
-                      aria-label={`Steal ${design.subject}`}
-                      onClick={() => choose(design)}
-                    >
-                      Steal
-                    </button>
-                  ) : null}
-                </div>
-              </article>
-            ))}
+            {designs.filter((d) => !d.otherHoliday).map(tile)}
           </div>
+        ) : null}
+        {designs.some((d) => d.otherHoliday) ? (
+          <section
+            className="campaign-other-holidays"
+            aria-label="Other holidays"
+          >
+            {designs.every((d) => d.otherHoliday) ? null : (
+              <h3>Other holidays</h3>
+            )}
+            <div className="campaign-reference-tiles">
+              {designs.filter((d) => d.otherHoliday).map(tile)}
+            </div>
+          </section>
         ) : null}
         {gallery ? (
           <footer className="campaign-modal-footer">

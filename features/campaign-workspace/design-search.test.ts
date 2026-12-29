@@ -7,6 +7,9 @@ const mocks = vi.hoisted(() => ({
   allowed: vi.fn(),
   originals: vi.fn(),
   niche: vi.fn(),
+  workspace: vi.fn(),
+  catalog: vi.fn(),
+  service: vi.fn(),
   rows: {} as Record<string, unknown[]>,
   calls: [] as { table: string; method: string; args: unknown[] }[],
   failed: ''
@@ -22,9 +25,17 @@ vi.mock('@/features/inbox/original-previews', () => ({
   originalPreviews: mocks.originals
 }))
 vi.mock('@/features/onboarding/suggested-competitors', () => ({
-  readCompetitorSuggestions: mocks.niche
+  readCompetitorSuggestions: mocks.niche,
+  readWorkspaceNiche: mocks.workspace
 }))
-import { searchCampaignDesigns } from './design-search'
+vi.mock('@/lib/supabase/service', () => ({
+  createServiceClient: mocks.service
+}))
+vi.mock('@/features/admin-email-catalog/references', () => ({
+  readCatalogNiche: mocks.catalog,
+  readCatalogReference: async () => null
+}))
+import { searchCampaignDesigns, searchHolidayDesigns } from './design-search'
 import { designScore } from './design-model'
 import { openingContext, openingQuery } from './creation'
 import { originalReferenceLayout } from './reference-layout'
@@ -34,6 +45,9 @@ beforeEach(() => {
   mocks.calls.length = 0
   mocks.failed = ''
   mocks.niche.mockResolvedValue([])
+  mocks.workspace.mockResolvedValue({ live: true, industry: 'beauty' })
+  mocks.catalog.mockResolvedValue(null)
+  mocks.service.mockReturnValue(null)
   mocks.rows = {
     competitor_subscriptions: [
       { capture_id: 'visible' },
@@ -71,6 +85,7 @@ beforeEach(() => {
         'is',
         'not',
         'gte',
+        'or',
         'order',
         'limit'
       ])
@@ -85,6 +100,100 @@ beforeEach(() => {
         }).then(resolve)
       return q
     }
+  })
+})
+describe('holiday designs', () => {
+  const email = (id: string, subject: string, text_content = '') => ({
+    ...(mocks.rows.competitor_emails![0] as object),
+    id,
+    subject,
+    text_content
+  })
+  const libraryEmail = (id: string, moment: string, canUseDesign = true) => ({
+    id,
+    title: `Library ${id}`,
+    from: 'Library brand',
+    text: '',
+    catalog: { brandKey: null, search: '', moment, canUseDesign }
+  })
+  it('puts the clicked holiday first and marks what fills the rest', async () => {
+    mocks.rows.competitor_emails = [
+      email('body', 'Last orders', 'Ready for the New Year'),
+      email('other', 'Christmas gifts'),
+      email('subject', 'Happy New Year'),
+      email('none', 'New arrivals')
+    ]
+    const { items, error } = await searchHolidayDesigns('New Year’s Eve')
+    expect(error).toBeNull()
+    expect(items.map((x) => [x.id, !!x.otherHoliday])).toEqual([
+      ['subject', false],
+      ['body', false],
+      ['other', true]
+    ])
+    expect(mocks.calls).toContainEqual({
+      table: 'competitor_emails',
+      method: 'in',
+      args: ['capture_id', ['visible']]
+    })
+    expect(mocks.calls).toContainEqual({
+      table: 'competitor_emails',
+      method: 'eq',
+      args: ['synthetic', false]
+    })
+  })
+  it('adds usable library designs of the store’s own industry only', async () => {
+    mocks.rows.competitor_emails = []
+    mocks.service.mockReturnValue(await mocks.client())
+    mocks.catalog.mockResolvedValue({
+      items: [
+        libraryEmail('yes', 'new year New Year’s Eve'),
+        libraryEmail('unusable', 'new year', false)
+      ],
+      hydrate: async (items: object[]) =>
+        items.map((item) => ({
+          ...item,
+          screenshot: { url: 'https://x.test/a.jpg', width: 1, height: 1 }
+        }))
+    })
+    const { items } = await searchHolidayDesigns('New Year’s Eve')
+    expect(items.map((x) => x.id)).toEqual(['yes'])
+    expect(items[0]!.html).toContain('https://x.test/a.jpg')
+    expect(mocks.catalog).toHaveBeenCalledWith(expect.anything(), 'beauty')
+    mocks.workspace.mockResolvedValue({ live: true, industry: 'other' })
+    expect((await searchHolidayDesigns('New Year’s Eve')).items).toEqual([])
+  })
+  it('keeps hidden, denied and plain text emails out', async () => {
+    mocks.rows.competitor_emails = [
+      { ...email('text', 'Happy New Year'), format_override: 'text' }
+    ]
+    expect((await searchHolidayDesigns('New Year’s Eve')).items).toEqual([])
+    mocks.rows.competitor_emails = [email('a', 'Happy New Year')]
+    mocks.allowed.mockResolvedValue([])
+    expect((await searchHolidayDesigns('New Year’s Eve')).items).toEqual([])
+    mocks.allowed.mockImplementation(async (rows) => rows)
+    mocks.service.mockReturnValue(await mocks.client())
+    mocks.rows.competitor_subscriptions = []
+    mocks.niche.mockResolvedValue([{ captureId: 'hidden' }])
+    expect((await searchHolidayDesigns('New Year’s Eve')).items).toEqual([])
+  })
+  it('shows followed brands when a library preview fails', async () => {
+    mocks.rows.competitor_emails = [email('own', 'Happy New Year')]
+    mocks.service.mockReturnValue(await mocks.client())
+    mocks.catalog.mockResolvedValue({
+      items: [libraryEmail('broken', 'new year')],
+      hydrate: async () => Promise.reject(Error('storage'))
+    })
+    const { items, error } = await searchHolidayDesigns('New Year’s Eve')
+    expect(error).toBeNull()
+    expect(items.map((x) => x.id)).toEqual(['own'])
+  })
+  it('refuses bad input and hides a failed read', async () => {
+    expect((await searchHolidayDesigns({})).error).toMatch(/Choose a holiday/)
+    mocks.failed = 'competitor_hidden'
+    expect(await searchHolidayDesigns('Easter')).toEqual({
+      items: [],
+      error: 'Could not search your campaign library. Try again.'
+    })
   })
 })
 describe('campaign design discovery', () => {

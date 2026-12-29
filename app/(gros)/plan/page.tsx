@@ -93,7 +93,8 @@ export default async function CampaignPage({
                 context.tenantRole === 'owner' && setup.success
                   ? setup.data
                   : undefined,
-              gallery: params.gallery === '1' ? true : undefined
+              gallery: params.gallery === '1' ? true : undefined,
+              holiday: params.holiday === '1' ? true : undefined
             }
           : null
       }

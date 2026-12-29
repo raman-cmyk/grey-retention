@@ -820,6 +820,53 @@
   display: flex;
   justify-content: flex-end;
 }
+.campaign-holiday-offer {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 0 4px;
+  font-size: 17px;
+}
+.campaign-holiday-offer > div {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-height: 48px;
+  font-size: 15px;
+}
+.campaign-holiday-offer button {
+  min-height: 44px;
+  padding: 0 20px;
+  border-radius: 999px;
+  background: var(--mist);
+  font-weight: 600;
+  cursor: pointer;
+}
+.campaign-holiday-offer button[aria-pressed='true'] {
+  background: var(--lime);
+  color: var(--forest);
+}
+.campaign-holiday-offer .campaign-input {
+  width: auto;
+  min-height: 44px;
+  padding: 8px 14px;
+  background: var(--mist);
+  font-size: 15px;
+}
+.campaign-holiday-offer a {
+  text-decoration: underline;
+}
+.campaign-other-holidays {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.campaign-other-holidays h3 {
+  padding-left: 4px;
+  font-size: 17px;
+  font-weight: 600;
+}
 .campaign-design-notice {
   padding: 12px 4px;
   color: var(--stone);
