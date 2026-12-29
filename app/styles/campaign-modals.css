@@ -232,6 +232,11 @@
   background: var(--stone);
 }
 
+.sequence-locked dd.is-open {
+  color: var(--stone);
+  font-weight: 400;
+}
+
 /* The sequence steps share one size, so Next never moves between them. */
 @media (min-width: 941px) {
   .campaign-page .campaign-sequence-dialog:has(.sequence-planner) {
@@ -264,6 +269,11 @@
     flex-direction: column;
     height: 0;
     min-height: 290px;
+  }
+  /* CAMP-SEQ-CHAT-001: the chat fills the Info step and scrolls by itself. */
+  .campaign-sequence-dialog .sequence-main > .campaign-send-chat {
+    flex: 1 1 0;
+    min-height: 0;
   }
   .campaign-page .campaign-sequence-dialog .sequence-footer {
     padding-top: 0;

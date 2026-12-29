@@ -5,7 +5,17 @@ import type { AudienceIntent } from '@/features/audiences/campaign-intent'
 import { campaignIcon } from './chat-ui'
 import { formatLabel } from './contracts'
 import type { CampaignPageData } from './data'
-import { SequenceProducts, useSequenceProducts } from './sequence-products'
+import {
+  neededLog,
+  nextQuestion,
+  noAnswers,
+  offersFor,
+  sendQuestions,
+  usableAnswers,
+  type SendAnswers
+} from './send-brief'
+import { SendChat, type SendStore, type SendTalk } from './send-chat'
+import { firstDay, sequenceAsk, setupBrief } from './sequence-questions'
 import { designScore } from './design-model'
 import { CampaignPreview } from './preview'
 import { CampaignReplyContext } from './reply-context'
@@ -14,7 +24,6 @@ import {
   datePlan,
   findPlaybook,
   intensities,
-  leadDays,
   mix,
   playbookCategories,
   playbooks,
@@ -178,6 +187,8 @@ export type SequenceSetupChoices = Pick<
   | 'intensity'
   | 'references'
   | 'productIds'
+  | 'offerCode'
+  | 'audience'
   | 'skipped'
 >
 const stepNames: Record<Step, string> = {
@@ -222,34 +233,84 @@ export function SequencePlanner({
   const [playbook, setPlaybook] = useState<Playbook>(initial ?? playbooks[0])
   const [step, setStep] = useState<Step>('sequence')
   const [intensity, setIntensity] = useState<Intensity>('balanced')
-  const firstDate = (p: Playbook) => {
-    const ready = addDays(today, leadDays(p))
-    return date > ready ? date : ready
+  const newTalk: SendTalk = {
+    step: 1,
+    answers: { ...noAnswers, audience: audience?.segmentId ?? '' },
+    products: [],
+    // He came from this group, so GROS does not ask who gets it.
+    log: audience?.segmentId ? [{ answer: 'audience' }] : [],
+    chat: null,
+    ask: null
   }
-  const [anchor, setAnchor] = useState(() => firstDate(initial ?? playbooks[0]))
-  const [dateTouched, setDateTouched] = useState(false)
+  /** CAMP-SEQ-CHAT-001: the owner's answers to GROS in Info. */
+  const [talk, setTalk] = useState(newTalk)
+  const [store, setStore] = useState<SendStore | null>(null)
+  // Staff can't read the store here: they plan on in the GROS chat.
+  const [time, setTime] = useState('10:00')
+  const [launchBrief, setLaunchBrief] = useState('')
+  const anchor = talk.answers.date ?? firstDay(playbook, date, today)
   const [picks, setPicks] = useState<Record<number, string | undefined>>({})
   const [active, setActive] = useState<number | null>(null)
   const [manualDesign, setManualDesign] = useState(false)
-  const [time, setTime] = useState('10:00')
-  // Staff plan in the GROS chat, which asks for the product itself.
-  const { store, again } = useSequenceProducts(!!onSetup)
-  /** Null until he picks: the best seller is on, and he sees it in Info. */
-  const [chosen, setChosen] = useState<string[] | null>(null)
-  const [launchBrief, setLaunchBrief] = useState('')
-
   const touchpoints = touchpointsFor(playbook, intensity)
   const plan = datePlan(touchpoints, anchor, today)
   const live = plan.filter((tp) => !tp.past && !tp.needsNonOpeners)
   const counts = mix(live)
-  const products = store.state === 'ready' ? store.products : []
-  const hasEmail = live.some((tp) => tp.channel !== 'sms')
-  const picked = hasEmail
-    ? (chosen ?? products.slice(0, 1).map((p) => p.id))
-    : []
-  const productNames = picked
-    .flatMap((id) => products.find((p) => p.id === id)?.title ?? [])
-    .join(', ')
+  const given: SendAnswers = {
+    ...talk.answers,
+    date: anchor,
+    who: talk.answers.who ?? (audience?.segmentId ? undefined : audience?.name),
+    sequence: sequenceAsk(playbook, live)
+  }
+  const answers = store
+    ? usableAnswers(given, { ...store, offers: offersFor(store.offers, given) })
+    : given
+  const log = neededLog(talk.log, answers)
+  /** Something is still open in the chat: Next waits. */
+  const open =
+    !!onSetup && (!store || !!talk.ask || !!nextQuestion(log, answers))
+  const told = {
+    products: (store?.products ?? talk.products)
+      .filter(({ id }) => answers.productIds.includes(id))
+      .map(({ title }) => title)
+      .join(', '),
+    audience: store?.audiences.find(({ id }) => id === answers.audience)?.label
+  }
+  const showsProducts = !!answers.sequence?.questions.includes('products')
+  /** What the panel on the right shows, as his answers come in. */
+  const facts = sendQuestions
+    .filter(
+      (question) =>
+        answers.sequence!.questions.includes(question) ||
+        // A code he typed himself always shows.
+        (question === 'offer' && !!answers.offer)
+    )
+    .map((question) => {
+      const said =
+        question === 'offer' && answers.offer
+          ? true
+          : log.some((l) => 'answer' in l && l.answer === question)
+      const value = {
+        topic: '',
+        products: told.products,
+        offer: answers.offer ?? 'No code',
+        message: answers.message.trim() || 'Nothing special',
+        audience: told.audience ?? audience?.name,
+        date: `${dayLabel(anchor, { weekday: 'short', month: 'short', day: 'numeric' })} · ${answers.time}`
+      }[question]
+      return {
+        question,
+        label: {
+          topic: '',
+          products: 'Products',
+          offer: 'Code',
+          message: 'Details',
+          audience: 'Who',
+          date: playbook.anchor
+        }[question],
+        value: said && value ? value : null
+      }
+    })
   const designed = plan
     .map((tp, i) => ({ tp, i }))
     .filter(({ tp }) => tp.channel === 'email_design' && !tp.past)
@@ -289,7 +350,20 @@ export function SequencePlanner({
     setPlaybook(p)
     setPicks({})
     setActive(null)
-    if (!dateTouched) setAnchor(firstDate(p))
+    if (p.id === playbook.id) return
+    // Another sequence asks other questions. Only who gets it stays answered;
+    // the products stay ticked on the card.
+    setTalk((t) => ({
+      ...newTalk,
+      chat: t.chat,
+      answers: {
+        ...newTalk.answers,
+        audience: t.answers.audience,
+        productIds: t.answers.productIds,
+        time: t.answers.time
+      },
+      log: t.log.filter((l) => 'answer' in l && l.answer === 'audience')
+    }))
   }
   const referenceName = (id?: string) =>
     references.find((r) => r.id === id)?.subject
@@ -319,13 +393,17 @@ export function SequencePlanner({
     onSetup?.({
       title: playbook.name,
       date: anchor,
-      time,
+      time: answers.time,
       // The setup needs a line to go on; he can change it there.
-      brief: (
-        launchBrief.trim() ||
-        (productNames && `${playbook.name}: ${productNames}`)
-      ).slice(0, 300),
-      productIds: picked,
+      brief: setupBrief(
+        answers.sequence!,
+        answers.message,
+        answers.offer,
+        told.products
+      ),
+      productIds: showsProducts ? answers.productIds : [],
+      offerCode: answers.offer ?? null,
+      audience: answers.audience,
       playbook: playbook.id,
       intensity,
       references: Object.fromEntries(
@@ -430,26 +508,28 @@ export function SequencePlanner({
             </>
           ) : null}
 
-          {step === 'dates' ? (
+          {step === 'dates' && onSetup ? (
             <>
-              <h3 className="sequence-title">Tell GROS about the launch</h3>
-              <p className="sequence-note">
-                Answer in your own words. Review your launch details on the
-                right.
-              </p>
-              <div className="sequence-info-bubble">
-                A few quick things so all {live.length} messages get it right.{' '}
-                {onSetup && hasEmail ? 'What is it about, when ' : 'When '}does
-                the launch start, and what should customers know?
-              </div>
-              {hasEmail ? (
-                <SequenceProducts
-                  store={store}
-                  picked={picked}
-                  onPick={setChosen}
-                  again={again}
-                />
-              ) : null}
+              <h3 className="sr-only">Tell GROS about it</h3>
+              <SendChat
+                talk={talk}
+                answers={given}
+                today={today}
+                asked={audience?.name}
+                change={(update) => setTalk((t) => ({ ...t, ...update(t) }))}
+                restart={() => setTalk(newTalk)}
+                onStore={setStore}
+                done={
+                  live.length
+                    ? 'I have everything I need. Go on when you’re ready.'
+                    : 'Every message would land before today. Change the date.'
+                }
+              />
+            </>
+          ) : null}
+          {step === 'dates' && !onSetup ? (
+            <>
+              <h3 className="sequence-title">Tell GROS about it</h3>
               <div className="sequence-info-date">
                 <label>
                   <span>{playbook.anchor}</span>
@@ -459,10 +539,13 @@ export function SequencePlanner({
                     value={anchor}
                     min={today}
                     onChange={(e) => {
-                      if (e.target.value) {
-                        setAnchor(e.target.value)
-                        setDateTouched(true)
-                      }
+                      const day = e.target.value
+                      if (day)
+                        setTalk((t) => ({
+                          ...t,
+                          answers: { ...t.answers, date: day },
+                          log: [{ answer: 'date' }]
+                        }))
                     }}
                   />
                 </label>
@@ -489,13 +572,6 @@ export function SequencePlanner({
                   placeholder="Price, offer, audience or story…"
                 />
               </label>
-              {pastCount ? (
-                <p className="sequence-warning" role="status">
-                  {plural(pastCount, 'touchpoint')} would land before today and
-                  will be skipped. Pick a later date to keep{' '}
-                  {pastCount === 1 ? 'it' : 'them'}.
-                </p>
-              ) : null}
             </>
           ) : null}
 
@@ -641,8 +717,8 @@ export function SequencePlanner({
           <h3>{step === 'dates' ? 'Info needed' : 'Your launch'}</h3>
           <p>
             <strong>
-              {productNames && step !== 'dates' && at > order.indexOf('dates')
-                ? `${productNames} · `
+              {told.products && at > order.indexOf('dates')
+                ? `${told.products} · `
                 : ''}
               {cards.cards.find((c) => c.id === playbook.id)?.name ??
                 playbook.name}
@@ -653,42 +729,27 @@ export function SequencePlanner({
             {plural(live.length, 'message')}
           </p>
           {step === 'dates' ? (
-            <dl className="sequence-locked">
-              {hasEmail ? (
-                <div>
-                  <dt>Product</dt>
-                  <dd>
-                    {productNames ||
-                      (products.length
-                        ? 'Not chosen yet'
-                        : 'Choose during setup')}
-                  </dd>
-                </div>
+            <>
+              {onSetup ? (
+                <dl className="sequence-locked">
+                  {facts.map(({ question, label, value }) => (
+                    <div key={question}>
+                      <dt>{label}</dt>
+                      <dd className={value ? undefined : 'is-open'}>
+                        {value ?? 'Not yet'}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
               ) : null}
-              <div>
-                <dt>Launch</dt>
-                <dd>
-                  {dayLabel(anchor, {
-                    weekday: 'short',
-                    month: 'short',
-                    day: 'numeric'
-                  })}{' '}
-                  · {time}
-                </dd>
-              </div>
-              {audience?.name ? (
-                <div>
-                  <dt>Who</dt>
-                  <dd>{audience.name}</dd>
-                </div>
+              {pastCount ? (
+                <p className="sequence-warning" role="status">
+                  {plural(pastCount, 'touchpoint')} would land before today and
+                  will be skipped. Pick a later date to keep{' '}
+                  {pastCount === 1 ? 'it' : 'them'}.
+                </p>
               ) : null}
-              {launchBrief ? (
-                <div>
-                  <dt>Details</dt>
-                  <dd>{launchBrief}</dd>
-                </div>
-              ) : null}
-            </dl>
+            </>
           ) : (
             <ol>
               {plan.map((tp, i) => {
@@ -726,19 +787,10 @@ export function SequencePlanner({
         </aside>
       </div>
       <footer className="sequence-footer campaign-modal-footer">
-        {step === 'dates' ? (
-          <span>Review the campaign details before creating drafts.</span>
-        ) : null}
         <button
           type="button"
           className="campaign-button"
-          disabled={
-            step === 'dates' &&
-            (!live.length ||
-              (hasEmail &&
-                (store.state === 'loading' ||
-                  (products.length > 0 && !picked.length))))
-          }
+          disabled={step === 'dates' && (!live.length || open)}
           onClick={() => go(order[at + 1]!)}
         >
           Next

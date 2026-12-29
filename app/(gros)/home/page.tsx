@@ -3,6 +3,7 @@ import { Suspense, type ReactNode } from 'react'
 import { AppPage } from '@/components/gros/nav'
 import { requireRequestContext } from '@/features/auth/application/request-context'
 import { readCustomerInsightsSoon } from '@/features/audiences/insights-live'
+import { keepFlowsReady } from '@/features/journey/read'
 import { audiencesReadModel } from '@/features/audiences/read-model'
 import { KlaviyoSavings } from '@/features/home/klaviyo-savings'
 import { createServiceClient } from '@/lib/supabase/service'
@@ -103,7 +104,11 @@ async function HomeChat({ searchParams }: { searchParams: Promise<Params> }) {
 }
 async function Overview({ savings }: { savings: ReactNode }) {
   const context = await requireRequestContext('client')
-  const view = await homeDashboardRead(context)
+  // FLOW-SPEED-001: the Flows pages then open at once, also the first time.
+  const [view] = await Promise.all([
+    homeDashboardRead(context),
+    keepFlowsReady(context)
+  ])
   return <HomeOverview view={view} savings={savings} />
 }
 

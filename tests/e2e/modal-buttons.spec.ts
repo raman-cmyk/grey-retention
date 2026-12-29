@@ -151,17 +151,49 @@ test('every step of the campaign windows shows its main button without scrolling
   await page.goto('/plan')
   const dialog = page.locator('dialog[open]').last()
   const shelf = page.getByRole('region', { name: 'Launch a sequence' })
+  const press = (name: string) =>
+    dialog.getByRole('button', { name, exact: true }).click()
+  const seesCard = async (name: string) => {
+    for (const size of laptops) {
+      await page.setViewportSize(size)
+      await dialog
+        .locator('.campaign-send-now')
+        .evaluate((el) => el.scrollIntoView({ block: 'start' }))
+      for (const button of [name, 'Send', 'Close campaign planner'])
+        await inView(
+          dialog.getByRole('button', { name: button, exact: true }).last(),
+          `${button} at ${size.width}×${size.height}`
+        )
+    }
+    await page.setViewportSize(laptops[0]!)
+  }
   await shelf.getByRole('button', { name: 'Product drop', exact: true }).click()
   await seesButton(page, dialog, 'Next')
   await dialog.getByRole('button', { name: /^See all/ }).click()
   await seesButton(page, dialog, 'Next')
   for (const heading of [
     'How many messages?',
-    'Tell GROS about the launch',
+    'Tell GROS about it',
     'Steal a design'
   ]) {
     await dialog.getByRole('button', { name: 'Next', exact: true }).click()
     await expect(dialog.getByRole('heading', { name: heading })).toBeVisible()
+    if (heading === 'Tell GROS about it') {
+      // CAMP-SEQ-CHAT-001: Next waits until GROS has every answer.
+      await expect(
+        dialog.getByRole('button', { name: 'Next', exact: true })
+      ).toBeDisabled()
+      await press('Fixture balm 1')
+      for (const answer of [
+        'Use this product',
+        'Nothing special',
+        'Engaged 90 days',
+        'Use this date'
+      ]) {
+        await seesCard(answer)
+        await press(answer)
+      }
+    }
     await seesButton(page, dialog, 'Next')
   }
   await dialog.getByRole('button', { name: 'I’ll pick' }).click()
@@ -192,22 +224,6 @@ test('every step of the campaign windows shows its main button without scrolling
 
   // CAMP-SEND-001: GROS asks in the chat and every choice is a card in it.
   setupCalls.length = 0
-  const press = (name: string) =>
-    dialog.getByRole('button', { name, exact: true }).click()
-  const seesCard = async (name: string) => {
-    for (const size of laptops) {
-      await page.setViewportSize(size)
-      await dialog
-        .locator('.campaign-send-now')
-        .evaluate((el) => el.scrollIntoView({ block: 'start' }))
-      for (const button of [name, 'Send', 'Close campaign planner'])
-        await inView(
-          dialog.getByRole('button', { name: button, exact: true }).last(),
-          `${button} at ${size.width}×${size.height}`
-        )
-    }
-    await page.setViewportSize(laptops[0]!)
-  }
   await press('A sale')
   await press('Fixture balm 1')
   await seesCard('Use this product')

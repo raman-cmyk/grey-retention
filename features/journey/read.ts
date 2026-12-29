@@ -1,4 +1,6 @@
 import 'server-only'
+import { cache } from 'react'
+import { after } from 'next/server'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { ClientRequestContext } from '@/features/auth/domain/types'
 import { klaviyoMode } from '@/features/connections/live-klaviyo'
@@ -31,6 +33,7 @@ import { recordedFlowsTransport } from '@/lib/providers/klaviyo/recorded-flows'
 import type { Database } from '@/lib/supabase/database.types'
 import { createClient } from '@/lib/supabase/server'
 import { journeyMap, signalOf, type FlowCard, type JourneyMap } from './map'
+import { claimRead, forgetRead, keepRead, keptRead } from './kept-reads'
 import { liveFlows, type LiveFlows } from './live'
 
 /**
@@ -38,6 +41,8 @@ import { liveFlows, type LiveFlows } from './live'
  * looking. Read only: the write lock stays on and nothing here can write.
  * What was read is remembered for ten minutes per store, and two views at
  * once share one read: Klaviyo allows about 60 of these a minute.
+ * FLOW-SPEED-001: the last read is also kept in the database. A page shows it
+ * at once, and a new read happens after the page is sent.
  */
 
 export type ReadProblem =
@@ -56,6 +61,9 @@ export type Opened = {
 
 export const memoryMs = 10 * 60_000
 export const holesMs = 2 * 60_000
+const dayMs = 24 * 60 * 60_000
+/** A kept read older than this is not shown: the page waits for Klaviyo. */
+const oldestMs = 7 * dayMs
 /** Klaviyo allows few of these a second; more flows than this wait. */
 export const maxFlows = 40
 /** 50 flows a page: only a store with more than 500 has a cut list. */
@@ -111,8 +119,8 @@ const sampleClient = (): Opened => ({
   })
 })
 
-/** The store's Klaviyo, or why it cannot be read. */
-export async function open(
+/** The store's Klaviyo, or why it cannot be read. Asked once per page. */
+export const open = cache(async function open(
   context: ClientRequestContext
 ): Promise<Opened | ReadProblem> {
   const env = getServerEnvironment()
@@ -157,7 +165,7 @@ export async function open(
         since: data.updated_at,
         currency: data.account_currency ?? null
       }
-}
+})
 
 const pause = (ms: number) => new Promise((done) => setTimeout(done, ms))
 
@@ -215,11 +223,43 @@ const straight = (client: KlaviyoClient): Source => ({
   metrics: (more) => readMetricNames(client, more)
 })
 
+/** What Klaviyo said, before it is placed on the journey. Kept: see `shape`. */
+type JourneyParts = {
+  flows: FlowDefinition[]
+  metrics: NamedMetric[]
+  metricsComplete: boolean
+  lastEvents: Map<string, string | null>
+  unread: JourneyRead['unread']
+  listed: boolean
+  failed: boolean
+}
+
 export async function readJourney(
   client: KlaviyoClient,
   now = new Date(),
   source = straight(client)
 ): Promise<JourneyRead> {
+  return placed(await readParts(client, source), now)
+}
+
+const placed = (parts: JourneyParts, now: Date): JourneyRead => ({
+  ...journeyMap({
+    flows: parts.flows,
+    metrics: parts.metrics,
+    metricsComplete: parts.metricsComplete,
+    lastEvents: parts.lastEvents,
+    now
+  }),
+  unread: parts.unread,
+  listed: parts.listed,
+  complete: parts.metricsComplete && !parts.unread.length && parts.listed,
+  failed: parts.failed
+})
+
+async function readParts(
+  client: KlaviyoClient,
+  source: Source
+): Promise<JourneyParts> {
   const until = Date.now() + budgetMs
   const more = () => Date.now() < until
   const [listed, metrics] = await Promise.all([
@@ -273,16 +313,12 @@ export async function readJourney(
   const all = listed.complete && listed.skipped === 0
   const metricsComplete = metrics.complete && metrics.skipped === 0
   return {
-    ...journeyMap({
-      flows: [...definitions.values()],
-      metrics: metrics.records,
-      metricsComplete,
-      lastEvents,
-      now
-    }),
+    flows: [...definitions.values()],
+    metrics: metrics.records,
+    metricsComplete,
+    lastEvents,
     unread,
     listed: all,
-    complete: metricsComplete && !unread.length && all,
     // Any hole is asked again soon, also a list that was cut.
     failed:
       !all ||
@@ -309,10 +345,11 @@ export const forgetJourneys = () => memory.clear()
  * GROS just turned a flow of this store on or off: what was read before is
  * no longer true. The numbers and event names did not change.
  */
-export function forgetFlows(tenantId: string) {
+export async function forgetFlows(tenantId: string) {
   for (const key of memory.keys())
     if (key.startsWith(`${tenantId}:`) && /:(journey|flow:[^:]+)$/.test(key))
       memory.delete(key)
+  await forgetRead(tenantId, 'journey')
 }
 
 /** One read per key at a time; its answer is kept for `keepMs`, a failure never. */
@@ -343,19 +380,114 @@ export function remember<T>(
   return entry.value
 }
 
+export type Recalled<T> = {
+  value: T
+  /** Shown from an older read while a new one is made after the page. */
+  updating: boolean
+  /** When Klaviyo said it; null when it was read just now. */
+  at: number | null
+}
+
+/**
+ * FLOW-SPEED-001: what was read last, at once: from this server's memory or
+ * the copy in the database. An old copy is shown and read again after the
+ * page is sent; only a store without one waits for Klaviyo.
+ */
+export async function recall<T>(
+  tenantId: string,
+  store: string,
+  name: string,
+  /** `used`: a part of it was asked for earlier, at this time. */
+  read: (used: (asked: number) => void) => Promise<T>,
+  options: {
+    keepMs: (value: T) => number
+    /** Klaviyo gave all of it: never replaced by one with holes. */
+    whole?: (value: T) => boolean
+    /** False: a sample is never kept. */
+    keep: boolean
+    /** For a decision, not a view: no older copy. */
+    fresh?: boolean
+  }
+): Promise<Recalled<T>> {
+  const { keepMs, whole = () => true, keep, fresh = false } = options
+  const key = `${store}:${name}`
+  /** `behind` a page: the page shows the kept copy, so holes are no gain. */
+  const load = (behind: boolean) => {
+    let outcome: string | null = null
+    return remember(
+      key,
+      async () => {
+        let begun = Date.now()
+        const value = await read((asked) => {
+          begun = Math.min(begun, asked)
+        })
+        if (keep)
+          outcome = await keepRead(tenantId, store, name, {
+            value,
+            whole: whole(value),
+            begun
+          })
+        return value
+      },
+      (value) =>
+        // A later read, or a flow that was turned on, is known elsewhere.
+        outcome === 'older' || (behind && outcome === 'partial')
+          ? 0
+          : keepMs(value)
+    )
+  }
+  const straightFrom = async (): Promise<Recalled<T>> => ({
+    value: await load(false),
+    updating: false,
+    at: null
+  })
+  const known = memory.get(key)
+  if (!keep || fresh || (known?.done != null && Date.now() < known.until))
+    return straightFrom()
+  const kept = await keptRead<T>(tenantId, store, name)
+  const age = kept ? Date.now() - kept.at : Infinity
+  if (!kept || age > oldestMs) return straightFrom()
+  if (age < keepMs(kept.value))
+    return { value: kept.value, updating: false, at: kept.at }
+  after(async () => {
+    // Another server, or an earlier view, may be reading it already.
+    if (!(await claimRead(tenantId, store, name, kept.at))) return
+    try {
+      await load(true)
+    } catch (error) {
+      const why = problem(error)
+      // The key stopped working: the next view reads, and says so.
+      if (
+        why.state === 'reconnect' ||
+        (why.state === 'unavailable' && !why.retry)
+      )
+        await forgetRead(tenantId, name)
+    }
+  })
+  return { value: kept.value, updating: true, at: kept.at }
+}
+
 /** The store and its connection: another store or account never shares. */
 export const storeKey = (context: ClientRequestContext, opened: Opened) =>
   `${context.tenantId}:${opened.sample}:${opened.since}`
 
-const remembered = (client: KlaviyoClient, store: string): Source => {
+const remembered = (
+  client: KlaviyoClient,
+  store: string,
+  used: (asked: number) => void = () => {}
+): Source => {
   const read = straight(client)
   return {
-    flow: (id) =>
-      remember(
-        `${store}:flow:${id}`,
+    flow: (id) => {
+      const key = `${store}:flow:${id}`
+      const flow = remember(
+        key,
         () => read.flow(id),
         () => memoryMs
-      ),
+      )
+      used(memory.get(key)?.asked ?? Date.now())
+      return flow
+    },
     metrics: (more) =>
       remember(
         `${store}:metrics`,
@@ -366,29 +498,55 @@ const remembered = (client: KlaviyoClient, store: string): Source => {
 }
 
 export type JourneyView =
-  ReadProblem | { state: 'ready'; sample: boolean; journey: JourneyRead }
+  | ReadProblem
+  | {
+      state: 'ready'
+      sample: boolean
+      journey: JourneyRead
+      /** Older than ten minutes; a new read is on its way. */
+      updating?: boolean
+      at?: number | null
+    }
 
+const journeyParts = (
+  context: ClientRequestContext,
+  opened: Opened,
+  fresh = false
+) => {
+  const store = storeKey(context, opened)
+  return recall<JourneyParts>(
+    context.tenantId,
+    store,
+    'journey',
+    (used) => readParts(opened.client, remembered(opened.client, store, used)),
+    {
+      // A read with holes is asked again soon, not on every view.
+      keepMs: (read) => (read.failed ? holesMs : memoryMs),
+      whole: (read) => !read.failed,
+      keep: !opened.sample,
+      fresh
+    }
+  )
+}
+
+/** `fresh`: for a decision (Build), never from an older copy. */
 export async function journeyView(
-  context: ClientRequestContext
+  context: ClientRequestContext,
+  { fresh = false }: { fresh?: boolean } = {}
 ): Promise<JourneyView> {
   // The connection is checked on every view, so a disconnected store never
   // shows what was remembered.
   const opened = await open(context)
   if (opened.state !== 'open') return opened
-  const store = storeKey(context, opened)
   try {
-    const journey = await remember(
-      `${store}:journey`,
-      () =>
-        readJourney(
-          opened.client,
-          new Date(),
-          remembered(opened.client, store)
-        ),
-      // A read with holes is asked again soon, not on every view.
-      (read) => (read.failed ? holesMs : memoryMs)
-    )
-    return { state: 'ready', sample: opened.sample, journey }
+    const { value, updating, at } = await journeyParts(context, opened, fresh)
+    return {
+      state: 'ready',
+      sample: opened.sample,
+      journey: placed(value, new Date()),
+      updating,
+      at
+    }
   } catch (error) {
     return problem(error)
   }
@@ -420,7 +578,7 @@ export async function checkJourney(
     if (read?.done !== null) memory.delete(journey)
     if (names?.done !== null) memory.delete(metrics)
   }
-  return journeyView(context)
+  return journeyView(context, { fresh: true })
 }
 
 /** The store's own Placed Order; the same choice as the campaign results. */
@@ -441,6 +599,10 @@ export type LiveView =
       notes: string[]
       /** Asking again soon may help. */
       retry: boolean
+      /** The page shows an older read; a new one is on its way. */
+      updating: boolean
+      /** When Klaviyo said the oldest part of it. */
+      at: number | null
     }
 
 /** FLOW-106: the live flows and what they did in the last `range` days. */
@@ -450,9 +612,15 @@ export async function liveView(
 ): Promise<LiveView> {
   const opened = await open(context)
   if (opened.state !== 'open') return opened
-  const view = await journeyView(context)
-  if (view.state !== 'ready') return view
-  const { journey, sample } = view
+  let parts: Recalled<JourneyParts>
+  try {
+    parts = await journeyParts(context, opened)
+  } catch (error) {
+    return problem(error)
+  }
+  let { updating, at } = parts
+  const { sample } = opened
+  const journey = placed(parts.value, new Date())
   const ready = (
     live: LiveFlows,
     note: string | null = null,
@@ -468,23 +636,20 @@ export async function liveView(
         ? []
         : ['Klaviyo did not list all your flows, so some may be missing here.'])
     ],
-    retry: retry || !journey.listed
+    retry: retry || !journey.listed,
+    updating,
+    at
   })
   const bare = liveFlows(journey, null)
   // No live flow, no question.
   if (!bare.rows.length) return ready(bare)
   const store = storeKey(context, opened)
-  const until = Date.now() + 10_000
   let counting = false
   try {
-    const names = await patient(
-      () => remembered(opened.client, store).metrics(() => Date.now() < until),
-      until
-    )
-    const orders = placedOrderOf(names.records)
+    const orders = placedOrderOf(parts.value.metrics)
     // A list with holes cannot say there are no orders, nor that this is
     // the store's own order event.
-    const whole = names.complete && names.skipped === 0
+    const whole = parts.value.metricsComplete
     if (!whole && !(orders && fromStorePlatform(orders.from)))
       return ready(
         bare,
@@ -497,12 +662,27 @@ export async function liveView(
         'Klaviyo gets no orders from your store yet, so there are no sales to show.'
       )
     counting = true
-    const totals = await remember(
-      `${store}:totals:${orders.id}:${range}`,
-      () =>
-        patient(() => readFlowTotals(opened.client, orders.id, range), until),
-      (read) => (read.complete && !read.unknown.size ? totalsMs : memoryMs)
+    const recalled = await recall(
+      context.tenantId,
+      store,
+      `totals:${orders.id}:${range}`,
+      () => {
+        const last = Date.now() + 10_000
+        return patient(
+          () => readFlowTotals(opened.client, orders.id, range),
+          last
+        )
+      },
+      {
+        keepMs: (read) =>
+          read.complete && !read.unknown.size ? totalsMs : memoryMs,
+        whole: (read) => read.complete && !read.unknown.size,
+        keep: !sample
+      }
     )
+    const totals = recalled.value
+    updating ||= recalled.updating
+    if (recalled.at !== null) at = Math.min(at ?? recalled.at, recalled.at)
     if (!totals.complete)
       return ready(
         bare,
@@ -556,16 +736,35 @@ export async function flowView(
   const opened = await open(context)
   if (opened.state !== 'open') return opened
   const until = Date.now() + 10_000
-  const source = remembered(opened.client, storeKey(context, opened))
+  const store = storeKey(context, opened)
+  const source = remembered(opened.client, store)
+  // FLOW-SPEED-001: a flow read minutes ago, and the event names, are kept.
+  const kept = opened.sample
+    ? null
+    : await keptRead<JourneyParts>(context.tenantId, store, 'journey')
+  const known =
+    kept && Date.now() - kept.at < memoryMs
+      ? kept.value.flows.find((f) => f.id === flowId)
+      : undefined
+  const names =
+    kept && kept.value.metricsComplete && Date.now() - kept.at < dayMs
+      ? kept.value.metrics
+      : null
+  /** Without the names a rule says "set in Klaviyo"; the flow still opens. */
+  const ask = () =>
+    patient(() => source.metrics(() => Date.now() < until), until).then(
+      (r) => r.records,
+      () => []
+    )
   try {
-    const [flow, metrics] = await Promise.all([
-      patient(() => source.flow(flowId), until),
-      // Without the names a rule says "set in Klaviyo"; the flow still opens.
-      patient(() => source.metrics(() => Date.now() < until), until).then(
-        (r) => r.records,
-        () => []
-      )
+    const [flow, read] = await Promise.all([
+      known ?? patient(() => source.flow(flowId), until),
+      names ?? ask()
     ])
+    // It may start with an event that is newer than the kept names.
+    const start = flow.triggers.find((t) => t.type === 'metric')?.id
+    const metrics =
+      names && start && !read.some((m) => m.id === start) ? await ask() : read
     return {
       state: 'ready',
       sample: opened.sample,
@@ -582,4 +781,16 @@ export async function flowView(
       return { state: 'not_found' }
     return problem(error)
   }
+}
+
+/** Home reads the flows of a store that has no copy yet, after the page. */
+export async function keepFlowsReady(context: ClientRequestContext) {
+  const opened = await open(context).catch(() => null)
+  if (opened?.state !== 'open' || opened.sample) return
+  after(async () => {
+    const store = storeKey(context, opened)
+    const kept = await keptRead(context.tenantId, store, 'journey')
+    if (kept && Date.now() - kept.at < dayMs) return
+    await journeyParts(context, opened, true).catch(problem)
+  })
 }

@@ -19,6 +19,7 @@ import {
   messageQuestion,
   neededLog,
   nextQuestion,
+  offersFor,
   questionText,
   reopened,
   sendContext,
@@ -30,17 +31,23 @@ import {
   type SendLine,
   type SendQuestion
 } from './send-brief'
+import { ProductTile } from './product-tile'
 import { setupCall } from './setup-client'
 import { setupNeedOf } from './setup-contract'
-import { setupProducts, type SetupProduct } from './setup-defaults'
+import {
+  bestSellers,
+  mostSetupProducts,
+  type SetupProduct
+} from './setup-defaults'
 
-type Options = {
+export type SendStore = {
   timezone: string
   products: SetupProduct[]
   audiences: { id: string; label: string }[]
   offers: { code: string; percent: number; expiresAt?: string | null }[]
   offersUnread?: boolean
 }
+type Options = SendStore
 const productsShown = 6
 /** Leaves room for the store's lists GROS needs with every message. */
 const typedLimit = 1000
@@ -74,9 +81,11 @@ export function SendChat({
   design,
   toDesigns,
   check,
-  built,
-  building,
-  restart
+  built = false,
+  building = false,
+  restart,
+  done,
+  onStore
 }: {
   talk: SendTalk
   /** His answers, with the day and audience he came from filled in. */
@@ -86,18 +95,22 @@ export function SendChat({
   asked?: string
   change: (update: (talk: SendTalk) => Partial<SendTalk>) => void
   /** Every question is answered. */
-  ready: (answers: SendAnswers, products: SetupProduct[]) => void
-  designs: ReactNode
+  ready?: (answers: SendAnswers, products: SetupProduct[]) => void
+  designs?: ReactNode
   /** The name of the design he chose. */
-  design: string | null
-  toDesigns: () => void
-  check: ReactNode
+  design?: string | null
+  toDesigns?: () => void
+  check?: ReactNode
   /** The build has started: his answers can no longer change. */
-  built: boolean
+  built?: boolean
   /** It is being saved or built right now. */
-  building: boolean
+  building?: boolean
   /** Forgets every answer. */
   restart: () => void
+  /** CAMP-SEQ-CHAT-001: the chat only asks; this is said at the end. */
+  done?: string
+  /** What the store has, once it is read. */
+  onStore?: (store: SendStore) => void
 }) {
   const [options, setOptions] = useState<Options | null>(null)
   const [unread, setUnread] = useState<{
@@ -108,11 +121,17 @@ export function SendChat({
   const [text, setText] = useState('')
   const [error, setError] = useState('')
   const [progress, setProgress] = useState('')
+  const told = useRef(onStore)
+  useEffect(() => {
+    told.current = onStore
+  })
   useEffect(() => {
     let live = true
     setupCall<{ options: Options }>({ op: 'options' }).then(
       (read) => {
-        if (live) setOptions(read.options)
+        if (!live) return
+        setOptions(read.options)
+        told.current?.(read.options)
       },
       (e: unknown) => {
         if (!live) return
@@ -158,22 +177,13 @@ export function SendChat({
     </a>
   )
 
-  const products = options
-    ? [...setupProducts(options.products)].sort(
-        (a, b) => (b.unitsSold90d ?? 0) - (a.unitsSold90d ?? 0)
-      )
-    : talk.products
-  const offersOn = (date: string | null) =>
-    (options?.offers ?? []).filter(
-      ({ expiresAt }) => !expiresAt || !date || expiresAt.slice(0, 10) >= date
-    )
-  const offers = offersOn(given.date)
+  const products = options ? bestSellers(options.products) : talk.products
+  const offersOn = (at: SendAnswers) => offersFor(options?.offers ?? [], at)
+  const offers = offersOn(given)
   const store = { products, audiences: options?.audiences ?? [], offers }
   /** A code that ends before a new date is asked again. */
   const usable = (next: SendAnswers) =>
-    options
-      ? usableAnswers(next, { ...store, offers: offersOn(next.date) })
-      : next
+    options ? usableAnswers(next, { ...store, offers: offersOn(next) }) : next
   const answers = usable(given)
   const log = neededLog(
     talk.step > 1 ? fullLog(talk.log, answers) : talk.log,
@@ -202,7 +212,7 @@ export function SendChat({
       asking
     )
     change(() => ({ step: 1, answers: next, log: lines }))
-    if (!nextQuestion(lines, usable(next))) ready(next, products)
+    if (!nextQuestion(lines, usable(next))) ready?.(next, products)
   }
 
   // Follows a typed message until GROS answered it, also after a reopen.
@@ -263,7 +273,7 @@ export function SendChat({
             step: heard.changed.length ? 1 : t.step
           }))
           if (!open && (heard.changed.length || now.question))
-            finish.current(heard.answers, now.store.products)
+            finish.current?.(heard.answers, now.store.products)
           return
         }
         if (state.canResume)
@@ -289,7 +299,11 @@ export function SendChat({
     const own =
       // GROS reads his message to customers: "next Friday" becomes a date.
       question === 'message' && answers.topic !== 'update'
-        ? typedMessage(words, messageQuestion(answers).required)
+        ? typedMessage(
+            words,
+            messageQuestion(answers).required,
+            !!answers.sequence
+          )
         : null
     if (own !== null) {
       if (own.length > messageLimit) {
@@ -526,6 +540,8 @@ export function SendChat({
                 ask
               )}
             </>
+          ) : done ? (
+            <p className="campaign-conversation-bubble">{done}</p>
           ) : (
             <>
               {thinking ? (
@@ -720,25 +736,30 @@ function SendCard({
             onChange={(event) => setSearch(event.target.value)}
           />
         ) : null}
-        <Choices label="Products">
-          {shown.map(({ id, title }) => {
-            const on = picked.includes(id)
+        <div
+          className="sequence-product-grid"
+          role="group"
+          aria-label="Products"
+        >
+          {shown.map((product) => {
+            const on = picked.includes(product.id)
             return (
-              <Choice
-                key={id}
+              <ProductTile
+                key={product.id}
+                product={product}
                 on={on}
-                disabled={!on && picked.length >= 3}
+                disabled={!on && picked.length >= mostSetupProducts}
                 choose={() =>
                   setPicked(
-                    on ? picked.filter((x) => x !== id) : [...picked, id]
+                    on
+                      ? picked.filter((x) => x !== product.id)
+                      : [...picked, product.id]
                   )
                 }
-              >
-                {title}
-              </Choice>
+              />
             )
           })}
-        </Choices>
+        </div>
         {!products.length ? (
           <span>
             GROS has no product ready to show yet.{' '}
