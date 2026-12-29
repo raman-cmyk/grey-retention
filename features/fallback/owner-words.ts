@@ -56,6 +56,7 @@ export const teamNames = {
   'reference-section-builder': 'The section builder',
   // Planning the next 15 days.
   'brand-pulse': 'The store check',
+  'email-picture-reader': 'Reading your past emails',
   'email-angle-reader': 'Reading your past emails',
   'email-angle-matcher': 'Reading your past emails',
   'competitor-mapper': 'The competitor check',

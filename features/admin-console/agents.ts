@@ -39,6 +39,7 @@ import {
   emailAngleMatcher,
   emailAngleReader
 } from '@/features/angles/email-reader'
+import { emailPictureReader } from '@/features/angles/email-picture-reader'
 import { cloneObjectSegmenter } from '@/features/figma-design/clone-object-segmenter'
 import { measuredFigmaDesigner } from '@/features/figma-design/clone-designer-agent'
 import {
@@ -191,6 +192,7 @@ const tierSetPerCall = new Set([
   'reviews-reader',
   'ads-analyst',
   'klaviyo-historian',
+  'email-picture-reader',
   'email-angle-reader',
   'email-angle-matcher',
   'variant-maker',
@@ -381,6 +383,12 @@ const entries: AgentEntry[] = [
     d(adsAnalyst),
     'Ads analyst',
     'Reads the store’s ads for angles and offers.',
+    'Learning the brand'
+  ),
+  from(
+    d(emailPictureReader),
+    'Past email picture reader',
+    'Copies the words on the pictures of each sent email, once, so its angle can be found.',
     'Learning the brand'
   ),
   from(

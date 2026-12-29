@@ -21,7 +21,7 @@ export const emailAngleReaderVersion = 'email-angles-v6'
 export const emailsPerRead = 20
 
 /** The most characters of an email's own words, and of its repeats. */
-const maxOwn = 1_800
+const maxOwn = 3_300
 const maxRepeats = 700
 
 export type EmailToRead = {
