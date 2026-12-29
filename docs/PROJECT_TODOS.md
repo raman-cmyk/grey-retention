@@ -555,3 +555,5 @@ Approved: selected designs can become drafts immediately. Make changes opens the
 - 28 Dec 2026 (CLAUDE-APPROVE-001, review). Owner: remove Notes from Claude, Campaign brief and the preview text from the stolen email pop-up; show only the subject line. Implemented. Approve and schedule needs the owner to release the Klaviyo write lock on the live server; open, his decision.
 
 - 29 Dec 2026 (CAMP-SEQ-PRODUCT-001, review). Owner: replace the typed Product box in Launch a sequence with a picker of real Klaviyo products with photos in the Info step; GROS does not ask again. Implemented, waiting for the owner's OK to merge.
+
+- 29 Dec 2026 (FLOW-EDIT-001, review). Owner: when a live flow is open, edit it with a chat on the right, from choosing Edit to pushing to live ("build it asap"). Implemented. Not yet tried on a real Klaviyo account; a test email from the check screen is designed but not built.

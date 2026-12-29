@@ -1,5 +1,5 @@
 'use client'
-import { ArrowUp } from 'lucide-react'
+import { ArrowUp, X } from 'lucide-react'
 import {
   startTransition,
   useEffect,
@@ -32,7 +32,9 @@ export function FlowChat({
   foot,
   stop,
   ideas,
-  fields
+  fields,
+  ask = askFlowChange,
+  part = null
 }: {
   intro: ReactNode
   items: { id: string; node: ReactNode }[]
@@ -41,7 +43,11 @@ export function FlowChat({
   /** Why the owner cannot ask now; null: they can. */
   stop: string | null
   ideas: readonly string[]
-  fields: { request: string; flow: string; email: string; seen: string }
+  fields: { flow: string; email: string } & Record<string, string>
+  /** What answers: a flow GROS built, or one that is in Klaviyo. */
+  ask?: typeof askFlowChange
+  /** The piece of the email the owner clicked: the words are about it. */
+  part?: { words: string; clear: () => void } | null
 }) {
   const key = `${fields.flow}:${fields.email}`
   const [turns, setTurns] = useState<Turn[]>(() => said.get(key) ?? [])
@@ -72,6 +78,7 @@ export function FlowChat({
     const form = new FormData()
     for (const [name, value] of Object.entries(fields)) form.set(name, value)
     form.set('words', sent)
+    if (part) form.set('part', part.words)
     form.set(
       'turns',
       JSON.stringify(turns.slice(-8).map(({ who, words }) => ({ who, words })))
@@ -79,12 +86,13 @@ export function FlowChat({
     start(async () => {
       let answer: Awaited<ReturnType<typeof askFlowChange>>
       try {
-        answer = await askFlowChange({}, form)
+        answer = await ask({}, form)
       } catch {
         answer = { error: 'GROS could not be reached. Try again.' }
       }
       // With the end of `pending`, so the question never shows twice.
       startTransition(() => {
+        if (!answer.error) part?.clear()
         if (answer.error) {
           // The owner's words go back in the box, to fix or to send again.
           setWords((typed) => typed || sent)
@@ -167,6 +175,18 @@ export function FlowChat({
                 </button>
               ))}
             </div>
+          ) : null}
+          {part ? (
+            <p className={styles.part}>
+              <span className="type-label min-w-0 truncate">{part.words}</span>
+              <button
+                type="button"
+                onClick={part.clear}
+                aria-label="Not about this part"
+              >
+                <X aria-hidden size={16} />
+              </button>
+            </p>
           ) : null}
           <form
             className={styles.composer}

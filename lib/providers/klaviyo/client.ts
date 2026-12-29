@@ -24,6 +24,13 @@ import {
   journeyFlowStatusPath,
   type JourneyFlowInput
 } from './journey-flow'
+import {
+  endTestBody,
+  flowStepBody,
+  flowStepPath,
+  type FlowStep,
+  type StepChange
+} from './flow-step'
 
 /**
  * The live Klaviyo client (KLV-001): JSON:API requests to Klaviyo's one
@@ -397,6 +404,17 @@ export type KlaviyoClient = {
     status: 'live' | 'draft'
   ): Promise<unknown>
   /**
+   * FLOW-EDIT-001: changes one step of a flow the store already has, only
+   * on the owner's Push. The body is built here from the step as Klaviyo
+   * gave it (`flowStepBody`): words, template, wait or on/off, nothing else.
+   */
+  changeFlowStep?(step: FlowStep, change: StepChange): Promise<unknown>
+  /**
+   * FLOW-EDIT-001: ends the running test of versions of one step, keeping
+   * its main message, right before that message is changed (`endTestBody`).
+   */
+  endFlowTest?(step: FlowStep, winner: string): Promise<unknown>
+  /**
    * POP-AUTO-102: one GROS welcome flow's status (Klaviyo sets the flow and
    * all its actions): `live` only on the owner's Turn on, `draft` for an
    * older GROS welcome flow in the same click. The body is built here.
@@ -640,6 +658,30 @@ export function klaviyoClient(
         throw new KlaviyoError('rejected', { endpoint: journeyFlowPath })
       }
       return send(new URL(path, klaviyoHost), 'flows:write', {
+        method: 'PATCH',
+        body
+      })
+    },
+    changeFlowStep: async (step, change) => {
+      let body: string
+      try {
+        body = JSON.stringify(flowStepBody(step, change))
+      } catch {
+        throw new KlaviyoError('rejected', { endpoint: '/api/flow-actions' })
+      }
+      return send(new URL(flowStepPath(step.id), klaviyoHost), 'flows:write', {
+        method: 'PATCH',
+        body
+      })
+    },
+    endFlowTest: async (step, winner) => {
+      let body: string
+      try {
+        body = JSON.stringify(endTestBody(step, winner))
+      } catch {
+        throw new KlaviyoError('rejected', { endpoint: '/api/flow-actions' })
+      }
+      return send(new URL(flowStepPath(step.id), klaviyoHost), 'flows:write', {
         method: 'PATCH',
         body
       })

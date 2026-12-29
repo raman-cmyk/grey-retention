@@ -1,28 +1,26 @@
 import type { Route } from 'next'
 import { Suspense } from 'react'
-import { GitFork } from 'lucide-react'
 import { buttonClasses, ButtonLink } from '@/components/gros/button'
 import { Card } from '@/components/gros/card'
-import { NavigationLink as Link } from '@/components/gros/navigation-link'
 import { cn } from '@/lib/utils'
 import type { KlaviyoClient } from '@/lib/providers/klaviyo/client'
 import type {
   FlowDefinition,
   NamedMetric
 } from '@/lib/providers/klaviyo/flow-definitions'
+import { FlowSteps } from './flow-steps'
 import { signalOf, signals } from './map'
 import styles from './journey.module.css'
-import { ChannelIcon, channelNames, FlowStatus, journeyHref } from './parts'
+import { channelNames, FlowStatus, journeyHref } from './parts'
 import { emailDesign } from './read'
 import {
   choicesParam,
-  messageAfter,
   openMessage,
   sequence,
   type Choices,
   type Message
 } from './sequence'
-import { filterWords, splitQuestion, wayWords } from './words'
+import { filterWords } from './words'
 
 const others: Record<string, string> = {
   list: 'Joins a list',
@@ -31,7 +29,7 @@ const others: Record<string, string> = {
   'price-drop': 'A price drops',
   'low-inventory': 'Stock runs low'
 }
-function startWords(flow: FlowDefinition, metrics: NamedMetric[]) {
+export function startWords(flow: FlowDefinition, metrics: NamedMetric[]) {
   const trigger = flow.triggers[0]
   const metric = metrics.find((m) => m.id === trigger?.id)
   const key = metric ? signalOf(metric) : null
@@ -58,13 +56,16 @@ export function FlowScreen({
   metrics,
   client,
   choices,
-  asked
+  asked,
+  edit = null
 }: {
   flow: FlowDefinition
   metrics: NamedMetric[]
   client: KlaviyoClient
   choices: Choices
   asked: unknown
+  /** The owner can change this flow from here: where. */
+  edit?: Route | null
 }) {
   const names = new Map(metrics.map((m) => [m.id, m.name]))
   const metricName = (id: string) => names.get(id) ?? null
@@ -98,10 +99,11 @@ export function FlowScreen({
             href={`https://www.klaviyo.com/flow/${flow.id}/edit`}
             target="_blank"
             rel="noreferrer"
-            className={buttonClasses('main', 'row')}
+            className={buttonClasses(edit ? 'outline' : 'main', 'row')}
           >
             Open in Klaviyo
           </a>
+          {edit ? <ButtonLink href={edit} label="Edit" size="row" /> : null}
         </div>
       </section>
       <div className={styles.flow}>
@@ -112,99 +114,14 @@ export function FlowScreen({
               Only if: {starts.join(', and ')}
             </p>
           ) : null}
-          <ol
-            aria-label="Sequence"
-            className={cn(
-              styles.steps,
-              'mt-[var(--space-4)] flex flex-col gap-1'
-            )}
-          >
-            {rows.map((row, i) => {
-              if (row.kind === 'message') {
-                const m = row.message
-                // In a live flow, a message that is not on says so.
-                const off =
-                  flow.status !== 'live' || m.status === 'live'
-                    ? null
-                    : m.status === 'manual'
-                      ? 'Manual'
-                      : 'Off'
-                return (
-                  <li key={m.id}>
-                    <Link
-                      href={flowStateHref(flow.id, choices, m.id)}
-                      scroll={false}
-                      aria-current={m === open ? 'true' : undefined}
-                      aria-label={`${channelNames[m.channel]}, ${row.at}: ${titleOf(m)}${off ? `, ${off}` : ''}`}
-                      className={styles.message}
-                    >
-                      <ChannelIcon channel={m.channel} />
-                      <span className="min-w-0 flex-1">
-                        <span className="type-label flex justify-between gap-2 font-semibold">
-                          {row.at}
-                          {off ? <span>{off}</span> : null}
-                        </span>
-                        <span className="type-caption block truncate text-[var(--stone)]">
-                          {titleOf(m)}
-                        </span>
-                      </span>
-                    </Link>
-                  </li>
-                )
-              }
-              if (row.kind === 'split') {
-                const question = splitQuestion(row.split, metricName)
-                return (
-                  <li key={row.split.id} className={styles.split}>
-                    <p className="type-label mb-2 flex items-start gap-2 font-semibold break-words">
-                      <GitFork
-                        aria-hidden
-                        size={18}
-                        className="mt-px shrink-0 rotate-180"
-                      />
-                      {question}
-                    </p>
-                    <div
-                      role="group"
-                      aria-label={question}
-                      className="flex flex-wrap gap-1.5"
-                    >
-                      {row.split.ways.map((way, place) => {
-                        const next = { ...choices, [row.split.id]: way.key }
-                        return (
-                          <Link
-                            key={way.key}
-                            href={flowStateHref(
-                              flow.id,
-                              next,
-                              messageAfter(flow, next, row.split.id)
-                            )}
-                            scroll={false}
-                            aria-current={
-                              way.key === row.chosen ? 'true' : undefined
-                            }
-                            className={styles.way}
-                          >
-                            {wayWords(way, place + 1, metricName)}
-                          </Link>
-                        )
-                      })}
-                    </div>
-                  </li>
-                )
-              }
-              return (
-                <li
-                  key={row.kind === 'other' ? row.id : `end-${i}`}
-                  className="type-label px-3 py-2 text-[var(--stone)]"
-                >
-                  {row.kind === 'other'
-                    ? row.words
-                    : 'Nothing more is sent here'}
-                </li>
-              )
-            })}
-          </ol>
+          <FlowSteps
+            flow={flow}
+            rows={rows}
+            open={open}
+            choices={choices}
+            metricName={metricName}
+            href={(next, message) => flowStateHref(flow.id, next, message)}
+          />
           {filters.length ? (
             <details className="mt-[var(--space-4)] px-3">
               <summary className="type-label min-h-11 cursor-pointer content-center font-semibold">
@@ -279,11 +196,6 @@ export function FlowScreen({
     </>
   )
 }
-
-const titleOf = (m: Message) =>
-  (m.channel === 'email' ? m.subject : (m.body ?? m.subject)) ??
-  m.name ??
-  (m.channel === 'email' ? 'No subject yet' : 'No words yet')
 
 /** The store's own email, cleaned on the server and shown without scripts. */
 async function EmailDesign({
