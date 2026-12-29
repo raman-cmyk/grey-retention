@@ -1,18 +1,5 @@
-import { cleanup, render, screen, within } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import { klaviyoClient } from '@/lib/providers/klaviyo/client'
-import { recordedFlowsTransport } from '@/lib/providers/klaviyo/recorded-flows'
-import { JourneyScreen } from './journey-screen'
-import {
-  journeyPeople,
-  shortCount,
-  type JourneyEvents,
-  type JourneyPeople
-} from './people'
-import { readJourney } from './read'
-
-vi.mock('server-only', () => ({}))
-vi.mock('./actions', () => ({ buildFlow: vi.fn() }))
+import { describe, expect, it } from 'vitest'
+import { journeyPeople, shortCount, type JourneyEvents } from './people'
 
 const now = Date.parse('2026-12-28T12:00:00Z')
 const ago = (days: number) => now - days * 86_400_000
@@ -47,8 +34,6 @@ const orders = [
   order('quiet', 45),
   order('gone', 180)
 ]
-
-afterEach(cleanup)
 
 describe('how many people are in each group (FLOW-112)', () => {
   it('puts everyone who ordered in exactly one group', () => {
@@ -138,85 +123,5 @@ describe('how many people are in each group (FLOW-112)', () => {
       '999k',
       '1.2M'
     ])
-  })
-})
-
-describe('the numbers on the Customer journey', () => {
-  const client = klaviyoClient(`pk_${'0'.repeat(34)}`, {
-    transport: recordedFlowsTransport(() => new Date(now))
-  })
-  const people: JourneyPeople = {
-    signedUp: 2410,
-    left: 640,
-    first: 1100,
-    repeat: 0,
-    subscribers: null,
-    best: 95,
-    leaving: 520,
-    lost: 1900
-  }
-  const stages = () =>
-    within(screen.getByRole('navigation', { name: 'Customer journey' }))
-
-  it('shows people in the circles, and the open group in full', async () => {
-    const journey = await readJourney(client, new Date(now))
-    render(<JourneyScreen journey={journey} stage="signedUp" people={people} />)
-    expect(screen.getByText('2,410')).toBeVisible()
-    expect(
-      screen.getByText('Signed up in the last 90 days, no order yet')
-    ).toBeVisible()
-    expect(
-      stages().getByRole('link', {
-        name: /^640 people,\s*Abandoners\s*1 flow live$/
-      })
-    ).toBeVisible()
-    expect(
-      stages().getByRole('link', { name: /^0 people,\s*Repeat buyers/ })
-    ).toBeVisible()
-    // Not counted: no number of flows that looks like one of people.
-    expect(
-      stages().getByRole('link', { name: /^Subscribers/ })
-    ).not.toHaveTextContent(/^\d/)
-    expect(stages().getAllByRole('link')).toHaveLength(9)
-  })
-
-  it('never shows a number of flows as people', async () => {
-    // The remembered part belongs to the Flows page's own address.
-    window.history.pushState({}, '', '/journey')
-    const journey = await readJourney(client, new Date(now))
-    const view = render(
-      <JourneyScreen journey={journey} stage="left" counting />
-    )
-    for (const link of stages().getAllByRole('link'))
-      expect(link.querySelector('svg')).not.toBeNull()
-    expect(screen.getByText('flow live for abandoners')).toBeVisible()
-    expect(document.cookie).toContain('gros-journey-stage=left')
-    view.rerender(
-      <JourneyScreen journey={journey} stage="left" uncounted="Why not" />
-    )
-    expect(screen.getByText('Why not')).toBeVisible()
-    view.rerender(<JourneyScreen journey={journey} stage="left" counting />)
-    expect(screen.getByText(/^Counting your customers/)).toBeVisible()
-  })
-
-  it('shows a flow that starts the same way instead of Build', async () => {
-    const journey = await readJourney(client, new Date(now))
-    const first = journey.stages.find((s) => s.key === 'first')!
-    const slot = first.slots.find((s) => s.key === 'order')!
-    slot.beside = [{ ...slot.flows[0]!, name: 'Come again' }]
-    slot.flows = []
-    render(
-      <JourneyScreen
-        journey={journey}
-        stage="first"
-        building={{ flows: [], request: crypto.randomUUID() }}
-      />
-    )
-    expect(
-      screen.getByText('Your flow “Come again” starts the same way')
-    ).toBeVisible()
-    expect(
-      screen.queryByRole('button', { name: 'Build it: Thank you' })
-    ).toBeNull()
   })
 })

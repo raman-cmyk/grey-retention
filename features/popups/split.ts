@@ -90,6 +90,12 @@ export const dialCodes = [
   ['ZA', '+27']
 ] as const
 
+/** "Want?" with an offer reads "Want 10% off?". */
+const asked = (heading: string, reward: string) =>
+  heading.endsWith('?')
+    ? `${heading.slice(0, -1)} ${reward}?`
+    : `${heading} ${reward}`
+
 export function splitMarkup(
   template: CompiledTemplate,
   values: SlotValues,
@@ -130,7 +136,7 @@ ${dismiss}
 <section class="gros-step" data-gros-section="won" hidden>
 ${headline(reward ? `You’ve won ${reward}` : 'Nice pick', [reward], 'id="gros-won-title"')}
 <p class="gros-text">${reward ? 'It’s yours. Claim it on the next page.' : 'Now tell us where to send the good stuff.'}</p>
-${reward ? `<p class="gros-prize" aria-hidden="true">${escapeText(loud(reward))}</p>` : ''}
+${reward ? `<p class="gros-prize${reward.length > 14 ? ' gros-long' : ''}" aria-hidden="true">${escapeText(loud(reward))}</p>` : ''}
 <button class="gros-button gros-go" type="button">${reward ? 'Claim it' : 'Continue'}</button>
 ${dismiss}
 </section>`
@@ -140,7 +146,7 @@ ${dismiss}
 ${headline(values.heading, [reward], `id="${reveal ? 'gros-ask-title' : 'gros-title'}"`)}
 <p class="gros-text">${v('body')}</p>
 ${reveal ? '' : tpl}
-${questionProgressMarkup(options.questions.length)}
+${options.questions.length > 1 ? questionProgressMarkup(options.questions.length) : ''}
 ${options.questions
   .map(
     (
@@ -159,12 +165,14 @@ ${reveal ? '' : dismiss}
 </section>`
     : ''
   // Neither a game nor questions: the offer itself is the first page.
+  // A mystery offer shows its value only once the email is in.
+  const shown = template.mystery ? null : reward
   const says =
-    reward && values.heading.toLowerCase().includes(reward.toLowerCase())
+    shown && values.heading.toLowerCase().includes(shown.toLowerCase())
   const hook =
     !reveal && !asks
       ? `<section class="gros-step" data-gros-section="hook" hidden>
-${headline(reward && !says ? `${values.heading} ${reward}` : values.heading, [reward], 'id="gros-title"')}
+${headline(shown && !says ? asked(values.heading, shown) : values.heading, [shown, shown && `${shown}?`], 'id="gros-title"')}
 <p class="gros-text">${v('body')}</p>
 ${tpl}
 <button class="gros-button gros-go" type="button">${v('nextLabel')}</button>
@@ -198,8 +206,8 @@ ${hook}
 ${game}
 ${ask}
 <section class="gros-step" data-gros-section="signup" hidden>
-${headline(values.signupHeading, accents, 'id="gros-signup-title"')}
-<p class="gros-text gros-strong">${v('signupBody')}</p>
+${template.mystery && reward && values.signupHeading.includes(reward) ? headline('Unlock your mystery offer', ['mystery offer'], 'id="gros-signup-title"') : headline(values.signupHeading, accents, 'id="gros-signup-title"')}
+<p class="gros-text gros-strong">${template.mystery && reward && values.signupBody.includes('claim your') ? 'Enter your email to open it.' : v('signupBody')}</p>
 <div class="gros-form">
 <label class="gros-sr" for="gros-email">${v('emailLabel')}</label>
 <input class="gros-input" id="gros-email" type="email" autocomplete="email" inputmode="email" maxlength="254" required placeholder="${escapeAttr(values.emailLabel)}" aria-describedby="gros-email-error">
@@ -267,6 +275,7 @@ export function splitStyles(values: SlotValues, heading: string) {
 .gros-split .gros-consent { margin: 14px 0 0; font-size: 11px; line-height: 1.5; color: var(--gp-text); }
 .gros-split [data-gros-section="phone"] .gros-consent { text-align: left; }
 .gros-split .gros-prize { display: flex; align-items: center; justify-content: center; margin: 20px auto 0; min-width: 104px; max-width: 200px; min-height: 124px; padding: 14px; border-radius: 12px; background: var(--gp-primary); color: var(--gp-on-primary); font-size: 28px; line-height: 1.1; font-weight: 800; width: min-content; }
+.gros-split .gros-prize.gros-long { width: auto; max-width: 240px; min-height: 96px; font-size: 20px; line-height: 1.25; }
 .gros-split .gros-code-text { border-color: var(--gp-accent); }
 .gros-split .gros-question-progress { margin: 18px auto 12px; }
 .gros-split .gros-progress { color: var(--gp-text); text-align: center; }
@@ -275,6 +284,20 @@ export function splitStyles(values: SlotValues, heading: string) {
 .gros-split .gros-option { min-height: 44px; padding: 9px 16px; border: 1.5px solid var(--gp-accent); border-radius: 999px; background: transparent; text-align: center; }
 .gros-split .gros-options { max-width: 300px; }
 .gros-split .gros-options:has(> :nth-child(5)) { max-width: 360px; display: grid; grid-template-columns: 1fr 1fr; }
+.gros-split[data-look="tiles"] .gros-options, .gros-split[data-look="versus"] .gros-options { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; max-width: 340px; }
+.gros-split[data-look="tiles"] .gros-option { min-height: 76px; border-radius: 14px; font-weight: 700; background: color-mix(in srgb, var(--gp-accent) 10%, transparent); }
+.gros-split[data-look="versus"] .gros-option { min-height: 150px; border-radius: 16px; font-size: 22px; font-weight: 800; }
+.gros-split[data-look="versus"] .gros-option:first-child { background: var(--gp-primary); border-color: var(--gp-primary); color: var(--gp-on-primary); }
+.gros-split[data-look="levels"] .gros-options { display: flex; flex-direction: row; align-items: flex-end; justify-content: center; gap: 10px; max-width: 360px; }
+.gros-split[data-look="levels"] .gros-option { flex: 1; width: auto; padding: 9px 6px; border-radius: 12px 12px 4px 4px; font-weight: 700; min-height: 70px; background: color-mix(in srgb, var(--gp-accent) 10%, transparent); }
+.gros-split[data-look="levels"] .gros-option:nth-child(2) { min-height: 104px; }
+.gros-split[data-look="levels"] .gros-option:nth-child(3) { min-height: 138px; }
+.gros-split[data-look="levels"] .gros-option:nth-child(4) { min-height: 160px; }
+.gros-split[data-look="chips"] .gros-options { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; max-width: 320px; }
+.gros-split[data-look="chips"] .gros-option { min-height: 62px; padding: 6px; border-radius: 12px; font-size: 17px; font-weight: 800; }
+.gros-split .gros-option[aria-pressed="true"] { background: var(--gp-primary); border-color: var(--gp-primary); color: var(--gp-on-primary); }
+.gros-split[data-play="hold"] [data-gros-card], .gros-split[data-play="scratch"] [data-gros-card] { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: none; }
+.gros-split .gros-scratch { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 4; border-radius: inherit; cursor: grab; touch-action: none; transition: opacity .35s; }
 .gros-split .gros-back { color: var(--gp-text); }
 .gros-split .gros-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .gros-split.gros-fit-tight .gros-tpl, .gros-split.gros-fit-tight .gros-form, .gros-split.gros-fit-tight .gros-prize { margin-top: 12px; }

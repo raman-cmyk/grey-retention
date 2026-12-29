@@ -70,7 +70,12 @@ export function libraryPreview(
     askFirst: options.askFirst,
     usedImages: [...(options.used ?? [])]
   })
-  if (content.values.image) options.used?.add(content.values.image)
+  const { image } = content.values
+  if (image && options.used) {
+    // Every good photo was shown: start the round again.
+    if (options.used.has(image)) options.used.clear()
+    options.used.add(image)
+  }
   const values = content.values.image
     ? content.values
     : { ...content.values, image: samplePhoto }

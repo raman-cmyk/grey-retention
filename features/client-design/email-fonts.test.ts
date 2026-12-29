@@ -137,12 +137,29 @@ describe('which font stands where (FLOW-FONTS-001)', () => {
   it('tells Claude the list and the fonts of the flow', () => {
     const brief = fontBrief(['Oswald'], ['Anton', 'Lora', 'Caveat'])
     expect(brief.already_in_this_flow).toEqual(['Anton', 'Lora'])
-    expect(brief.creative.map((f) => f.family)).not.toContain('Oswald')
+    const listed = (b: typeof brief) => b.creative.flatMap((m) => m.fonts)
+    expect(listed(brief).join()).not.toContain('Oswald')
+    expect(listed(brief)).toHaveLength(creativeFonts.length - 1)
+    // Another design starts elsewhere in the same list.
+    const other = fontBrief(['Oswald'], null, 'another design')
+    expect(listed(other)).not.toEqual(listed(brief))
+    expect(new Set(listed(other))).toEqual(new Set(listed(brief)))
     expect(fontBrief([], null)).not.toHaveProperty('already_in_this_flow')
   })
 
   it('has a safe file for every creative font', () => {
-    expect(new Set(creativeFonts.map((f) => f.family)).size).toBe(33)
+    expect(new Set(creativeFonts.map((f) => f.family)).size).toBe(
+      creativeFonts.length
+    )
+    const moods = Map.groupBy(creativeFonts, (f) => f.mood)
+    expect(moods.size).toBeGreaterThanOrEqual(12)
+    for (const fonts of moods.values())
+      expect(fonts.length).toBeGreaterThanOrEqual(3)
+    for (const name of ['Trajan Pro', 'Courier', 'Futura', 'Brush Script'])
+      expect(closestCreative(name), name).not.toBeNull()
+    for (const { files } of creativeFonts)
+      for (const [weight] of files)
+        expect(weight % 100 === 0 && weight >= 100).toBe(true)
     for (const { url } of creativeFaces)
       expect(url).toMatch(/^https:\/\/fonts\.gstatic\.com\/s\/[\w/-]+\.woff2$/)
     expect(creativeIn(el('p', 'Oswald', 30, 'Hi'), ['Oswald'])).toEqual([])

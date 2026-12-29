@@ -1,5 +1,6 @@
 import { parseFragment, type DefaultTreeAdapterTypes as T } from 'parse5'
 import { cleanDeclarations, colorsIn, compileCss, type ColorMap } from './css'
+import { parseQuestions } from './content'
 import { escapeAttr, escapeText } from './escape'
 import type { Issue } from './issues'
 import {
@@ -66,7 +67,23 @@ export type TemplateSchema = {
   layout?: 'split'
   /** The style's own words, until the owner writes his (`copySlots`). */
   copy?: TemplateCopy
+} & SplitStyleOptions
+
+/** POP-LIB-050: what a split style may ask of the reviewed runtime. */
+export type SplitStyleOptions = {
+  /** Rub the cover off, or keep a finger on it; otherwise one tap plays. */
+  play?: (typeof playKinds)[number]
+  /** How long the game's own movement takes before the reward page opens. */
+  playMs?: number
+  /** How the answers are drawn. */
+  look?: (typeof questionLooks)[number]
+  /** The offer stays a surprise until the email is in. */
+  mystery?: true
+  /** The style's own questions (a quiz), until the owner writes his. */
+  questions?: { text: string; options: string[] }[]
 }
+export const playKinds = ['scratch', 'hold'] as const
+export const questionLooks = ['tiles', 'versus', 'levels', 'chips'] as const
 
 /** The words a style may bring; the brand and the offer fill the rest. */
 export const copySlots = ['heading', 'body', 'nextLabel'] as const
@@ -85,7 +102,7 @@ export type CompiledTemplate = {
     colors: { literal: string; count: number }[]
     classes: string[]
   }
-}
+} & SplitStyleOptions
 
 export type CompileResult = { compiled: CompiledTemplate; issues: Issue[] }
 
@@ -270,6 +287,33 @@ function parseCopy(input: unknown): TemplateCopy | null {
   return Object.keys(copy).length ? copy : null
 }
 
+function parseSplitOptions(o: Record<string, unknown>): SplitStyleOptions {
+  if (o.layout !== 'split') return {}
+  const { questions } = parseQuestions(o.questions)
+  const ms = Number(o.playMs)
+  return {
+    ...(playKinds.includes(o.play as never)
+      ? { play: o.play as SplitStyleOptions['play'] }
+      : {}),
+    ...(Number.isFinite(ms) && ms > 0
+      ? { playMs: Math.round(Math.min(5000, Math.max(300, ms))) }
+      : {}),
+    ...(questionLooks.includes(o.look as never)
+      ? { look: o.look as SplitStyleOptions['look'] }
+      : {}),
+    ...(o.mystery === true ? { mystery: true as const } : {}),
+    ...(questions.length ? { questions } : {})
+  }
+}
+
+const splitOptions = (s: SplitStyleOptions): SplitStyleOptions => ({
+  ...(s.play ? { play: s.play } : {}),
+  ...(s.playMs ? { playMs: s.playMs } : {}),
+  ...(s.look ? { look: s.look } : {}),
+  ...(s.mystery ? { mystery: s.mystery } : {}),
+  ...(s.questions ? { questions: s.questions } : {})
+})
+
 /** Reads and checks a schema an admin edited (unknown parts dropped). */
 export function parseSchema(input: unknown): TemplateSchema {
   const o = (input && typeof input === 'object' ? input : {}) as Record<
@@ -314,6 +358,7 @@ export function parseSchema(input: unknown): TemplateSchema {
     ...(o.autoBrand === true ? { autoBrand: true } : {}),
     ...(o.layout === 'split' ? { layout: 'split' as const } : {}),
     ...(copy ? { copy } : {}),
+    ...parseSplitOptions(o),
     ...(Array.isArray(o.images)
       ? {
           images: o.images
@@ -430,7 +475,11 @@ export function compileTemplate(input: {
   let interaction: Interaction = { kind: 'none' }
   if (cardOf.size > 0) {
     const sizes = new Set([...cardOf.values()].map((l) => l.length))
-    if (sizes.size === 1 && cardOf.size >= 2) {
+    // A split style may be one thing to play: a wheel, a scratch panel.
+    if (
+      sizes.size === 1 &&
+      cardOf.size >= (schema.layout === 'split' ? 1 : 2)
+    ) {
       const picks = [...sizes][0]!
       let i = 0
       for (const [card, list] of cardOf) {
@@ -740,6 +789,7 @@ export function compileTemplate(input: {
       ...(boundImages.size ? { boundImages: [...boundImages] } : {}),
       ...(schema.layout ? { layout: schema.layout } : {}),
       ...(schema.copy ? { copy: schema.copy } : {}),
+      ...splitOptions(schema),
       detected: {
         colors: [...detectedColors]
           .map(([literal, count]) => ({ literal, count }))

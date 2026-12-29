@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { setupFixture } from '@/tests/fixtures/campaign-setup'
 import { referenceBrief } from './setup-defaults'
-import type { HeardEmail } from './contracts'
+import { heardEmailSchema, type HeardEmail } from './contracts'
 import {
+  askAgain,
   asText,
+  byHand,
+  detailDone,
   answersFrom,
   applyHeard,
   freshLetter,
@@ -17,7 +20,7 @@ import {
   typedMessage,
   sendSeed,
   usableAnswers,
-  withTopic,
+  withoutProducts,
   type SendAnswers
 } from './send-brief'
 
@@ -37,7 +40,6 @@ const store = {
   offers: [{ code: 'WINTER10', percent: 10 }]
 }
 const quiet: HeardEmail = {
-  topic: null,
   products: [],
   offer: null,
   message: null,
@@ -71,24 +73,32 @@ describe('the brief of one email', () => {
       [{ from: 'you', text: 'winter sale on the balm' }],
       {
         ...quiet,
-        topic: 'sale',
+        title: 'Winter sale',
+        message: 'Winter sale on the balm.',
         products: ['tallow balm', 'Made up product'],
         offer: 'SAVE50',
         audience: 'Engaged 90 days',
-        date: '2020-01-01'
+        date: '2020-01-01',
+        format: 'design',
+        ask: [{ about: 'offer', question: 'Which code gives it?', options: [] }]
       },
       store,
       '2026-12-29',
       true
     )
     expect(heard.answers).toMatchObject({
-      topic: 'sale',
+      topic: null,
       productIds: ['balm'],
       offer: undefined,
       audience: 'Engaged90',
       date: null
     })
     expect(nextQuestion(heard.log, heard.answers)).toBe('offer')
+    expect(questionText('offer', heard.answers)).toBe('Which code gives it?')
+    // A plain email needs no code, and its day is shown at the end.
+    expect(
+      nextQuestion(heard.log, { ...heard.answers, plan: [] })
+    ).toBeUndefined()
   })
   it('takes his typed answer to the question on screen, and asks again what he changes', () => {
     const typed = applyHeard(
@@ -118,69 +128,65 @@ describe('the brief of one email', () => {
       [],
       {
         ...quiet,
-        topic: 'update',
         title: 'Sorry for late Christmas orders',
         message: 'Christmas orders can take until Friday, January 8 to arrive.',
-        who: 'Bought between December 20 and 27, 2026'
+        who: 'Bought between December 20 and 27, 2026',
+        format: 'text',
+        ask: []
       },
       store,
       '2026-12-29',
       true
     )
     const answers = keepIdea(noAnswers, heard.answers)
-    expect(answers).toMatchObject({
-      topic: 'update',
-      channel: 'email_text',
-      title: 'Sorry for late Christmas orders',
-      productIds: [],
-      offer: null
-    })
     expect(nextQuestion(heard.log, answers)).toBe('audience')
     expect(questionText('audience', answers)).toBe(
       'No segment matches “Bought between December 20 and 27, 2026” yet. Shall I make it?'
     )
-    expect(sendSeed(answers, products, null)).toMatchObject({
+    const done = { ...answers, audience: 'Engaged90', date: '2026-12-30' }
+    expect(sendSeed(done, products, null)).toMatchObject({
       title: 'Sorry for late Christmas orders',
       brief: 'Christmas orders can take until Friday, January 8 to arrive.',
       channel: 'email_text',
       productIds: [],
-      offerCode: null
+      offerCode: null,
+      messageOnly: true
     })
-    const done = { ...answers, audience: 'Engaged90', date: '2026-12-30' }
     const log = fullLog(heard.log, done)
     expect(nextQuestion(log, done)).toBeUndefined()
-    // Built in a design, or as a sale after all: then it needs a product.
+    // Built in a design after all: then it needs a product.
     expect(nextQuestion(log, { ...done, channel: 'email_design' })).toBe(
       'products'
     )
-    expect(nextQuestion(log, withTopic(done, 'sale'))).toBe('products')
   })
-  it('asks about a discount once, after who gets it, and carries his code (GROS-ASK-003)', () => {
+  it('asks about a discount once, before who gets it, and carries his code (GROS-ASK-003)', () => {
     const ask = 'Do you want to give them a discount, to say sorry?'
-    const said = {
+    const said: HeardEmail = {
       ...quiet,
-      topic: 'update' as const,
       message: 'Orders can take until January 15 to arrive.',
       who: 'Ordered from December 20, 2026 onward',
-      format: 'text' as const,
-      offer_question: ask
+      format: 'text',
+      ask: [{ about: 'offer', question: ask, options: [] }]
     }
     const heard = applyHeard(noAnswers, [], said, store, '2026-12-29', true)
     expect(heard.answers).toMatchObject({
       channel: 'email_text',
       offer: undefined
     })
-    expect(nextQuestion(heard.log, heard.answers)).toBe('audience')
-    const answers = {
+    // GROS makes the segment meanwhile.
+    expect(nextQuestion(heard.log, heard.answers)).toBe('offer')
+    expect(questionText('offer', heard.answers)).toBe(ask)
+    const gave = {
       ...heard.answers,
+      offer: 'WINTER10',
       audience: 'Engaged90',
       date: '2026-12-30'
     }
-    const log = [...heard.log, { answer: 'audience' as const }]
-    expect(nextQuestion(log, answers)).toBe('offer')
-    expect(questionText('offer', answers)).toBe(ask)
-    const gave = { ...answers, offer: 'WINTER10' }
-    const done = [...log, { answer: 'offer' as const }]
+    const done = [
+      ...heard.log,
+      { answer: 'offer' as const },
+      { answer: 'audience' as const }
+    ]
     // Its day is shown with the written email, never asked.
     expect(nextQuestion(done, gave)).toBeUndefined()
     expect(sendSeed(gave, products, null)).toMatchObject({
@@ -188,9 +194,9 @@ describe('the brief of one email', () => {
       messageOnly: true
     })
     const no = applyHeard(
-      { ...answers, offer: null },
+      { ...gave, offer: null },
       done,
-      { ...said, who: null, offer_question: 'Again?' },
+      { ...said, who: null },
       store,
       '2026-12-29',
       true
@@ -200,10 +206,7 @@ describe('the brief of one email', () => {
     expect(
       nextQuestion(
         done,
-        usableAnswers(
-          { ...gave, offerAsk: undefined },
-          { ...store, offers: [] }
-        )
+        usableAnswers({ ...gave, plan: [] }, { ...store, offers: [] })
       )
     ).toBe('offer')
   })
@@ -211,7 +214,12 @@ describe('the brief of one email', () => {
     const text = applyHeard(
       noAnswers,
       [],
-      { ...quiet, topic: 'new', products: ['Tallow Balm'], format: 'text' },
+      {
+        ...quiet,
+        title: 'A note on our balm',
+        products: ['Tallow Balm'],
+        format: 'text'
+      },
       store,
       '2026-12-29',
       true
@@ -229,7 +237,7 @@ describe('the brief of one email', () => {
       links: []
     }
     const reading: SendAnswers = {
-      ...asText({ ...noAnswers, topic: 'update', message: 'Late.' }),
+      ...asText({ ...noAnswers, message: 'Late.' }),
       audience: 'Engaged90',
       letter
     }
@@ -276,43 +284,65 @@ describe('the brief of one email', () => {
     })
   })
   it('keeps his message a message when he looked at designs first', () => {
-    const update: SendAnswers = {
+    const mine: SendAnswers = {
       ...sale,
-      topic: 'update',
+      topic: null,
       message: 'Sorry, orders arrive by Friday, January 8.',
       channel: 'email_design'
     }
-    expect(sendSeed(asText(update), products, null)).toMatchObject({
+    expect(sendSeed(withoutProducts(mine), products, null)).toMatchObject({
       channel: 'email_text',
       productIds: [],
       // GROS-ASK-003: a code he chose for them stays.
       offerCode: 'WINTER10',
       messageOnly: true
     })
+    // His words also lead a letter about a product.
+    expect(sendSeed(asText(mine), products, null)).toMatchObject({
+      productIds: ['balm'],
+      messageOnly: true
+    })
     expect(sendSeed(sale, products, null)).not.toHaveProperty('messageOnly')
   })
-  it('never carries an apology into a sale', () => {
-    const update: SendAnswers = {
-      ...asText({ ...sale, topic: 'update' }),
+  it('starts clean when he wants another email after all', () => {
+    const before: SendAnswers = {
+      ...asText({ ...sale, topic: null }),
       title: 'Sorry',
-      message: 'Sorry, orders arrive by Friday, January 8.'
+      message: 'Sorry, orders arrive by Friday, January 8.',
+      asked: ['Which orders are late?']
     }
-    const heard = applyHeard(
-      update,
-      fullLog([], update),
-      { ...quiet, topic: 'sale', products: ['Tallow Balm'], offer: 'none' },
-      store,
-      '2026-12-29',
-      true
-    )
-    expect(heard.answers).toMatchObject({ topic: 'sale', message: '' })
-    expect(heard.answers.title).toBeUndefined()
-    expect(nextQuestion(heard.log, heard.answers)).toBe('message')
+    for (const was of [before, { ...sale, title: 'Meet Tallow Balm' }]) {
+      const heard = applyHeard(
+        was,
+        fullLog([], was),
+        {
+          ...quiet,
+          new_email: true,
+          title: 'Open day',
+          message: 'We open our studio on Saturday, January 16.',
+          format: 'text',
+          ask: []
+        },
+        store,
+        '2026-12-29',
+        true
+      )
+      expect(heard.answers).toMatchObject({
+        topic: null,
+        title: 'Open day',
+        productIds: [],
+        offer: undefined,
+        audience: '',
+        asked: [],
+        date: '2027-01-05'
+      })
+      expect(nextQuestion(heard.log, heard.answers)).toBe('audience')
+    }
   })
   it('does not take a question to GROS as an answer', () => {
     const heard = applyHeard(
-      { ...noAnswers, topic: 'sale' },
-      [{ answer: 'topic' }],
+      { ...noAnswers, message: 'A sale.' },
+      [{ answer: 'topic' }, { answer: 'message' }],
       { ...quiet, products: ['Tallow Balm'] },
       store,
       '2026-12-29',
@@ -377,5 +407,274 @@ describe('the brief of one email', () => {
     const other = answersFrom(idea, { ...input, productIds: ['soap'] })
     expect(other.title).toBeUndefined()
     expect(other.who).toBeUndefined()
+  })
+})
+
+/**
+ * GROS-ASK-004: any campaign, never one from a list. These are made-up answers
+ * of GROS: they show that the chat carries whatever it plans.
+ */
+describe('any campaign', () => {
+  const detail = (question: string, options: string[] = []) => ({
+    about: 'detail' as const,
+    question,
+    options
+  })
+  const about = (
+    about: 'products' | 'offer' | 'audience' | 'date',
+    question: string
+  ) => ({ about, question, options: [] })
+  const campaigns: [
+    string,
+    Partial<HeardEmail>,
+    ReturnType<typeof nextQuestion>[]
+  ][] = [
+    [
+      'an open day',
+      {
+        message: 'We open our studio on Saturday, January 16.',
+        format: 'text',
+        ask: [
+          detail('Where is it, and from what time?'),
+          about('audience', 'Who should we invite?')
+        ]
+      },
+      ['detail', 'audience']
+    ],
+    [
+      'a survey',
+      {
+        message: 'We would love to hear what you think of us.',
+        format: 'text',
+        ask: [detail('What is the link to the survey?')]
+      },
+      ['detail', 'audience']
+    ],
+    [
+      'a sale on everything',
+      {
+        message: '20% off everything until Sunday, January 3.',
+        format: 'design',
+        ask: [
+          about('offer', 'Which code gives them the 20%?'),
+          about('products', 'Which products should we show first?')
+        ]
+      },
+      ['offer', 'products', 'audience']
+    ],
+    [
+      'a recall',
+      {
+        message: 'One batch is not right. Please stop using it.',
+        who: 'Bought the lavender balm',
+        format: 'text',
+        ask: [
+          detail('How can they see if theirs is from that batch?'),
+          detail('What do you do for them?', ['Full refund', 'A new one'])
+        ]
+      },
+      ['detail', 'detail', 'audience']
+    ],
+    [
+      'higher prices',
+      {
+        message: 'Our prices go up on February 1.',
+        format: 'text',
+        audience: 'Engaged 90 days',
+        ask: [about('date', 'It starts February 1. When should they know?')]
+      },
+      ['date']
+    ],
+    [
+      'a founder’s story, all said at once',
+      {
+        message: 'Five years ago I made the first balm in my kitchen.',
+        format: 'text',
+        audience: 'Engaged 90 days',
+        ask: []
+      },
+      []
+    ],
+    [
+      'a launch',
+      {
+        message: 'Our new balm is here.',
+        products: ['Tallow Balm'],
+        format: 'design',
+        audience: 'Engaged 90 days',
+        ask: [detail('What makes it special?')]
+      },
+      ['detail']
+    ]
+  ]
+  it.each(campaigns)(
+    'asks what %s needs, in GROS’s order',
+    (name, said, asks) => {
+      const parsed = heardEmailSchema.parse({ ...quiet, title: name, ...said })
+      const heard = applyHeard(noAnswers, [], parsed, store, '2026-12-29', true)
+      let answers = heard.answers
+      let log = heard.log
+      const got: ReturnType<typeof nextQuestion>[] = []
+      for (let q = nextQuestion(log, answers); q;) {
+        got.push(q)
+        if (q === 'detail') answers = detailDone(answers)
+        else {
+          answers = {
+            ...answers,
+            ...{
+              topic: {},
+              message: {},
+              products: { productIds: ['balm'] },
+              offer: { offer: 'WINTER10' },
+              audience: { audience: 'Engaged90' },
+              date: { date: '2027-01-20' }
+            }[q]
+          }
+          log = [...log, { answer: q }]
+        }
+        q = nextQuestion(log, answers)
+      }
+      expect(got).toEqual(asks)
+      expect(sendSeed(answers, products, null)).toMatchObject({
+        title: name,
+        brief: said.message,
+        channel: said.format === 'text' ? 'email_text' : 'email_design',
+        messageOnly: true
+      })
+    }
+  )
+  const hear = (
+    answers: SendAnswers,
+    said: Partial<HeardEmail>,
+    log = fullLog([], answers)
+  ) =>
+    applyHeard(answers, log, { ...quiet, ...said }, store, '2026-12-29', true)
+  it('asks what he means before anything else when it is not clear', () => {
+    const hey = applyHeard(
+      noAnswers,
+      [],
+      { ...quiet, ask: [detail('What is on your mind?')] },
+      store,
+      '2026-12-29',
+      true
+    )
+    expect(nextQuestion(hey.log, hey.answers)).toBe('detail')
+    // Skipped: back to the open question, with no list of kinds.
+    expect(nextQuestion(hey.log, detailDone(hey.answers))).toBe('topic')
+  })
+  it('never asks the same thing twice, nor without end', () => {
+    let answers: SendAnswers = { ...noAnswers, message: 'Come and see us.' }
+    for (const n of [1, 2, 3, 4, 5]) {
+      const { answers: next } = hear(answers, {
+        ask: [detail('Where is it?'), detail(`Question ${n}?`)]
+      })
+      answers = detailDone(next)
+    }
+    expect(answers.asked).toEqual([
+      'Where is it?',
+      'Question 2?',
+      'Question 3?',
+      'Question 4?'
+    ])
+    expect(answers.plan).toEqual([])
+    const context = sendContext(answers, store, 'Who gets it?')
+    expect(context).toContain('Question 4?')
+    expect(context).not.toMatch(/topic/i)
+  })
+  it('keeps its list when he only answers a card, and drops what is answered', () => {
+    const answers: SendAnswers = {
+      ...noAnswers,
+      message: 'Come and see us.',
+      channel: 'email_text',
+      audience: 'Engaged90',
+      plan: [detail('Where is it?')]
+    }
+    expect(hear(answers, { time: '09:00' }).answers.plan).toHaveLength(1)
+    const planned = hear(
+      { ...answers, offer: null },
+      { ask: [about('offer', 'A discount?')] },
+      [
+        { answer: 'topic' },
+        { answer: 'message' },
+        { answer: 'audience' },
+        { answer: 'offer' }
+      ]
+    )
+    expect(nextQuestion(planned.log, planned.answers)).toBeUndefined()
+  })
+  it('lets him go on by hand with his own words', () => {
+    const answers = byHand(noAnswers, 'we open our studio on Jan 16')
+    const log = [{ answer: 'topic' as const }, { answer: 'message' as const }]
+    expect(answers.message).toBe('we open our studio on Jan 16')
+    expect(nextQuestion(log, answers)).toBe('products')
+    // Without a product it is a text email.
+    expect(nextQuestion(log, withoutProducts(answers))).toBe('offer')
+  })
+  it('asks again for what he presses Change on, also when GROS did not', () => {
+    const answers: SendAnswers = {
+      ...noAnswers,
+      message: 'Come and see us.',
+      channel: 'email_text',
+      audience: 'Engaged90',
+      date: '2027-01-05'
+    }
+    const log = fullLog([], answers)
+    expect(nextQuestion(log, answers)).toBeUndefined()
+    expect(nextQuestion(log, askAgain(answers, 'date'))).toBe('date')
+  })
+  it('never loses an answer of GROS for a long message, and keeps what fits', () => {
+    const long = heardEmailSchema.parse({ ...quiet, message: 'a'.repeat(900) })
+    expect(hear(noAnswers, long).answers.message).toHaveLength(600)
+  })
+  it('is never ready without something to say', () => {
+    const vague = applyHeard(
+      noAnswers,
+      [],
+      {
+        ...quiet,
+        audience: 'Engaged 90 days',
+        ask: [detail('What for?'), about('offer', 'Which code?')]
+      },
+      store,
+      '2026-12-29',
+      true
+    )
+    const answers = { ...detailDone(vague.answers), offer: 'WINTER10' }
+    expect(nextQuestion([...vague.log, { answer: 'offer' }], answers)).toBe(
+      'topic'
+    )
+  })
+  it('keeps a change open until he confirms it, whatever GROS plans next', () => {
+    const ready: SendAnswers = {
+      ...noAnswers,
+      message: 'Come and see us.',
+      channel: 'email_text',
+      audience: 'Engaged90',
+      date: '2027-01-05'
+    }
+    // "Could we give them 10%?" is a question, not his yes.
+    const could = applyHeard(
+      ready,
+      fullLog([], ready),
+      { ...quiet, offer: 'WINTER10' },
+      store,
+      '2026-12-29',
+      false
+    )
+    expect(nextQuestion(could.log, could.answers)).toBe('offer')
+    const later = hear(
+      could.answers,
+      { message: 'Come and see us at 5 Mill Street.', ask: [] },
+      could.log
+    )
+    expect(nextQuestion(later.log, later.answers)).toBe('offer')
+    // The same for a code the store lost.
+    const lost = usableAnswers(
+      { ...ready, offer: 'WINTER10' },
+      { ...store, offers: [] }
+    )
+    const log = fullLog([], ready)
+    const after = hear(lost, { title: 'Hello', ask: [] }, log)
+    expect(nextQuestion(after.log, after.answers)).toBe('offer')
   })
 })

@@ -6,13 +6,15 @@ import { letterSchema } from '@/features/letter/letter'
 import type { NeedKey } from '@/features/needs/registry'
 
 const clock = z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/)
+/** GROS-ASK-004: room for an event or a change: what, when, where, a link. */
+export const briefLimit = 600
 export const setupInputSchema = z
   .object({
     mode: z.enum(['single', 'sequence', 'steal']),
     title: z.string().trim().min(2).max(120),
-    brief: z.string().trim().max(300),
+    brief: z.string().trim().max(briefLimit),
     /** What GROS filled in as the brief (an old email's subject). */
-    prefill: z.string().trim().max(300).optional(),
+    prefill: z.string().trim().max(briefLimit).optional(),
     date: z.iso.date(),
     time: clock,
     occurrence: z.enum(['earlier', 'later']).optional(),
@@ -54,8 +56,8 @@ export const setupInputSchema = z
   })
 export type SetupInput = z.infer<typeof setupInputSchema>
 /**
- * GROS-ASK-001: a text email that is only the owner's message: no product, and
- * a discount only when he gives one. A text email alone never means it.
+ * GROS-ASK-001: a text email that says what the owner told GROS. It may show no
+ * product, and has a discount only when he gives one.
  */
 export const isMessage = (
   input: Pick<SetupInput, 'mode' | 'channel' | 'messageOnly'>

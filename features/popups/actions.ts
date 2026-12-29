@@ -408,7 +408,10 @@ export async function chooseStyle(
       template: templateId,
       name: autoName(
         inputs.brandName,
-        popupKind(chosen.template, chosen.version.compiled),
+        // "Spin to win" says more than "Card game" once there are dozens.
+        chosen.version.compiled.layout === 'split'
+          ? chosen.template.title
+          : popupKind(chosen.template, chosen.version.compiled),
         new Date(),
         context.timezone
       ),

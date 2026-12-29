@@ -69,7 +69,8 @@ export const storedPlan = z.object({
         date: isoDate,
         time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
         emailType: z.enum(emailTypes),
-        angle: words,
+        // GROS-ASK-004: a whole brief of his with its name and reason to buy.
+        angle: z.string().min(1).max(1000),
         // ANGLE-002: the owner's approved angle (an odd one is none).
         approvedAngle: z
           .object({
@@ -103,7 +104,7 @@ export const storedPlan = z.object({
         // D26: a text email's slot says so; a designed one has none.
         format: z.enum(emailFormats).optional(),
         // GROS-ASK-001: the owner's message, when it is all the email says.
-        ownerMessage: z.string().max(300).optional(),
+        ownerMessage: z.string().max(600).optional(),
         // GROS-ASK-003: the text email he read and approved.
         ownerLetter: letterSchema.optional(),
         // DST-PIC #24: a text email's kind.

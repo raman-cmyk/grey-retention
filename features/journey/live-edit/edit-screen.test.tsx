@@ -11,6 +11,7 @@ vi.mock('./actions', () => ({
   leaveOut: vi.fn(),
   pushLive: vi.fn(),
   putOldBack: vi.fn(),
+  sendPhone: vi.fn(),
   undoLiveAsk: vi.fn()
 }))
 
@@ -43,6 +44,7 @@ it('has one Push button that says exactly what it pushes, and marks what moved o
     await LiveCheckScreen({
       flow,
       sample: false,
+      inbox: 'me@shop.example',
       client,
       asked: undefined,
       draft: {
@@ -107,6 +109,7 @@ it('says how a push went and offers the old version', async () => {
     <LiveEditScreen
       flow={flow}
       sample={false}
+      inbox="me@shop.example"
       metrics={[]}
       client={client}
       choices={{}}

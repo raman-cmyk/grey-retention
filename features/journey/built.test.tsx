@@ -33,7 +33,8 @@ vi.mock('@/lib/supabase/service', () => ({
 }))
 vi.mock('next/navigation', () => ({
   redirect: mocks.redirect,
-  useRouter: () => ({ refresh: vi.fn() })
+  useRouter: () => ({ refresh: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(window.location.search)
 }))
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }))
 vi.mock('@/features/admin-email-catalog/references', () => ({
@@ -77,7 +78,7 @@ import {
 } from './built'
 import { BuiltFlowScreen, builtLine, nextEmail, savedNow } from './built-screen'
 import { FlowSendingCard } from './sending-card'
-import { JourneyScreen } from './journey-screen'
+import { goTo, showFlows } from './testing'
 import { readJourney } from './read'
 import { pickLooks } from './recipes'
 
@@ -284,29 +285,11 @@ describe('the Build button', () => {
     expect(journeyBuildOn({} as never)).toBe(true)
     expect(journeyBuildOn({ JOURNEY_BUILD: 'off' } as never)).toBe(false)
   })
-  const screenWith = async (
-    building?: Parameters<typeof JourneyScreen>[0]['building']
-  ) => {
-    const journey = await readJourney(client, now)
-    render(<JourneyScreen journey={journey} stage="left" building={building} />)
-  }
-  it('is offered to the owner on a place GROS can build', async () => {
-    await screenWith({ flows: [], request })
-    const build = screen.getAllByRole('button', { name: /^Build/ })
-    expect(build.map((b) => b.getAttribute('aria-label'))).toEqual([
-      'Build it: Left a cart',
-      // Its checkout place has the store's own flow, so no Build there.
-      'Build it: Browsed and left',
-      'Build it: Visited and left'
-    ])
-  })
-  it('is not there for staff, or when Build is off', async () => {
-    await screenWith({ flows: [], request: null })
-    expect(screen.queryByRole('button', { name: /^Build/ })).toBeNull()
-  })
   it('gives way to the flow being built', async () => {
+    goTo('?show=draft')
+    const journey = await readJourney(client, now)
     const [flow] = await builtFlows(db([row(done)]) as never, tenant)
-    await screenWith({ flows: [flow!], request })
+    showFlows(journey, { built: [flow!] })
     expect(
       screen.queryByRole('button', { name: 'Build it: Left a cart' })
     ).toBeNull()
@@ -895,13 +878,8 @@ describe('saving a built flow in Klaviyo (FLOW-103)', () => {
       status: 'draft',
       channels: ['email', 'email']
     })
-    render(
-      <JourneyScreen
-        journey={journey}
-        stage="left"
-        building={{ flows: [flow!], request }}
-      />
-    )
+    goTo('?show=draft')
+    showFlows(journey, { built: [flow!] })
     expect(
       screen.getByText(
         'GROS built this: 2 emails, saved in Klaviyo as a draft. Not turned on'
@@ -909,8 +887,8 @@ describe('saving a built flow in Klaviyo (FLOW-103)', () => {
     ).toBeVisible()
     expect(screen.queryByText(/^GROS · Left a cart/)).toBeNull()
     expect(
-      screen.queryByRole('button', { name: 'Build it: Left a cart' })
-    ).toBeNull()
+      screen.getByRole('button', { name: 'Left a cart, draft' })
+    ).toBeVisible()
   })
   it('says what Klaviyo says about a saved flow: live, manual or gone', () => {
     const flow = {

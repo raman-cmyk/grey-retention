@@ -346,6 +346,12 @@ const money =
 const moneyValue = (found: string) =>
   amount(found.replace(/^\D+/, '').replace(/\D+$/, '').replace(/[.,]$/, ''))
 
+/** Every amount of money a text states. */
+export const moneyIn = (text: string) =>
+  (text.match(money) ?? [])
+    .map(moneyValue)
+    .filter((n): n is number => n !== null)
+
 /** Money amounts in `text` that are not one of `prices` (TXT-001b reuses it). */
 export function strayPrices(text: string, prices: ReadonlySet<number>) {
   return (text.match(money) ?? [])

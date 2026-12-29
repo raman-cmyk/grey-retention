@@ -122,13 +122,13 @@ describe('setup preparation uses current tenant sources', () => {
     })
     await expect(prepare('email_design')).rejects.toThrow('one product')
     await expect(prepare('email_text', {})).rejects.toThrow('one product')
-    // A product left over from before never turns his message into a sale.
+    // GROS-ASK-004: his words can be about a product he chose.
     expect(
       await prepare('email_text', {
         messageOnly: true,
         productIds: input.productIds
       })
-    ).toMatchObject({ products: [], offer: null })
+    ).toMatchObject({ products: [{ id: input.productIds[0] }], offer: null })
   })
   it('keeps only the selected product and exact approved offer', async () => {
     expect(

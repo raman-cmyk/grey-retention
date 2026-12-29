@@ -5,7 +5,7 @@ import { publishedPacks } from '@/features/design-packs/data'
 import { builtStore, journeyBuildOn } from '@/features/journey/built'
 import { PackScreen } from '@/features/journey/pack-screen'
 import { chosenPack } from '@/features/journey/pack-store'
-import { Tabs } from '@/features/journey/parts'
+import { BackToFlows } from '@/features/journey/parts'
 import { createClient } from '@/lib/supabase/server'
 import { createServiceClient } from '@/lib/supabase/service'
 
@@ -28,7 +28,9 @@ export default async function DesignPackPage() {
   ])
   return (
     <AppPage current="flows" title="Design pack">
-      <Tabs current="design" />
+      <div>
+        <BackToFlows />
+      </div>
       <PackScreen
         chosen={choice.pack}
         designs={designs}

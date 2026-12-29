@@ -32,35 +32,49 @@ export const campaignChoicesSchema = z.object({
 })
 export type CampaignPlan = z.infer<typeof campaignPlanSchema>
 export type CampaignChoices = z.infer<typeof campaignChoicesSchema>
-/** Kinds of email "Send an email" can make, as `sendTopics` words them. */
-export const emailTopics = [
-  'sale',
-  'new',
-  'stock',
-  'gift',
-  'holiday',
-  'update',
-  'other'
+/** GROS-ASK-004: what a question of GROS is about: a card, or a `detail`. */
+export const askAbouts = [
+  'products',
+  'offer',
+  'audience',
+  'date',
+  'detail'
 ] as const
+export type AskAbout = (typeof askAbouts)[number]
 /**
  * CAMP-SEND-001: what the owner said about one email, in the store's own
  * names. Null or empty: not said. The app asks him to confirm each part.
  */
 export const heardEmailSchema = z.object({
-  topic: z.enum(emailTopics).nullable(),
+  /** GROS-ASK-004: another email than the one on the cards. */
+  new_email: z.boolean().nullish(),
   /** GROS-ASK-001: a short name for this email, from his words. */
   title: z.string().max(80).nullish(),
   products: z.array(z.string().min(1).max(200)).max(3),
   /** A code, or "none" when he wants no discount code. */
   offer: z.string().min(1).max(80).nullable(),
-  message: z.string().max(280).nullable(),
+  message: z.string().max(2000).nullable(),
   audience: z.string().min(1).max(200).nullable(),
   /** GROS-ASK-001: who he described, when no audience in the list fits. */
   who: z.string().max(160).nullish(),
   /** GROS-ASK-003: GROS decides how it reads best: a letter or a design. */
   format: z.enum(['text', 'design']).nullish(),
-  /** GROS-ASK-003: his own question, when a discount would help here. */
-  offer_question: z.string().max(200).nullish(),
+  /**
+   * GROS-ASK-004: everything GROS still wants to know for this very email, in
+   * order and in its own words. Null: the list stays as it was.
+   */
+  ask: z
+    .array(
+      z.object({
+        about: z.enum(askAbouts),
+        question: z.string().min(1).max(400),
+        options: z.array(z.string().min(1).max(100)).max(8).nullish()
+      })
+    )
+    .max(10)
+    .nullish(),
+  /** GROS-ASK-004: words in the subject of emails like this, for designs. */
+  design_words: z.array(z.string().max(40)).max(8).nullish(),
   /** GROS-ASK-003: what to change in the written email he is reading. */
   rewrite: z.string().max(300).nullish(),
   date: z.iso.date().nullable(),

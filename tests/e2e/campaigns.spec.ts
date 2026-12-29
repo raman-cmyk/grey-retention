@@ -268,9 +268,12 @@ test('Campaigns follows the reference calendar, List and New flows', async ({
     name: 'Send an email',
     exact: true
   })
-  await composer.getByRole('button', { name: 'Gift cards' }).click()
-  await expect(composer.getByText('Which gift card?')).toBeVisible()
-  await expect(composer.getByText('Which offer?')).toBeHidden()
+  // GROS-ASK-004: any email, in his own words, never a list of kinds.
+  await expect(composer.getByText('What do you want to send?')).toBeVisible()
+  await expect(composer.getByLabel('Message to GROS')).toBeEnabled()
+  await expect(
+    composer.getByRole('group', { name: 'What do you want to send?' })
+  ).toHaveCount(0)
   await page.keyboard.press('Escape')
   await expect(composer).toBeHidden()
 

@@ -1,6 +1,6 @@
 # GROS-SMART-001: GROS answers more of what owners really ask
 
-- Status: in progress (runs every hour; one scenario at a time)
+- Status: part 1 ready for review; more parts follow (one scenario at a time)
 - Branch: `claude/modest-mendel-ghvg3o`
 - Owned paths: `features/gros/{store-reads,sent-emails,app-pages}.ts`, the TOOLS, EVERYDAY QUESTIONS and APP PAGES parts of `features/gros/agent.ts`, `features/gros/model-route.ts`; `campaignCalendar` in `features/campaign-workspace/data.ts` (split out of `campaignPageData`, same result for the page)
 - Owner request (29 Dec): make GROS smarter everywhere it is a conversation. Think how brand owners use it. More scenarios, few or no screen changes.
@@ -21,11 +21,13 @@ Six new reads for Ask GROS. They use what the app already saved: no Klaviyo call
 | `learned`      | "What did you learn about my store?"                | this store's own rules only                       |
 
 - The worker has no row rules. Every read names the workspace; private work also names the person who asked. Plans kept only in someone's chat are never read.
+- Private work stays private. Everyone who can see a chat can read its saved turns, so the calendar result is never saved with the turn (`neverSaved` in `turn-store.ts`); a follow-up reads it again. In a chat others can see, his own designs, saved emails, SMS drafts and setups are not read at all, and GROS says so. A chat whose access cannot be read counts as shared. A new read with private rows needs the same two rules.
+- An email whose schedule Klaviyo did not confirm is `not_confirmed`, never "stopped" or "not scheduled": scheduling it again could send it twice.
 - Unread is said as unknown, never as zero. Sample history is never shown as his results.
 - It can show up to two page buttons under a reply (the `links` block already existed). The model gives an address; `pageLinks` drops everything that is not an app page or an item a tool returned, and writes the words itself.
 - Advice ("what should I send next?") and short follow-ups to real numbers ("and last month?") use the deep model. Finding a page stays on the cheap one. `GROS_DEEP_CHAT=off` still turns the deep model off.
 - It replies in the owner's language; email copy stays in the brand's language.
-- Prompt library: `gros-assistant` 2026-12-29.7, guide updated. An admin edit of the older version no longer applies, as with every new version.
+- Prompt library: `gros-assistant` 2026-12-29.8, guide updated. An admin edit of the older version no longer applies, as with every new version.
 - Contracts: `toolNames` has six more names; `decisionSchema` has `open` (default empty). Old saved answers and checkpoints still read.
 - Tests: `sent-emails`, `store-reads`, `app-pages`, `worker-reader`, `model-route`, `campaign-workspace/data`.
 
@@ -52,4 +54,5 @@ Six new reads for Ask GROS. They use what the app already saved: no Klaviyo call
 - `npm ci --prefix workers/figma-proof --ignore-scripts` once per machine (CI does it too), or twelve design-worker test files cannot load.
 - `features/figma-design/clone-agent-estimate.test.ts` has one test that fails in a Claude Code session: it does not set `AI_DEFAULT_PROVIDER` itself, and the session forces `fake`. Not from this task.
 - A new worker read: try it on the local database with the service key and two people of one workspace, so a private draft never shows to the other.
+- 29 Dec, code review before the pull request found eight problems, all fixed with tests: private drafts could reach another member through a shared chat; unconfirmed schedules called stopped; a running month not marked as partial; `learned` too long for a store with many rules; unread recipients, lists and segments shown as zero or none; page buttons from raw outside data; old calendar periods; and "no orders" when the read stopped early.
 - 29 Dec, item 1: format, lint, typecheck, build passed; unit tests passed except the one above; `gros.spec.ts` and `campaigns.spec.ts` 8 of 8; the six reads tried on the local database for an owner, a staff member and another store.
