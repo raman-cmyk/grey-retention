@@ -34,6 +34,12 @@ const toolLabels: Record<ChatTool, string> = {
   success: 'Success settings'
 }
 
+/** A tool opened from a button leaves nothing in the chat when it closes. */
+const withoutTools = (all: Message[]) =>
+  all
+    .filter((m) => !(m.tool && m.text === toolLabels[m.tool]))
+    .map((m) => ({ ...m, tool: undefined }))
+
 /** Direct visibility choices never need an AI edit. */
 export function popupCodeChoice(request: string): boolean | null {
   const text = request
@@ -192,6 +198,7 @@ export const PopupChat = forwardRef<
   const latest = useRef(content)
   const input = useRef<HTMLTextAreaElement>(null)
   const conversation = useRef<HTMLDivElement>(null)
+  const openedTool = useRef<HTMLDivElement>(null)
   const mounted = useRef(true)
   useEffect(() => {
     latest.current = content
@@ -204,10 +211,13 @@ export const PopupChat = forwardRef<
   }, [])
   useEffect(() => {
     conversation.current?.scrollTo?.({ top: conversation.current.scrollHeight })
+    // An open tool starts at its title, never below the edge of the panel.
+    if (messages.some((m) => m.tool))
+      openedTool.current?.scrollIntoView?.({ block: 'start' })
   }, [messages, busy])
   const openTool = (tool: ChatTool) => {
     setMessages((all) => [
-      ...all.map((m) => ({ ...m, tool: undefined })),
+      ...withoutTools(all),
       { role: 'assistant', text: toolLabels[tool], tool }
     ])
   }
@@ -223,7 +233,7 @@ export const PopupChat = forwardRef<
     if (codeChoice !== null) {
       if (codeChoice && !offerCode(content.offer)) {
         setMessages((all) => [
-          ...all.map((m) => ({ ...m, tool: undefined })),
+          ...withoutTools(all),
           { role: 'user', text: asked },
           {
             role: 'assistant',
@@ -239,7 +249,7 @@ export const PopupChat = forwardRef<
         onChange(next)
       }
       setMessages((all) => [
-        ...all.map((m) => ({ ...m, tool: undefined })),
+        ...withoutTools(all),
         { role: 'user', text: asked },
         {
           role: 'assistant',
@@ -260,7 +270,7 @@ export const PopupChat = forwardRef<
         onChange(next)
       }
       setMessages((all) => [
-        ...all.map((m) => ({ ...m, tool: undefined })),
+        ...withoutTools(all),
         { role: 'user', text: asked },
         {
           role: 'assistant',
@@ -273,7 +283,7 @@ export const PopupChat = forwardRef<
     }
     if (tool) {
       setMessages((all) => [
-        ...all.map((m) => ({ ...m, tool: undefined })),
+        ...withoutTools(all),
         { role: 'user', text: asked },
         { role: 'assistant', text: toolLabels[tool], tool }
       ])
@@ -343,9 +353,13 @@ export const PopupChat = forwardRef<
     }, 0)
     return () => window.clearTimeout(timer)
   }, [ready, disabled])
+  // Once the chat has started it gets the room of the heading and buttons.
+  const started = messages.length > 0
   return (
     <div className={styles.chat}>
-      <h2>{live ? 'Ask or change anything' : 'Want to change anything?'}</h2>
+      <h2 className={started ? 'sr-only' : undefined}>
+        {live ? 'Ask or change anything' : 'Want to change anything?'}
+      </h2>
       <div
         ref={conversation}
         className={styles.conversation}
@@ -367,19 +381,13 @@ export const PopupChat = forwardRef<
               {m.role === 'user' ? 'You' : 'Popup editor'}:{' '}
             </span>
             {m.tool ? (
-              <div className={styles.chatTool}>
+              <div ref={openedTool} className={styles.chatTool}>
                 <div className={styles.toolHeader}>
                   <strong>{m.text}</strong>
                   <button
                     type="button"
                     aria-label={`Close ${m.text.toLowerCase()}`}
-                    onClick={() =>
-                      setMessages((all) =>
-                        all.map((message, n) =>
-                          n === i ? { ...message, tool: undefined } : message
-                        )
-                      )
-                    }
+                    onClick={() => setMessages(withoutTools)}
                   >
                     <X size={16} />
                   </button>
@@ -411,67 +419,71 @@ export const PopupChat = forwardRef<
           Undo last change
         </button>
       ) : null}
-      <div
-        className={styles.chatTools}
-        role="group"
-        aria-label="Popup chat tools"
-      >
-        {(['offer', 'photo', 'text', 'style'] as const).map((tool) => (
-          <button
-            key={tool}
-            type="button"
-            disabled={busy}
-            onClick={() => {
-              onEngage?.()
-              openTool(tool)
-            }}
+      <div className={styles.chatFoot}>
+        {started ? null : (
+          <div
+            className={styles.chatTools}
+            role="group"
+            aria-label="Popup chat tools"
           >
-            {toolLabels[tool]}
-          </button>
-        ))}
-      </div>
-      <form
-        className={styles.composer}
-        onSubmit={(e) => {
-          e.preventDefault()
-          void send()
-        }}
-      >
-        <label className="sr-only" htmlFor="popup-chat-request">
-          Describe a popup change
-        </label>
-        <textarea
-          id="popup-chat-request"
-          ref={input}
-          value={request}
-          onChange={(e) => setRequest(e.target.value)}
-          disabled={disabled || busy}
-          placeholder={
-            live ? 'Ask GROS about this popup' : 'Tell GROS what to change'
-          }
-          rows={1}
-          onFocus={onEngage}
-          onClick={onEngage}
-          maxLength={2000}
-          onKeyDown={(e) => {
-            if (
-              e.key === 'Enter' &&
-              !e.shiftKey &&
-              !e.nativeEvent.isComposing
-            ) {
-              e.preventDefault()
-              void send()
-            }
+            {(['offer', 'photo', 'text', 'style'] as const).map((tool) => (
+              <button
+                key={tool}
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  onEngage?.()
+                  openTool(tool)
+                }}
+              >
+                {toolLabels[tool]}
+              </button>
+            ))}
+          </div>
+        )}
+        <form
+          className={styles.composer}
+          onSubmit={(e) => {
+            e.preventDefault()
+            void send()
           }}
-        />
-        <button
-          type="submit"
-          aria-label="Send popup change"
-          disabled={disabled || busy || !request.trim()}
         >
-          <ArrowRight size={20} aria-hidden="true" />
-        </button>
-      </form>
+          <label className="sr-only" htmlFor="popup-chat-request">
+            Describe a popup change
+          </label>
+          <textarea
+            id="popup-chat-request"
+            ref={input}
+            value={request}
+            onChange={(e) => setRequest(e.target.value)}
+            disabled={disabled || busy}
+            placeholder={
+              live ? 'Ask GROS about this popup' : 'Tell GROS what to change'
+            }
+            rows={1}
+            onFocus={onEngage}
+            onClick={onEngage}
+            maxLength={2000}
+            onKeyDown={(e) => {
+              if (
+                e.key === 'Enter' &&
+                !e.shiftKey &&
+                !e.nativeEvent.isComposing
+              ) {
+                e.preventDefault()
+                void send()
+              }
+            }}
+          />
+          <button
+            type="submit"
+            aria-label="Send popup change"
+            disabled={disabled || busy || !request.trim()}
+          >
+            <ArrowRight size={20} aria-hidden="true" />
+          </button>
+        </form>
+      </div>
     </div>
   )
 })

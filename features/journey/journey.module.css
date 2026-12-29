@@ -59,15 +59,32 @@
   transform: translateX(-50%);
   text-align: center;
 }
-/* One flow in a list: words, what it sends, the button. */
+/* One flow in a list: words, status, what it sends, the button. Fixed
+   columns, so every row lines up with the one above it. */
 .row {
   display: grid;
-  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) 150px;
+  grid-template-columns: minmax(0, 1.5fr) 84px minmax(0, 1fr) 144px;
   align-items: center;
   gap: var(--space-3) var(--space-5);
   min-height: 76px;
   padding: 14px 18px 14px 22px;
   border-radius: var(--radius-md);
+  background: var(--mist);
+}
+/* Buttons of one width, whatever they say. */
+.row .rowEnd > *,
+.row .rowEnd button {
+  width: 100%;
+}
+.statusDot {
+  width: 8px;
+  height: 8px;
+  border: 1.5px solid var(--stone);
+  border-radius: var(--radius-pill);
+}
+.statusDot[data-live='true'] {
+  border-color: var(--forest);
+  background: var(--forest);
 }
 .signal {
   display: grid;
@@ -81,36 +98,26 @@
   display: flex;
   justify-content: flex-end;
 }
-.mark {
-  width: 32px;
-  height: 32px;
-  background: var(--white);
-  color: var(--forest);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
 /* FLOW-106: one live flow with its numbers. */
 .liveRow {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 130px;
   align-items: center;
   gap: var(--space-3) var(--space-5);
-  min-height: 84px;
+  min-height: 76px;
   padding: 14px 18px 14px 22px;
   border-radius: var(--radius-md);
+  background: var(--mist);
 }
-.liveName {
-  flex: 2 1 260px;
-  min-width: 0;
+/* The button keeps its column when a flow has no numbers. */
+.liveRow > :last-child {
+  grid-column: 3;
+  justify-self: end;
 }
 .liveNumbers {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2) var(--space-5);
-}
-.liveNumbers > div {
-  width: 104px;
+  display: grid;
+  grid-template-columns: repeat(3, 112px);
+  gap: var(--space-5);
 }
 /* FLOW-105: templates and design packs, three cards in a row. */
 .cards {
@@ -377,8 +384,19 @@
     transform: none;
   }
   .row,
-  .signal {
+  .signal,
+  .liveRow {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .row > :empty {
+    display: none;
+  }
+  .liveRow > :last-child {
+    grid-column: auto;
+    justify-self: start;
+  }
+  .liveNumbers {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
   .rowEnd {
     justify-content: flex-start;

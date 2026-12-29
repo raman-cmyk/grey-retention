@@ -329,6 +329,40 @@
   font-size: 15px;
   line-height: 1.42;
 }
+.conversation > * {
+  flex: none;
+}
+.chatFoot {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 10px;
+}
+/* UI-MODAL-001: with a tool, the details or the settings open, the whole
+   column scrolls. Two small boxes that each scroll cut the choices off. */
+@media (min-width: 1001px) {
+  .panel:has(.chatTool, .detailsBar[aria-expanded='true'], .backToChat) {
+    overflow-y: auto;
+    border-radius: 18px;
+  }
+  .panel:has(.chatTool, .detailsBar[aria-expanded='true'], .backToChat)
+    > :is(.details, .panelBody) {
+    flex: none;
+    overflow: visible;
+  }
+  .panel:has(.chatTool, .detailsBar[aria-expanded='true'], .backToChat)
+    .conversation {
+    overflow: visible;
+  }
+  .panel:has(.chatTool) .chatFoot {
+    position: sticky;
+    z-index: 2;
+    bottom: 0;
+    margin: 0 -16px -16px;
+    padding: 12px 16px 16px;
+    background: var(--mist);
+  }
+}
 .userMessage {
   align-self: flex-end;
   max-width: 80%;
