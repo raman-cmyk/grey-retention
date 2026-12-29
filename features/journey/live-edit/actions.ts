@@ -266,7 +266,7 @@ async function push(
         : `The ${place} changed in Klaviyo in the meantime. Nothing was changed. Look at your changes again.`
   })
   // Also after a refusal: what GROS remembered of the flow may be old.
-  forgetFlows(context.tenantId)
+  await forgetFlows(context.tenantId)
   revalidatePath('/journey', 'layout')
   if (result.state === 'refused') return { error: result.note }
   redirect(editHref(flow))
