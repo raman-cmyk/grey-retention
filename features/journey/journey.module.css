@@ -153,6 +153,14 @@
   min-height: 76px;
   padding: 14px 18px 14px 22px;
 }
+/* Why a build could not start: wider than its button, still at the edge. */
+@media (min-width: 900px) {
+  .row .rowEnd [aria-live] {
+    width: 280px;
+    margin-left: -136px;
+    text-align: right;
+  }
+}
 .rowEnd {
   display: flex;
   justify-content: flex-end;
