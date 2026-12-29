@@ -41,6 +41,7 @@
 
 - CAMP-UX-014 · Codex · Review. Route Competitors references through the shared Campaigns Steal workflow.
 
+- KLV-DEL-001 · Claude Code · Review. A campaign deleted in Klaviyo is deleted in GROS too, and Campaigns says so. See [the handoff](handoffs/KLV-DEL-001.md).
 - CAMP-UX-015 · Claude Code · Review. The window of one campaign shows the real email from Klaviyo and has a new layout. See [the handoff](handoffs/CAMP-UX-015.md).
 
 - CAMP-UX-013 · Codex · In progress. Verify the Campaigns release in Chrome and close gaps against the supplied HTML.
