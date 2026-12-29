@@ -2,7 +2,7 @@
 
 Date: 2026-12-29
 
-- Status: review
+- Status: merged and live (#1160)
 - Branch: `claude/flow-124-built-results`
 - Owned paths: `features/journey/flow-results.tsx` (shared with FLOW-123), `features/journey/built-results.test.tsx`, `results` in `features/journey/built-screen.tsx`
 - Owner request: "Results on GROS flows", after FLOW-123 put the numbers on the store's own flows.
