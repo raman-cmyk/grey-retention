@@ -59,6 +59,13 @@
 .campaign-page .campaign-single-dialog:has(> .campaign-conversation) {
   height: min(860px, calc(100dvh - 48px));
 }
+/* Nothing written yet: a small window, with the box right under the ideas. */
+.campaign-page
+  .campaign-single-dialog:has(> .campaign-conversation):has(
+    .campaign-conversation-opening
+  ) {
+  height: fit-content;
+}
 .campaign-page .campaign-dialog > .campaign-conversation {
   flex: 1 0 auto;
   min-height: 0;

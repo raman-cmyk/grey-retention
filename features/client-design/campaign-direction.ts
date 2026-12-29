@@ -1,3 +1,4 @@
+import type { ApprovedAngle } from '@/features/angles/pick'
 import type { BrandFacts, DiscountCode } from '@/features/copy-qa/check'
 import type { Store } from '@/features/email-build/ports'
 import { angleOf } from '@/features/inbox/facts'
@@ -17,6 +18,8 @@ export type CampaignDirection = {
   objective: Objective
   goal: string
   angle: string
+  /** ANGLE-002: the owner's approved angle this email uses, with its proof. */
+  approved_angle?: ApprovedAngle
   lead_product_id: string
   /** FLOW-109: the products a brand email of a flow may show, kept for the job. */
   product_ids?: string[]
@@ -108,6 +111,37 @@ export type DirectionEvidence = {
   measuredAngles?: { angle: string; repeated: boolean }[]
   brandAngles?: string[]
   measuredOffers?: { code: string; percent: number; rpr: number }[]
+  /**
+   * ANGLE-002: the approved angle picked for this email. It beats the
+   * reference's. `words` are the owner's own when they hold it.
+   */
+  approved?: { approved: ApprovedAngle; words: string } | null
+}
+
+/** What the owner himself asked this email to say, or null. */
+export function ownersAngle(goal: string | null, brief: string | null) {
+  const said = [goal, brief]
+    .find(Boolean)
+    ?.replace(noOfferRequested, '')
+    .replace(offerRequested, '')
+    .replace(/^[\s.,!:-]+|[\s.,!:-]+$/g, '')
+  return said && !/^(?:please|thanks|thank you)$/i.test(said) ? said : null
+}
+
+/** The product the email leads with: known before its angle. */
+export function leadProduct(
+  input: Pick<DirectionEvidence, 'planned' | 'products' | 'rankedProducts'>
+) {
+  const available = new Map(
+    input.products.map((product) => [product.id, product])
+  )
+  const bestseller = input.rankedProducts?.find(({ product_id }) =>
+    available.has(product_id)
+  )
+  return input.planned
+    ? input.products[0]!
+    : ((bestseller && available.get(bestseller.product_id)) ??
+        input.products[0]!)
 }
 
 function offerDirection(
@@ -253,31 +287,15 @@ export function chooseCampaignDirection(
   input: DirectionEvidence
 ): CampaignDirection {
   const owner = [input.ownerGoal, input.ownerBrief].filter(Boolean).join('\n')
-  const style = input.planned ? null : referenceAngle(input.ref)
+  const approved = input.approved?.approved
+  const style = input.planned || approved ? null : referenceAngle(input.ref)
   const objective = campaignObjective(owner, input.audience ?? '', style)
   const offer = offerDirection(input, owner)
-  const available = new Map(
-    input.products.map((product) => [product.id, product])
-  )
-  const bestseller = input.rankedProducts?.find(({ product_id }) =>
-    available.has(product_id)
-  )
-  const lead = input.planned
-    ? input.products[0]!
-    : ((bestseller && available.get(bestseller.product_id)) ??
-      input.products[0]!)
+  const lead = leadProduct(input)
   const measured = input.measuredAngles?.find(({ repeated }) => repeated)?.angle
   const supportingAngle = measured ?? input.brandAngles?.[0]
   const referenceIdea = style && referenceAngles[style]
-  const ownerAngle = [input.ownerGoal, input.ownerBrief]
-    .find(Boolean)
-    ?.replace(noOfferRequested, '')
-    .replace(offerRequested, '')
-    .replace(/^[\s.,!:-]+|[\s.,!:-]+$/g, '')
-  const chosenAngle =
-    ownerAngle && !/^(?:please|thanks|thank you)$/i.test(ownerAngle)
-      ? ownerAngle
-      : null
+  const chosenAngle = ownersAngle(input.ownerGoal, input.ownerBrief)
   return {
     source: input.planned ? 'planned_campaign' : 'selected_reference',
     objective,
@@ -285,10 +303,12 @@ export function chooseCampaignDirection(
       ? input.ownerGoal || input.ownerBrief || goals[objective]
       : goals[objective],
     angle:
+      input.approved?.words ||
       chosenAngle ||
       (referenceIdea && `${referenceIdea} Build it around ${lead.title}.`) ||
       supportingAngle?.slice(0, 300) ||
       `Show where ${lead.title} fits in the reader’s day and lead with one verified reason to choose it.`,
+    ...(approved ? { approved_angle: approved } : {}),
     lead_product_id: lead.id,
     offer
   }

@@ -475,8 +475,8 @@
 /* The Campaigns artboards use a phone-width original and editable preview,
    with controls beside them. Other reference entry points use their own shell. */
 .reference-campaign-artboard {
-  width: min(960px, calc(100vw - 48px));
-  max-height: calc(100dvh - 80px);
+  width: min(1040px, calc(100vw - 48px));
+  max-height: calc(100dvh - 48px);
   border-radius: 28px;
   color: var(--ink);
   font-family:
@@ -492,7 +492,7 @@
 .reference-campaign-artboard .reference-campaign-shell {
   display: flex;
   flex-direction: column;
-  max-height: calc(100dvh - 80px);
+  max-height: calc(100dvh - 48px);
   gap: 18px;
   padding: 28px;
 }
@@ -522,7 +522,7 @@
   /* The designs, their captions, and what the settings need beyond them. The
      first row is shared, so both emails always have the same height. */
   grid-template-rows:
-    minmax(160px, clamp(190px, calc(100dvh - 415px), 560px))
+    minmax(160px, clamp(190px, calc(100dvh - 383px), 560px))
     auto minmax(0, 1fr);
   gap: 8px 16px;
   min-height: 0;
@@ -848,6 +848,25 @@
   }
   .reference-design-chat {
     min-height: 0;
+  }
+  /* Who and When share a row, so the conversation gets the height. */
+  .reference-review-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .reference-review-fields > :is(label, .reference-review-when) {
+    align-content: start;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
+  .reference-review-fields > :is(label, .reference-review-when) > span {
+    padding: 0 4px;
+    font-size: 14px;
+  }
+  .reference-review-when:has(> details[open]) {
+    grid-column: 1 / -1;
+  }
+  .reference-chat-transcript {
+    max-height: none;
   }
 }
 @media (max-height: 850px) and (min-width: 801px) {

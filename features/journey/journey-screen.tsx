@@ -20,7 +20,6 @@ import styles from './journey.module.css'
 import {
   ChannelIcon,
   flowHref,
-  FlowStatus,
   messageWords,
   Row,
   setupHref,
@@ -222,26 +221,6 @@ export function JourneyScreen({
       ) : (
         <Visitors popups={popups} />
       )}
-      {journey.other.length || journey.unread.length ? (
-        <Card>
-          <h2 className="type-number-md">Other flows in Klaviyo</h2>
-          <ul className="gros-rows mt-[var(--space-5)] flex flex-col">
-            {journey.other.map((f) => (
-              <FlowRow key={f.id} flow={f} title={f.name} />
-            ))}
-            {journey.unread.map((f) => (
-              <Row key={f.id} title={f.name} line="Not checked yet">
-                <ButtonLink
-                  href={flowHref(f.id)}
-                  label="See flow"
-                  kind="outline"
-                  size="row"
-                />
-              </Row>
-            ))}
-          </ul>
-        </Card>
-      ) : null}
       {!journey.complete ? (
         <p className="type-caption text-[var(--stone)]">
           GROS has not read all of your flows yet, so some may be missing here
@@ -318,17 +297,15 @@ function Stage({
           const theirs = slot.flows.filter((f) => !saved.has(f.id))
           return [
             ...theirs.map((f) => (
-              <FlowRow
-                key={f.id}
-                flow={f}
-                title={slot.name}
-                line={`Yours in Klaviyo: “${f.name}”`}
-              />
+              <FlowRow key={f.id} flow={f} title={slot.name} line={f.name} />
             )),
             ...built.map((f) => (
               <Row
                 key={f.id}
                 title={slot.name}
+                status={
+                  slot.flows.find((k) => k.id === f.save?.klaviyoFlow)?.status
+                }
                 sends={<Sends channels={builtChannels(f)} />}
                 line={builtLine(
                   f,
@@ -371,38 +348,26 @@ function Stage({
   )
 }
 
-/** A longer flow shows its first messages; the words count them all. */
-const shownMarks = 8
-/** What a flow sends: a mark for each message, and the count in words. */
-function Sends({
-  channels,
-  words = messageWords(channels)
-}: {
-  channels: FlowCard['channels']
-  words?: string
-}) {
-  return (
-    <>
-      {channels.length ? (
-        <span aria-hidden className="flex flex-wrap gap-[5px]">
-          {channels.slice(0, shownMarks).map((channel, i) => (
-            <span
-              key={i}
-              className={cn(
-                styles.mark,
-                channel === 'email'
-                  ? 'rounded-[10px]'
-                  : 'rounded-[var(--radius-pill)]'
-              )}
-            >
-              <ChannelIcon channel={channel} />
-            </span>
-          ))}
-        </span>
-      ) : null}
-      {words}
-    </>
-  )
+/** What a flow sends: each kind of message once, with its count. */
+function Sends({ channels }: { channels: FlowCard['channels'] }) {
+  const kinds = (['email', 'text', null] as const)
+    // Anything else counts together, as "other messages".
+    .map((kind) =>
+      channels.filter((c) =>
+        kind ? c === kind : c !== 'email' && c !== 'text'
+      )
+    )
+    .filter((same) => same.length)
+  if (!kinds.length) return messageWords([])
+  return kinds.map((same) => (
+    <span
+      key={same[0]}
+      className="inline-flex items-center gap-[var(--space-2)] whitespace-nowrap"
+    >
+      <ChannelIcon channel={same[0]!} />
+      {messageWords(same)}
+    </span>
+  ))
 }
 
 function FlowRow({
@@ -418,8 +383,7 @@ function FlowRow({
     <Row
       title={title}
       line={line}
-      on={flow.status === 'live'}
-      mark={<FlowStatus status={flow.status} />}
+      status={flow.status}
       sends={<Sends channels={flow.channels} />}
     >
       <ButtonLink

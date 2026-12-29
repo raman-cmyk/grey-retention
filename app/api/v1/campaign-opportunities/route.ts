@@ -38,7 +38,7 @@ export async function POST(request: NextRequest) {
   }
   const data = campaignOpportunities(await audiencesReadModel(ctx))
   return reply(
-    { ...data, refreshing: x.data.refresh },
+    { ...data, refreshing: data.refreshing || x.data.refresh },
     x.data.refresh ? 202 : 200
   )
 }

@@ -1392,28 +1392,6 @@
     grid-template-columns: 1fr;
   }
 }
-.campaign-opportunities {
-  margin: 24px 0;
-}
-.campaign-opportunities p {
-  margin: 12px 0;
-}
-.campaign-opportunities-table {
-  width: 100%;
-  border-collapse: collapse;
-  text-align: left;
-}
-.campaign-opportunities-table th,
-.campaign-opportunities-table td {
-  padding: 16px 12px;
-  vertical-align: top;
-  border-bottom: 1px solid var(--line, #e6e6e1);
-}
-.campaign-opportunities-table td span {
-  display: block;
-  margin-top: 6px;
-}
-
 .campaign-view-actions,
 .campaign-list-day {
   display: flex;
@@ -1452,9 +1430,6 @@
 .campaign-new-choices [role='group'] button:focus-visible,
 .campaign-list-open:hover {
   background: var(--gros-wash, #f1f3ef);
-}
-.campaign-table-scroll {
-  overflow-x: auto;
 }
 .campaign-month-list table {
   width: 100%;

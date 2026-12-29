@@ -30,9 +30,7 @@ test('FLOW-101 Flows asks for Klaviyo, then shows the journey and both sides of 
 
   await page.goto('/journey')
   await expect(page.getByText('Sample data, not your store')).toBeVisible()
-  await expect(
-    page.getByText('Yours in Klaviyo: “Checkout reminder (Jan)”')
-  ).toBeVisible()
+  await expect(page.getByText('Checkout reminder (Jan)')).toBeVisible()
 
   // FLOW-110: the popup that is live on the website.
   await page

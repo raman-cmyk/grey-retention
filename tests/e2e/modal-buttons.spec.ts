@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { createClient } from '@supabase/supabase-js'
 import { expect, test, type Locator, type Page } from '@playwright/test'
+import { login } from './accounts'
 import { newOwner } from './new-owner'
 
 // UI-MODAL-001: the owner never scrolls to find the main button of a window.
@@ -17,11 +18,13 @@ async function inView(button: Locator, message: string) {
       () =>
         button.evaluate((el) => {
           const box = el.getBoundingClientRect()
-          const edge = el.closest('dialog')!.getBoundingClientRect()
+          const edge = (
+            el.closest('dialog') ?? document.documentElement
+          ).getBoundingClientRect()
           return [box.top + 4, box.top + box.height / 2, box.bottom - 4].every(
             (y) =>
-              y > edge.top &&
-              y < edge.bottom &&
+              y > Math.max(0, edge.top) &&
+              y < Math.min(innerHeight, edge.bottom) &&
               el.contains(
                 document.elementFromPoint(box.left + box.width / 2, y)
               )
@@ -179,6 +182,9 @@ test('every step of the campaign windows shows its main button without scrolling
       dialog.getByRole('button', { name: 'Close campaign planner' })
     ).toBeVisible()
     await seesButton(page, dialog, button)
+    // An empty chat is a small window, not a tall one with a gap.
+    if (option === 'Send an email')
+      expect((await dialog.boundingBox())!.height).toBeLessThan(520)
   }
 
   await page.goto('/plan')
@@ -191,4 +197,83 @@ test('every step of the campaign windows shows its main button without scrolling
   await dialog.getByRole('article').first().getByRole('button').first().click()
   await dialog.getByRole('button', { name: 'Steal this email' }).click()
   await seesButton(page, dialog, 'Design it right now')
+})
+
+test('every popup screen shows its next step and what a tool opens', async ({
+  page
+}) => {
+  test.slow()
+  await newOwner(page, { prefix: 'modal-popup', name: 'Popup studio' })
+  const close = page.getByRole('link', { name: 'Close', exact: true })
+  const seen = async (next: Locator) => {
+    for (const size of laptops) {
+      await page.setViewportSize(size)
+      await inView(next, `next step at ${size.width}×${size.height}`)
+      await inView(close, `Close at ${size.width}×${size.height}`)
+    }
+  }
+  await page.goto('/popups/new')
+  const use = page.getByRole('button', { name: 'Use this popup' })
+  await seen(use)
+  await use.click()
+  await expect(page).toHaveURL(/\/popups\/[0-9a-f-]{36}$/, { timeout: 20_000 })
+  const popup = page.url()
+  await seen(page.getByRole('button', { name: 'Go live' }))
+
+  // A tool opens at its title, with its first choice in view.
+  const tools = page.getByRole('group', { name: 'Popup chat tools' })
+  for (const [tool, first] of [
+    ['Change the offer', page.getByText('Sign-up only', { exact: true })],
+    ['Edit text', page.getByLabel('Headline', { exact: true })],
+    ['Brand style', page.getByText('Colours', { exact: true })]
+  ] as const)
+    for (const size of laptops) {
+      await page.setViewportSize(size)
+      await tools.getByRole('button', { name: tool, exact: true }).click()
+      const where = `${tool} at ${size.width}×${size.height}`
+      await inView(
+        page.getByRole('button', { name: `Close ${tool.toLowerCase()}` }),
+        where
+      )
+      await expect(first, where).toBeInViewport()
+      await inView(page.getByRole('button', { name: 'Go live' }), where)
+      // The four buttons make room, and come back when it closes.
+      await expect(tools).toHaveCount(0)
+      await page
+        .getByRole('button', { name: `Close ${tool.toLowerCase()}` })
+        .click()
+    }
+
+  // A started conversation keeps the room: no buttons, no heading.
+  await page.setViewportSize(laptops[0]!)
+  await page.getByLabel('Describe a popup change').fill('Remove the teaser')
+  await page.getByRole('button', { name: 'Send popup change' }).click()
+  const talk = page.getByRole('log', { name: 'Popup design conversation' })
+  await expect(talk.getByText(/Teaser removed from/)).toBeInViewport()
+  await expect(tools).toHaveCount(0)
+  expect((await talk.boundingBox())!.height).toBeGreaterThan(220)
+
+  await page.goto(`${popup}/ready`)
+  await seen(page.getByRole('button', { name: /go live$/i }))
+})
+
+test('the admin store window keeps Close and Save store in view', async ({
+  page
+}) => {
+  await login(page, 'admin')
+  await page.goto('/admin/clients')
+  await page
+    .getByRole('button', { name: /^Manage / })
+    .first()
+    .click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByText('Edit store', { exact: true }).click()
+  for (const size of laptops) {
+    await page.setViewportSize(size)
+    for (const name of ['Save store', 'Close store controls'])
+      await inView(
+        dialog.getByRole('button', { name }),
+        `${name} at ${size.width}×${size.height}`
+      )
+  }
 })

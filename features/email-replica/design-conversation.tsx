@@ -122,9 +122,11 @@ export function DesignConversation({
     }
   }
 
+  // Once the owner has written, the conversation gets the heading's room.
+  const started = messages.some(({ role }) => role === 'user')
   return (
     <section className="reference-design-chat" aria-label="Talk to GROS">
-      <h3>
+      <h3 className={started ? 'sr-only' : undefined}>
         {building
           ? 'Want to change anything while it builds?'
           : 'Want to change anything in the design?'}
@@ -228,7 +230,7 @@ export function DesignConversation({
           </p>
         ) : null}
       </div>
-      {messages.some(({ role }) => role === 'user') ? null : (
+      {started ? null : (
         <div className="reference-chat-ideas">
           {ideas.map(({ label, text }) => (
             <button
@@ -267,9 +269,11 @@ export function DesignConversation({
           <ArrowRight size={18} />
         </button>
       </form>
-      <p className="reference-chat-hint">
-        Review GROS’s suggestions before applying them to your email.
-      </p>
+      {started ? null : (
+        <p className="reference-chat-hint">
+          Review GROS’s suggestions before applying them to your email.
+        </p>
+      )}
     </section>
   )
 }

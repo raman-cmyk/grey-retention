@@ -1,5 +1,5 @@
 begin;
-select plan(66);
+select plan(69);
 
 -- CI-002: the block library. Owner ...01 follows northwind.example
 -- (workspace 101); ...02 is a platform admin; ...03 is a designer with no
@@ -281,6 +281,26 @@ set local role authenticated;
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000005","role":"authenticated"}',true);
 select throws_ok($$select * from public.search_block_variants()$$,'42501',null,'a member who left cannot search');
 reset role;
+
+-- MAKER-001: a request the AI provider rejects every time uses up a try each
+-- time, so the job ends at its fourth and a person sees it.
+create temp table rejected_tries(n int);
+do $$
+declare j record;
+begin
+  for n in 1..6 loop
+    update public.platform_jobs set available_at = now() where id = current_setting('test.variant')::uuid and status in ('queued','retry_wait');
+    select * into j from public.claim_platform_job(array['inbox.variant'], current_setting('test.message'));
+    exit when j.id is null;
+    insert into rejected_tries values (j.attempt);
+    perform public.fail_platform_job(j.id, j.lease_token, 'unavailable', 'ai_rejected_request');
+  end loop;
+end $$;
+select is((select array_agg(n order by n) from rejected_tries), array[1,2,3,4], 'a rejected request is tried four times, never more');
+select is((select status||'/'||attempt||'/'||last_error_code from public.platform_jobs where id=current_setting('test.variant')::uuid),
+  'failed/4/ai_rejected_request','then the job has failed for good');
+select is((select count(*)::int from public.ops_tasks where state='open' and dedupe_key='job_failed:inbox.variant:'||current_setting('test.message')),1,
+  'and one task says so');
 
 select * from finish();
 rollback;

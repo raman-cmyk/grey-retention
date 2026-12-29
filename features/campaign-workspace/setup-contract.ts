@@ -10,6 +10,8 @@ export const setupInputSchema = z
     mode: z.enum(['single', 'sequence', 'steal']),
     title: z.string().trim().min(2).max(120),
     brief: z.string().trim().max(300),
+    /** What GROS filled in as the brief (an old email's subject). */
+    prefill: z.string().trim().max(300).optional(),
     date: z.iso.date(),
     time: clock,
     occurrence: z.enum(['earlier', 'later']).optional(),
@@ -169,6 +171,40 @@ export type SetupPreview = {
   offer: { id: string; code: string; percent: number } | null
   warnings: string[]
 }
+/**
+ * A part that is only a price, a date, an offer or an audience. Whatever is
+ * not plainly one of these counts as the owner's idea: his words win.
+ */
+const launchFacts = [
+  /^(?:price|cost|offer|discount|code|audience|segment|date|time|launch|start|end)s?\s*[:=]/i,
+  /^(?:(?:the|price|costs?|is|only|now|just|from|at|for|save|get)\s+)*[$€£]?\s?\d[\d.,]*\s?(?:[$€£%]|usd|eur|gbp|dollars?|euros?|percent)?(?:\s+off)?(?:\s+with(?:\s+code)?\s+\S+)?$/i,
+  /^(?:(?:no|with|without|plus)\s+)?(?:offers?|discounts?|free shipping|code\s+\S+)$/i,
+  /^(?:(?:launch(?:es|ing)?|starts?|ends?|live|goes|on|by|until|from|at|this|next|the)\s+)*(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day|today|tomorrow|soon|week|month|(?:jan|feb|mar|apr|may|june?|july?|aug|sept?|oct|nov|dec)[a-z]*(?:\s+\d{1,2}(?:st|nd|rd|th)?)?|\d{1,2}(?::\d\d)?\s?(?:am|pm))(?:\s+(?:at\s+)?\d{1,2}(?::\d\d)?\s?(?:am|pm)?)?$/i,
+  /^(?:for|to)\s+(?:(?:our|all|the|my|active|email|engaged|repeat|vip|\d+|days?)\s+)*(?:vips?|subscribers?|customers?|buyers?|everyone|list|segment|days?)$/i,
+  /^[\d\s.,:/-]+$/
+]
+/**
+ * The idea the owner typed himself, or nothing. Text GROS put in the box is
+ * not his, and a sequence's launch details may be facts only: they still go
+ * to the writer with the brief.
+ */
+export const typedBrief = (
+  input: Pick<SetupInput, 'mode' | 'prefill'> | null,
+  brief: string
+) =>
+  input?.prefill && input.prefill.trim() === brief.trim()
+    ? ''
+    : input?.mode === 'sequence'
+      ? brief
+          .replace(/^Product: [^\n]*(?:\n|$)/, '')
+          .split(/[\n;]|[.,](?=\s|$)/)
+          .map((part) => part.trim())
+          .filter((part) => part && !launchFacts.some((f) => f.test(part)))
+          .join('. ')
+          .trim()
+      : brief
+/** Marks a plan made from a campaign setup, not by the 15-day planner. */
+export const setupPlanSummary = 'Owner-confirmed campaign setup'
 export type SetupResult = {
   jobs: { index: number; kind: 'email' | 'reference'; id: string }[]
   plannedSms: number

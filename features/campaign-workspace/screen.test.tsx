@@ -168,6 +168,22 @@ beforeEach(() => {
 })
 afterEach(cleanup)
 describe('Campaigns workspace', () => {
+  it('asks the owner to approve his angles only while none is approved (ANGLE-002)', () => {
+    const { rerender } = render(
+      <CampaignScreen data={data} chat={chat} initial={null} approveAngles />
+    )
+    expect(
+      screen.getByRole('link', { name: 'Approve your angles' })
+    ).toHaveAttribute('href', '/brand/angles')
+    expect(
+      screen.getByRole('link', { name: 'Review scheduled campaigns' })
+    ).toBeVisible()
+    rerender(<CampaignScreen data={data} chat={chat} initial={null} />)
+    expect(
+      screen.queryByRole('link', { name: 'Approve your angles' })
+    ).not.toBeInTheDocument()
+  })
+
   it('offers deletion for eligible rows, requires confirmation and keeps sent campaigns visible', async () => {
     const eligible = { ...data.cards[0]!, removal: { kind: 'build' as const } }
     const sent = {

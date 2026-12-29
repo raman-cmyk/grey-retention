@@ -269,8 +269,9 @@ const unfitWords: Record<Unfit, string> = {
  * The references for one slot, best first, among the inbox emails of
  * brands the workspace follows (or sample brands) that fit the mode: the
  * most labels shared with the slot first (its industry, its kind of
- * email), then a layout its brand keeps sending, then one sent in the last
- * 90 days, then the newest, then the id. An email that shares neither
+ * email), then one with a section that suits the slot's approved angle
+ * (ANGLE-002), then a layout its brand keeps sending, then one sent in the
+ * last 90 days, then the newest, then the id. An email that shares neither
  * label is never offered; an industry of "other", or none, is no match.
  * Each comes with its reason in the owner's words; when none fits,
  * `reason` says why the email is designed from scratch. Copy tries them in
@@ -279,7 +280,12 @@ const unfitWords: Record<Unfit, string> = {
  */
 export function rankReferences(
   emails: readonly ReferenceEmail[],
-  slot: { industry: string | null; emailType: EmailType },
+  slot: {
+    industry: string | null
+    emailType: EmailType
+    /** The sections that suit the approved angle; missing: any. */
+    suits?: readonly string[]
+  },
   {
     mode,
     now,
@@ -330,11 +336,14 @@ export function rankReferences(
   }
   const shares = (s: (typeof fit)[number]) =>
     (s.sameIndustry ? 1 : 0) + (s.sameType ? 1 : 0)
+  const suits = (e: ReferenceEmail) =>
+    e.sections.some((s) => slot.suits?.includes(s.blockType)) ? 1 : 0
   const recent = (e: ReferenceEmail) =>
     now - Date.parse(e.receivedAt) <= recentDays * dayMs ? 1 : 0
   fit.sort(
     (a, b) =>
       shares(b) - shares(a) ||
+      suits(b.e) - suits(a.e) ||
       Number(b.e.winner) - Number(a.e.winner) ||
       recent(b.e) - recent(a.e) ||
       Date.parse(b.e.receivedAt) - Date.parse(a.e.receivedAt) ||

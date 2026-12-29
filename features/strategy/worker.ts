@@ -26,6 +26,7 @@ import {
   unusedOffersNote,
   type PlanGuidance
 } from './plan'
+import { anglesForPlan } from '@/features/angles/use'
 import { planGuidance } from './guidance'
 import { sampleStrategyData, type StrategyData } from './data'
 import { storedPulse } from './stored'
@@ -108,6 +109,12 @@ export async function runStrategyRuns(
       offers: number
       now: number
     }) => Promise<PlanGuidance>
+    /**
+     * ANGLE-002: the owner's approved angles on the plan's emails. Default:
+     * read from `db`; it never throws, and without approved angles the plan
+     * stays as it is.
+     */
+    angles?: typeof anglesForPlan
   } = {}
 ) {
   const data = deps.data ?? sampleStrategyData
@@ -348,11 +355,25 @@ export async function runStrategyRuns(
                 )
               )
             : null
+        // ANGLE-002: last, when each email's day, segment, product and offer
+        // stand. Unchanged for a brand without approved angles.
+        const slots = store.sample
+          ? checked.slots
+          : await (deps.angles ?? anglesForPlan)(
+              db,
+              {
+                tenantId: run.tenant_id,
+                timezone,
+                catalog: store.plan.products.map((p) => p.title),
+                noTextEmails: store.plan.noTextEmails === true
+              },
+              checked.slots
+            )
         const plan = {
           ...made,
-          slots: checked.slots,
+          slots,
           // #33: what the plan does toward the goal, after the guards.
-          ...(made.goal ? { goal: goalLines(planInput, checked.slots) } : {}),
+          ...(made.goal ? { goal: goalLines(planInput, slots) } : {}),
           notes: [
             ...(note ? [note] : []),
             ...made.notes,

@@ -1052,7 +1052,30 @@ function LiveScreen({
 }) {
   const welcome = view.items.find((i) => i.id === 'welcome')
   return (
-    <StudioDialog title="Live" step={3}>
+    <StudioDialog
+      title="Live"
+      step={3}
+      foot={
+        <>
+          <span />
+          <div className={styles.footActions}>
+            {seen && view.host ? (
+              <a
+                href={`https://${view.host}`}
+                target="_blank"
+                rel="noreferrer"
+                className={styles.grey}
+              >
+                See it on my store
+              </a>
+            ) : null}
+            <Link href={'/popups' as Route} className={styles.dark}>
+              Done
+            </Link>
+          </div>
+        </>
+      }
+    >
       <div className={styles.live}>
         <span className={styles.bigTick} aria-hidden="true">
           <Check size={32} strokeWidth={2.6} />
@@ -1108,21 +1131,6 @@ function LiveScreen({
             </div>
           </li>
         </ul>
-        <div className={styles.footActions}>
-          {seen && view.host ? (
-            <a
-              href={`https://${view.host}`}
-              target="_blank"
-              rel="noreferrer"
-              className={styles.grey}
-            >
-              See it on my store
-            </a>
-          ) : null}
-          <Link href={'/popups' as Route} className={styles.dark}>
-            Done
-          </Link>
-        </div>
       </div>
     </StudioDialog>
   )
