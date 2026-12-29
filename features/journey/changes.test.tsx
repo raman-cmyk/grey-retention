@@ -382,6 +382,15 @@ describe('the panel', () => {
     // A draft that shows can be talked about (FLOW-120).
     show({ email: { ...email('designing'), html: '<p>Hello</p>' } })
     expect(screen.getByLabelText('Message GROS')).toBeVisible()
+    expect(screen.getByText(/changes once it is saved/)).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'Bigger photo' })).toBeNull()
+    cleanup()
+    // The change was tried, and a check failed: never "Claude makes this".
+    show({ email: email('look'), changes: flowChangesOf([row(1, 'open')]) })
+    expect(screen.getByText(/did not pass every check/)).toBeVisible()
+    expect(
+      screen.getByRole('link', { name: 'Continue in Claude' })
+    ).toHaveAttribute('href', expect.stringContaining(id(1)))
   })
 })
 

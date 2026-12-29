@@ -86,9 +86,11 @@ export function ChangePanel({
           // Another message is another conversation.
           key={email.position}
           intro={
-            changes
-              ? `What do you think of this ${it}? Ask me anything about it, or tell me what to change.`
-              : 'Your earlier changes could not be read just now.'
+            working
+              ? `Claude is still working on this ${it}. Ask me anything about what you see. You can ask for changes once it is saved.`
+              : changes
+                ? `What do you think of this ${it}? Ask me anything about it, or tell me what to change.`
+                : 'Your earlier changes could not be read just now.'
           }
           items={mine.map((change) => ({
             id: change.id,
@@ -107,7 +109,9 @@ export function ChangePanel({
                           ? 'Taken back.'
                           : working
                             ? 'Your Claude is on it.'
-                            : 'Got it. Your Claude makes this change.'}
+                            : email.state === 'look'
+                              ? `Claude saved a new version, but it did not pass every check. The reason is above the ${it}.`
+                              : 'Got it. Your Claude makes this change.'}
                   </p>
                   {change.undo &&
                   owner &&
@@ -135,13 +139,15 @@ export function ChangePanel({
                 rel="noreferrer"
                 className={cn(buttonClasses('lime', 'row'), 'mt-3')}
               >
-                Make the change in Claude
+                {email.state === 'look'
+                  ? 'Continue in Claude'
+                  : 'Make the change in Claude'}
               </a>
             ) : null
           }
           stop={stop}
           ideas={
-            mine.some((c) => c.job === email.job)
+            working || mine.some((c) => c.job === email.job)
               ? []
               : [
                   ...(isText ? textIdeas : ideas),

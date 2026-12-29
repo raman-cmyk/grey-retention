@@ -170,6 +170,19 @@ reset role;
 select pg_temp.failed();
 select is(pg_temp.claim(30),'claimed','a new Claude picks it up');
 reset role;
+-- Taken back while the Claude that read it may still correct its draft.
+insert into public.journey_flow_changes(tenant_id,flow_id,campaign_id,actor_id,request_key,words)
+  select tenant_id,flow_id,campaign_id,actor_id,gen_random_uuid(),'Red button' from public.journey_flow_changes where id=pg_temp.id('failed');
+insert into jf select 'read',id from public.journey_flow_changes where words='Red button';
+update public.client_design_jobs set status='qa_failed',lease_started_at=now()-interval '1 second' where id=pg_temp.id('email1');
+select pg_temp.owner();
+select is(pg_temp.undo(pg_temp.id('read')),false,'a request Claude read can be taken back');
+reset role;
+select set_config('request.jwt.claims','{"role":"service_role"}',true);
+set local role service_role;
+select throws_ok($$select public.client_design_renew('00000000-0000-4000-8000-000000000101','00000000-0000-4000-8000-000000000001',pg_temp.id('email1'),'00000000-0000-4000-8000-000000007030')$$,'PT409',null,'and that Claude cannot save it any more');
+select is(pg_temp.claim(32),'claimed','only a new one that no longer reads it');
+reset role;
 select throws_ok($$select pg_temp.claim(31)$$,'PT409',null,'but not one that is being built');
 reset role;
 select pg_temp.failed();

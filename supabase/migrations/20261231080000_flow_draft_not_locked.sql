@@ -74,3 +74,50 @@ begin
   insert into public.client_design_events(job_id,event) values(job,'claimed');
   return to_jsonb(j);
 end $$;
+
+-- As in 20261231060000. Now that a failed draft can be opened again, a request
+-- that is taken back also ends the Claude session that may have read it.
+create or replace function public.undo_journey_flow_change(t uuid,flow uuid,change uuid)
+returns boolean language plpgsql security definer set search_path='' as $$
+declare x public.journey_flow_changes; j public.client_design_jobs; at smallint; v integer; old public.client_design_submissions;
+begin
+  perform private.require_member(t,true);
+  select m.position into at from public.journey_flow_changes c
+  join public.journey_flow_messages m on m.campaign_id=c.campaign_id and m.tenant_id=c.tenant_id
+  where c.id=change and c.tenant_id=t and c.flow_id=flow;
+  if not found then raise exception 'Unknown change' using errcode='22023'; end if;
+  if exists (select 1 from public.journey_flow_changes c where c.id=change and c.what<>'design') then
+    perform private.undo_journey_flow_time(t,flow,change);
+    return true;
+  end if;
+  j:=private.lock_journey_flow_email(t,flow,at);
+  select * into x from public.journey_flow_changes c where c.id=change for update;
+  if x.state='undone' then return x.before_version is not null; end if;
+  if x.before_version is null or (x.state='open' and exists (select 1 from public.journey_flow_changes c
+      where c.campaign_id=x.campaign_id and c.state='open' and c.id<>x.id)) then
+    if x.state='done' then raise exception 'Nothing to go back to' using errcode='PT409',detail='first'; end if;
+    update public.journey_flow_changes set state='undone',settled_at=now() where id=x.id;
+    -- A Claude that read the request may still be correcting its draft.
+    update public.client_design_jobs set lease=null,lease_until=null,updated_at=now() where id=j.id and lease is not null;
+    return false;
+  end if;
+  -- Undone first: opening the job as ready below would call them done.
+  update public.journey_flow_changes set state='undone',settled_at=now()
+  where campaign_id=x.campaign_id and state<>'undone' and before_version>=x.before_version;
+  -- Claude reads the newest version before a change, so the old design is
+  -- written again as the newest one.
+  select max(s.version) into v from public.client_design_submissions s where s.job_id=j.id;
+  if v>x.before_version then
+    select * into old from public.client_design_submissions s where s.job_id=j.id and s.version=x.before_version;
+    insert into public.client_design_submissions(job_id,version,digest,design,qa,playbook_version)
+    values(j.id,v+1,old.digest,old.design,old.qa,old.playbook_version);
+  end if;
+  update public.client_design_jobs set status='awaiting_approval',lease=null,lease_until=null,problem=null,updated_at=now()
+  where id=j.id;
+  update public.reference_campaigns set state='ready',draft=x.before_draft,phone_path=x.before_phone,image_path=x.before_image,
+    error=null,progress='Claude draft ready for review',revision=revision+1,updated_at=now()
+  where id=x.campaign_id;
+  insert into public.client_design_events(job_id,event,details)
+  values(j.id,'change_undone',jsonb_build_object('change',x.id,'actor',auth.uid()));
+  return true;
+end $$;
