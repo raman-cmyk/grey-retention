@@ -1,4 +1,3 @@
-import type { Route } from 'next'
 import { ArrowLeft, Check, Square, Zap } from 'lucide-react'
 import { ActionButton } from '@/components/gros/action'
 import { buttonClasses } from '@/components/gros/button'
@@ -23,24 +22,12 @@ import { ChangePanel } from './change-panel'
 import type { FlowChange } from './changes'
 import { EmailFrame } from './email-frame'
 import styles from './journey.module.css'
-import { messageClaudeUrl } from './message-link'
+import { builtHref, messageClaudeUrl } from './message-link'
 import { ChannelIcon, FlowStatus, journeyHref, messageWords } from './parts'
 import { emailAt, recipes, sendsWhen } from './recipes'
 import type { StartLists } from './start-lists'
 import type { FlowNow } from './sending'
 import { goneWords } from './words'
-
-export const builtHref = (
-  id: string,
-  email?: number,
-  version?: 'plain'
-): Route => {
-  const q = new URLSearchParams()
-  if (email) q.set('email', String(email))
-  if (version) q.set('version', version)
-  const query = q.toString()
-  return `/journey/built/${id}${query ? `?${query}` : ''}` as Route
-}
 
 const stateWords: Record<EmailState, string> = {
   waiting: 'Waiting for your Claude',

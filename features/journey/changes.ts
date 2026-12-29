@@ -8,7 +8,7 @@ import type { Database } from '@/lib/supabase/database.types'
  * FLOW-107: what the owner asked to change in the emails of a flow, oldest
  * first. The owner's own Claude makes each change; GROS keeps the request
  * and the design from before it. FLOW-118: a change of time, or a message
- * taken out of the flow, GROS made itself.
+ * taken out of the flow, GROS made itself. FLOW-121: so is one more message.
  */
 const row = z.object({
   id: z.uuid(),
@@ -16,7 +16,7 @@ const row = z.object({
   words: z.string(),
   state: z.enum(['open', 'done', 'undone']),
   before_version: z.int().nullable(),
-  what: z.enum(['design', 'time', 'remove']).default('design'),
+  what: z.enum(['design', 'time', 'remove', 'add']).default('design'),
   message: z.string().nullish(),
   from_minutes: z.int().nullish(),
   to_minutes: z.int().nullish()
@@ -33,8 +33,8 @@ export type FlowChange = {
   time?: {
     /** What the message was called then: "Email 2". */
     message: string
-    /** Minutes after the start, before the change. */
-    from: number
+    /** Minutes after the start, before the change; null: it is new. */
+    from: number | null
     /** And after it; null: the message was taken out of the flow. */
     to: number | null
   }
@@ -61,7 +61,7 @@ export function flowChangesOf(data: unknown): FlowChange[] {
       : {
           time: {
             message: r.message ?? 'This message',
-            from: r.from_minutes ?? 0,
+            from: r.what === 'add' ? null : (r.from_minutes ?? 0),
             to: r.to_minutes ?? null
           }
         })

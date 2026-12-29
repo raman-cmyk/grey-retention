@@ -195,14 +195,20 @@ export function withFlowFonts(html: string, brand: readonly Face[]) {
   return email.slice(0, at) + style + email.slice(at)
 }
 
-/** What get_job tells Claude it may name in font-family. */
-export function flowFontChoices(brand: readonly Face[]) {
-  const names = (faces: readonly Face[]) => [
-    ...new Set(faces.map(({ family }) => family))
+/**
+ * What get_job tells Claude it may name in font-family. The store's own font
+ * always wins, whatever letters the design pack uses (FLOW-BRAND-001). Only a
+ * store GROS knows no font of gets a serif, from GROS's own open list.
+ */
+export function flowFontChoices(brand: readonly Face[], font = '') {
+  const names = (list: readonly string[]) => [
+    ...new Set(list.map((name) => name.trim()).filter(Boolean))
   ]
+  const own = names([font, ...brand.map(({ family }) => family)])
   return {
-    brand: names(brand),
-    headline_serifs: names(headline),
-    common: names(common)
+    brand: own,
+    headline_serifs: own.length
+      ? []
+      : names(headline.map(({ family }) => family))
   }
 }

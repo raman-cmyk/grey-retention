@@ -101,6 +101,8 @@ export const storedPlan = z.object({
         }),
         // D26: a text email's slot says so; a designed one has none.
         format: z.enum(emailFormats).optional(),
+        // GROS-ASK-001: the owner's message, when it is all the email says.
+        ownerMessage: z.string().max(300).optional(),
         // DST-PIC #24: a text email's kind.
         letterKind: z.enum(letterKinds).optional().catch(undefined),
         // PICK-97: why it has its send time (an odd one is none).
