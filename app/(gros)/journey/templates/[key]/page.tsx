@@ -6,7 +6,8 @@ import {
   Problem,
   SampleNote,
   Tabs,
-  templateHref
+  templateHref,
+  Updating
 } from '@/features/journey/parts'
 import { templateOf } from '@/features/journey/templates'
 import { templateState } from '@/features/journey/templates-read'
@@ -36,6 +37,7 @@ export default async function FlowTemplatePage({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Tabs current="templates" />
         <SampleNote sample={view.state === 'ready' && view.sample} />
+        <Updating view={view} />
       </div>
       {view.state === 'reconnect' || view.state === 'unavailable' ? (
         <Problem problem={view} here={templateHref(template.key)} />
