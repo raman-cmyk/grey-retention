@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('server-only', () => ({}))
 const m = vi.hoisted(() => ({
   store: vi.fn(),
+  catalog: vi.fn(),
   offers: vi.fn(),
   audiences: vi.fn(),
   reference: vi.fn(),
@@ -30,6 +31,9 @@ vi.mock('@/lib/providers/klaviyo/history', () => ({ readAudiences: m.fresh }))
 vi.mock('@/features/onboarding/history/read', () => ({
   readKlaviyoHistory: m.history
 }))
+vi.mock('@/features/onboarding/catalog/read', () => ({
+  listCatalog: m.catalog
+}))
 vi.mock('./reference-layout', () => ({ readReferenceOriginal: m.reference }))
 import { prepareSetup, setupAudiences, setupOptions } from './setup-prepare'
 import type { SetupDb } from './setup-store'
@@ -39,6 +43,7 @@ const db = {} as SetupDb,
 beforeEach(() => {
   vi.clearAllMocks()
   m.client.mockResolvedValue(null)
+  m.catalog.mockResolvedValue([])
   m.store.mockResolvedValue({
     sample: false,
     timezone: 'America/New_York',
@@ -147,6 +152,29 @@ describe('setup preparation uses current tenant sources', () => {
     ).toMatchObject({ products: [{ id: 'card', title: 'Gift Card' }] })
     const options = await setupOptions(db, 'tenant')
     expect(options.products.map((p) => p.id)).toEqual(['one'])
+  })
+  it('gives each product its catalog photo, and none that is unsafe', async () => {
+    m.store.mockResolvedValue({
+      sample: false,
+      timezone: 'UTC',
+      products: ['one', 'two'].map((id) => ({
+        id,
+        title: id,
+        featurable: true
+      }))
+    })
+    m.catalog.mockResolvedValue([
+      {
+        id: 'one',
+        image: 'https://shop.example/one.jpg',
+        pushedFirst: true
+      },
+      { id: 'two', image: 'javascript:alert(1)' }
+    ])
+    const { products } = await setupOptions(db, 'tenant')
+    expect(products[0]).toHaveProperty('image', 'https://shop.example/one.jpg')
+    expect(products[1]).not.toHaveProperty('image')
+    expect(products[0]).toHaveProperty('pushedFirst', true)
   })
   it('refuses expired offers for the actual send date', async () => {
     await expect(

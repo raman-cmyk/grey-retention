@@ -553,3 +553,5 @@ Approved: selected designs can become drafts immediately. Make changes opens the
 - 27 Dec 2026 (CLAUDE-APPROVE-001, review). Owner: in the stolen email pop-up, bring back Add a section beside the download button at the bottom right of the design, shown on hover; same height for the competitor's email and ours; subject line at the bottom; the design scrolls while hovering. Implemented.
 
 - 28 Dec 2026 (CLAUDE-APPROVE-001, review). Owner: remove Notes from Claude, Campaign brief and the preview text from the stolen email pop-up; show only the subject line. Implemented. Approve and schedule needs the owner to release the Klaviyo write lock on the live server; open, his decision.
+
+- 29 Dec 2026 (CAMP-SEQ-PRODUCT-001, review). Owner: replace the typed Product box in Launch a sequence with a picker of real Klaviyo products with photos in the Info step; GROS does not ask again. Implemented, waiting for the owner's OK to merge.
