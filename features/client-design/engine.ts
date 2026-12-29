@@ -140,11 +140,13 @@ import {
   grosImageToolPolicy
 } from './image-tool-policy'
 import { flowOffer } from '@/features/journey/flow-offer'
-import { flowFontChoices, withFlowFonts, withoutFlowFonts } from './flow-fonts'
-import { checkFlowBrand, flowBrandLook, storeFontFixer } from './flow-brand'
+import { storeFamilies, withFlowFonts, withoutFlowFonts } from './flow-fonts'
+import { fontBrief, settleFonts } from './email-fonts'
+import { checkFlowBrand, flowBrandLook } from './flow-brand'
 import { readFlowChanges } from '@/features/journey/changes'
 import {
   flowPackFor,
+  keptFonts,
   madeFlowEmails,
   readFlowPack
 } from '@/features/journey/flow-pack'
@@ -779,42 +781,62 @@ export function clientDesignTools(
       footer: { style: view.style, socials: view.socials }
     })
   }
-  /** What GROS adds to every design: the footer, and a flow email's fonts. */
+  /** What GROS adds to every design: each font in its place, the files of
+   * those fonts, and the footer. */
   const finish = async <T extends Pick<DesignSubmission, 'html' | 'sections'>>(
     design: T,
     job: DesignJob
-  ): Promise<T> => {
-    if (!job.playbook?.flow_design)
-      return { ...design, html: await addFooter(design.html) }
-    const [faces, store, changes] = await Promise.all([
+  ): Promise<{
+    input: T
+    fonts: { creative: string[]; changed: string[] }
+  }> => {
+    // What cannot be read now never stops a design: it stays as Claude made it.
+    const [faces, store, row] = await Promise.all([
       readFlowFonts(db, actor.tenant_id),
       ownStoreSource(db)
         .read(actor.tenant_id)
         .catch(() => null),
-      readFlowChanges(db, actor.tenant_id, { job: job.campaign_id }).catch(
-        () => null
-      )
+      campaignTable(db)
+        .select('id,checkpoint')
+        .eq('tenant_id', actor.tenant_id)
+        .eq('id', job.campaign_id)
+        .maybeSingle()
     ])
-    const pack = job.playbook.flow_pack
-    // Not readable now: the design stays as it is, and the check decides.
-    const fix =
-      store && changes
-        ? storeFontFixer(design.html, {
+    const step = flowStepOf(row.data?.checkpoint)
+    const [changes, made] = await Promise.all([
+      step
+        ? readFlowChanges(db, actor.tenant_id, { job: job.campaign_id }).catch(
+            () => null
+          )
+        : [],
+      step
+        ? madeFlowEmails(db, actor.tenant_id, step.flow).catch(() => null)
+        : []
+    ])
+    const own = storeFamilies(faces, store?.brand.font)
+    const pack = job.playbook?.flow_pack
+    const { fix, creative, changed } =
+      store && !row.error && changes && made
+        ? settleFonts(design.html, {
             font: store.brand.font,
-            fonts: flowFontChoices(faces, store.brand.font).brand,
-            pack: !!pack && 'id' in pack,
+            fonts: own,
+            kept: step ? keptFonts(made, job.campaign_id, step, own) : [],
+            system: !!pack && 'style' in pack,
             asked: changes
               .filter(({ state }) => state !== 'undone')
               .map(({ words }) => words)
           })
-        : (same: string) => same
+        : { fix: (same: string) => same, creative: [], changed: [] }
     return {
-      ...design,
-      html: withFlowFonts(await addFooter(fix(design.html)), faces),
-      sections: design.sections.map((section) => ({
-        ...section,
-        html: fix(section.html)
-      }))
+      input: {
+        ...design,
+        html: withFlowFonts(await addFooter(fix(design.html)), faces),
+        sections: design.sections.map((section) => ({
+          ...section,
+          html: fix(section.html)
+        }))
+      },
+      fonts: { creative, changed }
     }
   }
   const assess = async (draft: DesignSubmission, job: DesignJob) => {
@@ -822,9 +844,7 @@ export function clientDesignTools(
     // the footer are not checked as if Claude had placed them.
     const input = {
       ...draft,
-      html: withGrosFooter(
-        job.playbook?.flow_design ? withoutFlowFonts(draft.html) : draft.html
-      )
+      html: withGrosFooter(withoutFlowFonts(draft.html))
     }
     const {
       campaign,
@@ -923,21 +943,15 @@ export function clientDesignTools(
       )
     }
     if (step && job.playbook?.flow_design) {
-      const [changes, faces, colours] = await Promise.all([
+      const [changes, colours] = await Promise.all([
         flowEmailChanges(db, actor, campaign),
-        readFlowFonts(db, actor.tenant_id),
         readKitColours(db, actor.tenant_id)
       ])
-      const fonts = flowFontChoices(faces, store.brand.font)
-      const pack = job.playbook.flow_pack
       issues.push(
         // The footer is the owner's own choice already.
         ...checkFlowBrand(withoutFooter(input.html), {
           brand: store.brand,
           colours,
-          fonts: fonts.brand,
-          openFonts: fonts.headline_serifs,
-          pack: !!pack && 'id' in pack,
           asked: changes
             .filter(({ state }) => state !== 'undone')
             .map(({ words }) => words)
@@ -1381,9 +1395,10 @@ export function clientDesignTools(
             flowEmailChanges(db, actor, campaign),
             readFlowPack(db, job.playbook?.flow_pack),
             flowDesign ? madeFlowEmails(db, actor.tenant_id, step.flow) : [],
-            flowDesign ? readFlowFonts(db, actor.tenant_id) : [],
+            readFlowFonts(db, actor.tenant_id),
             flowDesign ? readKitColours(db, actor.tenant_id) : []
           ])
+        const families = storeFamilies(brandFaces, store.brand.font)
         const pinned = job.playbook?.flow_pack
         // A claim from before FLOW-DESIGN-001 keeps the look of its build.
         const looked =
@@ -1539,7 +1554,10 @@ export function clientDesignTools(
                   ...(flowDesign
                     ? {
                         brand_look: flowBrandLook(store.brand, kitColours),
-                        fonts: flowFontChoices(brandFaces, store.brand.font),
+                        fonts: fontBrief(
+                          families,
+                          keptFonts(made, campaign.id, step!, families)
+                        ),
                         other_emails: made
                           .filter(
                             (email) =>
@@ -1560,6 +1578,7 @@ export function clientDesignTools(
                 }
               }
             : {}),
+          ...(flowDesign ? {} : { fonts: fontBrief(families, null) }),
           product_count: products.length,
           campaign_context: campaignContext,
           editorial_context: editorialContext,
@@ -1640,7 +1659,7 @@ export function clientDesignTools(
     ),
     open_pack_email: tool(
       claimKey.extend({ email_id: z.uuid() }),
-      'Open one email of the design pack a flow is designed in, as a full picture. Use the IDs in flow_step.design_pack.emails. It can be of any brand and only sets the standard of the design: never reuse its colours, fonts, pictures, logo, words or offers.',
+      'Open one email of the design pack a flow is designed in, as a full picture. Use the IDs in flow_step.design_pack.emails. It can be of any brand and only sets the standard of the design. Its headline letters show which creative font to choose. Never reuse its colours, pictures, logo, words or offers.',
       async ({ job_id, lease_token, email_id }) => {
         const job = await ownDesignJob(db, actor, job_id)
         checkLease(job, actor, lease_token)
@@ -2042,7 +2061,7 @@ export function clientDesignTools(
           !!saved &&
           shown.subject === saved.subject &&
           shown.html ===
-            (await finish({ html: saved.html, sections: [] }, job)).html
+            (await finish({ html: saved.html, sections: [] }, job)).input.html
         return {
           draft: result.data,
           ...(shown && !same ? { owner_sees: shown } : {}),
@@ -2085,7 +2104,7 @@ export function clientDesignTools(
       'Render the full email with GROS, which adds the store’s own footer. Leave the footer out of your HTML. Compare this whole screenshot with the whole reference from get_job, or for a flow email with the look of its design pack.',
       async (candidate) => {
         const job = await ownDesignJob(db, actor, candidate.job_id)
-        const input = await finish(candidate, job)
+        const { input, fonts } = await finish(candidate, job)
         checkLease(job, actor, input.lease_token)
         const checked = await assess(input, job).catch(async (error) => {
           await designRpc(db, 'client_design_keep_draft', {
@@ -2165,6 +2184,7 @@ export function clientDesignTools(
         }
         const brief = {
           copy_review_id: copyReviewId,
+          fonts,
           qa: { passed: !issues.length, issues: issues.map(locateDesignIssue) }
         }
         const pack = job.playbook?.flow_pack
@@ -2201,7 +2221,7 @@ export function clientDesignTools(
       'Save a design. GROS keeps it as a draft even when checks fail. Pass review_note only for a serious problem the owner must decide on, such as a wrong product, claim, price or offer, and in a flow email never for a fact or claim. GROS adds the store’s own footer, so leave it out of your HTML. The owner can accept the draft.',
       async (submitted) => {
         const job = await ownDesignJob(db, actor, submitted.job_id)
-        const input = await finish(submitted, job)
+        const { input } = await finish(submitted, job)
         const { lease_token: lease, ...design } = submitted
         const digest = createHash('sha256')
           .update(JSON.stringify(design))

@@ -1,8 +1,9 @@
 import { parse, type DefaultTreeAdapterTypes as T } from 'parse5'
 import type { SectionFont } from '@/features/onboarding/brand-fonts'
+import { creativeFaces } from './creative-fonts'
 
 /**
- * FLOW-OFFER-001: real fonts in a flow email. Claude only names a family;
+ * FLOW-OFFER-001: real fonts in an email Claude designs. Claude only names a family;
  * GROS loads it. Without this every design fell back to Arial, because a
  * design may hold no style element of its own.
  */
@@ -20,53 +21,6 @@ const google = (
     italic
   }))
 
-/** Open fonts (Google Fonts, Latin) for headlines the brand has no font for. */
-const headline: Face[] = [
-  ...google(
-    'Playfair Display',
-    'playfairdisplay/v40/nuFiD-vYSZviVYUb_rj3ij__anPXDTzYgA',
-    [400, 700]
-  ),
-  ...google(
-    'Playfair Display',
-    'playfairdisplay/v40/nuFkD-vYSZviVYUb_rj3ij__anPXDTnogkk7',
-    [400, 700],
-    true
-  ),
-  ...google(
-    'Cormorant Garamond',
-    'cormorantgaramond/v21/co3umX5slCNuHLi8bLeY9MK7whWMhyjypVO7abI26QOD_s06KnTOig',
-    [500]
-  ),
-  ...google(
-    'Cormorant Garamond',
-    'cormorantgaramond/v21/co3smX5slCNuHLi8bLeY9MK7whWMhyjYrGFEsdtdc62E6zd5wDD-iNM8',
-    [500],
-    true
-  ),
-  ...google(
-    'DM Serif Display',
-    'dmserifdisplay/v17/-nFnOHM81r4j6k0gjAW3mujVU2B2G_Bx0g',
-    [400]
-  ),
-  ...google(
-    'DM Serif Display',
-    'dmserifdisplay/v17/-nFhOHM81r4j6k0gjAW3mujVU2B2G_VB0PD2',
-    [400],
-    true
-  ),
-  ...google(
-    'Instrument Serif',
-    'instrumentserif/v5/jizBRFtNs2ka5fXjeivQ4LroWlx-6zUTjg',
-    [400]
-  ),
-  ...google(
-    'Instrument Serif',
-    'instrumentserif/v5/jizHRFtNs2ka5fXjeivQ4LroWlx-6zAjjH7M',
-    [400],
-    true
-  )
-]
 /** Common store fonts, for a brand whose own font files GROS does not have. */
 const common: Face[] = [
   ...google('Poppins', 'poppins/v24/pxiEyp8kv8JHgFVrJJfecg', [400]),
@@ -103,7 +57,7 @@ const fontStyle = new RegExp(
   'g'
 )
 /** The most font files one email loads: each one slows it down. */
-const maxFiles = 6
+const maxFiles = 8
 
 /** The design as Claude wrote it. Any other style element stays and is refused. */
 export const withoutFlowFonts = (html: string) => html.replace(fontStyle, '')
@@ -154,7 +108,7 @@ export function withFlowFonts(html: string, brand: readonly Face[]) {
   const families = new Map<string, Face[]>()
   for (const f of [
     ...brand,
-    ...[...headline, ...common].filter(
+    ...[...creativeFaces, ...common].filter(
       ({ family }) => !own.has(family.toLowerCase())
     )
   ]) {
@@ -195,20 +149,11 @@ export function withFlowFonts(html: string, brand: readonly Face[]) {
   return email.slice(0, at) + style + email.slice(at)
 }
 
-/**
- * What get_job tells Claude it may name in font-family. The store's own font
- * always wins, whatever letters the design pack uses (FLOW-BRAND-001). Only a
- * store GROS knows no font of gets a serif, from GROS's own open list.
- */
-export function flowFontChoices(brand: readonly Face[], font = '') {
-  const names = (list: readonly string[]) => [
-    ...new Set(list.map((name) => name.trim()).filter(Boolean))
-  ]
-  const own = names([font, ...brand.map(({ family }) => family)])
-  return {
-    brand: own,
-    headline_serifs: own.length
-      ? []
-      : names(headline.map(({ family }) => family))
-  }
-}
+/** The store's own families, its main one first. */
+export const storeFamilies = (brand: readonly Face[], font = '') => [
+  ...new Set(
+    [font, ...brand.map(({ family }) => family)]
+      .map((name) => name.trim())
+      .filter(Boolean)
+  )
+]
