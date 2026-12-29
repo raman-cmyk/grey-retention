@@ -1,3 +1,4 @@
+import { isSendChat } from '@/features/campaign-workspace/send-brief'
 import type { ToolObservation } from './agent-contract'
 
 /**
@@ -34,6 +35,8 @@ export function chatTier(input: {
     return 'deep'
   if (input.campaignContext && planningContext.test(input.campaignContext))
     return 'deep'
+  // GROS-ASK-001: what the owner wants to send must be understood first time.
+  if (isSendChat(input.campaignContext)) return 'deep'
   if (input.hasTable) return 'deep'
   if (
     input.observations.some(

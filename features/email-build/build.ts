@@ -105,6 +105,8 @@ export const plannedEmail = z.object({
    * Missing on slots planned before it: designed.
    */
   format: z.enum(emailFormats).optional(),
+  /** GROS-ASK-001: the owner's own message: all a text email then says. */
+  ownerMessage: z.string().max(300).optional(),
   /** DST-PIC #24: a text email's kind (missing: a short note of no kind). */
   letterKind: z.enum(letterKinds).optional().catch(undefined),
   /**
@@ -151,6 +153,8 @@ export const builtEmail = z.object({
    * footer). Missing on designed emails and on emails built before it.
    */
   text: z.string().min(1).max(100_000).optional(),
+  /** GROS-ASK-001: the owner's message it was written from, for the checks. */
+  ownerMessage: z.string().max(300).optional(),
   /** D26: missing on emails built before it, and on designed ones. */
   format: z.enum(emailFormats).optional(),
   approach: z.enum(['A', 'B']),
@@ -1295,7 +1299,10 @@ async function buildLetterEmail(
       store: input.store,
       locked,
       taken: input.taken,
-      ...(input.planned.letterKind ? { kind: input.planned.letterKind } : {})
+      ...(input.planned.letterKind ? { kind: input.planned.letterKind } : {}),
+      ...(input.planned.ownerMessage
+        ? { message: input.planned.ownerMessage }
+        : {})
     },
     { ...ctx, until: undefined }
   )
