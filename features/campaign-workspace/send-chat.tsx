@@ -1,4 +1,5 @@
 'use client'
+import { RuleOfferCard } from '@/features/brand-rules/offer-card'
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import type { Route } from 'next'
 import { ArrowUp } from 'lucide-react'
@@ -372,7 +373,7 @@ export function SendChat({
           const moved = heard.changed.length > 0 || heard.restyled
           const lines: SendLine[] = [
             ...heard.log,
-            { from: 'gros', text: words }
+            { from: 'gros', text: words, rule: reply?.rule }
           ]
           const open = nextQuestion(lines, now.usable(heard.answers))
           setProgress('')
@@ -601,7 +602,10 @@ export function SendChat({
                 {line.from === 'you' ? (
                   line.text
                 ) : (
-                  <MarkdownText text={line.text} />
+                  <>
+                    <MarkdownText text={line.text} />
+                    {line.rule ? <RuleOfferCard offer={line.rule} /> : null}
+                  </>
                 )}
               </li>
             )

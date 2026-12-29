@@ -8,13 +8,21 @@ import {
   useTransition,
   type ReactNode
 } from 'react'
+import { RuleOfferCard } from '@/features/brand-rules/offer-card'
+import type { RuleOffer } from '@/features/brand-rules/words'
 import { useHydrated } from '@/components/ui/use-hydrated'
 import { cn } from '@/lib/utils'
 import { askFlowChange } from './actions'
 import { fromGros, fromOwner } from './bubbles'
 import styles from './journey.module.css'
 
-type Turn = { who: 'owner' | 'gros'; words: string; after: number }
+type Turn = {
+  who: 'owner' | 'gros'
+  words: string
+  after: number
+  /** BRAND-RULES-001: a rule to offer; without words, only its card. */
+  rule?: RuleOffer
+}
 /**
  * What was said that changed nothing (questions, answers), for as long as
  * the page is open: the owner can look at another email and come back.
@@ -81,7 +89,12 @@ export function FlowChat({
     if (part) form.set('part', part.words)
     form.set(
       'turns',
-      JSON.stringify(turns.slice(-8).map(({ who, words }) => ({ who, words })))
+      JSON.stringify(
+        turns
+          .filter((t) => t.words)
+          .slice(-8)
+          .map(({ who, words }) => ({ who, words }))
+      )
     )
     start(async () => {
       let answer: Awaited<ReturnType<typeof askFlowChange>>
@@ -101,29 +114,42 @@ export function FlowChat({
           say(
             items.length,
             { who: 'owner', words: sent },
-            { who: 'gros', words: answer.reply }
+            { who: 'gros', words: answer.reply, rule: answer.rule }
           )
-        else if (answer.note)
+        else if (answer.note || answer.rule)
           // After the change it is about, which the page shows by now.
-          say(items.length + 1, { who: 'gros', words: answer.note })
+          say(items.length + 1, {
+            who: 'gros',
+            words: answer.note ?? '',
+            rule: answer.rule
+          })
       })
     })
   }
   const between = (at: number, last: boolean) =>
     turns
       .filter((t) => (last ? t.after >= at : t.after === at))
-      .map((t, i) => (
-        <li
-          key={`${at}-${i}`}
-          className={cn(
-            t.who === 'gros' ? fromGros : fromOwner,
-            'whitespace-pre-wrap'
-          )}
-        >
-          <span className="sr-only">{t.who === 'gros' ? 'GROS' : 'You'}: </span>
-          {t.words}
-        </li>
-      ))
+      .flatMap((t, i) => [
+        t.words ? (
+          <li
+            key={`${at}-${i}`}
+            className={cn(
+              t.who === 'gros' ? fromGros : fromOwner,
+              'whitespace-pre-wrap'
+            )}
+          >
+            <span className="sr-only">
+              {t.who === 'gros' ? 'GROS' : 'You'}:{' '}
+            </span>
+            {t.words}
+          </li>
+        ) : null,
+        t.rule ? (
+          <li key={`${at}-${i}-rule`}>
+            <RuleOfferCard offer={t.rule} />
+          </li>
+        ) : null
+      ])
   return (
     <>
       <div

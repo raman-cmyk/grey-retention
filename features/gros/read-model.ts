@@ -3,6 +3,9 @@ import type { ClientRequestContext } from '@/features/auth/domain/types'
 import { formatBrandDateTime } from '@/lib/brand-time'
 import { createClient } from '@/lib/supabase/server'
 import type { Database, Json } from '@/lib/supabase/database.types'
+import { readRuleAnswers } from '@/features/brand-rules/store'
+import type { RuleAnswer } from '@/features/brand-rules/words'
+import { readAnswer } from './answer'
 import { validChatId } from './params'
 import { conversationReferenceChoices } from './reference-choices'
 import { mcpRpc } from './mcp-connection'
@@ -66,6 +69,8 @@ export type OpenChat = ChatItem & {
   paged: boolean
   /** Newest first. */
   proposals: ChatProposal[]
+  /** What was answered to the rules GROS offered here, by offer. */
+  ruleAnswers?: Record<string, RuleAnswer>
 }
 
 export type AskView =
@@ -250,8 +255,16 @@ export async function askReadModel(
         return { kind: 'unread', reason: unreadReason }
       const page = (messages.data ?? []) as MessageRow[]
       const oldest = page.at(-1)
+      const ruleAnswers = await readRuleAnswers(
+        db,
+        tenant,
+        page.flatMap((m) =>
+          m.role === 'assistant' ? (readAnswer(m.body)?.rule?.id ?? []) : []
+        )
+      ).catch(() => ({}))
       open = {
         ...chatItem(active, context.userId),
+        ruleAnswers,
         messages: page.toReversed().map((m) => ({
           id: m.id,
           fromGros: m.role === 'assistant',

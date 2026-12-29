@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { workProposalSchema } from './work-contract'
+import { ruleHeard } from '@/features/brand-rules/heard'
 import { campaignUiSchema } from '@/features/campaign-workspace/contracts'
 import {
   replicaRequestSchema,
@@ -58,7 +59,9 @@ export const decisionSchema = z.object({
   proposal: workProposalSchema.nullable().default(null),
   replica: replicaRequestSchema.nullable().default(null),
   campaignUi: campaignUiSchema.nullable().default(null),
-  actions: z.array(workflowSchema).max(2).default([])
+  actions: z.array(workflowSchema).max(2).default([]),
+  /** BRAND-RULES-001: a hard rule to offer; almost always null. */
+  rule: ruleHeard.default(null)
 })
 export type ChatDecision = z.infer<typeof decisionSchema>
 export type ToolObservation = {

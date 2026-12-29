@@ -65,6 +65,7 @@ const answer = (over: Partial<EditAnswer>): EditAnswer => ({
   steps: [],
   email_label: null,
   email_edits: [],
+  rule: null,
   ...over
 })
 const from = (over: Partial<EditAnswer>, changes: never[] = []) =>

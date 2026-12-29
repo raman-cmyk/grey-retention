@@ -41,6 +41,8 @@ import { customerWords } from '@/features/onboarding/customer-words'
 import { z } from 'zod'
 import { pastSubjects } from '@/features/email-build/subject-traits'
 import { neverWordsForCopy } from '@/features/copy-qa/never-words'
+import { readOwnerRules } from '@/features/brand-rules/store'
+import type { OwnerRule } from '@/features/brand-rules/words'
 import { readNeverWords } from '@/features/copy-qa/never-words-store'
 import {
   writerExamples,
@@ -167,6 +169,8 @@ export type OwnStoreParts = {
   tokens?: SiteTokens | null
   /** UI-BRAND-6: the owner's own main color and font for text. */
   look?: OwnerLook | null
+  /** BRAND-RULES-001: the owner's own do's and don'ts, his hard rules. */
+  ownerRules?: readonly OwnerRule[]
 }
 
 /**
@@ -268,13 +272,28 @@ export function storeFrom(parts: OwnStoreParts): Store {
         : p
     }
   )
-  const facts = withClaimsSafety(
+  const known = withClaimsSafety(
     correctedFacts(
       copyFacts(trueFacts(findings, { live, currency: parts.status.currency })),
       parts.corrections
     ),
     industry
   )
+  // BRAND-RULES-001: the exact words he bans are refused by code, first in
+  // the list, next to the brand's own banned phrases.
+  const ownerRules = parts.ownerRules ?? []
+  const facts = {
+    ...known,
+    bannedPhrases: [
+      ...new Set([
+        // Both apostrophes: an email may be written with either.
+        ...ownerRules.flatMap((r) =>
+          r.words.flatMap((w) => [w, w.replaceAll("'", '’')])
+        ),
+        ...known.bannedPhrases
+      ])
+    ].slice(0, 200)
+  }
   const name = parts.brandName.trim()
   const domain = parts.domain.trim().toLowerCase()
   // Logos read from another website (the owner changed it) are not his.
@@ -339,6 +358,7 @@ export function storeFrom(parts: OwnStoreParts): Store {
     ...(confirmed ? { confirmed } : {}),
     ...voiceOf(parts.voice, [name, ...products.map((p) => p.title)]),
     ...neverWordsOf(parts.neverWords, facts),
+    ...(ownerRules.length ? { ownerRules: [...ownerRules] } : {}),
     ...(parts.ownerExamples ? { ownerExamples: parts.ownerExamples } : {}),
     ...(parts.design ? { design: parts.design } : {}),
     ...(parts.letter ? { letter: parts.letter } : {}),
@@ -451,7 +471,8 @@ export function ownStoreSource(db: Db): StoreSource {
         footer,
         cutouts,
         look,
-        letter
+        letter,
+        ownerRules
       ] = await Promise.all([
         workspaceTimezone(db, tenantId),
         listCatalog(db, tenantId, {
@@ -565,7 +586,11 @@ export function ownStoreSource(db: Db): StoreSource {
               code: String((error as { code?: unknown })?.code ?? 'unknown')
             })
             return null
-          })
+          }),
+        // BRAND-RULES-001: never optional. An email made without the
+        // owner's hard rules could break one, so a failed read throws and
+        // the step is tried again.
+        readOwnerRules(db, tenantId)
       ])
       if (profile.error) throw profile.error
       if (kit.error) throw kit.error
@@ -599,6 +624,7 @@ export function ownStoreSource(db: Db): StoreSource {
         domain: profile.data?.domain ?? '',
         kit: kit.data,
         look,
+        ownerRules,
         logos:
           logos.error || !logos.data
             ? null

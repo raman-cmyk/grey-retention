@@ -57,7 +57,7 @@ describe('the Brand menu (UI-BRAND-8)', () => {
       within(screen.getByRole('navigation', { name: 'Brand' })).getAllByRole(
         'link'
       )
-    ).toHaveLength(9)
+    ).toHaveLength(10)
     expect(screen.getByText('It did not open')).toBeVisible()
   })
 })

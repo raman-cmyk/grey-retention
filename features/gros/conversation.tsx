@@ -804,6 +804,7 @@ export function Conversation({
                                       : undefined
                                   }
                                   owner={view.owner}
+                                  ruleAnswers={chat?.ruleAnswers}
                                   chat={chat?.id}
                                   onReply={replyFromAnswer}
                                   replyDisabled={working || !!chat?.paged}

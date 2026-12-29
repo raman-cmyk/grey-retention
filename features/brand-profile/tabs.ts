@@ -8,6 +8,8 @@ export const brandParts = [
   { key: 'overview', label: 'Overview', group: 0 },
   { key: 'about', label: 'About the brand', group: 1 },
   { key: 'voice', label: 'Voice', group: 1 },
+  // BRAND-RULES-001: the owner's own hard rules for every email.
+  { key: 'rules', label: 'Do’s and don’ts', group: 1 },
   { key: 'look', label: 'Look', group: 1 },
   { key: 'footer', label: 'Footer', group: 1 },
   { key: 'products', label: 'Products', group: 2 },

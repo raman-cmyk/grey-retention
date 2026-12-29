@@ -1,3 +1,4 @@
+import type { RuleOffer } from '@/features/brand-rules/words'
 import type { SetupInput } from './setup-contract'
 import type { HeardEmail } from './contracts'
 import type { Letter } from '@/features/letter/letter'
@@ -178,7 +179,12 @@ const inOrder = (answers: SendAnswers) =>
  */
 export type SendLine =
   | { answer: SendQuestion; heard?: true }
-  | { from: 'you' | 'gros'; text: string }
+  | {
+      from: 'you' | 'gros'
+      text: string
+      /** BRAND-RULES-001: a hard rule GROS offers with these words. */
+      rule?: RuleOffer
+    }
 
 const giveDiscount = 'Do you want to give them a discount?'
 export function questionText(question: SendQuestion, answers: SendAnswers) {
