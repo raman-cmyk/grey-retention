@@ -3,7 +3,13 @@ import { AppPage } from '@/components/gros/nav'
 import { requireRequestContext } from '@/features/auth/application/request-context'
 import { rangeOf } from '@/features/journey/live'
 import { LiveScreen } from '@/features/journey/live-screen'
-import { liveHref, Problem, SampleNote, Tabs } from '@/features/journey/parts'
+import {
+  liveHref,
+  Problem,
+  SampleNote,
+  Tabs,
+  Updating
+} from '@/features/journey/parts'
 import { liveView } from '@/features/journey/read'
 
 export const metadata: Metadata = { title: 'Live flows' }
@@ -25,6 +31,7 @@ export default async function LiveFlowsPage({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Tabs current="live" />
         <SampleNote sample={view.state === 'ready' && view.sample} />
+        <Updating view={view} />
       </div>
       {view.state === 'ready' ? (
         <LiveScreen

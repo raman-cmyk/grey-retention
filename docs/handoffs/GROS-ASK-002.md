@@ -10,6 +10,6 @@
   - **Plan my month:** a campaign can be `update`, news that sells nothing. Its Review draft opens as a text email without a product.
   - **Sequences:** two problems found, not changed here: launch details over 300 characters can't be saved, and the product and code he types are asked again. The sequence task turns that step into a GROS chat and fixes both.
 - Changed contracts: optional `tool` on `popupEditOutput` and the `editPopup` answer; optional `update` on `campaignPlanSchema`; `workPreflight` takes the work id. Migrations: none.
-- Prompt library: `popup-editor` 2026-12-29.1, `gros-assistant` 2026-12-29.3, guide updated.
+- Prompt library: `popup-editor` 2026-12-29.1, `gros-assistant` 2026-12-29.4, guide updated.
 - Tests: `editor-chat.test.ts`, `edit-agent.test.ts`, `owner-words.test.ts`.
 - Known issues: checked with made-up AI answers, not the live model. The words of an `update` campaign in a month plan are written by GROS; the owner sees and can change them in setup before he builds. A popup request that used to open a control for free may now use credits.
