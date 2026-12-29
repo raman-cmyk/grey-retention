@@ -4,7 +4,6 @@ import {
   angleMatcherOutput,
   emailAngleMatcher,
   emailAngleReader,
-  emailAngleReaderVersion,
   emailReaderOutput,
   emailsPerRead,
   readEmailAngles,
@@ -582,7 +581,11 @@ describe('an angle is the email’s own, not the store’s slogan (ANGLE-006)', 
       'Most emails that show a product give a reason to buy, also inside a story, a joke, a game or a sale'
     )
     expect(says).not.toContain('often has none')
-    expect(emailAngleReader.version).toBe(emailAngleReaderVersion)
+    // "One" is a reason, not a holiday: the ban stands where null is explained.
+    expect(says).toMatch(/itself gives no reason, [^.]+\. Never guess one\./)
+    expect(says).toContain(
+      'except what customers say in an email built on reviews or customer stories'
+    )
   })
 })
 
