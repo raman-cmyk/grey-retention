@@ -133,6 +133,7 @@ import {
   reuseProductArtwork
 } from './reusable-product-artwork'
 import { grosImageGeneration, grosImageToolPolicy } from './image-tool-policy'
+import { flowOffer } from '@/features/journey/flow-offer'
 import { readFlowChanges } from '@/features/journey/changes'
 import {
   flowPackFor,
@@ -567,7 +568,16 @@ async function prepareCampaignDirection(
 ) {
   const input = await campaignInputs(db, actor, job)
   const { setup, campaign, store, products, offer, eligibleOffers } = input
-  if (input.step) return flowStepDirection(input.step, products)
+  if (input.step)
+    return flowStepDirection(
+      input.step,
+      products,
+      flowOffer(
+        input.step,
+        eligibleOffers,
+        job.playbook?.campaign_direction?.offer
+      )
+    )
   const [reference, saved] = await Promise.all([
     readReferenceOriginal(db, actor.tenant_id, campaign.reference_id),
     setup
@@ -802,6 +812,7 @@ export function clientDesignTools(
       offer: usedOffer,
       sendAt: planningAt,
       omitPrices,
+      factsOpen: !!step,
       showProducts: step ? productsToShow(step) : undefined,
       assets: registered,
       socialLinks: socials.map(({ url }) => url),
@@ -822,6 +833,7 @@ export function clientDesignTools(
           lead,
           brand: store.brand.name,
           products: products.map((product) => product.title),
+          offer: receipt?.copy.offer_code ? usedOffer : null,
           leadImages: registered
             .filter(
               (asset) => asset.verified_product && asset.product_id === lead.id
@@ -847,7 +859,8 @@ export function clientDesignTools(
             offer: usedOffer,
             sendAt: planningAt,
             referenceSubject,
-            omitPrices
+            omitPrices,
+            factsOpen: !!step
           }),
           ...(direction
             ? campaignDirectionIssues(
@@ -855,7 +868,8 @@ export function clientDesignTools(
                 receipt.copy,
                 receipt.editorial?.objective,
                 usedOffer,
-                store.facts.freeShipping
+                store.facts.freeShipping,
+                changedByOwner(await flowEmailChanges(db, actor, campaign))
               )
             : []),
           ...verifyCampaignCopy(receipt.copy, input)
@@ -989,7 +1003,6 @@ export function clientDesignTools(
           new Uint8Array(await saved.data.arrayBuffer())
         ),
         imageIds: input.asset_ids,
-        approvedClaims: store.facts.approvedClaims,
         improved: job.try_count > 0
       })
     }
@@ -1387,7 +1400,13 @@ export function clientDesignTools(
             ...(looked
               ? {
                   flow_step: {
-                    ...flowStepBrief(looked, products[0]!, changes, packEmails),
+                    ...flowStepBrief(
+                      looked,
+                      products[0]!,
+                      changes,
+                      packEmails,
+                      direction?.offer
+                    ),
                     ...(flowDesign
                       ? {
                           other_emails: made
@@ -1629,6 +1648,7 @@ export function clientDesignTools(
         const context = await campaignAndBrand(db, actor, job)
         const {
           campaign,
+          step,
           store,
           products,
           offer,
@@ -1644,7 +1664,8 @@ export function clientDesignTools(
           offer: campaignOffer(offer, eligibleOffers, copy.offer_code),
           sendAt: planningAt,
           referenceSubject,
-          omitPrices
+          omitPrices,
+          factsOpen: !!step
         })
         if (direction)
           issues.push(
@@ -1653,7 +1674,8 @@ export function clientDesignTools(
               copy,
               editorial_plan?.objective,
               offer,
-              store.facts.freeShipping
+              store.facts.freeShipping,
+              changedByOwner(await flowEmailChanges(db, actor, campaign))
             )
           )
         if (job.playbook?.editorial_stage && !editorial_plan)
@@ -2008,7 +2030,7 @@ export function clientDesignTools(
     ),
     submit_design: tool(
       designSubmission,
-      'Save a design. GROS keeps it as a draft even when checks fail. Pass review_note only for a serious problem the owner must decide on, such as a wrong product, claim, price or offer. GROS adds the store’s own footer, so leave it out of your HTML. The owner can accept the draft.',
+      'Save a design. GROS keeps it as a draft even when checks fail. Pass review_note only for a serious problem the owner must decide on, such as a wrong product, claim, price or offer, and in a flow email never for a fact or claim. GROS adds the store’s own footer, so leave it out of your HTML. The owner can accept the draft.',
       async (submitted) => {
         const input = {
           ...submitted,

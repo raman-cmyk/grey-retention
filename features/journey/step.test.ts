@@ -274,9 +274,8 @@ describe('the copy of a flow email', () => {
   it('may state the store’s own shipping terms, which answer a doubt', () => {
     const line = 'Free shipping on orders over $50.'
     expect(issues(line, { over: 50 })).toEqual([])
-    // Not when the store has none to state.
-    expect(issues(line, null)).toHaveLength(1)
-    expect(issues(line, 'never')).toHaveLength(1)
+    // Facts need no approval in a flow (FLOW-OFFER-001).
+    expect(issues(line, null)).toEqual([])
   })
 
   it('carries no discount', () => {

@@ -41,7 +41,7 @@ const subscriber = {
   product: null,
   link: 'the store'
 } as const
-const subAvoid = `${noOffer} Never name what is in the box, a price, or a day it ships, arrives or is charged: GROS does not know. Never say how to change, skip, pause or cancel unless an approved fact says it; say how to get help instead.`
+const subAvoid = `${noOffer} Never name what is in the box, a price, or a day it ships, arrives or is charged: GROS does not know. Never say how to change, skip, pause or cancel unless the store says it; say how to get help instead.`
 
 export const moreRecipes: Record<
   Exclude<
@@ -85,7 +85,7 @@ export const moreRecipes: Record<
         title: 'A good place to start',
         goal: 'Help someone who looked around find a place to start.',
         angle:
-          'Show the few products given for this email and say plainly who or what each one is for, using approved facts and customer words. Light and useful, like a good shop assistant. Do not mention a visit and leave prices out.',
+          'Show the few products given for this email and say plainly who or what each one is for, using the words of the store and its customers. Light and useful, like a good shop assistant. Do not mention a visit and leave prices out.',
         look: { role: ['first_touch', 'single'] },
         products: 3
       }
@@ -148,7 +148,7 @@ export const moreRecipes: Record<
         title: 'Which one is for you',
         goal: 'Help the reader choose the product that fits them.',
         angle:
-          'Help the reader choose between the few products given for this email: one short line for each that says who it suits or what it solves, using only approved facts. A simple guide, not a sales page. Leave prices out.',
+          'Help the reader choose between the few products given for this email: one short line for each that says who it suits or what it solves, using what this store says about itself. A simple guide, not a sales page. Leave prices out.',
         look: { role: ['follow_up', 'single'] },
         products: 3
       },
@@ -157,7 +157,7 @@ export const moreRecipes: Record<
         title: 'What customers say',
         goal: 'Let other customers take away the last doubt.',
         angle:
-          'Let approved customer words do the talking, exactly as they were given. When there are none, answer the questions people ask before they buy, such as shipping and returns, using only approved facts. One way into the store. Never invent a review, a name or a number.',
+          'Let customer words do the talking, exactly as they were given. When there are none, answer the questions people ask before they buy, such as shipping and returns, using what this store says about itself. One way into the store. Never invent a review, a name or a number.',
         look: { role: ['final_touch', 'follow_up', 'single'] }
       }
     ]
@@ -189,7 +189,7 @@ export const moreRecipes: Record<
         title: 'It is on its way',
         goal: 'Make the reader look forward to what is coming.',
         angle:
-          'Say that it is on its way, show it, and give one thing to look forward to or get ready, using only approved facts that are true for every product of the store. Short and glad. It sells nothing.',
+          'Say that it is on its way, show it, and give one thing to look forward to or get ready, using only facts that are true for every product of the store. Short and glad. It sells nothing.',
         look: { role: ['single', 'first_touch'] }
       }
     ]
@@ -219,7 +219,7 @@ export const moreRecipes: Record<
         title: 'A good start',
         goal: 'Help the reader have a good first time with what they ordered.',
         angle:
-          'Give the one or two things worth knowing for the first use, using only approved facts that are true for every product of the store, because the product can be any of them. When there are none, say how to get help if something is not right. Do not sell.',
+          'Give the one or two things worth knowing for the first use, using only facts that are true for every product of the store, because the product can be any of them. When there are none, say how to get help if something is not right. Do not sell.',
         look: { role: ['first_touch', 'single'] }
       }
     ]
@@ -255,7 +255,7 @@ export const moreRecipes: Record<
         title: 'How do you like it',
         goal: 'Ask for an honest opinion and catch a problem early.',
         angle:
-          'Ask how they like what they ordered and invite a few honest words about it. Say just as plainly how to get help if something is not right, using only approved facts. One short question, one button, no reward.',
+          'Ask how they like what they ordered and invite a few honest words about it. Say just as plainly how to get help if something is not right, using what this store says about itself. One short question, one button, no reward.',
         look: { role: ['single', 'follow_up'] }
       }
     ]
@@ -276,7 +276,7 @@ export const moreRecipes: Record<
       did: 'They ordered from this store about a month ago and have not ordered since. GROS does not know here what they bought, whether it is used up or how many times they ordered before.',
       link: 'the store',
       say: ['what to try next', 'since your last order', 'goes well with'],
-      avoid: `${noOffer} Never name or guess what they bought, say it is running out, or say that was their first order. Never call a product new or back in stock unless an approved fact says so.`,
+      avoid: `${noOffer} Never name or guess what they bought, say it is running out, or say that was their first order. Never call a product new or back in stock unless the store says so.`,
       untrue: anyOf(firstOrder, codes, [
         "(?:you[’']re|you are|you must be|you may be|you might be) (?:probably |almost )?(?:running (?:low|out)|out of)",
         '(?:running low|time to (?:restock|refill|reorder))\\b(?![^.!?\\n]*\\?)'
@@ -288,7 +288,7 @@ export const moreRecipes: Record<
         title: 'What to try next',
         goal: 'Give a recent customer a good reason for the next order.',
         angle:
-          'Show the few products given for this email as good ones to try next and say plainly who or what each one is for, using approved facts and customer words. Some readers may have one of them already, so do not call them new to the reader. No discount and no pressure.',
+          'Show the few products given for this email as good ones to try next and say plainly who or what each one is for, using the words of the store and its customers. Some readers may have one of them already, so do not call them new to the reader. No discount and no pressure.',
         look: { role: ['first_touch', 'single'] },
         products: 3
       },
@@ -297,7 +297,7 @@ export const moreRecipes: Record<
         title: 'One thing worth knowing',
         goal: 'Stay useful so the reader thinks of this store first.',
         angle:
-          'Share one useful thing about using, choosing or looking after what this store sells, using only approved facts. Then one way back to the store. Do not repeat the email before it.',
+          'Share one useful thing about using, choosing or looking after what this store sells, using what this store says about itself. Then one way back to the store. Do not repeat the email before it.',
         look: { role: ['follow_up', 'single'] }
       }
     ]
@@ -365,7 +365,7 @@ export const moreRecipes: Record<
         title: 'A real thank you',
         goal: 'Thank a loyal customer without asking for anything.',
         angle:
-          'A short personal thank you from the store to one of its best customers. Show what they ordered, say what their support makes possible using only approved facts, and stop there. It sells nothing, promises nothing and asks for nothing.',
+          'A short personal thank you from the store to one of its best customers. Show what they ordered, say what their support makes possible using what this store says about itself, and stop there. It sells nothing, promises nothing and asks for nothing.',
         look: { role: ['single', 'first_touch'] }
       }
     ]
@@ -394,7 +394,7 @@ export const moreRecipes: Record<
         title: 'Welcome, and what happens next',
         goal: 'Make the reader glad they subscribed and sure of what happens.',
         angle:
-          'Welcome them as a subscriber and say what being one means here, using only approved facts. Say plainly how to get help or make a change. Short, warm and clear. It sells nothing.',
+          'Welcome them as a subscriber and say what being one means here, using what this store says about itself. Say plainly how to get help or make a change. Short, warm and clear. It sells nothing.',
         look: { role: ['first_touch', 'single'] }
       },
       {
@@ -402,7 +402,7 @@ export const moreRecipes: Record<
         title: 'How to get the most from it',
         goal: 'Help the reader make this part of their routine.',
         angle:
-          'Give a few simple tips that make what this store sells part of a routine, using only approved facts that are true for every product of the store. When there are too few, tell one true part of the brand’s story. Do not sell.',
+          'Give a few simple tips that make what this store sells part of a routine, using only facts that are true for every product of the store. When there are too few, tell one true part of the brand’s story. Do not sell.',
         look: { role: ['follow_up', 'single'] }
       }
     ]
@@ -430,7 +430,7 @@ export const moreRecipes: Record<
         title: 'How is it going',
         goal: 'Catch a doubt before it turns into a cancellation.',
         angle:
-          'Ask how it is going so far and say plainly that too much, too little or the wrong pick can be put right, and how to get help, using only approved facts. One short question, no selling. Do not bring up cancelling.',
+          'Ask how it is going so far and say plainly that too much, too little or the wrong pick can be put right, and how to get help, using what this store says about itself. One short question, no selling. Do not bring up cancelling.',
         look: { role: ['single', 'follow_up'] }
       }
     ]
@@ -459,7 +459,7 @@ export const moreRecipes: Record<
         title: 'Your next box is coming up',
         goal: 'Let the reader know in time, so the box is no surprise.',
         angle:
-          'Say that the next box is coming up soon and that now is the time to change something, and say how to get help with that, using only approved facts. They get this before every box, so keep it short, calm and useful, with nothing that gets old.',
+          'Say that the next box is coming up soon and that now is the time to change something, and say how to get help with that, using what this store says about itself. They get this before every box, so keep it short, calm and useful, with nothing that gets old.',
         look: { role: ['single', 'reminder'] }
       }
     ]
@@ -490,7 +490,7 @@ export const moreRecipes: Record<
         title: 'No problem',
         goal: 'Keep a subscriber who needs a break.',
         angle:
-          'Say that a break is fine and nothing else is needed. Then one useful thing: how to use up what they have, or how to get help if the pace or the pick is not right, using only approved facts. Calm and short, no selling and no guilt.',
+          'Say that a break is fine and nothing else is needed. Then one useful thing: how to use up what they have, or how to get help if the pace or the pick is not right, using what this store says about itself. Calm and short, no selling and no guilt.',
         look: { role: ['single', 'first_touch'] }
       }
     ]
@@ -528,7 +528,7 @@ export const moreRecipes: Record<
         title: 'Your payment did not go through',
         goal: 'Help the reader fix the payment quickly.',
         angle:
-          'Say calmly in the first line that a subscription payment did not go through, that this happens, and how to put it right, using only an approved fact. When there is none, say how to get help: GROS does not know where the subscription is managed, and the button leads to the store, so never let it promise more than that. No alarm, no blame, nothing else in the email.',
+          'Say calmly in the first line that a subscription payment did not go through, that this happens, and how to put it right, using what the store says about it. When it says nothing, say how to get help: GROS does not know where the subscription is managed, and the button leads to the store, so never let it promise more than that. No alarm, no blame, nothing else in the email.',
         look: { role: ['single', 'first_touch'] }
       },
       {
@@ -579,7 +579,7 @@ export const moreRecipes: Record<
         title: 'Thank you, and what went wrong',
         goal: 'Part well and learn why.',
         angle:
-          'Thank them for the time they were a subscriber. Ask in one short question what did not work and say how to tell the store, using only approved facts. Respect the choice: do not try to change their mind.',
+          'Thank them for the time they were a subscriber. Ask in one short question what did not work and say how to tell the store, using what this store says about itself. Respect the choice: do not try to change their mind.',
         look: { role: ['single', 'first_touch'] }
       },
       {
@@ -587,7 +587,7 @@ export const moreRecipes: Record<
         title: 'The door is open',
         goal: 'Make it easy to come back, without a subscription too.',
         angle:
-          'Say that they are welcome any time, with a subscription or without one, and show the few products given for this email with one approved fact for each. Light and friendly. No discount and no guilt.',
+          'Say that they are welcome any time, with a subscription or without one, and show the few products given for this email with one fact for each. Light and friendly. No discount and no guilt.',
         look: { role: ['final_touch', 'follow_up', 'single'] },
         products: 3
       }

@@ -7,7 +7,7 @@ import type { CampaignCopy, DesignIssue } from './contracts'
 import type { EditorialPlan } from './editorial-contract'
 
 type Objective = EditorialPlan['objective']
-type OfferDirection =
+export type OfferDirection =
   | { kind: 'percent'; code: string; percent: number; reason: string }
   | { kind: 'shipping'; policy: 'always' | { over: number }; reason: string }
   | { kind: 'none' | 'needs_review'; reason: string }
@@ -331,7 +331,9 @@ export function campaignDirectionIssues(
   copy: CampaignCopy,
   objective: Objective | undefined,
   offer: DiscountCode | null,
-  shipping: BrandFacts['freeShipping']
+  shipping: BrandFacts['freeShipping'],
+  /** The owner asked for changes: the offer may stay out or move. */
+  offerOptional = false
 ): DesignIssue[] {
   const issues: DesignIssue[] = []
   const add = (message: string) => issues.push({ check: 'brief', message })
@@ -349,12 +351,24 @@ export function campaignDirectionIssues(
     .filter(Boolean)
     .join('\n')
   const featured = discoverOffers(headline)
+  const everything = [headline, ...copy.blocks.map(({ text }) => text)].join(
+    '\n'
+  )
   if (direction.offer.kind === 'percent') {
     if (!offer)
       add(
         'The GROS offer is no longer eligible. Save the draft for review and choose a current offer in GROS.'
       )
-    else if (
+    else if (offerOptional) {
+      if (
+        copy.offer_code
+          ? copy.offer_code.toLowerCase() !== offer.code.toLowerCase()
+          : discoverOffers(everything).some(({ kind }) => kind !== 'shipping')
+      )
+        add(
+          `Use only the store’s ${offer.code} code, and submit it in offer_code.`
+        )
+    } else if (
       copy.offer_code?.toLowerCase() !== offer.code.toLowerCase() ||
       !featured.some(({ value }) => value.percent === offer.percent)
     )
@@ -375,19 +389,12 @@ export function campaignDirectionIssues(
       )
   } else if (
     copy.offer_code ||
-    discoverOffers(
-      [headline, ...copy.blocks.map(({ text }) => text)].join('\n')
-    ).some(
+    discoverOffers(everything).some(
       ({ kind }) =>
         kind !== 'code' &&
-        // A flow email answers doubts: it may state the store's own
-        // verified shipping terms, which are a fact there, not a campaign.
-        !(
-          direction.source === 'journey_flow' &&
-          kind === 'shipping' &&
-          shipping &&
-          shipping !== 'never'
-        )
+        // A flow email answers doubts: shipping terms are a fact there, and
+        // facts need no approval in a flow (FLOW-OFFER-001).
+        !(direction.source === 'journey_flow' && kind === 'shipping')
     )
   ) {
     add('Keep this campaign free of promotional offers as directed by GROS.')

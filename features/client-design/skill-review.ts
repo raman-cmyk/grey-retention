@@ -120,7 +120,6 @@ export function checkFlowReview(
   input: {
     previewSha256: string
     imageIds: string[]
-    approvedClaims: readonly string[]
     /** Asked for a better version before: style never holds a draft. */
     improved?: boolean
   }
@@ -143,28 +142,39 @@ export function checkFlowReview(
       message: `The review scored ${score.toFixed(1)}/100. Improve what is weakest, preview it and submit the next version. GROS then takes it.`,
       allowed: 'An email in the look of the design pack.'
     })
-  issues.push(...checkReviewedContent(review, input))
+  // Facts need no approval in a flow: content_flags and words on a picture
+  // are kept with the design and never hold it (FLOW-OFFER-001).
+  issues.push(...checkInspectedImages(review, input.imageIds))
   return issues
+}
+
+function checkInspectedImages(
+  review: Pick<SkillReview, 'images'>,
+  imageIds: string[]
+): DesignIssue[] {
+  const inspected = new Map(
+    review.images.map((image) => [image.asset_id, image])
+  )
+  if (
+    inspected.size !== review.images.length ||
+    inspected.size !== imageIds.length ||
+    imageIds.some((id) => !inspected.get(id)?.inspected_at_render_size)
+  )
+    return [
+      {
+        check: 'images',
+        message:
+          'Inspect each used image in the finished preview, including product labels and any text printed around the packaging.'
+      }
+    ]
+  return []
 }
 
 function checkReviewedContent(
   review: Pick<SkillReview, 'images' | 'content_flags'>,
   input: { imageIds: string[]; approvedClaims: readonly string[] }
 ): DesignIssue[] {
-  const issues: DesignIssue[] = []
-  const inspected = new Map(
-    review.images.map((image) => [image.asset_id, image])
-  )
-  if (
-    inspected.size !== review.images.length ||
-    inspected.size !== input.imageIds.length ||
-    input.imageIds.some((id) => !inspected.get(id)?.inspected_at_render_size)
-  )
-    issues.push({
-      check: 'images',
-      message:
-        'Inspect each used image in the finished preview, including product labels and any text printed around the packaging.'
-    })
+  const issues = checkInspectedImages(review, input.imageIds)
   const normalized = (text: string) =>
     text.toLowerCase().replace(/\s+/g, ' ').trim()
   const approved = new Set(input.approvedClaims.map(normalized))

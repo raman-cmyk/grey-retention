@@ -1,7 +1,7 @@
 import { parse, type DefaultTreeAdapterTypes as T } from 'parse5'
 import { klaviyoUtilityTag } from '@/features/blocks/klaviyo-tags'
 import { hardProblems } from '@/features/email-build/hard-checks'
-import { checkCopy } from '@/features/copy-qa/check'
+import { checkCopy, factRules } from '@/features/copy-qa/check'
 import { drawnText } from '@/features/email-build/drawn-text'
 import { replicaCssProperty } from '@/features/email-replica/compile'
 import type { Store } from '@/features/email-build/ports'
@@ -104,6 +104,8 @@ export type DesignQaContext = {
   sendAt: string
   offer: { code: string; percent: number; expiresAt: string | null } | null
   omitPrices?: boolean
+  /** A flow email: facts need no approval (FLOW-OFFER-001). */
+  factsOpen?: boolean
   /**
    * Which of `products` the email must show: every one (not set), at least
    * one, or none. A flow email about the brand may do without (FLOW-109).
@@ -473,6 +475,7 @@ export function checkClientDesign(
   ])
     for (const [phrase] of block.matchAll(numericClaim))
       if (
+        !context.factsOpen &&
         !store.facts.approvedClaims.some(
           (claim) =>
             claim.toLowerCase().includes(phrase.toLowerCase()) &&
@@ -491,7 +494,7 @@ export function checkClientDesign(
     codes: offer ? [offer] : [],
     maxDiscountPercent: offer?.percent ?? 0,
     sendAt: context.sendAt
-  }).failures)
+  }).failures.filter(({ rule }) => !(context.factsOpen && factRules.has(rule))))
     add('claims', failure.reason, {
       where:
         failure.field.startsWith('block:') &&

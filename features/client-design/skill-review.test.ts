@@ -151,6 +151,18 @@ describe('the review of a flow email (FLOW-DESIGN-001)', () => {
   it('needs no skill and no reference', () => {
     expect(checkFlowReview(review, input)).toEqual([])
   })
+  it('takes facts and printed words nobody approved (FLOW-OFFER-001)', () => {
+    const images = report.images.map((image) => ({
+      ...image,
+      promotional_text: ['All skin types']
+    }))
+    expect(
+      checkFlowReview(
+        { ...review, images, content_flags: ['Not on the approved list'] },
+        input
+      )
+    ).toEqual([])
+  })
   it('asks once for a better look, then takes the email', () => {
     const weak = { ...review, matches_the_pack: 40 }
     expect(checkFlowReview(weak, input)).toHaveLength(1)
@@ -159,8 +171,7 @@ describe('the review of a flow email (FLOW-DESIGN-001)', () => {
   it.each([
     ['another preview', { preview_sha256: 'c'.repeat(64) }, 'exact GROS'],
     ['a look that is not the pack’s', { matches_the_pack: 40 }, 'scored'],
-    ['a picture nobody looked at', { images: [] }, 'Inspect each'],
-    ['an untrue line', { content_flags: ['Says it shipped'] }, 'flags']
+    ['a picture nobody looked at', { images: [] }, 'Inspect each']
   ])('refuses %s', (_name, change, message) => {
     const issues = checkFlowReview({ ...review, ...change }, input)
     expect(issues).toHaveLength(1)

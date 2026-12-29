@@ -53,6 +53,17 @@ export type QaRule =
   | 'unsupported_claim'
   | 'unverified_review'
 
+/** Rules about what the brand has confirmed, not about offers or its bans. */
+export const factRules: ReadonlySet<QaRule> = new Set<QaRule>([
+  'unsupported_percent',
+  'shipping_claim',
+  'delivery_promise',
+  'returns_claim',
+  'guarantee_claim',
+  'unsupported_claim',
+  'unverified_review'
+])
+
 export type QaFailure = {
   rule: QaRule
   field: string
