@@ -3,7 +3,7 @@
 Date: 2026-12-29
 
 - Status: review
-- Branch: `claude/flow-123-message-results`, on top of FLOW-EDIT-001 (raman-cmyk/grey-retention#1142), because that one moves the step list to `flow-steps.tsx`. **Merge after it.**
+- Branch: `claude/flow-123-message-results`, built on FLOW-EDIT-001 (raman-cmyk/grey-retention#1142, merged).
 - Owned paths: `features/journey/flow-results.tsx`, `flowResults` and `totalsOf` in `features/journey/read.ts`, `lib/providers/klaviyo/flow-totals.ts`
 - Owner request: "keep building", and "a lot of elements are still missing". The canvas shows numbers on an open live flow; the app had them only on the list.
 - Delivered: an open flow that is on shows Sent, Clicked and Sales for 7, 30 or 90 days. Each email and text in the list shows its own: "264 sent · 12% clicked · $2,266". The days chosen on Live flows stay when a flow is opened.
