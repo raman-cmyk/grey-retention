@@ -453,6 +453,24 @@ describe('the panel', () => {
     expect(mocks.refresh).toHaveBeenCalledOnce()
   })
 
+  it('leads to the edit page of a flow that is in Klaviyo', () => {
+    const door = () => screen.queryByRole('link', { name: 'Edit this flow' })
+    show({ save: saved() })
+    expect(door()).toHaveAttribute('href', '/journey/Abc123/edit')
+    // Not "tell me what to change" where nothing can be typed.
+    expect(screen.queryByText(/tell me what to change/)).toBeNull()
+    for (const over of [
+      { save: saved(), owner: false },
+      { save: saved({ held: false }), gone: true },
+      { save: saved({ state: 'saving' }) },
+      {}
+    ]) {
+      cleanup()
+      show(over)
+      expect(door()).toBeNull()
+    }
+  })
+
   it('says why there is no box', () => {
     const reason = (over: Parameters<typeof show>[0], words: RegExp) => {
       show({ changes: flowChangesOf([row(1, 'done')]), ...over })
@@ -462,7 +480,7 @@ describe('the panel', () => {
       cleanup()
     }
     reason({ owner: false }, /workspace owner/)
-    reason({ save: saved() }, /change it in Klaviyo/)
+    reason({ save: saved() }, /Press Edit this flow/)
     // Klaviyo said it is gone: the record stays until the owner removes it.
     reason({ save: saved({ held: false }), gone: true }, /gone from Klaviyo/)
     reason({ save: saved({ state: 'saving' }) }, /being saved/)
