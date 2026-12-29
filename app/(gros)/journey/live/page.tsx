@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import { AppPage } from '@/components/gros/nav'
 import { requireRequestContext } from '@/features/auth/application/request-context'
+import { builtFlows } from '@/features/journey/built'
 import { rangeOf } from '@/features/journey/live'
 import { LiveScreen } from '@/features/journey/live-screen'
 import {
@@ -11,6 +12,7 @@ import {
   Updating
 } from '@/features/journey/parts'
 import { liveView } from '@/features/journey/read'
+import { createClient } from '@/lib/supabase/server'
 
 export const metadata: Metadata = { title: 'Live flows' }
 /** One store's own data: never made at build time. */
@@ -25,7 +27,12 @@ export default async function LiveFlowsPage({
 }) {
   const context = await requireRequestContext('client')
   const range = rangeOf((await searchParams).days)
-  const view = await liveView(context, range)
+  const [view, db] = await Promise.all([
+    liveView(context, range),
+    createClient()
+  ])
+  // FLOW-FIND-001: a flow GROS is still building is a draft too.
+  const built = db ? await builtFlows(db, context.tenantId) : []
   return (
     <AppPage current="flows" title="Live flows">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -40,6 +47,7 @@ export default async function LiveFlowsPage({
           currency={view.currency}
           notes={view.notes}
           retry={view.retry}
+          built={built}
         />
       ) : (
         <Problem problem={view} here={liveHref} />

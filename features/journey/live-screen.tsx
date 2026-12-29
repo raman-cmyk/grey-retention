@@ -1,13 +1,29 @@
 import type { Route } from 'next'
 import { ButtonLink } from '@/components/gros/button'
 import { Card } from '@/components/gros/card'
-import { NavigationLink as Link } from '@/components/gros/navigation-link'
 import { money, percent } from '@/features/results/results-screen'
 import type { FlowRange } from '@/lib/providers/klaviyo/flow-totals'
+import { builtChannels, type BuiltFlow } from './built'
+import { builtLine } from './built-screen'
+import { FlowsBrowser, RangeLinks, type FoundFlow } from './flows-browser'
 import { cn } from '@/lib/utils'
 import styles from './journey.module.css'
-import { clickRate, ranges, type LiveFlows, type LiveRow } from './live'
-import { FlowArrow, FlowIcon, flowHref, journeyHref, liveHref } from './parts'
+import {
+  clickRate,
+  type ListedFlow,
+  type LiveFlows,
+  type LiveRow
+} from './live'
+import { builtHref } from './message-link'
+import {
+  FlowArrow,
+  FlowIcon,
+  flowHref,
+  journeyHref,
+  liveHref,
+  messageWords
+} from './parts'
+import { recipes } from './recipes'
 import { ownFlowIcon, slotIcons } from './slot-icons'
 
 const count = (n: number) => new Intl.NumberFormat('en-US').format(n)
@@ -18,7 +34,8 @@ export function LiveScreen({
   range,
   currency,
   notes,
-  retry
+  retry,
+  built = []
 }: {
   live: LiveFlows
   range: FlowRange
@@ -28,6 +45,8 @@ export function LiveScreen({
   notes: string[]
   /** Offer to ask Klaviyo again. */
   retry: boolean
+  /** The flows GROS is building for the store. */
+  built?: BuiltFlow[]
 }) {
   const again = (
     <ButtonLink
@@ -38,7 +57,8 @@ export function LiveScreen({
     />
   )
   const { rows, total } = live
-  if (!rows.length)
+  const drafts = draftRows(live.drafts, built)
+  if (!rows.length && !drafts.length)
     return (
       <Card>
         {/* Only a whole list can say that nothing is live. */}
@@ -66,29 +86,7 @@ export function LiveScreen({
     <>
       <Card label="Flow results">
         <div className="flex flex-col gap-[var(--space-7)]">
-          <nav
-            aria-label="Date range"
-            className="flex flex-wrap gap-[var(--space-2)]"
-          >
-            {ranges.map((days) => (
-              <Link
-                key={days}
-                href={`${liveHref}?days=${days}` as Route}
-                // A click on each one costs a question Klaviyo allows few of.
-                prefetch={false}
-                scroll={false}
-                aria-current={days === range ? 'true' : undefined}
-                className={cn(
-                  'gros-tab inline-flex items-center rounded-[var(--radius-pill)]',
-                  days === range
-                    ? 'bg-[var(--forest)] text-[var(--white)]'
-                    : 'bg-[var(--mist)] text-[var(--ink)]'
-                )}
-              >
-                {days} days
-              </Link>
-            ))}
-          </nav>
+          <RangeLinks range={range} />
           <dl className="flex flex-wrap items-end gap-x-[72px] gap-y-[var(--space-6)]">
             {total ? (
               <>
@@ -120,17 +118,16 @@ export function LiveScreen({
         </div>
       </Card>
       <Card>
-        <h1 className="type-number-md">Live flows</h1>
-        {total ? (
-          <p className="type-caption mt-[var(--space-2)] text-[var(--stone)]">
-            Sales as Klaviyo counts them
-          </p>
-        ) : null}
-        <ul className="gros-rows mt-[var(--space-5)] flex flex-col">
-          {rows.map((row) => (
-            <Row key={row.id} row={row} currency={currency} />
-          ))}
-        </ul>
+        <FlowsBrowser
+          caption={total && rows.length ? 'Sales as Klaviyo counts them' : null}
+          noneLive={notes.length ? 'No live flow found' : 'No flow is live yet'}
+          live={rows.map((row) => ({
+            key: row.id,
+            words: words(row.name, row.place),
+            row: <Row row={row} currency={currency} />
+          }))}
+          drafts={drafts}
+        />
       </Card>
     </>
   )
@@ -156,7 +153,7 @@ function Row({ row, currency }: { row: LiveRow; currency: string | null }) {
       ]
     : []
   return (
-    <li className={styles.liveRow}>
+    <div className={styles.liveRow}>
       <FlowIcon icon={row.slot ? slotIcons[row.slot] : ownFlowIcon} on />
       <div>
         <h2 className="type-body-strong break-words">{row.name}</h2>
@@ -173,6 +170,83 @@ function Row({ row, currency }: { row: LiveRow; currency: string | null }) {
         </dl>
       ) : null}
       <FlowArrow href={flowHref(row.id)} name={row.name} />
-    </li>
+    </div>
+  )
+}
+
+/** What a search looks in. */
+const words = (...parts: string[]) => parts.join(' ').toLowerCase()
+
+/**
+ * FLOW-FIND-001: the flows that are not on. The store's own in Klaviyo, and
+ * those GROS built, also before they are in Klaviyo; each one shows once.
+ */
+function draftRows(drafts: ListedFlow[], built: BuiltFlow[]): FoundFlow[] {
+  const saved = new Map(built.map((f) => [f.save?.klaviyoFlow, f]))
+  return [
+    ...built
+      .filter((f) => !f.save?.klaviyoFlow)
+      .map((f) => ({
+        key: f.id,
+        words: words(f.name, builtLine(f)),
+        row: (
+          <DraftRow
+            slot={recipes[f.kind].slot}
+            name={f.name}
+            line={builtLine(f)}
+            sends={messageWords(builtChannels(f))}
+            href={builtHref(f.id)}
+          />
+        )
+      })),
+    ...drafts.map((flow) => {
+      const mine = saved.get(flow.id)
+      return {
+        key: flow.id,
+        words: words(flow.name, flow.place),
+        row: (
+          <DraftRow
+            slot={flow.slot}
+            name={flow.name}
+            line={
+              flow.status === 'manual'
+                ? `${flow.place} · Set to manual in Klaviyo`
+                : flow.place
+            }
+            // Nothing is known about a flow Klaviyo did not give in full.
+            sends={flow.channels.length ? messageWords(flow.channels) : null}
+            href={mine ? builtHref(mine.id) : flowHref(flow.id)}
+          />
+        )
+      }
+    })
+  ]
+}
+
+function DraftRow({
+  slot,
+  name,
+  line,
+  sends,
+  href
+}: {
+  slot: ListedFlow['slot']
+  name: string
+  line: string
+  sends: string | null
+  href: Route
+}) {
+  return (
+    <div className={styles.liveRow}>
+      <FlowIcon icon={slot ? slotIcons[slot] : ownFlowIcon} on={false} />
+      <div>
+        <h2 className="type-body-strong break-words">{name}</h2>
+        <p className="type-caption mt-0.5 text-[var(--stone)]">{line}</p>
+      </div>
+      {sends ? (
+        <p className={cn(styles.draftSends, 'type-caption')}>{sends}</p>
+      ) : null}
+      <FlowArrow href={href} name={name} />
+    </div>
   )
 }
