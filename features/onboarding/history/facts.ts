@@ -95,7 +95,9 @@ export const audience = z.object({
   active: z.boolean(),
   starred: z.boolean(),
   /** Used by scheduled emails only to leave people out (a suppression list). */
-  excludedOnly: z.boolean()
+  excludedOnly: z.boolean(),
+  /** The owner described it in GROS, for email or SMS (SEG-DESCRIBE-001). */
+  made: z.enum(['email', 'sms']).optional()
 })
 
 /**
@@ -386,6 +388,9 @@ export function flowResults(
     .slice(0, 100)
 }
 
+/** A store with more keeps only its first ones. */
+export const maxSavedAudiences = 120
+
 /**
  * Lists and segments, starred and active ones first; one the scheduled
  * emails only leave out (a suppression list) is marked so.
@@ -403,7 +408,7 @@ export function audienceList(
         Number(b.active) - Number(a.active) ||
         a.name.localeCompare(b.name)
     )
-    .slice(0, 120)
+    .slice(0, maxSavedAudiences)
     .map((g) => ({
       ...g,
       excludedOnly: excluded.has(g.id) && !included.has(g.id)

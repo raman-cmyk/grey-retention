@@ -9,6 +9,11 @@ import {
   type SavingsMetrics
 } from './savings'
 import {
+  describedSegmentBody,
+  segmentsPath,
+  type DescribedSegment
+} from './described-segment'
+import {
   flowPath,
   popupListBody,
   popupListPath,
@@ -423,6 +428,11 @@ export type KlaviyoClient = {
     flowId: string,
     status: 'live' | 'draft'
   ): Promise<unknown>
+  /**
+   * SEG-DESCRIBE-001: makes one segment from GROS's own typed rules. The
+   * body is built here (`describedSegmentBody`), never passed in.
+   */
+  createDescribedSegment?(input: DescribedSegment): Promise<unknown>
   /** A GET of `path` (with its query) on Klaviyo's host; the parsed body. */
   get(path: string, scope: KlaviyoScope): Promise<unknown>
   /** Follows a `links.next` URL, only on Klaviyo's own host. */
@@ -615,6 +625,18 @@ export function klaviyoClient(
         throw new KlaviyoError('rejected', { endpoint: suppressionJobPath })
       }
       return send(new URL(suppressionJobPath, klaviyoHost), 'profiles:write', {
+        method: 'POST',
+        body
+      })
+    },
+    createDescribedSegment: async (input) => {
+      let body: string
+      try {
+        body = JSON.stringify(describedSegmentBody(input))
+      } catch {
+        throw new KlaviyoError('rejected', { endpoint: segmentsPath })
+      }
+      return send(new URL(segmentsPath, klaviyoHost), 'segments:write', {
         method: 'POST',
         body
       })

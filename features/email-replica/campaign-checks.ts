@@ -45,6 +45,15 @@ export const safeEngagedName = (name: string) =>
   /\bengaged(?=[\s_(-]|90|180)[^\n]*(?:90|180)(?!\d)|(?:\b90\b|\b180\b)[^\n]*\bengaged\b/i.test(
     name
   )
+/** Also every email segment the owner described in GROS (SEG-DESCRIBE-001):
+ * GROS wrote its rules, buyers or people who still read emails. */
+export function sendable(
+  segment: { id: string; name: string },
+  saved: Awaited<ReturnType<typeof readKlaviyoHistory>>
+) {
+  const made = saved?.history.audiences.find((a) => a.id === segment.id)?.made
+  return made ? made === 'email' : safeEngagedName(segment.name)
+}
 export async function campaignAudiences(db: CampaignDb, tenant: string) {
   return engagedAudiences(await readKlaviyoHistory(db, tenant))
 }
@@ -64,7 +73,7 @@ export function engagedAudiences(
         a.active &&
         !a.excludedOnly &&
         a.kind === 'segment' &&
-        safeEngagedName(a.name)
+        sendable(a, saved)
     )
     .map((a) => ({ id: a.id, label: a.name }))
 }
@@ -330,9 +339,9 @@ export async function checkSendWindow(
       'GROS has not read your past campaigns yet. Open Brand, choose Refresh brand, then try again.'
     )
   const audience = audiences.records.find((a) => a.id === audienceId)
-  if (!audience || !safeEngagedName(audience.name))
+  if (!audience || !sendable(audience, saved))
     throw new Error(
-      'Choose a current Engaged 90 or 180 day segment for this campaign.'
+      'Choose an Engaged 90 or 180 day segment, or one you described in GROS.'
     )
   if (
     scheduled.records.some(
