@@ -2,6 +2,7 @@ import type { Route } from 'next'
 import { ButtonLink } from '@/components/gros/button'
 import { Card } from '@/components/gros/card'
 import { connectHref, Row } from './parts'
+import { popupIcon } from './slot-icons'
 import type { SitePopup, SitePopups } from './site-popups'
 
 /** FLOW-110: the Visitors stage: the popup on the website, or that none is. */
@@ -45,7 +46,7 @@ function None({ popups }: { popups: SitePopups | null }) {
         .filter(Boolean)
         .join(' ') || undefined
   return (
-    <Row title={title} line={line}>
+    <Row icon={popupIcon} title={title} line={line}>
       {popups?.unread?.settings ? (
         <ButtonLink
           href={connectHref}
@@ -74,6 +75,7 @@ export function Visitors({ popups }: { popups: SitePopups | null }) {
         {found ? null : <None popups={popups} />}
         {popups?.live.map((p) => (
           <Row
+            icon={popupIcon}
             key={p.id}
             title={p.says ?? p.name}
             line={
@@ -101,6 +103,7 @@ export function Visitors({ popups }: { popups: SitePopups | null }) {
         ))}
         {popups?.waiting.map((p) => (
           <Row
+            icon={popupIcon}
             key={p.id}
             title={p.name}
             line="On in GROS, but your website has not shown it yet"
@@ -116,6 +119,7 @@ export function Visitors({ popups }: { popups: SitePopups | null }) {
         ))}
         {popups?.tools.map((name) => (
           <Row
+            icon={popupIcon}
             key={name}
             title={`${name} is on your website`}
             line="It may show a popup. GROS cannot see inside it"
@@ -123,6 +127,7 @@ export function Visitors({ popups }: { popups: SitePopups | null }) {
         ))}
         {popups?.backInStock.map((name) => (
           <Row
+            icon={popupIcon}
             key={name}
             title={name}
             line="Yours in Klaviyo. Opens only when a shopper asks about a sold-out product"
