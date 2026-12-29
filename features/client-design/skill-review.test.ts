@@ -4,6 +4,7 @@ import type { stealSkillReview } from './contracts'
 import {
   checkEmailProportions,
   checkFlowReview,
+  checkFlowRichness,
   checkStealSkillReview,
   stealEmailDesignSkill
 } from './skill-review'
@@ -151,6 +152,32 @@ describe('the review of a flow email (FLOW-DESIGN-001)', () => {
   it('needs no skill and no reference', () => {
     expect(checkFlowReview(review, input)).toEqual([])
   })
+  it('asks for more than a picture, some text and a button', () => {
+    const section = {
+      kind: 'live_text' as const,
+      html: '<p>Hi</p>',
+      link: null,
+      alt: null
+    }
+    const sections = (n: number) =>
+      Array.from({ length: n }, (_, i) => ({ ...section, id: `s${i}` }))
+    expect(
+      checkFlowRichness({ sections: sections(3), images: 1 })[0]!.message
+    ).toContain('plainer than the design pack')
+    expect(checkFlowRichness({ sections: sections(5), images: 2 })).toEqual([])
+  })
+  it('takes facts and printed words nobody approved (FLOW-OFFER-001)', () => {
+    const images = report.images.map((image) => ({
+      ...image,
+      promotional_text: ['All skin types']
+    }))
+    expect(
+      checkFlowReview(
+        { ...review, images, content_flags: ['Not on the approved list'] },
+        input
+      )
+    ).toEqual([])
+  })
   it('asks once for a better look, then takes the email', () => {
     const weak = { ...review, matches_the_pack: 40 }
     expect(checkFlowReview(weak, input)).toHaveLength(1)
@@ -159,8 +186,7 @@ describe('the review of a flow email (FLOW-DESIGN-001)', () => {
   it.each([
     ['another preview', { preview_sha256: 'c'.repeat(64) }, 'exact GROS'],
     ['a look that is not the pack’s', { matches_the_pack: 40 }, 'scored'],
-    ['a picture nobody looked at', { images: [] }, 'Inspect each'],
-    ['an untrue line', { content_flags: ['Says it shipped'] }, 'flags']
+    ['a picture nobody looked at', { images: [] }, 'Inspect each']
   ])('refuses %s', (_name, change, message) => {
     const issues = checkFlowReview({ ...review, ...change }, input)
     expect(issues).toHaveLength(1)

@@ -15,6 +15,7 @@
 }
 .part[data-part='bought'] {
   top: 0;
+  left: 50%;
   transform: translateX(-50%);
 }
 .part[data-part='leaving'] {
@@ -46,9 +47,20 @@
   align-items: center;
   justify-content: center;
 }
-.stage[aria-current] .dot {
+.stage[aria-current] .dot,
+.stage:has([data-navigation-pending]) .dot {
   background: var(--forest);
   color: var(--white);
+}
+/* The circle answers a click and shows the keyboard's place, not a box
+   around the circle and its words. */
+.stage:focus-visible,
+.stage:has([data-navigation-pending]) {
+  outline: none;
+}
+.stage:focus-visible .dot {
+  outline: 2px solid var(--forest);
+  outline-offset: 3px;
 }
 /* What the open stage has, under the arch. */
 .now {
@@ -211,7 +223,7 @@
   border-color: var(--forest);
 }
 .strip {
-  height: 176px;
+  height: 221px;
   padding: 18px 14px;
   border-radius: var(--radius-md);
   background: var(--mist);
@@ -220,46 +232,191 @@
   gap: var(--space-3);
 }
 .strip > li {
-  width: 72px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: space-between;
 }
 .stripPicture {
-  height: 108px;
+  height: 153px;
   display: flex;
   align-items: center;
 }
-.thumb {
-  width: 72px;
-  height: 108px;
-  padding: var(--space-2);
-  border-radius: 6px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
+/* FLOW-LIB-001: an example message, drawn 320 wide and shown smaller. */
+.small {
+  --shown: 0.3;
+  width: calc(320px * var(--shown));
+  height: calc(510px * var(--shown));
   overflow: hidden;
+  border-radius: 6px;
 }
-.thumbLine {
-  height: 4px;
+.strip[data-many='true'] .small {
+  --shown: 0.225;
+}
+.small[data-text='true'] {
+  height: auto;
+  max-height: 153px;
+  overflow: visible;
+  display: flex;
+  align-items: center;
+}
+.small > * {
   flex: none;
-  border-radius: var(--radius-pill);
-  background: var(--line);
+  transform: scale(var(--shown));
+  transform-origin: 0 0;
 }
-.bubble {
-  width: 72px;
-  padding: 11px 10px;
-  border-radius: 14px 14px 14px 4px;
-  background: var(--lime);
+.small[data-text='true'] > * {
+  transform-origin: 0 50%;
+}
+.example {
+  --on: var(--forest);
+  --quiet: var(--stone);
+  --panel: var(--mist);
+  --press: var(--forest);
+  --pressInk: var(--white);
+  width: 320px;
+  min-height: 510px;
+  padding: 28px 24px 20px;
+  background: var(--white);
+  color: var(--on);
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 18px;
+  text-align: center;
 }
-.bubble > span {
-  height: 4px;
-  border-radius: var(--radius-pill);
+.example[data-ground='forest'] {
+  --on: var(--white);
+  --quiet: var(--lime-soft);
+  --panel: #235a30;
+  --press: var(--lime);
+  --pressInk: var(--forest);
   background: var(--forest);
+}
+.example[data-ground='lime'] {
+  --quiet: var(--forest);
+  --panel: var(--lime-soft);
+  background: var(--lime);
+}
+.example[data-ground='soft'] {
+  --quiet: var(--forest);
+  --panel: var(--white);
+  background: var(--lime-soft);
+}
+.exampleLogo {
+  font-size: 15px;
+  font-weight: 600;
+}
+.exampleTitle {
+  font-size: 32px;
+  line-height: 35px;
+  font-weight: 600;
+  text-wrap: balance;
+}
+.exampleBody {
+  font-size: 16px;
+  line-height: 23px;
+  text-wrap: balance;
+}
+.examplePicture {
+  flex: 1;
+  min-height: 170px;
+  border-radius: 14px;
+  background: var(--panel);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.examplePicture > svg {
+  height: 132px;
+}
+.exampleButton {
+  align-self: center;
+  padding: 12px 24px;
+  border-radius: var(--radius-pill);
+  background: var(--press);
+  color: var(--pressInk);
+  font-size: 15px;
+  font-weight: 600;
+}
+.exampleList {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  text-align: left;
+}
+.exampleList > li {
+  min-height: 56px;
+  padding: 8px 14px;
+  border-radius: 12px;
+  background: var(--panel);
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.exampleList svg {
+  flex: none;
+  width: 36px;
+  height: 44px;
+}
+.exampleNumber {
+  flex: none;
+  width: 28px;
+  font-size: 26px;
+  line-height: 30px;
+  font-weight: 600;
+}
+.exampleQuote {
+  padding: 30px 22px;
+  border-radius: 14px;
+  background: var(--panel);
+  font-size: 21px;
+  line-height: 28px;
+  font-weight: 500;
+}
+.exampleFoot {
+  margin-top: auto;
+  padding-top: 6px;
+  color: var(--quiet);
+  font-size: 12px;
+}
+.exampleText {
+  width: 320px;
+  padding: 20px 22px;
+  border-radius: 26px 26px 26px 8px;
+  background: var(--lime);
+  color: var(--forest);
+  font-size: 18px;
+  line-height: 26px;
+  overflow-wrap: anywhere;
+}
+/* One template: its messages side by side, in the order they go out. */
+.messages {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 360px), 1fr));
+  gap: var(--space-5);
+}
+.messages > li {
+  padding: var(--space-5);
+  border-radius: var(--radius-lg);
+  background: var(--white);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+.stage320 {
+  flex: 1;
+  padding: var(--space-5) 0;
+  border-radius: var(--radius-md);
+  background: var(--mist);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.stage320 .example {
+  border-radius: 10px;
 }
 .sample {
   height: 372px;
@@ -303,8 +460,7 @@
 }
 /* PACK-001: real emails in place of the drawn ones, cut at the bottom. */
 .cover,
-.coverMini,
-.realThumb {
+.coverMini {
   min-width: 0;
   min-height: 0;
   overflow: hidden;
@@ -317,15 +473,8 @@
   flex: 1;
   border-radius: 10px;
 }
-.realThumb {
-  width: 72px;
-  height: 108px;
-  border-radius: 6px;
-  background: var(--white);
-}
 .cover > span,
-.coverMini > span,
-.realThumb > span {
+.coverMini > span {
   height: 100%;
   aspect-ratio: auto;
   border-radius: 0;

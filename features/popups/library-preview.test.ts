@@ -153,4 +153,22 @@ describe('library cards', () => {
     expect(doc).toContain('Sample Brand Co')
     expect(doc).toContain('data:image/svg+xml')
   })
+
+  it('gives each card its own photo while there are enough (POP-PHOTO-303)', () => {
+    const used = new Set<string>()
+    const two = {
+      ...brand,
+      photos: ['one', 'two'].map((n) => ({
+        url: `https://cdn.example.com/${n}.jpg`,
+        kind: 'lifestyle' as const,
+        source: 'site' as const
+      }))
+    }
+    libraryPreview(library[0]!.template, two, { used })
+    libraryPreview(library[0]!.template, two, { used })
+    expect([...used]).toEqual([
+      'https://cdn.example.com/one.jpg',
+      'https://cdn.example.com/two.jpg'
+    ])
+  })
 })

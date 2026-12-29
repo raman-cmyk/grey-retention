@@ -1,5 +1,4 @@
 import type { Route } from 'next'
-import { MessageCircle, Users } from 'lucide-react'
 import { ActionButton } from '@/components/gros/action'
 import { ButtonLink } from '@/components/gros/button'
 import { Card } from '@/components/gros/card'
@@ -26,6 +25,7 @@ import {
   setupHref,
   templatesHref
 } from './parts'
+import { RememberStage } from './last-stage'
 import {
   countedWho,
   shortCount,
@@ -37,7 +37,7 @@ import { crossSellMissing, missingFlows, type CrossSell } from './missing'
 import { recipes, type FlowKind } from './recipes'
 import type { SitePopups } from './site-popups'
 import { templateFor } from './templates'
-import { slotIcons } from './slot-icons'
+import { slotIcons, stageIcons } from './slot-icons'
 import { popupsCaption, Visitors } from './visitors'
 
 const stageHref = (key: string) => `/journey?stage=${key}` as Route
@@ -66,13 +66,13 @@ const kindOf = (slot: SlotView) =>
     (kind) => recipes[kind].slot === slot.key
   )
 
-/** What is live in a stage; null while its popups are not known. */
-const dotNumber = (stage: StageView, popups: SitePopups | null) =>
-  stage.slots.length
-    ? stage.live
-    : popups?.live.length || (popups && !popups.unread && !popups.tools.length)
-      ? popups.live.length
-      : null
+/** Flows that are on, said as flows: never a number that looks like people. */
+const liveWords = (n: number, complete: boolean) =>
+  complete
+    ? n
+      ? `${n} flow${n === 1 ? '' : 's'} live`
+      : 'No flows live'
+    : `${n} live found`
 
 export function JourneyScreen({
   journey,
@@ -81,6 +81,7 @@ export function JourneyScreen({
   building = { flows: [], request: null },
   people = null,
   counting = false,
+  uncounted = null,
   crossSell = null
 }: {
   journey: JourneyRead
@@ -92,6 +93,8 @@ export function JourneyScreen({
   people?: JourneyPeople | null
   /** The first count is under way. */
   counting?: boolean
+  /** Why the people are not counted, in the owner's words. */
+  uncounted?: string | null
   /** CAMP-NEXT-001: two products whose one campaign was already made. */
   crossSell?: CrossSell | null
 }) {
@@ -107,8 +110,6 @@ export function JourneyScreen({
     (pair && s.key === 'first' ? 1 : 0)
   const peopleIn = (key: StageView['key']) =>
     key === 'visitors' ? null : (people?.[key] ?? null)
-  // Without any number of people the circles count the live flows.
-  const counted = stages.some((s) => peopleIn(s.key) !== null)
   const open =
     stages.find((s) => s.key === stage) ??
     stages.find((s) => s.key === 'left') ??
@@ -122,12 +123,12 @@ export function JourneyScreen({
     return {
       key,
       from: Math.max(0, at(mine[0]!) - half),
-      to: Math.min(1, at(mine.at(-1)!) + half),
-      middle: (at(mine[0]!) + at(mine.at(-1)!)) / 2
+      to: Math.min(1, at(mine.at(-1)!) + half)
     }
   })
   return (
     <>
+      <RememberStage stage={open.key} />
       <Card label="Customer journey">
         <div className={styles.arch}>
           <svg
@@ -156,11 +157,6 @@ export function JourneyScreen({
                 'type-label font-semibold text-[var(--stone)]'
               )}
               data-part={part.key}
-              style={
-                part.key === 'bought'
-                  ? { left: `${across(part.middle)}%` }
-                  : undefined
-              }
             >
               {parts[part.key]}
             </p>
@@ -179,20 +175,13 @@ export function JourneyScreen({
                 }}
               >
                 <span className={cn(styles.dot, 'type-heading')}>
-                  <InCircle
-                    visitors={!s.slots.length}
-                    live={dotNumber(s, popups)}
-                    people={peopleIn(s.key)}
-                    counted={counted}
-                  />
+                  <InCircle stage={s.key} people={peopleIn(s.key)} />
                 </span>
                 <span className="type-body-strong">{s.name}</span>
                 <span className="type-caption text-[var(--stone)]">
                   {!s.slots.length
                     ? popupsCaption(popups)
-                    : journey.complete
-                      ? `${s.live} of ${s.slots.length} live`
-                      : `${s.live} live found`}
+                    : liveWords(s.live, journey.complete)}
                 </span>
                 {missingIn(s) ? (
                   <span className="type-caption text-[var(--ink)]">
@@ -206,17 +195,13 @@ export function JourneyScreen({
             {openPeople !== null ? (
               <p className="type-number-xl">{count(openPeople)}</p>
             ) : open.slots.length ? (
-              <p className="type-number-xl">
-                {journey.complete
-                  ? `${open.live} of ${open.slots.length}`
-                  : open.live}
-              </p>
+              <p className="type-number-xl">{open.live}</p>
             ) : null}
             <p className="type-heading mt-[var(--space-3)] text-[20px]">
               {!open.slots.length || openPeople !== null
                 ? open.name
                 : journey.complete
-                  ? `flows live for ${open.people}`
+                  ? `${open.live === 1 ? 'flow' : 'flows'} live for ${open.people}`
                   : `live found for ${open.people}`}
             </p>
             <p className="type-body text-[var(--stone)]">
@@ -231,6 +216,8 @@ export function JourneyScreen({
         <p className="type-caption text-[var(--stone)]">
           Counting your customers. Open this page again in a minute
         </p>
+      ) : uncounted ? (
+        <p className="type-caption text-[var(--stone)]">{uncounted}</p>
       ) : null}
       {open.slots.length ? (
         <Stage
@@ -254,31 +241,24 @@ export function JourneyScreen({
   )
 }
 
-/** A group's people, or its live flows; a mark where neither is known. */
+/** How many people are in a group; its icon where they are not counted. */
 function InCircle({
-  visitors,
-  live,
-  people,
-  counted
+  stage,
+  people
 }: {
-  visitors: boolean
-  live: number | null
+  stage: StageView['key']
   people: number | null
-  /** The other circles show people, so a number of flows would mislead. */
-  counted: boolean
 }) {
-  if (people !== null)
-    return (
-      <>
-        <span aria-hidden>{shortCount(people)}</span>
-        <span className="sr-only">
-          {people === 1 ? '1 person' : `${count(people)} people`},{' '}
-        </span>
-      </>
-    )
-  if (live !== null && !counted) return <span aria-hidden>{live}</span>
-  const Mark = visitors ? MessageCircle : Users
-  return <Mark aria-hidden size={24} strokeWidth={2} />
+  const Mark = stageIcons[stage]
+  if (people === null) return <Mark aria-hidden size={24} strokeWidth={2} />
+  return (
+    <>
+      <span aria-hidden>{shortCount(people)}</span>
+      <span className="sr-only">
+        {people === 1 ? '1 person' : `${count(people)} people`},{' '}
+      </span>
+    </>
+  )
 }
 
 function Stage({

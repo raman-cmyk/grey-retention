@@ -6,7 +6,7 @@ import {
   textPlans,
   type FlowKind
 } from './recipes'
-import type { Message } from './sequence'
+import { sampleEmails, sampleTexts, type SampleEmail } from './template-samples'
 
 /**
  * FLOW-105: the flows an owner can browse. Each is a recipe GROS can build,
@@ -25,15 +25,38 @@ export const templateGroups = [
 ] as const
 export type TemplateGroup = (typeof templateGroups)[number][0]
 
+/** What one message says in the example: an email, or a text's words. */
+export type TemplateMessage = {
+  at: string
+  title: string
+  goal: string
+} & (
+  { channel: 'email'; email: SampleEmail } | { channel: 'text'; words: string }
+)
+
 export type FlowTemplate = {
   key: string
   name: string
   group: TemplateGroup
   slot: SlotKey
-  messages: { channel: Message['channel']; at: string }[]
+  messages: TemplateMessage[]
   kind: FlowKind
   /** The version with texts (FLOW-115). */
   texts: boolean
+}
+
+function messagesFor(kind: FlowKind, texts: boolean): TemplateMessage[] {
+  let text = 0
+  return messagesOf(kind, texts).map((m) => {
+    const said = {
+      at: emailAt(kind, m.waitHours, m.waitMinutes),
+      title: m.step.title,
+      goal: m.step.goal
+    }
+    return m.email === null
+      ? { ...said, channel: 'text', words: sampleTexts[kind]![text++]! }
+      : { ...said, channel: 'email', email: sampleEmails[kind][m.email]! }
+  })
 }
 
 const of = (
@@ -46,10 +69,7 @@ const of = (
   name,
   group,
   slot: recipes[kind].slot,
-  messages: messagesOf(kind, texts).map((m) => ({
-    channel: m.channel,
-    at: emailAt(kind, m.waitHours, m.waitMinutes)
-  })),
+  messages: messagesFor(kind, texts),
   kind,
   texts
 })
@@ -89,6 +109,9 @@ export const templates: FlowTemplate[] = [
   withTexts('subfailed', 'subscription'),
   withTexts('winback', 'winback')
 ]
+
+export const templateOf = (key: string) =>
+  templates.find((t) => t.key === key) ?? null
 
 /** What a place on the journey could send: the version with emails only. */
 export const templateFor = (slot: SlotKey) =>

@@ -65,10 +65,6 @@ test('PACK-001 the admin makes a pack of emails and an owner chooses it', async 
   try {
     const shop = await context.newPage()
     const owner = await newOwner(shop, { prefix: 'pack', name: 'Pack shop' })
-    // Before a choice, Templates already shows a pack's real emails.
-    await shop.goto('/journey/templates')
-    await expect(shop.getByText(/^These emails are from /)).toBeVisible()
-    expect(await shop.locator('ol img').count()).toBeGreaterThan(13)
     await shop.goto('/journey/design')
     await shop.getByRole('link', { name: `See all emails: ${name}` }).click()
     await expect(shop.getByRole('button', { name: /^Open: / })).toHaveCount(2)
@@ -100,10 +96,10 @@ test('PACK-001 the admin makes a pack of emails and an owner chooses it', async 
       design_pack_id: expect.any(String)
     })
 
-    // Every email of every template is now one of the pack's emails.
+    // Templates stays GROS's own library, whatever pack the store chose.
     await shop.goto('/journey/templates')
-    await expect(shop.getByText(/^These emails are from /)).toHaveCount(0)
-    expect(await shop.locator('ol img').count()).toBeGreaterThan(13)
+    await expect(shop.getByRole('heading', { level: 2 }).first()).toBeVisible()
+    await expect(shop.locator('ol img, ol iframe')).toHaveCount(0)
     expect(
       await shop.evaluate(
         () => document.documentElement.scrollWidth > innerWidth

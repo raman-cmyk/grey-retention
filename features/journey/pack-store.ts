@@ -1,6 +1,6 @@
 import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { designPack, publishedPacks } from '@/features/design-packs/data'
+import { designPack } from '@/features/design-packs/data'
 import type { DesignPack } from '@/features/design-packs/model'
 import { untyped } from '@/features/popups/data'
 import { createServiceClient } from '@/lib/supabase/service'
@@ -40,15 +40,4 @@ export async function chosenPack(
     ? await designPack(service, id).catch(() => null)
     : null
   return designs ? { pack: null, designs, failed: false } : failed
-}
-
-/**
- * The pack a store that has not chosen yet sees its flows in: the first one
- * shown to stores, or null when there is none.
- */
-export async function firstPack(): Promise<DesignPack | null> {
-  const service = createServiceClient()
-  if (!service) return null
-  const [pack] = await publishedPacks(service).catch(() => [])
-  return pack ?? null
 }
