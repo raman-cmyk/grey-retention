@@ -12,7 +12,6 @@ import {
 } from '@/features/journey/parts'
 import { madeCrossSell } from '@/features/journey/cross-sell-read'
 import { builtFlows, journeyBuildOn } from '@/features/journey/built'
-import { flowLook } from '@/features/journey/pack-store'
 import { journeyView } from '@/features/journey/read'
 import { sitePopups } from '@/features/journey/site-popups-read'
 import { createClient } from '@/lib/supabase/server'
@@ -42,17 +41,15 @@ export default async function JourneyPage({
   ])
   if (view.state === 'ready') keepInsightsFresh(audiences, context.tenantId)
   // FLOW-102: the flows GROS is building, and Build for the owner.
-  // FLOW-LOOK-001: and the look of the ones that are not built yet.
-  const [flows, look, crossSell] = db
+  const [flows, crossSell] = db
     ? await Promise.all([
         builtFlows(db, context.tenantId),
-        flowLook(db, context.tenantId).catch(() => undefined),
         // CAMP-NEXT-001: sample flows say nothing about his own products.
         view.state === 'ready' && !view.sample
           ? madeCrossSell(db, context.tenantId, audiences).catch(() => null)
           : null
       ])
-    : [[], undefined, null]
+    : [[], null]
   const request =
     journeyBuildOn() && context.tenantRole === 'owner'
       ? crypto.randomUUID()
@@ -75,7 +72,6 @@ export default async function JourneyPage({
               ? 'The workspace owner can build it'
               : 'Building is switched off'
           }}
-          look={look}
           // Real numbers never stand beside sample flows, nor the reverse.
           people={
             audiences.state === 'ready' && audiences.sample === view.sample

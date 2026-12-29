@@ -199,6 +199,7 @@ export function Row({
   icon,
   title,
   line,
+  note,
   status,
   sends,
   children
@@ -206,6 +207,8 @@ export function Row({
   icon: LucideIcon
   title: string
   line?: string
+  /** What the owner should know about it, in dark text. */
+  note?: string | null
   status?: FlowDefinition['status']
   sends?: React.ReactNode
   children?: React.ReactNode
@@ -218,6 +221,11 @@ export function Row({
         {line ? (
           <p className="type-caption mt-0.5 break-words text-[var(--stone)]">
             {line}
+          </p>
+        ) : null}
+        {note ? (
+          <p className="type-caption mt-0.5 break-words text-[var(--ink)]">
+            {note}
           </p>
         ) : null}
       </div>

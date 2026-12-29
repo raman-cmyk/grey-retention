@@ -158,7 +158,7 @@ export function TemplatesScreen({
 }
 
 /** A template's messages in order, in the store's look, with their times. */
-export function TemplateStrip({
+function TemplateStrip({
   template,
   pack,
   emails
