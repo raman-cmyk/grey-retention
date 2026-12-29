@@ -4,6 +4,7 @@ import {
   campaignDirectionIssues,
   chooseCampaignDirection,
   currentDirectionOffer,
+  ownersAngle,
   type DirectionEvidence
 } from './campaign-direction'
 import { readReferenceDirection } from './reference-direction'
@@ -43,6 +44,45 @@ async function choose(overrides: Partial<DirectionEvidence> = {}) {
 }
 
 describe('GROS campaign direction for Claude', () => {
+  it('puts the approved angle before the reference’s, and the owner’s words before both (ANGLE-002)', async () => {
+    const approved = {
+      id: lead,
+      words: 'One jar replaces five creams',
+      kind: 'replaces' as const,
+      role: 'main' as const,
+      only_for: null,
+      proof: '12 ads · $1,000 spent · 40 purchases · 3.0 ROAS',
+      layout: 'comparison',
+      how_to_show_it: 'Compare them.'
+    }
+    const before = await choose()
+    const made = await choose({
+      approved: { approved, words: approved.words }
+    })
+    expect(before.angle).toMatch(/choose a gift/)
+    expect(before).not.toHaveProperty('approved_angle')
+    expect(made).toEqual({
+      ...before,
+      angle: approved.words,
+      approved_angle: approved
+    })
+    const said = 'Say one jar replaces five creams, for travel'
+    expect(
+      await choose({ ownerBrief: said, approved: { approved, words: said } })
+    ).toMatchObject({ angle: said, approved_angle: approved })
+    expect(await choose({ ownerBrief: said, approved: null })).toMatchObject({
+      angle: said
+    })
+  })
+
+  it('knows the owner’s own idea from a plain offer request', () => {
+    expect(ownersAngle(null, null)).toBeNull()
+    expect(ownersAngle('No offer please', null)).toBeNull()
+    expect(ownersAngle(null, 'Tell our founder story')).toBe(
+      'Tell our founder story'
+    )
+  })
+
   it('keeps a promotional reference’s selling idea and selects a current offer from brand performance', async () => {
     const direction = await choose({
       rankedProducts: [{ product_id: 'not-selected' }, { product_id: lead }],

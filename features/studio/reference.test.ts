@@ -358,6 +358,27 @@ describe('pickReference', () => {
     ).toBe('both-old')
   })
 
+  it('then prefers a layout that suits the approved angle (ANGLE-002)', () => {
+    const plain = email({ id: 'winner', winner: true })
+    const suits = email({ id: 'reviews' })
+    suits.sections = suits.sections.map((s, i) =>
+      i === 1 ? { ...s, blockType: 'review_strip' } : s
+    )
+    const first = (angle?: readonly string[]) =>
+      rankReferences(
+        [plain, suits],
+        { ...slot, suits: angle },
+        {
+          mode: 'remix',
+          now,
+          followed
+        }
+      ).picks[0]?.email.id
+    expect(first(['review_strip', 'ugc_grid'])).toBe('reviews')
+    expect(first([])).toBe('winner')
+    expect(first()).toBe('winner')
+  })
+
   it('then prefers a winning layout, then a recent one, the newest, then the id', () => {
     const id = (emails: ReferenceEmail[]) => pick(emails).email?.id
     expect(id([email({ id: 'a' }), email({ id: 'b', winner: true })])).toBe('b')

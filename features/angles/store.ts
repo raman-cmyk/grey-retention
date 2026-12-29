@@ -28,7 +28,21 @@ type AngleDatabase = {
           /** The reason as it was first found, before any edit. */
           found_key: string
           found_in: 'emails' | 'ads'
+          decided_at: string | null
           created_at: string
+        }
+        Insert: never
+        Update: never
+        Relationships: []
+      }
+      /** ANGLE-002: the angle of each email GROS prepared. */
+      brand_angle_uses: {
+        Row: {
+          tenant_id: string
+          use_key: string
+          angle_id: string | null
+          send_at: string | null
+          seq: number
         }
         Insert: never
         Update: never
@@ -56,6 +70,16 @@ type AngleDatabase = {
     Functions: {
       record_email_angles: {
         Args: { t: string; emails: unknown }
+        Returns: number
+      }
+      use_brand_angle: {
+        Args: {
+          t: string
+          p_key: string
+          p_angle: string | null
+          p_send_at: string | null
+          expected: number
+        }
         Returns: number
       }
       miss_email_angles: {
