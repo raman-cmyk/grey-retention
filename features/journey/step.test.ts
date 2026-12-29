@@ -274,9 +274,8 @@ describe('the copy of a flow email', () => {
   it('may state the store’s own shipping terms, which answer a doubt', () => {
     const line = 'Free shipping on orders over $50.'
     expect(issues(line, { over: 50 })).toEqual([])
-    // Not when the store has none to state.
-    expect(issues(line, null)).toHaveLength(1)
-    expect(issues(line, 'never')).toHaveLength(1)
+    // Facts need no approval in a flow (FLOW-OFFER-001).
+    expect(issues(line, null)).toEqual([])
   })
 
   it('carries no discount', () => {
@@ -598,9 +597,9 @@ describe('customers who stayed away (FLOW-111)', () => {
     expect(flowStepBrief(away('lasttry'), lead)).toMatchObject({
       flow: 'Last try',
       sent: '180 days after someone places an order, unless they order again first',
-      show_products: 'optional'
+      show_products: 'at least one'
     })
-    expect([1, 2].map((n) => brandProducts(away('lasttry', n)))).toEqual([1, 3])
+    expect([1, 2].map((n) => brandProducts(away('lasttry', n)))).toEqual([3, 3])
   })
 
   it('keeps a wait of half a year with the email, and no longer than 210 days', () => {

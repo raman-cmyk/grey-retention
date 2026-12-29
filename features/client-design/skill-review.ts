@@ -1,5 +1,10 @@
 import type { z } from 'zod'
-import type { DesignIssue, flowReview, stealSkillReview } from './contracts'
+import type {
+  DesignIssue,
+  DesignSubmission,
+  flowReview,
+  stealSkillReview
+} from './contracts'
 import { stealEmailDesignSkillName } from './skill'
 
 export const stealEmailDesignSkill = {
@@ -120,7 +125,6 @@ export function checkFlowReview(
   input: {
     previewSha256: string
     imageIds: string[]
-    approvedClaims: readonly string[]
     /** Asked for a better version before: style never holds a draft. */
     improved?: boolean
   }
@@ -143,28 +147,64 @@ export function checkFlowReview(
       message: `The review scored ${score.toFixed(1)}/100. Improve what is weakest, preview it and submit the next version. GROS then takes it.`,
       allowed: 'An email in the look of the design pack.'
     })
-  issues.push(...checkReviewedContent(review, input))
+  // Facts need no approval in a flow: content_flags and words on a picture
+  // are kept with the design and never hold it (FLOW-OFFER-001).
+  issues.push(...checkInspectedImages(review, input.imageIds))
   return issues
+}
+
+/**
+ * FLOW-OFFER-001: a picture, some centred text and a button is not the look
+ * of a pack of real emails. Counted, because a design scores itself kindly.
+ */
+export function checkFlowRichness(
+  design: Pick<DesignSubmission, 'sections'> & { images: number }
+): DesignIssue[] {
+  const missing = [
+    ...(design.sections.length < 4
+      ? [`it has ${design.sections.length} sections and needs at least four`]
+      : []),
+    ...(design.images < 2
+      ? ['it shows fewer than two different pictures besides the logo']
+      : [])
+  ]
+  return missing.length
+    ? [
+        {
+          check: 'visual',
+          message: `This email is plainer than the design pack: ${missing.join(', and ')}. Look at the pack again, make it as rich, preview it and submit the next version. GROS then takes it.`
+        }
+      ]
+    : []
+}
+
+function checkInspectedImages(
+  review: Pick<SkillReview, 'images'>,
+  imageIds: string[]
+): DesignIssue[] {
+  const inspected = new Map(
+    review.images.map((image) => [image.asset_id, image])
+  )
+  if (
+    inspected.size !== review.images.length ||
+    inspected.size !== imageIds.length ||
+    imageIds.some((id) => !inspected.get(id)?.inspected_at_render_size)
+  )
+    return [
+      {
+        check: 'images',
+        message:
+          'Inspect each used image in the finished preview, including product labels and any text printed around the packaging.'
+      }
+    ]
+  return []
 }
 
 function checkReviewedContent(
   review: Pick<SkillReview, 'images' | 'content_flags'>,
   input: { imageIds: string[]; approvedClaims: readonly string[] }
 ): DesignIssue[] {
-  const issues: DesignIssue[] = []
-  const inspected = new Map(
-    review.images.map((image) => [image.asset_id, image])
-  )
-  if (
-    inspected.size !== review.images.length ||
-    inspected.size !== input.imageIds.length ||
-    input.imageIds.some((id) => !inspected.get(id)?.inspected_at_render_size)
-  )
-    issues.push({
-      check: 'images',
-      message:
-        'Inspect each used image in the finished preview, including product labels and any text printed around the packaging.'
-    })
+  const issues = checkInspectedImages(review, input.imageIds)
   const normalized = (text: string) =>
     text.toLowerCase().replace(/\s+/g, ' ').trim()
   const approved = new Set(input.approvedClaims.map(normalized))

@@ -9,12 +9,19 @@ export const grosImageToolPolicy = [
   'Inspect product images before placement and reuse registered artwork across matching placements. Continue with available assets and live type when possible. Save a draft for review if an essential image is missing.'
 ].join(' ')
 
+/** The same for a flow email, where facts need no approval (FLOW-OFFER-001). */
+export const flowImageToolPolicy = grosImageToolPolicy.replace(
+  'Inspect the selected image against the current packaging and approved claims. If it fails,',
+  'Inspect the selected image against the current packaging. Words printed on the product are never a reason to reject it. If it shows another product or package,'
+)
+
 export function grosImageGeneration(
   backgroundAvailable: boolean,
-  productArtworkAvailable: boolean
+  productArtworkAvailable: boolean,
+  policy = grosImageToolPolicy
 ) {
   return {
-    instructions: grosImageToolPolicy,
+    instructions: policy,
     product_artwork_lookup_tool: 'use_product_artwork',
     background_tool: backgroundAvailable ? 'generate_background' : null,
     product_artwork_tool: productArtworkAvailable
