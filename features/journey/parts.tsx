@@ -11,6 +11,7 @@ import { NavigationLink as Link } from '@/components/gros/navigation-link'
 import { EmptyState, ErrorState } from '@/components/gros/states'
 import { cn } from '@/lib/utils'
 import type { FlowDefinition } from '@/lib/providers/klaviyo/flow-definitions'
+import { FreshSoon } from './fresh-soon'
 import styles from './journey.module.css'
 import type { ReadProblem } from './read'
 import type { Message } from './sequence'
@@ -116,6 +117,29 @@ export function SampleNote({ sample }: { sample: boolean }) {
     <p className="type-caption text-[var(--stone)]">
       Sample data, not your store
     </p>
+  ) : null
+}
+
+/** Minutes, hours or days, in the owner's words. */
+export function agoWords(at: number, now = Date.now()) {
+  const minutes = Math.max(1, Math.round((now - at) / 60_000))
+  const [n, word] =
+    minutes < 60
+      ? [minutes, 'minute']
+      : minutes < 48 * 60
+        ? [Math.round(minutes / 60), 'hour']
+        : [Math.round(minutes / 1440), 'day']
+  return `${n} ${word}${n === 1 ? '' : 's'} ago`
+}
+
+/** FLOW-SPEED-001: the page shows an older read; the new one is coming. */
+export function Updating({
+  view
+}: {
+  view: { state: string; updating?: boolean; at?: number | null }
+}) {
+  return view.updating && view.at ? (
+    <FreshSoon key={view.at} ago={agoWords(view.at)} />
   ) : null
 }
 

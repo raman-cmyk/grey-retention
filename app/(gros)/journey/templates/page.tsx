@@ -7,7 +7,8 @@ import {
   Problem,
   SampleNote,
   Tabs,
-  templatesHref
+  templatesHref,
+  Updating
 } from '@/features/journey/parts'
 import { journeyView } from '@/features/journey/read'
 import { isTemplateGroup } from '@/features/journey/templates'
@@ -47,6 +48,7 @@ export default async function FlowTemplatesPage({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Tabs current="templates" />
         <SampleNote sample={view.state === 'ready' && view.sample} />
+        <Updating view={view} />
       </div>
       {view.state === 'reconnect' || view.state === 'unavailable' ? (
         <Problem problem={view} here={templatesHref} />

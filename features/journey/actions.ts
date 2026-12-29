@@ -93,7 +93,7 @@ export async function buildFlow(
     (f) => f.kind === kind
   )?.id
   if (!flow) {
-    const view = await journeyView(context)
+    const view = await journeyView(context, { fresh: true })
     if (view.state !== 'ready')
       return { error: 'Your Klaviyo flows could not be read. Try again soon.' }
     if (view.sample)
@@ -374,7 +374,7 @@ export async function turnBuiltFlow(
     client: live.client,
     ports: sendingPorts(service, context.tenantId, flow.id, context.userId)
   })
-  forgetFlows(context.tenantId)
+  await forgetFlows(context.tenantId)
   revalidatePath('/journey')
   revalidatePath(`/journey/built/${flow.id}`)
   switch (result.state) {

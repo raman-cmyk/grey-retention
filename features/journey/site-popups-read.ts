@@ -13,9 +13,10 @@ import {
   memoryMs,
   open,
   patient,
-  remember,
+  recall,
   storeKey,
-  type Opened
+  type Opened,
+  type Recalled
 } from './read'
 import {
   readKlaviyoPopups,
@@ -65,10 +66,12 @@ function unreadWords(error: unknown): Unread {
 async function fromKlaviyo(
   context: ClientRequestContext,
   opened: Opened
-): Promise<KlaviyoPopups | Unread> {
+): Promise<Recalled<KlaviyoPopups> | Unread> {
   try {
-    return await remember(
-      `${storeKey(context, opened)}:site-popups`,
+    return await recall(
+      context.tenantId,
+      storeKey(context, opened),
+      'site-popups',
       () => {
         const until = Date.now() + budgetMs
         return patient(
@@ -76,7 +79,11 @@ async function fromKlaviyo(
           until
         )
       },
-      (read) => (read.complete ? memoryMs : holesMs)
+      {
+        keepMs: (popups) => (popups.complete ? memoryMs : holesMs),
+        whole: (popups) => popups.complete,
+        keep: !opened.sample
+      }
     )
   } catch (error) {
     return unreadWords(error)
@@ -111,7 +118,10 @@ async function fromGros(db: Db, tenantId: string) {
 }
 
 /** Popup apps on the store's home page; null when it could not be opened. */
-async function fromSite(db: Db, tenantId: string): Promise<string[] | null> {
+async function fromSite(
+  db: Db,
+  tenantId: string
+): Promise<Recalled<string[] | null> | null> {
   const { data } = await db
     .from('brand_profiles')
     .select('domain')
@@ -120,13 +130,19 @@ async function fromSite(db: Db, tenantId: string): Promise<string[] | null> {
   const domain = data?.domain
   const home = domain ? homeUrl(domain) : null
   if (!domain || !home) return null
-  return remember(
-    `${tenantId}:site-tools:${domain}`,
+  return recall(
+    tenantId,
+    `${tenantId}:site:${domain}`,
+    'site-tools',
     async () => {
       const page = await liveSiteFetcher(domain).fetch(home)
       return page.ok ? popupToolsIn(page.html) : null
     },
-    (tools) => (tools ? memoryMs : holesMs)
+    {
+      keepMs: (tools) => (tools ? memoryMs : holesMs),
+      whole: (tools) => tools !== null,
+      keep: true
+    }
   )
 }
 
@@ -143,7 +159,7 @@ const softly = <T>(part: string, read: Promise<T>) =>
 /** Null when Klaviyo is not open: the page says that itself. */
 export async function sitePopups(
   context: ClientRequestContext
-): Promise<SitePopups | null> {
+): Promise<(SitePopups & Pick<Recalled<unknown>, 'updating' | 'at'>) | null> {
   const opened = await open(context)
   if (opened.state !== 'open') return null
   const db = await createClient()
@@ -153,7 +169,17 @@ export async function sitePopups(
     // The sample store has no website to open.
     db && !opened.sample ? softly('site', fromSite(db, context.tenantId)) : null
   ])
-  return combine(klaviyo, gros, tools)
+  const popups = 'value' in klaviyo ? klaviyo : null
+  const old = [popups, tools].filter((read) => read?.updating)
+  return {
+    ...combine(
+      'value' in klaviyo ? klaviyo.value : klaviyo,
+      gros,
+      tools?.value ?? null
+    ),
+    updating: old.length > 0,
+    at: old.length ? Math.min(...old.map((read) => read!.at!)) : null
+  }
 }
 
 export function combine(

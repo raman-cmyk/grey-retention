@@ -8,7 +8,8 @@ import {
   journeyHref,
   Problem,
   SampleNote,
-  Tabs
+  Tabs,
+  Updating
 } from '@/features/journey/parts'
 import { madeCrossSell } from '@/features/journey/cross-sell-read'
 import { builtFlows, journeyBuildOn } from '@/features/journey/built'
@@ -39,7 +40,10 @@ export default async function JourneyPage({
     // FLOW-112: the newest count of the store's customers.
     audiencesReadModel(context)
   ])
-  if (view.state === 'ready') keepInsightsFresh(audiences, context.tenantId)
+  // Not beside a new read of the flows: Klaviyo would slow both down. The page
+  // reads itself again when that one is done.
+  if (view.state === 'ready' && !view.updating)
+    keepInsightsFresh(audiences, context.tenantId)
   // FLOW-102: the flows GROS is building, and Build for the owner.
   const [flows, crossSell] = db
     ? await Promise.all([
@@ -59,6 +63,13 @@ export default async function JourneyPage({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Tabs current="journey" />
         <SampleNote sample={view.state === 'ready' && view.sample} />
+        <Updating
+          view={
+            view.state === 'ready' && !view.updating && popups?.updating
+              ? { state: view.state, updating: true, at: popups.at }
+              : view
+          }
+        />
       </div>
       {view.state === 'ready' ? (
         <JourneyScreen
