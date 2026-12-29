@@ -114,12 +114,15 @@ export function Picture({
 export function Gallery({
   images,
   columns = 6,
-  caption
+  caption,
+  whole = !!caption
 }: {
   images: readonly KnownImage[]
   columns?: 4 | 6
   /** What to say under each picture; then it is shown whole. */
   caption?: (image: KnownImage) => ReactNode
+  /** Show each picture whole (product photos); default with a caption. */
+  whole?: boolean
 }) {
   return (
     <ul
@@ -131,10 +134,12 @@ export function Gallery({
     >
       {images.map((image) => (
         <li key={image.url}>
-          <div className="aspect-square overflow-hidden rounded-[var(--radius-md)] bg-[var(--mist)]">
+          <div
+            className={`aspect-square overflow-hidden rounded-[var(--radius-md)] bg-[var(--mist)] ${image.hidden ? 'opacity-40' : ''}`}
+          >
             <Picture
               image={image}
-              className={caption ? 'size-full object-contain' : undefined}
+              className={whole ? 'size-full object-contain' : undefined}
             />
           </div>
           {caption ? caption(image) : null}

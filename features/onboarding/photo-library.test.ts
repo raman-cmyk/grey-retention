@@ -7,6 +7,7 @@ vi.mock('./catalog/read', async (original) => ({
   listCatalog: reads.catalog
 }))
 const { photoLibrary, readPhotoLibrary } = await import('./photo-library')
+const { hiddenKey } = await import('./site/hidden-photos')
 
 const cdn = 'https://cdn.shopify.com/s/files/1'
 const tenantId = '00000000-0000-4000-8000-000000000101'
@@ -101,7 +102,8 @@ describe('readPhotoLibrary (ONB-059b)', () => {
     brand_photo_sets: {
       data: { domain: 'cedarlane.com', run_id: 'run-1' },
       error: null
-    }
+    },
+    brand_hidden_photos: { data: [], error: null }
   }
   function fakeDb(given: Record<string, Answer>) {
     const answers = { ...own, ...given }
@@ -220,7 +222,13 @@ describe('readPhotoLibrary (ONB-059b)', () => {
         brand_photos: failed
       },
       { catalog_status: failed, brand_profiles: failed, brand_photos: site },
-      { catalog_status: failed, brand_photo_sets: failed, brand_photos: site }
+      { catalog_status: failed, brand_photo_sets: failed, brand_photos: site },
+      // UI-BRAND-11: never a library that may hold a photo the owner hid.
+      {
+        catalog_status: { data: null, error: null },
+        brand_photos: site,
+        brand_hidden_photos: failed
+      }
     ]
     for (const answers of cases)
       await expect(
@@ -228,5 +236,47 @@ describe('readPhotoLibrary (ONB-059b)', () => {
       ).rejects.toMatchObject({
         code: 'PGRST000'
       })
+  })
+
+  it('leaves out a photo the owner hid, at any size (UI-BRAND-11)', async () => {
+    reads.catalog.mockResolvedValue([
+      {
+        id: 'p1',
+        title: 'Socks',
+        image: `${cdn}/socks.jpg`,
+        hiddenReason: null
+      }
+    ])
+    const got = await readPhotoLibrary(
+      fakeDb({
+        catalog_status: { data: { live: true }, error: null },
+        brand_photos: {
+          data: [
+            {
+              url: `${cdn}/runners_800x.jpg?v=2`,
+              kind: 'lifestyle',
+              page: 'home',
+              alt: null
+            },
+            {
+              url: `${cdn}/hills.jpg`,
+              kind: 'lifestyle',
+              page: 'home',
+              alt: null
+            }
+          ],
+          error: null
+        },
+        brand_hidden_photos: {
+          data: [{ photo_key: hiddenKey(`${cdn}/runners.jpg`) }],
+          error: null
+        }
+      }).db,
+      tenantId
+    )
+    expect(got.map((p) => p.url)).toEqual([
+      `${cdn}/socks.jpg`,
+      `${cdn}/hills.jpg`
+    ])
   })
 })

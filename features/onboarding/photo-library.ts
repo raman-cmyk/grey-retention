@@ -4,6 +4,7 @@ import type { Database } from '@/lib/supabase/database.types'
 import { listCatalog, type CatalogEntry } from './catalog/read'
 import type { SitePageKind } from './findings'
 import { hostOf } from './suggested-competitors'
+import { isHidden, readHiddenPhotos } from './site/hidden-photos'
 import { emailPhotoUrl, photoKey, type PhotoKind } from './site/photos'
 
 /**
@@ -128,5 +129,9 @@ export async function readPhotoLibrary(
     : []
   const current = hostOf(profile.data?.domain ?? '')
   const sameSite = !!current && set.data?.domain === current
-  return photoLibrary(catalog, sameSite ? (site.data ?? []) : [])
+  // UI-BRAND-11: never a photo the owner hid on Brand, Photos.
+  const hidden = await readHiddenPhotos(db, tenantId)
+  return photoLibrary(catalog, sameSite ? (site.data ?? []) : []).filter(
+    (photo) => !isHidden(hidden, photo.url)
+  )
 }

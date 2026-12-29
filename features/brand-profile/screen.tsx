@@ -43,6 +43,7 @@ import {
   Rows,
   Section
 } from './parts'
+import { PhotoButton } from './photo-buttons'
 import { ProductButtons } from './product-buttons'
 import { ProfileSections } from './section-cards'
 import type { SectionKey } from './sections'
@@ -93,6 +94,30 @@ function ProductPhotoCaption({ image }: { image: KnownImage }) {
           {image.photoCheckFailed ? 'Could not be checked' : 'Not checked yet'}
         </p>
       )}
+    </div>
+  )
+}
+
+/** UI-BRAND-11: the owner's Hide or Show again under one photo. */
+function HiddenPhotoCaption({
+  image,
+  owner
+}: {
+  image: KnownImage
+  owner: boolean
+}) {
+  return (
+    <div className="mt-[var(--space-1)] flex min-h-[var(--space-6)] items-center justify-between gap-[var(--space-1)]">
+      <span className="type-caption whitespace-nowrap text-[var(--stone)]">
+        {image.hidden ? 'Hidden' : ''}
+      </span>
+      {owner ? (
+        <PhotoButton
+          url={image.url}
+          name={image.alt ?? 'photo'}
+          hidden={image.hidden === true}
+        />
+      ) : null}
     </div>
   )
 }
@@ -201,7 +226,7 @@ export function BrandScreen({
           owner={view.owner}
         />
       ) : part === 'photos' ? (
-        <Images known={view.known} assistant={assistant} />
+        <Images known={view.known} assistant={assistant} owner={view.owner} />
       ) : part === 'offers' ? (
         offers ? (
           <>
@@ -417,7 +442,16 @@ function Products({
 
 /* ──────────────────────────────── Images ──────────────────────────────── */
 
-function Images({ known, assistant }: { known: Known; assistant: string }) {
+function Images({
+  known,
+  assistant,
+  owner
+}: {
+  known: Known
+  assistant: string
+  /** Only the owner hides a photo or shows it again. */
+  owner: boolean
+}) {
   const parts = [
     {
       title: 'Product photos',
@@ -427,11 +461,13 @@ function Images({ known, assistant }: { known: Known; assistant: string }) {
     },
     {
       title: 'Lifestyle photos',
+      canHide: true,
       images: known.images.lifestyle,
       none: 'No lifestyle photos found on your website yet.'
     },
     {
       title: 'Customer photos',
+      canHide: true,
       images: known.images.customer,
       none: 'No photos from customer reviews found yet.'
     }
@@ -464,8 +500,13 @@ function Images({ known, assistant }: { known: Known; assistant: string }) {
               caption={
                 part.productLabels
                   ? (image) => <ProductPhotoCaption image={image} />
-                  : undefined
+                  : part.canHide && (owner || part.images.some((i) => i.hidden))
+                    ? (image) => (
+                        <HiddenPhotoCaption image={image} owner={owner} />
+                      )
+                    : undefined
               }
+              whole={!!part.productLabels}
             />
           ) : (
             <Quiet>{part.none}</Quiet>

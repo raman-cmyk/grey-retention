@@ -36,6 +36,8 @@ export type KnownImage = {
   alt: string | null
   photoLabel?: CatalogPhotoLabel
   photoCheckFailed?: boolean
+  /** UI-BRAND-11: the owner hid it; no email or popup uses it. */
+  hidden?: boolean
 }
 
 export type KnownFact = { topic: string; statement: string; source: string }

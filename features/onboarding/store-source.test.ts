@@ -683,7 +683,9 @@ describe('ownStoreSource (ONB-057b part 2)', () => {
       ['brand_kits', 'eq', 'tenant_id', tenantId],
       ['brand_fonts', 'eq', 'tenant_id', tenantId],
       // ONB-NEW-001: how his text emails read.
-      ['setup_choices', 'eq', 'tenant_id', tenantId]
+      ['setup_choices', 'eq', 'tenant_id', tenantId],
+      // UI-BRAND-11: the photos the owner hid.
+      ['brand_hidden_photos', 'eq', 'tenant_id', tenantId]
     ])
     // None kept: the brand kit's font, as before.
     expect(store.fonts).toBeUndefined()
@@ -815,6 +817,27 @@ describe('ownStoreSource (ONB-057b part 2)', () => {
         { code: 'PGRST000' }
       )
     }
+    // UI-BRAND-11: a photo the owner hid (at any size) is never the hero,
+    // and when his choices cannot be read no site photo is used.
+    const { store: hidden } = await read({
+      ...photos,
+      brand_hidden_photos: {
+        data: [{ photo_key: 'cdn.shopify.com/s/files/1/hills.jpg' }],
+        error: null
+      }
+    })
+    expect(hidden).not.toHaveProperty('confirmed')
+    warn.mockClear()
+    const { store: unknown } = await read({
+      ...photos,
+      brand_hidden_photos: { data: null, error: boom }
+    })
+    expect(unknown).not.toHaveProperty('confirmed')
+    expect(unknown.products).toHaveLength(4)
+    expect(warn).toHaveBeenCalledWith(
+      'Hidden photos unreadable for the email',
+      { code: 'PGRST000' }
+    )
     warn.mockRestore()
   })
 
