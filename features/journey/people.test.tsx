@@ -205,7 +205,7 @@ describe('the numbers on the Customer journey', () => {
       screen.getByText('Your flow “Come again” starts the same way')
     ).toBeVisible()
     expect(
-      screen.queryByRole('button', { name: 'Build: Thank you' })
+      screen.queryByRole('button', { name: 'Build it: Thank you' })
     ).toBeNull()
   })
 })

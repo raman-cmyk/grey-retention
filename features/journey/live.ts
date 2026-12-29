@@ -1,5 +1,5 @@
 import type { FlowRange, FlowTotal } from '@/lib/providers/klaviyo/flow-totals'
-import type { FlowCard, JourneyMap } from './map'
+import type { FlowCard, JourneyMap, SlotKey } from './map'
 
 /** FLOW-106: the flows that are on, and what they did. Pure. */
 
@@ -11,6 +11,8 @@ export const rangeOf = (value: unknown): FlowRange =>
 export type LiveRow = FlowCard & {
   /** Where on the journey it is, in the owner's words. */
   place: string
+  /** Its place's key; null for a flow without one. */
+  slot: SlotKey | null
   /** Null: the numbers could not be read. */
   total: FlowTotal | null
 }
@@ -33,16 +35,25 @@ export function liveFlows(
 ): LiveFlows {
   const placed = journey.stages.flatMap((stage) =>
     stage.slots.flatMap((slot) =>
-      slot.flows.map((flow) => ({ ...flow, place: slot.name }))
+      slot.flows.map((flow) => ({
+        ...flow,
+        place: slot.name,
+        slot: slot.key as SlotKey | null
+      }))
     )
   )
   const rows = [
     ...placed,
-    ...journey.other.map((flow) => ({ ...flow, place: 'Your own flow' })),
+    ...journey.other.map((flow) => ({
+      ...flow,
+      place: 'Your own flow',
+      slot: null
+    })),
     ...(journey.unread ?? []).map((flow) => ({
       ...flow,
       channels: [],
-      place: 'Not checked yet'
+      place: 'Not checked yet',
+      slot: null
     }))
   ]
     .filter((flow) => flow.status === 'live')

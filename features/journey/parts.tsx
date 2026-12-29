@@ -1,5 +1,5 @@
 import type { Route } from 'next'
-import { Bell, Mail, MessageSquare } from 'lucide-react'
+import { Bell, Mail, MessageSquare, type LucideIcon } from 'lucide-react'
 import { buttonClasses } from '@/components/gros/button'
 import { NavigationLink as Link } from '@/components/gros/navigation-link'
 import { EmptyState, ErrorState } from '@/components/gros/states'
@@ -154,17 +154,26 @@ export function Problem({
   )
 }
 
-/** A flow's status in a list: a dot and a word, in its own column. */
+/** A flow's icon: lime while the flow is on. */
+export function FlowIcon({
+  icon: Icon,
+  on
+}: {
+  icon: LucideIcon
+  on: boolean
+}) {
+  return (
+    <span aria-hidden className={styles.icon} data-on={on}>
+      <Icon size={22} strokeWidth={2} />
+    </span>
+  )
+}
+
+/** A flow's status in a list, in its own column. */
 export function RowStatus({ status }: { status: FlowDefinition['status'] }) {
   const live = status === 'live'
   return (
-    <span
-      className={cn(
-        'type-label inline-flex items-center gap-[var(--space-2)]',
-        live ? 'text-[var(--ink)]' : 'text-[var(--stone)]'
-      )}
-    >
-      <span aria-hidden className={styles.statusDot} data-live={live} />
+    <span className={cn(styles.status, 'type-label')} data-live={live}>
       {statusWord(status)}
     </span>
   )
@@ -172,12 +181,14 @@ export function RowStatus({ status }: { status: FlowDefinition['status'] }) {
 
 /** One flow: what it is, whether it is on, what it sends, and the button. */
 export function Row({
+  icon,
   title,
   line,
   status,
   sends,
   children
 }: {
+  icon: LucideIcon
   title: string
   line?: string
   status?: FlowDefinition['status']
@@ -186,6 +197,7 @@ export function Row({
 }) {
   return (
     <li className={styles.row}>
+      <FlowIcon icon={icon} on={status === 'live'} />
       <div>
         <p className="type-body-strong break-words">{title}</p>
         {line ? (
@@ -195,9 +207,7 @@ export function Row({
         ) : null}
       </div>
       <div>{status ? <RowStatus status={status} /> : null}</div>
-      <div className="type-label flex flex-wrap items-center gap-x-[var(--space-4)] gap-y-[var(--space-1)] text-[var(--stone)]">
-        {sends}
-      </div>
+      <div className="type-caption text-[var(--stone)]">{sends}</div>
       <div className={styles.rowEnd}>{children}</div>
     </li>
   )

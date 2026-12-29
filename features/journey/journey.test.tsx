@@ -482,7 +482,8 @@ describe('reading Klaviyo', () => {
     expect(journey.other).toHaveLength(1)
     // One flow was not read, so an empty place may not be empty.
     render(<JourneyScreen journey={journey} stage="left" />)
-    expect(screen.queryByText('No flow yet')).toBeNull()
+    expect(screen.queryByText('Not built yet')).toBeNull()
+    expect(screen.getByText('Not found yet')).toBeVisible()
     expect(
       screen.getByText(
         'GROS has not read all of your flows yet, so some may be missing here'
@@ -673,7 +674,17 @@ describe('what a flow really does is never left out', () => {
 describe('the screens', () => {
   it('shows a live flow with the store’s own name, and what is missing', async () => {
     const journey = await readJourney(client, now)
-    render(<JourneyScreen journey={journey} stage="left" />)
+    render(
+      <JourneyScreen
+        journey={journey}
+        stage="left"
+        building={{
+          flows: [],
+          request: null,
+          why: 'The workspace owner can build it'
+        }}
+      />
+    )
     expect(screen.getByText('Checkout reminder (Jan)')).toBeVisible()
     expect(
       screen.getAllByRole('link', { name: 'See flow' })[0]
@@ -683,11 +694,21 @@ describe('the screens', () => {
       'href',
       '/journey/setup?signal=backInStock'
     )
-    // A place without a flow never looks like it has one.
-    expect(screen.getAllByText('No flow yet')).toHaveLength(3)
-    expect(screen.getAllByRole('link', { name: 'See template' })).toHaveLength(
+    // The places without a flow stand apart, and are the owner's to build.
+    const empty = within(screen.getByRole('region', { name: 'Not built yet' }))
+    expect(
+      empty.getAllByRole('heading', { level: 4 }).map((h) => h.textContent)
+    ).toEqual([
+      'Left a cart',
+      'Browsed and left',
+      'Visited and left',
+      'Back in stock'
+    ])
+    expect(empty.queryByText('Live')).toBeNull()
+    expect(empty.getAllByText('The workspace owner can build it')).toHaveLength(
       3
     )
+    expect(screen.queryByRole('link', { name: 'See template' })).toBeNull()
     expect(
       screen.getByRole('link', { name: 'Browse templates' })
     ).toHaveAttribute('href', '/journey/templates')
