@@ -35,6 +35,8 @@ it('computes a real registered request ceiling without provider, ledger or persi
   }
 })
 it('preflights decoded independent-family vision through the rejecting ledger without dispatch', async () => {
+  // An explicit `fake` here wins over the pinned provider, and Claude sessions set it.
+  vi.stubEnv('AI_DEFAULT_PROVIDER', '')
   vi.stubEnv('OPENAI_API_KEY', 'synthetic-key')
   vi.stubEnv('OPENAI_REVIEW_MODEL', 'gpt-6.1-terra')
   const fetch = vi
