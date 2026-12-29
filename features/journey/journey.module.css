@@ -145,23 +145,6 @@
   height: 2px;
   background: var(--forest);
 }
-/* FLOW-LOOK-001: a flow the store does not have, with what GROS would make. */
-.unbuilt {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-}
-.unbuiltEnd {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--space-3);
-}
-/* Room for the reason when a build cannot start. */
-.unbuiltEnd > * + * {
-  flex-shrink: 0;
-  max-width: 55%;
-}
 .signal {
   display: grid;
   grid-template-columns: minmax(0, 1.4fr) minmax(0, 0.45fr) 130px 110px;
