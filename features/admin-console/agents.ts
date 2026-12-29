@@ -13,6 +13,12 @@ import {
   flowTextPromptKey,
   flowTextPromptVersion
 } from '@/features/journey/text-step'
+import {
+  flowTalkInstructions,
+  flowTalkOutput,
+  flowTalkPromptKey,
+  flowTalkPromptVersion
+} from '@/features/journey/talk'
 import 'server-only'
 import {
   v9MapAgent,
@@ -253,6 +259,18 @@ const entries: AgentEntry[] = [
     codeVersion: flowTextPromptVersion,
     purpose: 'copy',
     instructions: flowTextInstructions,
+    locked: null,
+    tierFixed: true
+  },
+  {
+    key: flowTalkPromptKey,
+    label: 'Talk to GROS about a flow',
+    does: 'Answers questions beside a flow, and tells a question from a change for Claude.',
+    stage: 'Building an email',
+    codeVersion: flowTalkPromptVersion,
+    purpose: 'copy',
+    instructions: flowTalkInstructions,
+    schema: flowTalkOutput,
     locked: null,
     tierFixed: true
   },

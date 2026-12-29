@@ -5,13 +5,18 @@ vi.mock('server-only', () => ({}))
 const mocks = vi.hoisted(() => ({
   context: vi.fn(),
   rpc: vi.fn(),
-  refresh: vi.fn()
+  refresh: vi.fn(),
+  talk: vi.fn()
 }))
 vi.mock('@/features/auth/application/request-context', () => ({
   requireRequestContext: mocks.context
 }))
 vi.mock('@/lib/supabase/server', () => ({
   createClient: async () => ({ rpc: mocks.rpc })
+}))
+vi.mock('./talk', async (original) => ({
+  ...(await original<typeof import('./talk')>()),
+  talkAboutFlow: mocks.talk
 }))
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }))
 vi.mock('next/navigation', () => ({
@@ -101,6 +106,7 @@ const answers = (answer: object) =>
 beforeEach(() => {
   mocks.context.mockResolvedValue({ tenantId: id(7), tenantRole: 'owner' })
   answers({ data: null, error: null })
+  mocks.talk.mockReset().mockResolvedValue(null)
 })
 afterEach(cleanup)
 
@@ -236,8 +242,12 @@ describe('the panel', () => {
       ])
     })
     expect(screen.getByText('Change 1')).toBeVisible()
-    expect(screen.getAllByText('New design saved')).toHaveLength(1)
-    expect(screen.getByText('Waiting for your Claude')).toBeVisible()
+    expect(screen.getAllByText('Done. The new design is saved.')).toHaveLength(
+      1
+    )
+    expect(
+      screen.getByText('Got it. Your Claude makes this change.')
+    ).toBeVisible()
     // Another email's request is not shown here.
     expect(screen.queryByText('Change 3')).toBeNull()
     expect(screen.getAllByRole('button', { name: /^Undo/ })).toHaveLength(1)
@@ -249,14 +259,12 @@ describe('the panel', () => {
   it('an idea fills the box for the owner to finish', () => {
     show()
     fireEvent.click(screen.getByRole('button', { name: 'Bigger photo' }))
-    expect(screen.getByLabelText('Tell GROS what to change')).toHaveValue(
-      'Bigger photo'
-    )
+    expect(screen.getByLabelText('Message GROS')).toHaveValue('Bigger photo')
   })
 
   it('an idea never throws away what the owner typed', () => {
     show()
-    const box = screen.getByLabelText('Tell GROS what to change')
+    const box = screen.getByLabelText('Message GROS')
     fireEvent.change(box, { target: { value: 'Say hello first' } })
     fireEvent.click(screen.getByRole('button', { name: 'Shorter words' }))
     expect(box).toHaveValue('Say hello first\nShorter words')
@@ -270,9 +278,11 @@ describe('the panel', () => {
       ])
     })
     expect(
-      screen.getByText('Email 2 goes out after 2 days. Before: after 1 day')
+      screen.getByText(
+        'Done. Email 2 goes out after 2 days. Before: after 1 day.'
+      )
     ).toBeVisible()
-    expect(screen.getByText('Text 1 is out of this flow')).toBeVisible()
+    expect(screen.getByText('Done. Text 1 is out of this flow.')).toBeVisible()
     expect(screen.getAllByRole('button', { name: /^Undo/ })).toHaveLength(2)
     expect(
       screen.queryByRole('link', { name: 'Make the change in Claude' })
@@ -286,11 +296,10 @@ describe('the panel', () => {
 
   it('offers a time that works, and to take the message out', () => {
     show()
-    expect(screen.getByText(/Send email 1 after 2 hours/)).toBeVisible()
     fireEvent.click(
       screen.getByRole('button', { name: 'Send it after 2 hours' })
     )
-    expect(screen.getByLabelText('Tell GROS what to change')).toHaveValue(
+    expect(screen.getByLabelText('Message GROS')).toHaveValue(
       'Send it after 2 hours'
     )
     expect(
@@ -309,6 +318,23 @@ describe('the panel', () => {
       />
     )
     expect(screen.queryByRole('button', { name: /^Remove/ })).toBeNull()
+  })
+
+  it('shows an answer in the conversation, and gives back words it refused', async () => {
+    show()
+    const box = screen.getByLabelText('Message GROS')
+    const send = (words: string) => {
+      fireEvent.change(box, { target: { value: words } })
+      fireEvent.keyDown(box, { key: 'Enter' })
+    }
+    mocks.talk.mockResolvedValue({ kind: 'answer', reply: 'It is short.' })
+    send('Is this too long?')
+    expect(await screen.findByText('It is short.')).toBeVisible()
+    expect(screen.getByText('Is this too long?')).toBeVisible()
+    expect(box).toHaveValue('')
+    send('Send it on Monday')
+    expect(await screen.findByText(/not a weekday/)).toBeVisible()
+    expect(box).toHaveValue('Send it on Monday')
   })
 
   it('reads the page again when the owner is back from Claude', () => {
@@ -358,10 +384,52 @@ describe('asking and undoing', () => {
     })
   })
 
+  it('answers a question and changes nothing (FLOW-119)', async () => {
+    mocks.talk.mockResolvedValue({ kind: 'answer', reply: 'It is short.' })
+    expect(await ask('Is this too long?')).toEqual({ reply: 'It is short.' })
+    expect(mocks.rpc.mock.calls.map(([name]) => name)).toEqual([
+      'journey_flows_built'
+    ])
+  })
+
+  it('gives Claude the whole wish after a yes, else the owner’s own words', async () => {
+    mocks.talk.mockResolvedValue({
+      kind: 'change',
+      request: 'Make the first line shorter'
+    })
+    const words = () =>
+      mocks.rpc.mock.calls.find(
+        ([name]) => name === 'ask_journey_flow_change'
+      )?.[1].words
+    await ask('Shorter first line pls')
+    expect(words()).toBe('Shorter first line pls')
+    answers({ data: null, error: null })
+    const turns = [{ who: 'gros', words: 'Shall I shorten the first line?' }]
+    await askFlowChange(
+      {},
+      form({
+        request: id(50),
+        flow: id(9),
+        email: '1',
+        seen: '[[1,60],[2,1440]]',
+        words: 'Yes',
+        turns: JSON.stringify(turns)
+      })
+    )
+    expect(mocks.talk).toHaveBeenLastCalledWith(
+      id(7),
+      expect.objectContaining({ id: id(9) }),
+      1,
+      'Yes',
+      turns
+    )
+    expect(words()).toBe('Make the first line shorter')
+  })
+
   it('moves a message itself, from the flow the owner sees (FLOW-118)', async () => {
     expect(await ask('Send the second email after 2 days')).toEqual({
-      message:
-        'Email 2 goes out after 2 days now. Its words stay the same: read them once more.'
+      message: 'Email 2 goes out after 2 days now.',
+      note: 'Its words stay the same, so read them once more.'
     })
     expect(mocks.rpc).toHaveBeenLastCalledWith('time_journey_flow_message', {
       t: id(7),

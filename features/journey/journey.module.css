@@ -408,17 +408,6 @@
     overflow-y: auto;
   }
 }
-/* FLOW-107: the sequence, the email and the chat side by side. */
-@media (min-width: 1200px) {
-  .withChat {
-    grid-template-columns: 286px minmax(0, 1fr) 360px;
-  }
-}
-@media (min-width: 900px) and (max-width: 1199px) {
-  .withChat > :last-child {
-    grid-column: 2;
-  }
-}
 @media (max-width: 899px) {
   .arch {
     height: auto;
@@ -461,5 +450,237 @@
   }
   .rowEnd {
     justify-content: flex-start;
+  }
+}
+/* FLOW-119: a flow GROS built. Path, message and chat fill one screen; each
+   scrolls on its own, so the chat box never leaves it. */
+.back {
+  flex: none;
+  width: var(--control-sm);
+  height: var(--control-sm);
+  border-radius: var(--radius-pill);
+  background: var(--white);
+  color: var(--forest);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.workspace {
+  display: grid;
+  gap: var(--space-4);
+}
+.pane {
+  min-width: 0;
+  border-radius: var(--radius-lg);
+  background: var(--white);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.path {
+  padding: var(--space-5) var(--space-3);
+  overflow-y: auto;
+}
+.path > p:last-child {
+  padding-inline: var(--space-3);
+}
+/* The line runs through the middle of the pictures. */
+.pathStart {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: 0 var(--space-3);
+}
+.pathDot {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  margin: 0 12px;
+  border-radius: var(--radius-pill);
+  background: var(--lime);
+  color: var(--forest);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.pathStop {
+  background: var(--mist);
+  color: var(--stone);
+}
+.pathStep::before,
+.path > ol::after {
+  content: '';
+  display: block;
+  width: 2px;
+  height: var(--space-4);
+  margin-left: 39px;
+  background: var(--line);
+}
+.pathLink {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  color: var(--ink);
+}
+.pathLink[aria-current] {
+  background: var(--lime-soft);
+}
+.pathLink:hover:not([aria-current]) {
+  background: var(--mist);
+}
+.pathPicture {
+  position: relative;
+  flex: none;
+  width: 56px;
+  height: 72px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--white);
+  color: var(--stone);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+.pathPicture > iframe {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 640px;
+  height: 823px;
+  border: 0;
+  transform: scale(0.0875);
+  transform-origin: 0 0;
+  pointer-events: none;
+}
+.inbox {
+  flex: none;
+  display: flex;
+  gap: var(--space-4);
+  padding: var(--space-5) var(--space-6);
+  border-bottom: 1px solid var(--line);
+}
+.sender {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-pill);
+  background: var(--forest);
+  color: var(--lime);
+  font-size: 18px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.frame {
+  position: relative;
+  flex: 1;
+  min-height: 480px;
+  overflow: hidden;
+}
+.frame > iframe {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border: 0;
+  background: var(--white);
+  transform-origin: 0 0;
+}
+.notYet {
+  flex: 1;
+  min-height: 320px;
+  padding: var(--space-7);
+  background: var(--mist);
+  border: var(--space-4) solid var(--white);
+  border-radius: var(--radius-lg);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-4);
+  text-align: center;
+}
+.chatHead {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-5) var(--space-5) var(--space-3);
+}
+.chatLog {
+  flex: 1;
+  min-height: 160px;
+  padding: var(--space-2) var(--space-5) var(--space-4);
+  overflow-y: auto;
+}
+.chatFoot {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: 0 var(--space-4) var(--space-4);
+}
+.composer {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-2);
+  padding: 6px 6px 6px var(--space-4);
+  border: 1.5px solid var(--forest);
+  border-radius: 26px;
+}
+.composer > textarea {
+  flex: 1;
+  min-width: 0;
+  max-height: 140px;
+  padding: 9px 0;
+  resize: none;
+  field-sizing: content;
+  background: transparent;
+  outline: none;
+}
+.composer:focus-within {
+  outline: 2px solid var(--lime-deep);
+  outline-offset: 2px;
+}
+.composer > button {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-pill);
+  background: var(--forest);
+  color: var(--white);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.composer > button:disabled {
+  opacity: 0.4;
+}
+@media (min-width: 900px) {
+  .workspace {
+    grid-template-columns: 272px minmax(0, 1fr);
+  }
+}
+@media (min-width: 1200px) {
+  .workspace {
+    grid-template-columns: 272px minmax(0, 1fr) 340px;
+    /* What the menu, the flow's name and the page's edge leave. */
+    height: max(430px, calc(100dvh - 186px));
+    margin-bottom: calc(var(--space-6) * -1);
+  }
+  .workspace > * {
+    min-height: 0;
+  }
+  .frame,
+  .notYet {
+    min-height: 0;
+  }
+}
+@media (min-width: 900px) and (max-width: 1199px) {
+  .workspace > :last-child {
+    grid-column: 1 / -1;
   }
 }
