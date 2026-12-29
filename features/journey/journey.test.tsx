@@ -27,6 +27,7 @@ import {
   sequence,
   type Row
 } from './sequence'
+import { recipes } from './recipes'
 import { SetupScreen } from './setup-screen'
 import { atWords, conditionWords, splitQuestion, wayWords } from './words'
 
@@ -374,12 +375,59 @@ describe('the journey map', () => {
       ['Skio: Upcoming Order', 'subUpcoming'],
       ['Commerce Contract Order Skipped', 'subSkipped'],
       ['Retextion - Subscription Started', 'subStarted'],
+      // Loop's own list: help.loopwork.co, and its older names.
+      ['loop_subscription_started', 'subStarted'],
+      ['loop_subscription_created', 'subStarted'],
+      ['loop_upcoming_order', 'subUpcoming'],
+      ['loop_order_upcoming', 'subUpcoming'],
+      ['loop_order_skipped', 'subSkipped'],
+      ['loop_subscription_paused', 'subSkipped'],
+      ['loop_billing_attempt_failed', 'subFailed'],
+      ['loop_payment_attempt_failed', 'subFailed'],
       ['loop_subscription_cancelled', 'subCancelled'],
+      ['loop_subscription_expired', 'subCancelled'],
+      ['loop_subscription_reactivated', null],
+      ['loop_order_unskipped', null],
+      ['loop_order_processed', null],
+      ['Retextion - Order Upcoming', 'subUpcoming'],
+      ['Subscription Charge Failed on Recharge', 'subFailed'],
       ['Checkout Payment Failed', null],
       ['Subscription Payment Failed', 'subFailed'],
       ['Subscription reactivated on Recharge', null]
     ] as const)
       expect(signalOf({ id: 'x', name, from: 'An app' })).toBe(key)
+  })
+
+  it('tells the owner of a subscription app to send its sample events', () => {
+    const signal = (key: 'subStarted' | 'delivered') => ({
+      key,
+      state: 'missing' as const,
+      last: null
+    })
+    const journey = {
+      signals: [signal('subStarted'), signal('delivered')]
+    } as never
+    const { rerender } = render(<SetupScreen journey={journey} now={now} />)
+    const row = (name: string) => screen.getByText(name).closest('li')!
+    expect(row('Starts a subscription')).toHaveTextContent(
+      'send its sample events'
+    )
+    expect(screen.queryByRole('link', { name: 'Open Klaviyo' })).toBeNull()
+    rerender(<SetupScreen journey={journey} now={now} asked="delivered" />)
+    expect(row('Order delivered')).toHaveTextContent('Open Integrations')
+    expect(screen.getByRole('link', { name: 'Open Klaviyo' })).toBeVisible()
+  })
+
+  it('people who take a Loop subscription up again leave Cancelled', () => {
+    const again = recipes.subcancelled.stopEvents![0]!.names
+    for (const name of [
+      'loop_subscription_reactivated',
+      'loop_subscription_resumed',
+      'loop_subscription_started',
+      'Subscription reactivated on Recharge'
+    ])
+      expect(again.test(name)).toBe(true)
+    expect(again.test('loop_subscription_cancelled')).toBe(false)
   })
 
   it('leaves subscribers out for a store without subscriptions', () => {
