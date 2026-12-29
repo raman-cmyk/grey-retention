@@ -118,7 +118,9 @@ export function FlowScreen({
           {edit ? <ButtonLink href={edit} label="Edit" size="row" /> : null}
         </div>
       </section>
-      {results ? <ResultsCard flow={flow} {...results} /> : null}
+      {results ? (
+        <ResultsCard path={`/journey/${flow.id}`} flow={flow} {...results} />
+      ) : null}
       <div className={styles.flow}>
         <Card size="small">
           <h2 className="type-page-title">{startWords(flow, metrics)}</h2>
