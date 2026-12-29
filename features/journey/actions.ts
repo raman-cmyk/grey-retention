@@ -33,7 +33,7 @@ import {
   setFlowSending
 } from './sending'
 import { goneWords } from './words'
-import { signalKeys, signals } from './map'
+import { signalKeys, signals, subscription } from './map'
 import { chosenPack } from './pack-store'
 import { packKeys, packOf } from './packs'
 import { checkJourney, forgetFlows, journeyView } from './read'
@@ -599,8 +599,9 @@ export async function checkSignal(
     }
   return state === 'missing'
     ? {
-        error:
-          'Not in Klaviyo yet. A new connection can take a few minutes to send its first one.'
+        error: subscription(parsed.data.signal)
+          ? 'Not in Klaviyo yet. Klaviyo only knows an event after the first one arrives. Send the sample events from your subscription app, then check again.'
+          : 'Not in Klaviyo yet. A new connection can take a few minutes to send its first one.'
       }
     : { error: 'Klaviyo did not give a clear answer. Try again soon.' }
 }

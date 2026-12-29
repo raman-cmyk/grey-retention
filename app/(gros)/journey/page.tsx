@@ -42,7 +42,7 @@ export default async function JourneyPage({
   ])
   if (view.state === 'ready') keepInsightsFresh(audiences, context.tenantId)
   // FLOW-102: the flows GROS is building, and Build for the owner.
-  // FLOW-117: and the look of the ones that are not built yet.
+  // FLOW-LOOK-001: and the look of the ones that are not built yet.
   const [flows, look, crossSell] = db
     ? await Promise.all([
         builtFlows(db, context.tenantId),

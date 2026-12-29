@@ -91,7 +91,7 @@ export function JourneyScreen({
   /** FLOW-110: the popups on the store's website; null when not read. */
   popups?: SitePopups | null
   building?: Building
-  /** FLOW-117: the look of the flows that are not built yet. */
+  /** FLOW-LOOK-001: the look of the flows that are not built yet. */
   look?: FlowLook
   /** FLOW-112: how many people are in each group; null: not counted. */
   people?: JourneyPeople | null

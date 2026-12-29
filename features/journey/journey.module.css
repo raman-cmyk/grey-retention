@@ -130,7 +130,7 @@
   height: 2px;
   background: var(--forest);
 }
-/* FLOW-117: a flow the store does not have, with what GROS would make. */
+/* FLOW-LOOK-001: a flow the store does not have, with what GROS would make. */
 .unbuilt {
   display: flex;
   flex-direction: column;

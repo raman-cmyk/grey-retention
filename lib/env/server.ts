@@ -25,7 +25,7 @@ const serverEnvironmentSchema = z.object({
   KLAVIYO_WRITE_LOCK: z.string().optional(),
   /** `on` lets "Create email" ask the AI agents (REL-AI part 2), with a live model; the owner's switch, off by default. */
   EMAIL_BUILD_AGENTS: z.string().optional(),
-  /** `off` hides Build on the Flows page (FLOW-102); on by default since the owner's "build it" of 29 Dec 2026 (FLOW-117). */
+  /** `off` hides Build on the Flows page (FLOW-102); on by default since the owner's "build it" of 29 Dec 2026 (FLOW-LOOK-001). */
   JOURNEY_BUILD: z.string().optional(),
   /** `on` shows Save in Klaviyo on a built flow (FLOW-103); the owner's switch, off by default. The write lock still decides whether anything is written. */
   JOURNEY_SAVE: z.string().optional(),

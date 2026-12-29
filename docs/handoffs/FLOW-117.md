@@ -1,27 +1,22 @@
-# FLOW-117: Flows with more character, and Build it
+# FLOW-117: know Loop's subscription events, and say why one is missing
 
-Status: review. Claude Code, 29 Dec 2026. Owner request: the gray rows of FLOW-116 are "way too bland", and flows that are not built should be mentioned with "build it", not "see template".
+Status: review. Claude Code, 29 Dec 2026. Owner question: Setup says "4 signals are missing" for subscriptions while Klaviyo and Loop are connected.
 
-## What it does
+## Why it said so
 
-- Every flow has its own icon (`slot-icons.ts`), on a lime tile while it is on and a white one while it is off. The columns stay fixed. What a flow sends shows as joined marks with the count under them.
-- The flows a group does not have stand apart under "Not built yet": the emails GROS would make, in the store's design pack, and **Build it**. "See template" is gone from the Journey tab. A flow whose signal never reached Klaviyo says so and keeps Connect.
-- **Build it is on unless `JOURNEY_BUILD=off`.** Before, it needed `JOURNEY_BUILD=on`, which is why the live app showed "See template". Build makes the flow in GROS and design tasks for the owner's own Claude. The click writes nothing to Klaviyo and runs no paid AI. While designing, the owner's Claude may ask GROS for a background or product picture; that uses paid Gemini within its budget, only for workspaces enabled for it, as with campaign designs.
-- Staff read that the workspace owner can build it.
+- GROS looks at the event names in the store's Klaviyo. Klaviyo lists an event only after the first one arrived, so a connected app with no event yet looks the same as no app.
+- GROS did not know Loop's names for the next box (`loop_upcoming_order`, before `loop_order_upcoming`) and for a failed payment (`loop_billing_attempt_failed`, before `loop_payment_attempt_failed`). Those showed as missing even when they arrived. It did know Loop's started, skipped, paused and cancelled.
+
+## What changed
+
+- Those names are read, and `loop_subscription_reactivated` / `resumed` take a person out of the Cancelled flow.
+- For a missing subscription signal, the steps and the answer of Check now send the owner to the subscription app and its sample events, not to Klaviyo's Integrations page.
 
 ## Owned paths
 
-`features/journey/{journey-screen,live-screen,live,parts,visitors,templates-screen,pack-store,slot-icons,built}`, `journey.module.css`, `app/(gros)/journey/page.tsx` and tests.
-
-## Contract changes
-
-`Row` needs an `icon`. `LiveRow` has `slot`. `flowLook` (`pack-store.ts`) reads the look of flows that are not built. `TemplateStrip` moved out of `TemplatesScreen`. No migration, no prompt change.
+`features/journey/{map,actions,recipes-more}.ts`, `setup-screen.tsx`, `journey.test.tsx`. No migration, no prompt change, no contract change.
 
 ## Limits
 
-- Save in Klaviyo and Turn on keep their own switches (`JOURNEY_SAVE`, `JOURNEY_TURN_ON`), off by default.
-- While some flows could not be read, the part is called "Not found yet" and has no Build it, because the store may already have them.
-
-## Next consumer
-
-The missing-flow rule (`missing.ts`, branch `claude/project-thread-ibjwdo`) adds "You're missing this flow" as the note in `EmptySlot`.
+- Loop's names come from its public help page (help.loopwork.co, Klaviyo), not from an account.
+- `loop_billing_attempt_failed` is a payment that failed for good. Loop's events for a failure it will try again are not used.

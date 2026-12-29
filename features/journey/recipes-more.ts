@@ -551,7 +551,7 @@ export const moreRecipes: Record<
       {
         // Started a new one, or took the old one up again.
         names: new RegExp(
-          `${signals.subStarted.pattern.source}|\\bsubscription ?(?:reactivated|resumed)\\b`,
+          `${signals.subStarted.pattern.source}|(?:\\b|_)subscription[ _]?(?:reactivated|resumed)\\b`,
           'i'
         ),
         missing:
