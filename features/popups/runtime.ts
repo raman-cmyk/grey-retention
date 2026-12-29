@@ -88,6 +88,7 @@ export const popupRuntime = `(function () {
       if (left > 0) { say('Card ' + (i + 1) + ' turned over' + (reward ? ': ' + reward : '') + '. Pick ' + left + ' more.'); return; }
       root.classList.add('gros-revealed');
       cards.forEach(function (c) { c.setAttribute('tabindex', '-1'); });
+      if (split) { say((reward || 'Your reward') + '.'); clearTimeout(timer); timer = setTimeout(toWon, reduce ? 300 : 1100); return; }
       if (next) { next.disabled = false; next.removeAttribute('aria-hidden'); next.hidden = false; }
       say('All ' + picks + ' cards turned over.' + (reward ? ' ' + reward + '.' : ''));
       clearTimeout(timer);
@@ -96,6 +97,7 @@ export const popupRuntime = `(function () {
     card.addEventListener('click', pick);
     card.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' || ev.key === ' ') pick(ev); });
   });
+  function toWon() { show('won'); focusFirst('[data-gros-section="won"] .gros-go'); }
   // Questions (first-party data): one at a time, one tap each, Back allowed.
   var ask = root.querySelector('[data-gros-section="ask"]');
   var qs = ask ? Array.prototype.slice.call(ask.querySelectorAll('[data-gros-question]')) : [];
@@ -103,6 +105,7 @@ export const popupRuntime = `(function () {
   var bar = ask ? ask.querySelector('.gros-bar-fill') : null;
   var questionBar = ask ? ask.querySelector('.gros-bar') : null;
   var back = ask ? ask.querySelector('.gros-back') : null;
+  var formParts = {};
   var answers = [];
   var qi = 0;
   function toSignup() { show('signup'); focusFirst('#gros-email'); }
@@ -130,7 +133,13 @@ export const popupRuntime = `(function () {
     });
   });
   if (back) back.addEventListener('click', function () { clearTimeout(timer); if (qi > 0) showQuestion(qi - 1); });
-  if (next) next.addEventListener('click', function () { if (picks && picked < picks) return; if (qs.length) startAsk(); else toSignup(); });
+  Array.prototype.forEach.call(root.querySelectorAll('.gros-go'), function (go) {
+    go.addEventListener('click', function () { clearTimeout(timer); if (qs.length) startAsk(); else toSignup(); });
+  });
+  if (next) next.addEventListener('click', function () {
+    // The split layout's button is never a dead end: it turns a card over.
+    if (split) { var card = cards.filter(function (c) { return !c.classList.contains('gros-picked'); })[0]; if (picked < picks && card) card.click(); return; }
+    if (picks && picked < picks) return; if (qs.length) startAsk(); else toSignup(); });
   // Signup.
   var email = root.querySelector('#gros-email');
   var phone = root.querySelector('#gros-phone');
@@ -138,6 +147,19 @@ export const popupRuntime = `(function () {
   var submit = root.querySelector('.gros-submit');
   var formError = root.querySelector('.gros-form-error');
   var submitLabel = submit ? submit.textContent : '';
+  // POP-SPLIT-001: the phone number has a page of its own, opened only once
+  // the email is saved; skipping it or closing there loses nothing.
+  var split = root.getAttribute('data-layout') === 'split';
+  var phoneStep = root.querySelector('[data-gros-section="phone"]');
+  var dial = root.querySelector('#gros-dial');
+  var phoneSubmit = root.querySelector('.gros-submit-phone');
+  if (phoneSubmit) {
+    formParts.phone = { submit: phoneSubmit, error: phoneStep.querySelector('.gros-form-error'), label: phoneSubmit.textContent };
+    sms = false;
+  }
+  formParts.signup = { submit: submit, error: formError, label: submitLabel };
+  function parts() { return (step === 'phone' && formParts.phone) || formParts.signup; }
+  var saved = null;
   function fieldError(input, text) {
     var out = root.querySelector('#' + input.id + '-error');
     input.setAttribute('aria-invalid', text ? 'true' : 'false');
@@ -145,15 +167,17 @@ export const popupRuntime = `(function () {
   }
   function setBusy(on) {
     busy = on;
-    if (!submit) return;
-    submit.disabled = on;
-    submit.setAttribute('aria-busy', on ? 'true' : 'false');
-    submit.textContent = on ? 'Sending\\u2026' : submitLabel;
+    var p = parts();
+    if (!p.submit) return;
+    p.submit.disabled = on;
+    p.submit.setAttribute('aria-busy', on ? 'true' : 'false');
+    p.submit.textContent = on ? 'Sending\\u2026' : p.label;
   }
   function fail(text) {
     setBusy(false);
-    if (formError) { formError.textContent = text; formError.hidden = false; }
-    if (submit) submit.textContent = 'Try again';
+    var p = parts();
+    if (p.error) { p.error.textContent = text; p.error.hidden = false; }
+    if (p.submit) p.submit.textContent = 'Try again';
   }
   function doSubmit() {
     if (busy) return;
@@ -177,15 +201,40 @@ export const popupRuntime = `(function () {
     timer = setTimeout(function () { if (busy) fail('This is taking too long. Check your connection and try again.'); }, 20000);
     send('submit', { email: e, phone: p || null, smsConsent: smsYes, answers: answers.filter(Boolean) });
   }
+  function doPhone() {
+    if (busy || !phone) return;
+    if (formParts.phone.error) formParts.phone.error.hidden = true;
+    var typed = (phone.value || '').replace(/[\\s().-]/g, '');
+    if (typed.slice(0, 2) === '00') typed = '+' + typed.slice(2);
+    var code = dial ? dial.value : '';
+    // "0412…" is written without its 0 after a country code; a US number may start with its 1.
+    if (typed && typed.charAt(0) !== '+') typed = code + (code === '+1' ? typed.replace(/^1(?=[0-9]{10}$)/, '') : typed.replace(/^0+/, ''));
+    var ok = /^\\+[1-9][0-9]{6,14}$/.test(typed) && (code !== '+1' || typed.slice(0, 2) !== '+1' || typed.length === 12);
+    fieldError(phone, ok ? '' : 'Enter your full phone number');
+    if (!ok) { phone.focus(); return; }
+    setBusy(true);
+    clearTimeout(timer);
+    timer = setTimeout(function () { if (busy) fail('This is taking too long. Check your connection and try again.'); }, 20000);
+    send('submit', { email: (email.value || '').trim(), phone: typed, smsConsent: true, answers: answers.filter(Boolean) });
+  }
   if (submit) submit.addEventListener('click', doSubmit);
+  if (phoneSubmit) phoneSubmit.addEventListener('click', doPhone);
   [email, phone].forEach(function (input) {
-    if (input) input.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); doSubmit(); } });
+    if (input) input.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); if (input === phone && phoneSubmit) doPhone(); else doSubmit(); } });
   });
+  var skip = root.querySelector('.gros-skip');
+  if (skip) skip.addEventListener('click', function () { clearTimeout(timer); if (busy) setBusy(false); welcome(saved || {}); });
   function result(m) {
     if (!busy) return;
     clearTimeout(timer);
     if (!m.ok) { fail(typeof m.message === 'string' && m.message ? m.message.slice(0, 200) : 'Something went wrong. Please try again.'); return; }
     setBusy(false);
+    if (step === 'phone') { welcome(saved || m); return; }
+    saved = m;
+    if (phoneSubmit && m.state !== 'duplicate') { show('phone'); focusFirst('#gros-phone'); return; }
+    welcome(m);
+  }
+  function welcome(m) {
     var confirm = root.querySelector('.gros-confirm');
     if (confirm) confirm.hidden = !m.doubleOptIn;
     var already = root.querySelector('.gros-already');
@@ -194,10 +243,10 @@ export const popupRuntime = `(function () {
     var codeText = root.querySelector('.gros-code-text');
     if (code && codeText) { var validCode = showCode && typeof m.code === 'string' && /^[A-Za-z0-9_-]{3,40}$/.test(m.code); codeText.textContent = validCode ? m.code : ''; code.hidden = !validCode; }
     show('success');
-    focusFirst('.gros-success-heading');
+    focusFirst('.gros-success-heading, [data-gros-done]');
   }
   // Closing.
-  function close(reason) { send('close', { reason: step === 'success' ? 'done' : reason }); }
+  function close(reason) { send('close', { reason: step === 'success' || saved ? 'done' : reason }); }
   Array.prototype.forEach.call(root.querySelectorAll('[data-gros-close]'), function (b) {
     b.addEventListener('click', function (ev) { if (ev.target === b || b.tagName === 'BUTTON') close(b.getAttribute('data-gros-close') || 'dismiss'); });
   });
@@ -224,6 +273,7 @@ export const popupRuntime = `(function () {
       if (m.step === 'ask' && qs.length) startAsk();
       else if (m.step === 'game' && picks > 0) show('game');
       else if (m.step === 'signup') show('signup');
+      else if ((m.step === 'won' || m.step === 'hook' || m.step === 'phone') && root.querySelector('[data-gros-section="' + m.step + '"]')) show(m.step);
       else if (m.step === 'success') { show('success'); var previewCode = root.querySelector('.gros-code'); var previewText = root.querySelector('.gros-code-text'); if (previewCode && previewText) { var validPreviewCode = showCode && typeof m.code === 'string' && /^[A-Za-z0-9_-]{3,40}$/.test(m.code); previewText.textContent = validPreviewCode ? m.code : ''; previewCode.hidden = !validPreviewCode; } }
       return;
     }
@@ -235,7 +285,7 @@ export const popupRuntime = `(function () {
   // phones and the body line); in a game the cards then shrink. A game's
   // steps share one height (CSS), so it is fitted once; other templates size
   // to the step shown and are fitted again on every step and question.
-  var gameLayout = root.querySelector('[data-gros-section="game"] .gros-tpl');
+  var gameLayout = split ? null : root.querySelector('[data-gros-section="game"] .gros-tpl');
   // Without a game there are no cards to shrink: the last step tightens the
   // spacing and answer buttons (still at least 40 px tall) instead.
   // POP-IMG-101: the picture shrinks (phones) only after the words and spacing are tightened, and goes only last.
@@ -272,8 +322,9 @@ export const popupRuntime = `(function () {
   window.addEventListener('resize', fit);
   Array.prototype.forEach.call(root.querySelectorAll('img'), function (img) { if (!img.complete) img.addEventListener('load', fit); });
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(fit, function () {});
-  if (picks > 0) show('game'); else if (qs.length) startAsk(); else show('signup');
-  if (next && picks > 0) { next.disabled = true; next.setAttribute('aria-hidden', 'true'); }
+  var hook = root.querySelector('[data-gros-section="hook"]');
+  if (picks > 0) show('game'); else if (qs.length) startAsk(); else if (hook) show('hook'); else show('signup');
+  if (next && picks > 0 && !split) { next.disabled = true; next.setAttribute('aria-hidden', 'true'); }
   if (!qs.length || picks > 0) focusFirst();
   started = true;
   fitReport();

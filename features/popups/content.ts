@@ -177,6 +177,8 @@ export type PopupContent = {
    * on a soft brand-colour panel, never cropped, until its check is done.
    */
   imageUnchecked?: { url: string }
+  /** POP-SPLIT-001: another clean photo, beside the phone number's page. */
+  phoneImage?: { url: string }
 }
 
 const questionSchema = z.object({
@@ -439,6 +441,10 @@ export function parseContent(input: unknown): {
     .object({ url: z.string().max(600) })
     .strict()
     .safeParse(o.imageUnchecked)
+  const phoneImage = z
+    .object({ url: z.string().max(600) })
+    .strict()
+    .safeParse(o.phoneImage)
   if (o.success !== undefined && !success.success)
     problems.push({
       field: 'success',
@@ -472,6 +478,9 @@ export function parseContent(input: unknown): {
         : {}),
       ...(unchecked.success && safeImageUrl(unchecked.data.url)
         ? { imageUnchecked: unchecked.data }
+        : {}),
+      ...(phoneImage.success && safeImageUrl(phoneImage.data.url)
+        ? { phoneImage: phoneImage.data }
         : {}),
       ...(o.design && typeof o.design === 'object' && !Array.isArray(o.design)
         ? { design: clampTokens(o.design as Record<string, unknown>) }
@@ -573,6 +582,55 @@ export function popupPresentationCopy(content: PopupContent) {
       hidden && content.sources.successBody !== 'owner'
         ? slotDefaults.successBody
         : content.values.successBody
+  }
+}
+
+/** POP-SPLIT-001: the link that closes the popup, on its first pages. */
+export const splitDismiss = (gives: boolean) =>
+  gives ? 'No thanks, I don’t like discounts' : 'No thanks'
+
+/** The words beside the phone field: pressing the button is the consent. */
+export const splitConsent = (brandName: string) =>
+  `By submitting this form, you consent to receive informational (e.g., order updates) and/or marketing texts (e.g., cart reminders) from ${brandName}, including texts sent by autodialer. Consent is not a condition of purchase. Msg & data rates may apply. Msg frequency varies. Unsubscribe at any time by replying STOP or clicking the unsubscribe link (where available). Text HELP for help.`.slice(
+    0,
+    500
+  )
+
+/**
+ * POP-SPLIT-001: the same words as `popupPresentationCopy`, said the way the
+ * split layout draws them: "You’ve got 10% off", "Welcome to <store>". The
+ * owner's own words always win.
+ */
+export function splitPresentationCopy(
+  content: PopupContent,
+  brandName: string
+) {
+  const said = popupPresentationCopy(content)
+  const own = (slot: TextSlot, generated: string) =>
+    content.sources[slot] === 'owner' ? content.values[slot] : generated
+  const label = offerLabel(content.offer)
+  const what =
+    content.offer.mode === 'code' ? 'discount' : label ? offerInline(label) : ''
+  return {
+    ...said,
+    ...(label
+      ? {
+          signupHeading: own('signupHeading', `You’ve got ${label}`),
+          signupBody: own(
+            'signupBody',
+            `Enter your email to claim your ${what}.`
+          )
+        }
+      : { signupHeading: own('signupHeading', 'Join the list') }),
+    successHeading: own('successHeading', `Welcome to ${brandName}`),
+    ...(sendsCodeByEmail(content)
+      ? {
+          successBody: own(
+            'successBody',
+            'Your discount code is sent to your email.'
+          )
+        }
+      : {})
   }
 }
 

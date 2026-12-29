@@ -624,7 +624,52 @@ export async function popupSignup(
         signup: saved.id
       })
     if (outcome.state === 'requested') state = 'requested'
-  } else if (saved.state === 'requested') state = 'duplicate'
+  } else if (s.phone && s.smsConsent && p.smsConsentText) {
+    // POP-SPLIT-001: the phone number from the popup's own next page, for
+    // the sign-up this same visit just made. The email is saved either way.
+    const added = await db.rpc('add_popup_signup_phone', {
+      public_id: id,
+      submission: s.submissionId,
+      email_hash: sha(email),
+      phone: s.phone,
+      sms_consent_text: p.smsConsentText,
+      origin
+    })
+    if (added.error) {
+      logger.warn('popups.signup_phone_failed', { code: added.error.code })
+      return {
+        status: 503,
+        origin,
+        body: {
+          error: 'We could not save your number just now. Please try again.'
+        }
+      }
+    }
+    const phone = added.data as { added: boolean; sent: boolean } | null
+    if (phone?.added) {
+      const outcome = await subscriber
+        .subscribe({
+          email,
+          phone: s.phone,
+          smsConsent: true,
+          listId: p.list?.id ?? null,
+          tenantId: found.tenant,
+          answers,
+          offer: promised,
+          ...(phone.sent ? { phoneOnly: true } : {})
+        })
+        .catch(() => ({
+          state: 'failed' as const,
+          detail: 'The subscriber did not answer',
+          retryable: true
+        }))
+      await db.rpc('finish_popup_signup', {
+        signup: saved.id,
+        state: outcome.state,
+        detail: outcome.detail
+      })
+    }
+  }
   return {
     status: 200,
     origin,

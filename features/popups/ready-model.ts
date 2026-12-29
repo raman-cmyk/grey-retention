@@ -27,6 +27,7 @@ import { welcomeSendsCode, withDelivery } from './welcome-email'
 import { readWelcome } from './welcome-server'
 import { freshPhotos, nowLimits } from './photo-now'
 import { imageSlotOf, photosToCheckNow } from './photo-pick'
+import { popupSteps, type PopupStep } from './steps'
 
 /**
  * The automatic checks fetch the popup's photo, logo, fonts and privacy
@@ -62,7 +63,7 @@ async function cachedPreflight(
  * the popup as it will go live, with what GROS fills by itself already in.
  */
 
-export type ReadyStep = 'teaser' | 'game' | 'ask' | 'signup' | 'success'
+export type ReadyStep = 'teaser' | PopupStep
 
 export type ReadyView = {
   popup: {
@@ -204,7 +205,6 @@ export async function readyPage(
     brandName: inputs.brandName,
     mode: 'preview'
   }).document
-  const reveal = version.compiled.interaction.kind === 'reveal'
   const teaser =
     content.display.teaser && content.values.teaserLabel
       ? {
@@ -217,10 +217,7 @@ export async function readyPage(
       : null
   const steps: ReadyStep[] = [
     ...(teaser ? (['teaser'] as const) : []),
-    ...(reveal ? (['game'] as const) : []),
-    ...(content.questions.length ? (['ask'] as const) : []),
-    'signup',
-    'success'
+    ...popupSteps(version.compiled, content)
   ]
   const live = (others.error ? [] : (others.data ?? [])).map((o) => ({
     id: String(o.id),

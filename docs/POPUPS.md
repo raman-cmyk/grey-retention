@@ -123,3 +123,9 @@ Who is who: **came back** is an earlier visit in the same browser (another sessi
 ## POP-VISIT-302: who sees the popup
 
 `display.hideFrom` leaves visitors out (`features/popups/audience.ts`). The embed judges each visitor when the popup would open: a customer who is signed in, someone who came back, else new. A visitor who is left out never sees the popup or its teaser, also not on leaving, and is not counted in a test. At least one kind of visitor always stays. `leaving` in that list is a moment, not a visitor: the popup then no longer opens because someone closes the page (computers only, and only without the owner's own delay).
+
+## POP-SPLIT-001: the split layout
+
+A template whose schema says `"layout": "split"` is drawn by `features/popups/split.ts`: a photo beside one solid colour on a computer, one solid block on a phone, and one thing per page. `popupSteps` (`features/popups/steps.ts`) lists the pages: `hook`, or `game` and `won`, or `ask`; then `signup`, `phone`, `success`. The template brings only its game and its words (`schema.copy`).
+
+The email is saved before the phone page opens. The phone page sends the same submission again with the number; `add_popup_signup_phone` adds it to that sign-up only. Pressing the button is the consent to texts, so the full wording always stands beside it and is kept with the sign-up.

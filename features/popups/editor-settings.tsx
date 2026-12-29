@@ -3,6 +3,7 @@
 import {
   offerCode,
   popupPresentationCopy,
+  splitPresentationCopy,
   showsSuccessCode,
   type PopupContent
 } from './content'
@@ -127,7 +128,10 @@ export function StepSettings(
     setName: (name: string) => void
   }
 ) {
-  const presentation = popupPresentationCopy(props.content)
+  const split = props.view.template.compiled.layout === 'split'
+  const presentation = split
+    ? splitPresentationCopy(props.content, props.view.brandName)
+    : popupPresentationCopy(props.content)
   if (props.step === 'teaser') return <TeaserSettings {...props} />
   if (props.step === 'success')
     return (
@@ -155,7 +159,61 @@ export function StepSettings(
         <SourcedField {...props} slot="askHint" />
       </div>
     )
+  // POP-SPLIT-001: the phone number has a page of its own.
+  const sms = (
+    <>
+      <label className={styles.check}>
+        <input
+          type="checkbox"
+          checked={props.content.sms.enabled}
+          disabled={props.readOnly}
+          onChange={(e) =>
+            props.change({
+              ...props.content,
+              sms: { enabled: e.target.checked }
+            })
+          }
+        />
+        Also collect phone numbers
+      </label>
+      {props.content.sms.enabled ? (
+        <SourcedField {...props} slot="smsConsentText" />
+      ) : null}
+    </>
+  )
+  if (props.step === 'phone')
+    return (
+      <div className={styles.settings}>
+        <p className={styles.hint}>
+          The email is already saved when this page opens. Skipping it loses
+          nothing.
+        </p>
+        {sms}
+      </div>
+    )
+  const offer = (
+    <OfferChooser
+      codes={props.view.codes}
+      offers={props.view.offers}
+      newVisitor={props.view.newVisitor}
+      value={props.content.offer}
+      onChange={(next) =>
+        props.change(changeOffer(props.content, next, props.view))
+      }
+      disabled={props.readOnly}
+    />
+  )
+  if (props.step === 'won')
+    return (
+      <div className={styles.settings}>
+        <p className={styles.hint}>
+          This page shows what the shopper won: your offer.
+        </p>
+        {offer}
+      </div>
+    )
   const hasPrior =
+    split ||
     props.view.template.compiled.interaction.kind === 'reveal' ||
     props.content.questions.length > 0
   return (
@@ -178,20 +236,12 @@ export function StepSettings(
             : undefined
         }
       />
-      <OfferChooser
-        codes={props.view.codes}
-        offers={props.view.offers}
-        newVisitor={props.view.newVisitor}
-        value={props.content.offer}
-        onChange={(offer) =>
-          props.change(changeOffer(props.content, offer, props.view))
-        }
-        disabled={props.readOnly}
-      />
-      {props.step === 'game' ? (
+      {offer}
+      {props.step === 'game' || props.step === 'hook' ? (
         <>
-          <SourcedField {...props} slot="gameHint" />
+          {split ? null : <SourcedField {...props} slot="gameHint" />}
           <SourcedField {...props} slot="nextLabel" />
+          {split ? <SourcedField {...props} slot="dismissLabel" /> : null}
         </>
       ) : (
         <>
@@ -258,23 +308,7 @@ export function StepSettings(
           ) : null}
           <SourcedField {...props} slot="consentText" />
           <SourcedField {...props} slot="privacyUrl" />
-          <label className={styles.check}>
-            <input
-              type="checkbox"
-              checked={props.content.sms.enabled}
-              disabled={props.readOnly}
-              onChange={(e) =>
-                props.change({
-                  ...props.content,
-                  sms: { enabled: e.target.checked }
-                })
-              }
-            />
-            Also collect phone numbers
-          </label>
-          {props.content.sms.enabled ? (
-            <SourcedField {...props} slot="smsConsentText" />
-          ) : null}
+          {sms}
           <Questions {...props} brandName={props.view.brandName} />
         </>
       )}
