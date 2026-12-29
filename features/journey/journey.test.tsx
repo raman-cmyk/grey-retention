@@ -27,6 +27,7 @@ import {
   sequence,
   type Row
 } from './sequence'
+import { recipes } from './recipes'
 import { SetupScreen } from './setup-screen'
 import { atWords, conditionWords, splitQuestion, wayWords } from './words'
 
@@ -374,12 +375,59 @@ describe('the journey map', () => {
       ['Skio: Upcoming Order', 'subUpcoming'],
       ['Commerce Contract Order Skipped', 'subSkipped'],
       ['Retextion - Subscription Started', 'subStarted'],
+      // Loop's own list: help.loopwork.co, and its older names.
+      ['loop_subscription_started', 'subStarted'],
+      ['loop_subscription_created', 'subStarted'],
+      ['loop_upcoming_order', 'subUpcoming'],
+      ['loop_order_upcoming', 'subUpcoming'],
+      ['loop_order_skipped', 'subSkipped'],
+      ['loop_subscription_paused', 'subSkipped'],
+      ['loop_billing_attempt_failed', 'subFailed'],
+      ['loop_payment_attempt_failed', 'subFailed'],
       ['loop_subscription_cancelled', 'subCancelled'],
+      ['loop_subscription_expired', 'subCancelled'],
+      ['loop_subscription_reactivated', null],
+      ['loop_order_unskipped', null],
+      ['loop_order_processed', null],
+      ['Retextion - Order Upcoming', 'subUpcoming'],
+      ['Subscription Charge Failed on Recharge', 'subFailed'],
       ['Checkout Payment Failed', null],
       ['Subscription Payment Failed', 'subFailed'],
       ['Subscription reactivated on Recharge', null]
     ] as const)
       expect(signalOf({ id: 'x', name, from: 'An app' })).toBe(key)
+  })
+
+  it('tells the owner of a subscription app to send its sample events', () => {
+    const signal = (key: 'subStarted' | 'delivered') => ({
+      key,
+      state: 'missing' as const,
+      last: null
+    })
+    const journey = {
+      signals: [signal('subStarted'), signal('delivered')]
+    } as never
+    const { rerender } = render(<SetupScreen journey={journey} now={now} />)
+    const row = (name: string) => screen.getByText(name).closest('li')!
+    expect(row('Starts a subscription')).toHaveTextContent(
+      'send its sample events'
+    )
+    expect(screen.queryByRole('link', { name: 'Open Klaviyo' })).toBeNull()
+    rerender(<SetupScreen journey={journey} now={now} asked="delivered" />)
+    expect(row('Order delivered')).toHaveTextContent('Open Integrations')
+    expect(screen.getByRole('link', { name: 'Open Klaviyo' })).toBeVisible()
+  })
+
+  it('people who take a Loop subscription up again leave Cancelled', () => {
+    const again = recipes.subcancelled.stopEvents![0]!.names
+    for (const name of [
+      'loop_subscription_reactivated',
+      'loop_subscription_resumed',
+      'loop_subscription_started',
+      'Subscription reactivated on Recharge'
+    ])
+      expect(again.test(name)).toBe(true)
+    expect(again.test('loop_subscription_cancelled')).toBe(false)
   })
 
   it('leaves subscribers out for a store without subscriptions', () => {
@@ -434,7 +482,8 @@ describe('reading Klaviyo', () => {
     expect(journey.other).toHaveLength(1)
     // One flow was not read, so an empty place may not be empty.
     render(<JourneyScreen journey={journey} stage="left" />)
-    expect(screen.queryByText('No flow yet')).toBeNull()
+    expect(screen.queryByText('Not built yet')).toBeNull()
+    expect(screen.getByText('Not found yet')).toBeVisible()
     expect(
       screen.getByText(
         'GROS has not read all of your flows yet, so some may be missing here'
@@ -625,7 +674,17 @@ describe('what a flow really does is never left out', () => {
 describe('the screens', () => {
   it('shows a live flow with the store’s own name, and what is missing', async () => {
     const journey = await readJourney(client, now)
-    render(<JourneyScreen journey={journey} stage="left" />)
+    render(
+      <JourneyScreen
+        journey={journey}
+        stage="left"
+        building={{
+          flows: [],
+          request: null,
+          why: 'The workspace owner can build it'
+        }}
+      />
+    )
     expect(screen.getByText('Checkout reminder (Jan)')).toBeVisible()
     expect(
       screen.getAllByRole('link', { name: 'See flow' })[0]
@@ -635,11 +694,21 @@ describe('the screens', () => {
       'href',
       '/journey/setup?signal=backInStock'
     )
-    // A place without a flow never looks like it has one.
-    expect(screen.getAllByText('No flow yet')).toHaveLength(3)
-    expect(screen.getAllByRole('link', { name: 'See template' })).toHaveLength(
+    // The places without a flow stand apart, and are the owner's to build.
+    const empty = within(screen.getByRole('region', { name: 'Not built yet' }))
+    expect(
+      empty.getAllByRole('heading', { level: 4 }).map((h) => h.textContent)
+    ).toEqual([
+      'Left a cart',
+      'Browsed and left',
+      'Visited and left',
+      'Back in stock'
+    ])
+    expect(empty.queryByText('Live')).toBeNull()
+    expect(empty.getAllByText('The workspace owner can build it')).toHaveLength(
       3
     )
+    expect(screen.queryByRole('link', { name: 'See template' })).toBeNull()
     expect(
       screen.getByRole('link', { name: 'Browse templates' })
     ).toHaveAttribute('href', '/journey/templates')

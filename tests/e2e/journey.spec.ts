@@ -158,7 +158,11 @@ test('FLOW-102 the owner builds Left a cart, sees each email, and deletes it', a
 
   // A sample store is told why it cannot build; nothing is made.
   await page.goto('/journey')
-  const build = page.getByRole('button', { name: 'Build: Left a cart' })
+  const build = page.getByRole('button', { name: 'Build it: Left a cart' })
+  await expect(
+    page.getByRole('heading', { name: 'Not built yet' })
+  ).toBeVisible()
+  await expect(page.getByRole('link', { name: 'See template' })).toHaveCount(0)
   await build.click()
   await expect(
     page.getByText(

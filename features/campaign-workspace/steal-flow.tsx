@@ -11,14 +11,19 @@ import type { SetupInput } from './setup-contract'
 
 export function StealSteps({
   stage,
-  journey = 'steal'
+  journey = 'steal',
+  text = false
 }: {
   stage: number
   journey?: 'steal' | 'send'
+  /** A text email has no design to pick. */
+  text?: boolean
 }) {
   const labels =
     journey === 'send'
-      ? ['Describe', 'Pick a design', 'Check', 'Build', 'Approve']
+      ? text
+        ? ['Describe', 'Check', 'Build', 'Approve']
+        : ['Describe', 'Pick a design', 'Check', 'Build', 'Approve']
       : ['Pick an email', 'Check', 'Build', 'Approve']
   return (
     <ol
@@ -55,8 +60,11 @@ export function StealCheck({
   disabled,
   occurrence,
   missingProduct,
-  build
+  build,
+  steps = true
 }: {
+  /** False inside a window that shows the steps itself. */
+  steps?: boolean
   input: SetupInput
   journey?: 'steal' | 'send'
   products: SetupProduct[]
@@ -85,12 +93,16 @@ export function StealCheck({
     (!occurrence || !!input.occurrence)
   return (
     <div className="campaign-steal-check">
-      <StealSteps stage={journey === 'send' ? 3 : 2} journey={journey} />
+      {steps ? (
+        <StealSteps stage={journey === 'send' ? 3 : 2} journey={journey} />
+      ) : null}
       <fieldset disabled={disabled} className="campaign-steal-check-body">
         <div className="campaign-steal-check-previews">
           <section aria-label="Their design">
             <header>
-              <strong>Their design</strong>
+              <strong>
+                {journey === 'send' ? 'Chosen design' : 'Their design'}
+              </strong>
               {onBack ? (
                 <button
                   type="button"
@@ -272,10 +284,12 @@ export function StealCheck({
               </select>
             </label>
           ) : null}
-          <div className="campaign-steal-edit-chat">
-            <h3>Want to change anything about the brief?</h3>
-            <section aria-label="Talk to GROS">{chat}</section>
-          </div>
+          {chat ? (
+            <div className="campaign-steal-edit-chat">
+              <h3>Want to change anything about the brief?</h3>
+              <section aria-label="Talk to GROS">{chat}</section>
+            </div>
+          ) : null}
         </div>
       </fieldset>
       <footer className="campaign-steal-actions">
@@ -306,8 +320,10 @@ export function StealHandoff({
   immediate,
   standalone = false,
   journey = 'steal',
+  steps = true,
   track
 }: {
+  steps?: boolean
   id: string
   immediate: boolean
   standalone?: boolean
@@ -329,7 +345,9 @@ export function StealHandoff({
         </div>
       ) : (
         <>
-          <StealSteps stage={journey === 'send' ? 4 : 3} journey={journey} />
+          {steps ? (
+            <StealSteps stage={journey === 'send' ? 4 : 3} journey={journey} />
+          ) : null}
           <h3>
             {immediate
               ? 'Claude is opening'

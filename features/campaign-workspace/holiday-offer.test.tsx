@@ -3,7 +3,8 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 const mocks = vi.hoisted(() => ({ call: vi.fn() }))
 vi.mock('./setup-client', () => ({ setupCall: mocks.call }))
-import { HolidayOffer, type OfferChoice } from './holiday-offer'
+import { HolidayOffer, holidaySeed, type OfferChoice } from './holiday-offer'
+import { typedBrief } from './setup-contract'
 
 const changed = vi.fn()
 function Question() {
@@ -108,4 +109,15 @@ it('shows the chosen code again when he comes back to the designs', async () => 
   )
   expect(await screen.findByRole('combobox')).toHaveValue('WARM10')
   expect(changed).not.toHaveBeenCalled()
+})
+
+it('does not take the brief GROS wrote for a holiday as the owner’s reason to buy (ANGLE-008)', () => {
+  const seed = holidaySeed('Christmas', '2026-12-25', '2026-12-01')
+  const input = { mode: 'steal' as const, prefill: seed.prefill }
+  expect(seed.brief).toContain('Our Christmas email for December 25')
+  expect(typedBrief(input, seed.brief!)).toBe('')
+  // Once the owner changes it, it is theirs.
+  expect(typedBrief(input, 'One pan replaces five pots')).toBe(
+    'One pan replaces five pots'
+  )
 })

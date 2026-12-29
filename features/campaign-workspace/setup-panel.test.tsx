@@ -258,6 +258,67 @@ describe('Steal check and build', () => {
     expect(call.mock.calls.filter(([x]) => x.op === 'build')).toHaveLength(1)
   })
 
+  it('as the Check step of Send an email, saves nothing until he says build', async () => {
+    const guided = {
+      request: '22222222-2222-4222-8222-222222222222',
+      row: null,
+      title: () => 'A sale: One',
+      toDesigns: vi.fn(),
+      onInput: vi.fn(),
+      onSaved: vi.fn(),
+      onBuilt: vi.fn(),
+      onBuilding: vi.fn(),
+      wait: false
+    }
+    const design = '33333333-3333-4333-8333-333333333333'
+    render(
+      <CampaignSetupPanel
+        opening={{ mode: 'single', date: '2027-02-01' }}
+        today="2026-12-15"
+        references={[{ id: design, subject: 'Winter' }]}
+        seed={{
+          mode: 'single',
+          brief: 'A sale.',
+          productIds: ['one'],
+          audience: 'Engaged90',
+          reference: design
+        }}
+        editChat={() => <p>Chat</p>}
+        guided={guided}
+        onDone={vi.fn()}
+      />
+    )
+    const keep = await screen.findByRole('button', {
+      name: 'Keep it on schedule'
+    })
+    await new Promise((done) => setTimeout(done, 1700))
+    const saves = () => call.mock.calls.filter(([x]) => x.op === 'save')
+    expect(saves()).toHaveLength(0)
+    expect(screen.queryByText('Chat')).toBeNull()
+    // The chat around it shows the steps.
+    expect(screen.queryByRole('list', { name: /progress/ })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Change' }))
+    expect(guided.toDesigns).toHaveBeenCalledOnce()
+    fireEvent.change(screen.getByLabelText('Brief'), {
+      target: { value: 'A sale. Ends Sunday.' }
+    })
+    expect(guided.onInput).toHaveBeenLastCalledWith(
+      expect.objectContaining({ brief: 'A sale. Ends Sunday.' })
+    )
+    fireEvent.click(keep)
+    await vi.waitFor(() => expect(guided.onBuilt).toHaveBeenCalledOnce())
+    expect(guided.onBuilt).toHaveBeenCalledWith(true)
+    await vi.waitFor(() =>
+      expect(guided.onBuilding.mock.calls).toEqual([[true], [false]])
+    )
+    expect(guided.onSaved).toHaveBeenCalledOnce()
+    expect(saves()).toHaveLength(1)
+    expect(saves()[0]![0]).toMatchObject({
+      request: guided.request,
+      input: { title: 'A sale: One' }
+    })
+  })
+
   it('opens Claude with the confirmed job and retains the explicit offer choice', async () => {
     open()
     const replace = vi.fn()

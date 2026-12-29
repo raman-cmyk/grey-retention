@@ -14,7 +14,7 @@ import { fallbackName } from './step'
  * only: nothing here is in Klaviyo yet.
  */
 export const journeyBuildOn = (env: NodeJS.ProcessEnv = process.env) =>
-  env.JOURNEY_BUILD?.trim() === 'on'
+  env.JOURNEY_BUILD?.trim() !== 'off'
 /** FLOW-103: Save in Klaviyo is offered; the owner's switch, off by default. */
 export const journeySaveOn = (env: NodeJS.ProcessEnv = process.env) =>
   env.JOURNEY_SAVE?.trim() === 'on'

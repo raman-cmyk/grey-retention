@@ -2,8 +2,10 @@
 
 Date: 2026-12-29
 
+Built as FLOW-117; that number went to other flow work on `main` first.
+
 - Status: review
-- Branch/worktree: `claude/flow-117-timing-17985289339822`, from `main` at `ff82ce38`
+- Branch/worktree: `claude/flow-117-timing-17985289339822`, from `main` at `ff82ce38`, merged with `9f45524c`
 - Owned paths: `features/journey/**`, `textJob` in `features/client-design/engine.ts`, `lib/providers/klaviyo/journey-flow.ts`, the migration and tests below
 - Owner request: "Change timing by chat".
 - Delivered: in the chat beside a message of a flow GROS built, the owner says "send the second email after 2 days" or "remove the last text". GROS does it at once, says what it was before, and has Undo. Two new ideas to click: a later time that really fits, and "Remove this email" (never for the only email).

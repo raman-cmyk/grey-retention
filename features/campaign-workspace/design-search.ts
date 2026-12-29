@@ -16,8 +16,11 @@ import {
   readCompetitorSuggestions,
   readWorkspaceNiche
 } from '@/features/onboarding/suggested-competitors'
+import { sendTopics } from './send-brief'
 import {
+  anyEmailTerms,
   anyHolidayTerms,
+  topicTerms,
   holidayRank,
   holidayTerms,
   termFilter
@@ -161,7 +164,7 @@ export async function searchCampaignDesigns(
 }
 
 const holidayShown = 8
-/** With this many of the asked holiday, no other holiday is needed. */
+/** With this many of the asked holiday or kind, no other is needed. */
 const holidayEnough = 4
 
 /**
@@ -174,11 +177,45 @@ export async function searchHolidayDesigns(
   input: unknown,
   on?: unknown
 ): Promise<DesignSearchResult> {
-  const context = await requireRequestContext('client')
   const holiday = z.string().trim().min(1).max(500).safeParse(input)
   if (!holiday.success)
     return { items: [], error: 'Choose a holiday on the calendar.' }
   const date = z.iso.date().safeParse(on)
+  return findDesigns(
+    holidayTerms(holiday.data, date.success ? date.data : ''),
+    anyHolidayTerms
+  )
+}
+
+/** CAMP-SEND-001: the same places, for the kind of email he is sending. */
+export async function searchTopicDesigns(
+  input: unknown
+): Promise<DesignSearchResult> {
+  const topic = z.enum(sendTopics.map(({ id }) => id)).safeParse(input)
+  if (!topic.success)
+    return { items: [], error: 'Choose what your email is for.' }
+  const found = await findDesigns(topicTerms[topic.data], anyEmailTerms)
+  if (found.error || found.items.length >= holidayEnough) return found
+  // Never an empty step while a brand he follows has emails to choose from.
+  const latest = await searchCampaignDesigns('')
+  const seen = new Set(found.items.map(({ id }) => id))
+  return {
+    items: [
+      ...found.items,
+      ...latest.items
+        .filter((d) => d.channel === 'email_design' && !seen.has(d.id))
+        .map((design) => ({ ...design, otherHoliday: true as const }))
+    ].slice(0, holidayShown),
+    error: null
+  }
+}
+
+/** The designs that name `terms`, then `fill` when those are too few. */
+async function findDesigns(
+  terms: string[],
+  fill: string[]
+): Promise<DesignSearchResult> {
+  const context = await requireRequestContext('client')
   const tenant = context.tenantId
   const db = await createClient()
   if (!db || process.env.AUTH_MODE === 'demo')
@@ -342,7 +379,7 @@ export async function searchHolidayDesigns(
         .slice(0, room)
     }
     const exact = await find(
-      holidayTerms(holiday.data, date.success ? date.data : ''),
+      terms,
       ['subject', 'text_content'],
       holidayShown,
       new Set()
@@ -350,7 +387,7 @@ export async function searchHolidayDesigns(
     const others =
       exact.length < holidayEnough
         ? await find(
-            anyHolidayTerms,
+            fill,
             ['subject'],
             holidayShown - exact.length,
             new Set(exact.map(({ id }) => id))

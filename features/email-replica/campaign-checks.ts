@@ -46,7 +46,12 @@ export const safeEngagedName = (name: string) =>
     name
   )
 export async function campaignAudiences(db: CampaignDb, tenant: string) {
-  const saved = await readKlaviyoHistory(db, tenant)
+  return engagedAudiences(await readKlaviyoHistory(db, tenant))
+}
+/** The segments GROS may send to, from the saved Klaviyo history. */
+export function engagedAudiences(
+  saved: Awaited<ReturnType<typeof readKlaviyoHistory>>
+) {
   if (
     !saved?.live ||
     !saved.history.parts.segments ||
