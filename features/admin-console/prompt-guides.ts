@@ -535,10 +535,21 @@ export const promptGuides: Record<string, PromptGuide> = {
     'The reader supplies ad creative and landing-page evidence; this prompt does not receive ad-account performance metrics.',
     'features/onboarding/ads/analyst.ts'
   ),
+  'email-picture-reader': guide(
+    'Once for each sent email with pictures, before its angle is looked for.',
+    [
+      'The pictures of one sent email under each other, cut in at most 8 sheets'
+    ],
+    'The words the email shows on its pictures, line by line. GROS keeps them with the email and gives them to the past email angle reader.',
+    'GROS leaves out icons and pictures it cannot open. When reading them fails three times, the email is read from its text alone.',
+    'features/angles/email-picture-reader.ts',
+    'features/angles/email-pictures.ts',
+    'features/angles/email-worker.ts'
+  ),
   'email-angle-reader': guide(
     'Every hour, and when Angles is opened, while a sent email has no angle yet.',
     [
-      'Campaign name, subject, preview and words of up to 20 sent emails, with the lines several of them repeat kept apart'
+      'Campaign name, subject, preview and words of up to 20 sent emails, also those on their pictures, with the lines several of them repeat kept apart'
     ],
     'First each email’s own reason to buy with the line it rests on, then one angle or none for each email, with its offer and holiday apart. New angles are suggestions the owner approves.',
     'GROS drops an angle that is a discount, a holiday, low stock or a medical claim, or that rests on a line many emails repeat, and adds the sales numbers itself.',

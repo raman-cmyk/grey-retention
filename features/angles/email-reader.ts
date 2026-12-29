@@ -21,7 +21,9 @@ export const emailAngleReaderVersion = 'email-angles-v6'
 export const emailsPerRead = 20
 
 /** The most characters of an email's own words, and of its repeats. */
-const maxOwn = 1_800
+export const maxOwn = 1_800
+/** So many more when its pictures say something too (ANGLE-009). */
+export const maxOfPictures = 1_500
 const maxRepeats = 700
 
 export type EmailToRead = {
@@ -31,6 +33,8 @@ export type EmailToRead = {
   preview: string | null
   /** What the email says; empty when Klaviyo did not give its body. */
   words: string
+  /** Its words start with those on its pictures. */
+  pictures?: boolean
 }
 export type KnownAngle = { id: string; words: string; kind: AngleKind }
 
@@ -362,8 +366,8 @@ export async function readEmailAngles(
   const split = splitRepeats(
     batch.map((e) => e.words),
     beside
-  ).map(({ own, repeats }) => ({
-    own: own.slice(0, maxOwn),
+  ).map(({ own, repeats }, i) => ({
+    own: own.slice(0, maxOwn + (batch[i]!.pictures ? maxOfPictures : 0)),
     // The offer first, so a long product block never cuts it off.
     repeats: repeats
       .toSorted((a, b) => dealRank(a) - dealRank(b))

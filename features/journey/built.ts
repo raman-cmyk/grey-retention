@@ -3,6 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { z } from 'zod'
 import { previewFooterTags } from '@/features/blocks/klaviyo-tags'
 import { originalPreviewHtml } from '@/features/inbox/original-preview-html'
+import { designDb } from '@/features/client-design/store'
 import { cleanOrigin } from '@/features/popups/content'
 import type { Database } from '@/lib/supabase/database.types'
 import { fillCartBlock } from './cart-block'
@@ -98,6 +99,7 @@ export type BuiltEmail = {
   added?: true
   subject: string | null
   preview: string | null
+  /** Every open point GROS's check found: notes for Claude, not the owner. */
   problem: string | null
   html: string | null
   /** The words of a text, without what Klaviyo and GROS add. */
@@ -234,6 +236,35 @@ export async function builtFlow(db: Db, tenantId: string, id: string) {
   if (read.error) return null
   const row = z.array(flowRow).safeParse(read.data).data?.[0]
   return row ? built(row) : null
+}
+
+/**
+ * FLOW-NOTES-001: what Claude asks the owner to decide on, per message. The
+ * other open points of a draft (`problem`) are notes for Claude and never
+ * show on the page. Only for a flow the reader may see: these rows are not
+ * open to members. None when they cannot be read.
+ */
+export async function reportedProblems(
+  service: Db | null,
+  tenantId: string,
+  flow: BuiltFlow
+): Promise<Record<string, string>> {
+  const jobs = flow.emails.filter((e) => e.state === 'look').map((e) => e.job)
+  if (!service || !jobs.length) return {}
+  try {
+    const { data } = await designDb(service)
+      .from('client_design_jobs')
+      .select('id,problem')
+      .eq('tenant_id', tenantId)
+      .in('id', jobs)
+    return Object.fromEntries(
+      (data ?? []).flatMap(({ id, problem }) =>
+        problem?.trim() ? [[id, problem.trim()]] : []
+      )
+    )
+  } catch {
+    return {}
+  }
 }
 
 /** The store's name and site, for the footer and the links of a preview. */

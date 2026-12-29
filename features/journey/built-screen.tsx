@@ -38,6 +38,9 @@ const stateWords: Record<EmailState, string> = {
   ready: 'Ready'
 }
 
+/** A draft with open points for Claude, and nothing for the owner to decide. */
+const notFinished = 'Not finished yet'
+
 /** The same in the narrow list beside the time. */
 const shortState: Record<EmailState, string> = {
   waiting: 'Waiting',
@@ -172,10 +175,12 @@ export const nextEmail = (flow: BuiltFlow) =>
 
 /** What the narrow list says a message is. */
 const lineOf = (m: BuiltEmail) => m.text ?? m.subject ?? m.title
-const wordsFor = (m: BuiltEmail) =>
+const wordsFor = (m: BuiltEmail, reported?: string) =>
   m.channel === 'text' && m.state === 'designing'
     ? 'Claude is writing this'
-    : stateWords[m.state]
+    : m.state === 'look' && !reported
+      ? notFinished
+      : stateWords[m.state]
 
 /**
  * FLOW-102, FLOW-119: a flow GROS is building, on one screen: its path on
@@ -192,6 +197,7 @@ export function BuiltFlowScreen({
   canTurnOn = false,
   klaviyo,
   changes,
+  reported = {},
   request
 }: {
   flow: BuiltFlow
@@ -209,6 +215,8 @@ export function BuiltFlowScreen({
   klaviyo?: FlowNow | 'gone' | null
   /** What the owner asked to change (FLOW-107); null: not readable now. */
   changes: FlowChange[] | null
+  /** What Claude asks the owner to decide on, by job (FLOW-NOTES-001). */
+  reported?: Record<string, string>
   /** A fresh key for this page's Ask click. */
   request: string
 }) {
@@ -411,7 +419,7 @@ export function BuiltFlowScreen({
                   href={builtHref(flow.id, e.position)}
                   scroll={false}
                   aria-current={e === open ? 'true' : undefined}
-                  aria-label={`${e.channel === 'text' ? 'Text' : 'Email'}, ${emailAt(flow.kind, e.waitHours, e.waitMinutes)}: ${lineOf(e)}, ${wordsFor(e)}`}
+                  aria-label={`${e.channel === 'text' ? 'Text' : 'Email'}, ${emailAt(flow.kind, e.waitHours, e.waitMinutes)}: ${lineOf(e)}, ${wordsFor(e, reported[e.job])}`}
                   className={styles.pathLink}
                 >
                   <span aria-hidden className={styles.pathPicture}>
@@ -448,7 +456,9 @@ export function BuiltFlowScreen({
                       ) : null}
                       {e.channel === 'text' && e.state === 'designing'
                         ? 'Writing'
-                        : shortState[e.state]}
+                        : e.state === 'look' && !reported[e.job]
+                          ? notFinished
+                          : shortState[e.state]}
                     </span>
                   </span>
                 </Link>
@@ -479,11 +489,18 @@ export function BuiltFlowScreen({
           className={styles.pane}
         >
           {open.channel === 'text' ? (
-            <OpenText flow={flow} text={open} owner={owner} store={store} />
+            <OpenText
+              flow={flow}
+              text={open}
+              reported={reported[open.job]}
+              owner={owner}
+              store={store}
+            />
           ) : (
             <OpenEmail
               flow={flow}
               email={open}
+              reported={reported[open.job]}
               plain={version === 'plain'}
               owner={owner}
               store={store}
@@ -507,11 +524,14 @@ export function BuiltFlowScreen({
 function MessageHead({
   flow,
   message,
+  reported,
   store,
   children
 }: {
   flow: BuiltFlow
   message: BuiltEmail
+  /** What Claude asks the owner to decide on. */
+  reported?: string
   store: { name: string | null }
   children?: React.ReactNode
 }) {
@@ -519,8 +539,11 @@ function MessageHead({
   const from = store.name ?? 'Your store'
   const problem =
     message.state === 'look'
-      ? (message.problem ??
-        `Claude could not finish this ${text ? 'text' : 'email'}.`)
+      ? (reported ??
+        // Beside a draft that shows, notes for Claude are not the owner's.
+        (message.html || message.text
+          ? null
+          : `Claude could not finish this ${text ? 'text' : 'email'}.`))
       : message.state === 'stopped'
         ? `Claude stopped before this ${text ? 'text' : 'email'} was finished. Continue to pick it up where it stopped.`
         : null
@@ -595,17 +618,24 @@ function NotMadeYet({
 function OpenText({
   flow,
   text,
+  reported,
   owner,
   store
 }: {
   flow: BuiltFlow
   text: BuiltEmail
+  reported?: string
   owner: boolean
   store: { name: string | null }
 }) {
   return (
     <>
-      <MessageHead flow={flow} message={text} store={store} />
+      <MessageHead
+        flow={flow}
+        message={text}
+        reported={reported}
+        store={store}
+      />
       {text.text ? (
         <div className={styles.notYet}>
           <p className={cn(styles.text, 'type-body text-left')}>
@@ -627,12 +657,14 @@ function OpenText({
 function OpenEmail({
   flow,
   email,
+  reported,
   plain,
   owner,
   store
 }: {
   flow: BuiltFlow
   email: BuiltEmail
+  reported?: string
   plain: boolean
   owner: boolean
   store: { name: string | null; site: string | null }
@@ -641,7 +673,12 @@ function OpenEmail({
   const { product } = recipes[flow.kind].reader
   return (
     <>
-      <MessageHead flow={flow} message={email} store={store}>
+      <MessageHead
+        flow={flow}
+        message={email}
+        reported={reported}
+        store={store}
+      >
         {email.html && swaps ? (
           <>
             <nav

@@ -12,20 +12,25 @@ import {
   readMessageBodies,
   readMessageContent
 } from '@/lib/providers/klaviyo/history'
+import type { ImageFetcher } from '@/lib/providers/image-fetch'
 import { logger } from '@/lib/logger'
 import {
   emailsPerRead,
+  maxOfPictures,
+  maxOwn,
   readEmailAngles,
   type EmailToRead,
   type KnownAngle
 } from './email-reader'
+import { readPictureWords } from './email-pictures'
 import { emailWords } from './email-words'
 import { angleDb, type SentRow } from './store'
+import { cut } from './words'
 
 type Db = SupabaseClient<Database>
 
 export const angleTiming = {
-  /** One workspace's read holds its own lease this long at most. */
+  /** One workspace's read holds its own lease this long, or till its end. */
   leaseMs: 120_000,
   /** After a read that failed, the next try waits this long. */
   retryMs: 55 * 60_000,
@@ -36,8 +41,18 @@ export const angleTiming = {
    */
   batchMs: 49_000,
   /** No more emails are asked from Klaviyo later than this into a batch. */
-  klaviyoMs: 6_000
+  klaviyoMs: 6_000,
+  /**
+   * ANGLE-009: no pictures are opened with less than this left: Klaviyo's
+   * two answers, the pictures and cutting them, the AI's answer, one check
+   * that Klaviyo is up and saving it.
+   */
+  picturesMs: 45_000
 }
+/** The emails whose pictures are read side by side. */
+const picturesAtOnce = 5
+/** An email waits for its pictures this often, then its text is enough. */
+const pictureTries = 3
 
 export type AngleReadDeps = {
   sourceFor: (tenantId: string) => Promise<ResultsSource>
@@ -46,6 +61,11 @@ export type AngleReadDeps = {
    * short second question, on its own shorter time.
    */
   askFor: (tenantId: string, match?: boolean) => Ask | null
+  /**
+   * ANGLE-009: reads the words on an email's pictures. Null while no AI that
+   * can see is set up: emails are read from their text only.
+   */
+  lookFor?: (tenantId: string) => { ask: Ask; fetcher: ImageFetcher } | null
   now?: () => number
   deadline: number
 }
@@ -70,6 +90,8 @@ const badAnswer = new Set([
   'timeout',
   'rejected_request'
 ])
+/** The AI budget is spent or cannot be asked: the angles cannot be read either. */
+const noBudget = new Set(['cap_reached', 'ledger_unavailable'])
 /** An email that failed before goes in a smaller batch, then alone. */
 const batchFor = (tries: number) =>
   tries >= 2 ? 1 : tries === 1 ? 5 : emailsPerRead
@@ -112,11 +134,16 @@ type EmailRow = Pick<
   | 'preview'
   | 'channel'
   | 'angle_tries'
+  | 'picture_words'
+  | 'pictures_read_at'
+  | 'picture_tries'
 >
 const sentEmails = (db: Db, tenantId: string) =>
   angleDb(db)
     .from('klaviyo_campaigns')
-    .select('message_id,campaign_name,name,subject,preview,channel,angle_tries')
+    .select(
+      'message_id,campaign_name,name,subject,preview,channel,angle_tries,picture_words,pictures_read_at,picture_tries'
+    )
     .eq('tenant_id', tenantId)
     .eq('status', 'sent')
 
@@ -164,40 +191,30 @@ async function klaviyoAnswers(client: KlaviyoClient) {
   }
 }
 
+type EmailBody = { html: string; text: string | null }
+
 /**
- * The words of each email from Klaviyo (GET only); only its lines when it
- * has none, or when Klaviyo failed on it for the third time. `broken`: the
- * emails Klaviyo failed on while it was up. While it is down none is to
- * blame: they are left out, or it throws when none could be read. `beside`:
- * the words of `others`, as far as the time goes; a failure there is none.
+ * An email's body from Klaviyo (GET only), read once per run: empty when it
+ * has none, null when Klaviyo failed on it.
  */
-async function withWords(
-  client: KlaviyoClient,
-  rows: readonly EmailRow[],
-  others: readonly EmailRow[],
-  now: () => number,
-  ms: number
-): Promise<{ emails: EmailToRead[]; broken: string[]; beside: string[] }> {
-  const start = now()
-  type Row = EmailRow
-  const words = new Map<string, string>()
-  const failed: Row[] = []
+function emailBodies(client: KlaviyoClient) {
+  const none: EmailBody = { html: '', text: null }
+  const kept = new Map<string, EmailBody>()
   // Two emails of one template: one read.
   const bodies = new Map<string, ReturnType<typeof readMessageBodies>>()
-  /** Its words, empty when it has none; null when Klaviyo failed on it. */
-  const wordsOf = async (row: Row) => {
+  const read = async (row: EmailRow): Promise<EmailBody | null> => {
     let content
     try {
       content = await readMessageContent(client, row.message_id)
     } catch (error) {
       const kind = error instanceof KlaviyoError ? error.kind : null
       // Gone from Klaviyo, or an answer we do not know: its lines.
-      if (kind === 'rejected' || kind === 'invalid_response') return ''
+      if (kind === 'rejected' || kind === 'invalid_response') return none
       if (kind === 'unavailable') return null
       throw error
     }
     const templateId = content.templateId
-    if (!templateId) return ''
+    if (!templateId) return none
     const asked =
       bodies.get(templateId) ??
       readMessageBodies(
@@ -212,11 +229,48 @@ async function withWords(
         () => true
       )
     bodies.set(templateId, asked)
-    const read = await asked
-    const body = read.records[0]
-    if (body) return emailWords(body.html, body.text)
+    const found = await asked
+    const body = found.records[0]
+    if (body) return { html: body.html, text: body.text }
     // Deleted, no email, or a key that cannot read templates: its lines.
-    return read.gone || read.noTemplate || read.scopeMissing ? '' : null
+    return found.gone || found.noTemplate || found.scopeMissing ? none : null
+  }
+  return async (row: EmailRow) => {
+    const body = kept.get(row.message_id) ?? (await read(row))
+    if (body) kept.set(row.message_id, body)
+    return body
+  }
+}
+
+/**
+ * The words of each email: its text and those on its pictures; only its lines
+ * when it has none, or when Klaviyo failed on it for the third time.
+ * `broken`: the emails Klaviyo failed on while it was up. While it is down
+ * none is to blame: they are left out, or it throws when none could be read.
+ * `beside`: the words of `others`, as far as the time goes; a failure there
+ * is none.
+ */
+async function withWords(
+  client: KlaviyoClient,
+  bodyOf: ReturnType<typeof emailBodies>,
+  rows: readonly EmailRow[],
+  others: readonly EmailRow[],
+  now: () => number,
+  ms: number
+): Promise<{ emails: EmailToRead[]; broken: string[]; beside: string[] }> {
+  const start = now()
+  type Row = EmailRow
+  const words = new Map<string, string>()
+  const failed: Row[] = []
+  /** Its words, empty when it has none; null when Klaviyo failed on it. */
+  const wordsOf = async (row: Row) => {
+    const body = await bodyOf(row)
+    if (!body) return null
+    const text = emailWords(body.html, body.text)
+    if (!row.picture_words) return text
+    // First, and only so much that the text keeps its own share.
+    const room = maxOfPictures + Math.max(0, maxOwn - text.length)
+    return [cut(row.picture_words, room), text].filter(Boolean).join('\n')
   }
   for (let i = 0; i < rows.length; i += 4) {
     if (i && now() >= start + ms) break
@@ -242,7 +296,8 @@ async function withWords(
   if (failed.length) {
     if (await klaviyoAnswers(client))
       for (const row of failed)
-        if (row.angle_tries >= 2) words.set(row.message_id, '')
+        if (row.angle_tries >= 2)
+          words.set(row.message_id, row.picture_words ?? '')
         else broken.push(row.message_id)
     else if (!words.size)
       throw new KlaviyoError('unavailable', { endpoint: accountPath })
@@ -258,7 +313,8 @@ async function withWords(
               campaign: row.campaign_name ?? row.name,
               subject: row.subject,
               preview: row.preview,
-              words: says
+              words: says,
+              ...(row.picture_words ? { pictures: true } : {})
             }
           ]
     }),
@@ -304,7 +360,9 @@ export async function readTenantAngles(
     .from('klaviyo_campaign_syncs')
     .upsert({ tenant_id: tenantId }, { ignoreDuplicates: true })
   if (made.error) throw made.error
-  const lease = iso(now() + angleTiming.leaseMs)
+  const lease = iso(
+    Math.max(now() + angleTiming.leaseMs, deps.deadline + 10_000)
+  )
   const claimed = await m
     .from('klaviyo_campaign_syncs')
     .update({ angles_lease_until: lease, angles_tried_at: iso(now()) })
@@ -325,9 +383,92 @@ export async function readTenantAngles(
     })
     if (counted.error) throw counted.error
   }
+  const look = deps.lookFor?.(tenantId) ?? null
+  const bodyOf = emailBodies(source.client)
+  /** One look at an email's pictures per run, whatever came of it. */
+  const looked = new Set<string>()
+  const waits = (row: EmailRow) =>
+    look !== null && !row.pictures_read_at && row.picture_tries < pictureTries
+  const keep = async (
+    row: EmailRow,
+    found: Partial<
+      Pick<SentRow, 'picture_words' | 'pictures_read_at' | 'picture_tries'>
+    >
+  ) => {
+    const kept = await m
+      .from('klaviyo_campaigns')
+      .update(found)
+      .eq('tenant_id', tenantId)
+      .eq('message_id', row.message_id)
+    return !kept.error
+  }
+  /**
+   * ANGLE-009: reads and keeps the words on these emails' pictures, each as
+   * soon as it is there. Every failure but a spent budget counts, so no email
+   * waits or is paid for without end; `stop` when none of them could be read,
+   * so an outage never costs more than these few a try.
+   */
+  const lookAt = async (
+    rows: readonly EmailRow[],
+    { ask, fetcher }: NonNullable<typeof look>
+  ): Promise<{ stop: string | null }> => {
+    rows.forEach((row) => looked.add(row.message_id))
+    const read = await Promise.allSettled(
+      rows.map(async (row): Promise<string | null> => {
+        const body = await bodyOf(row)
+        if (!body) return 'no_body'
+        if (!body.html) {
+          // Nothing to look at: not marked as read, as nothing was.
+          await keep(row, { picture_tries: pictureTries })
+          return null
+        }
+        const answer = await readPictureWords(
+          body.html,
+          fetcher,
+          ask,
+          `email-pictures:${tenantId}`,
+          row.picture_tries >= pictureTries - 1
+        )
+        if ('failed' in answer) return answer.failed
+        return (await keep(row, {
+          picture_words: answer.words,
+          pictures_read_at: iso(now())
+        }))
+          ? null
+          : 'write_error'
+      })
+    )
+    const failed = rows.flatMap((row, i) => {
+      const one = read[i]!
+      return one.status === 'fulfilled' && one.value
+        ? [{ row, why: one.value }]
+        : []
+    })
+    const spent = failed.find(({ why }) => noBudget.has(why))
+    // While Klaviyo is down none is to blame, as for the angles.
+    const down =
+      failed.some(({ why }) => why === 'no_body') &&
+      !(await klaviyoAnswers(source.client))
+    for (const { row, why } of failed)
+      if (!noBudget.has(why) && !(down && why === 'no_body'))
+        await keep(row, { picture_tries: row.picture_tries + 1 })
+    const thrown = read.find((one) => one.status === 'rejected')
+    if (thrown) throw thrown.reason
+    if (spent) return { stop: spent.why }
+    if (failed.length) picturesFailed = failed[0]!.why
+    return {
+      stop: failed.length === rows.length ? failed[0]!.why : null
+    }
+  }
+  /** Why some emails still wait for their pictures. */
+  let picturesFailed: string | null = null
+  let looking = look !== null
   let emails = 0
   let left = true
   let reason: string | null = null
+  const least = look
+    ? Math.min(angleTiming.batchMs, angleTiming.picturesMs)
+    : angleTiming.batchMs
   try {
     const brand = await db
       .from('brand_profiles')
@@ -335,7 +476,7 @@ export async function readTenantAngles(
       .eq('tenant_id', tenantId)
       .maybeSingle()
     if (brand.error) throw brand.error
-    while (now() + angleTiming.batchMs <= deps.deadline) {
+    while (now() + least <= deps.deadline) {
       const next = await unread(db, tenantId, emailsPerRead)
       if (!next.length) {
         left = false
@@ -345,9 +486,37 @@ export async function readTenantAngles(
       // not use up its three times.
       const open = next.filter((r) => !missedNow.has(r.message_id))
       if (!open.length) break
+      // What the pictures say first: many emails say nothing without them.
+      const unseen = looking
+        ? open
+            .filter((r) => waits(r) && !looked.has(r.message_id))
+            .toSorted((a, b) => a.picture_tries - b.picture_tries)
+            .slice(0, picturesAtOnce)
+        : []
+      const ready = open.filter((r) => !waits(r))
+      // Without time for both, the emails that are ready go first: a new one
+      // every hour would keep them waiting.
+      const time = deps.deadline - now()
+      const readyFirst =
+        ready.length > 0 &&
+        time >= angleTiming.batchMs &&
+        time < angleTiming.batchMs + angleTiming.picturesMs
+      if (look && unseen.length && !readyFirst) {
+        if (now() + angleTiming.picturesMs > deps.deadline) break
+        const { stop } = await lookAt(unseen, look)
+        if (stop && noBudget.has(stop)) {
+          reason = stop
+          break
+        }
+        // The emails whose pictures are read still get their angle.
+        if (stop) looking = false
+        continue
+      }
+      if (!ready.length) break
+      if (now() + angleTiming.batchMs > deps.deadline) break
       // Only emails that failed as often: a good one never pays for a bad one.
-      const tries = open[0]!.angle_tries
-      const rows = open
+      const tries = ready[0]!.angle_tries
+      const rows = ready
         .filter((r) => r.angle_tries === tries)
         .slice(0, batchFor(tries))
       const known = await knownAngles(db, tenantId)
@@ -362,6 +531,7 @@ export async function readTenantAngles(
         beside
       } = await withWords(
         source.client,
+        bodyOf,
         rows,
         others,
         now,
@@ -404,6 +574,7 @@ export async function readTenantAngles(
     }
     // Those that failed wait their hour too, also when the page is opened.
     if (missedNow.size) reason ??= 'some_not_read'
+    reason ??= picturesFailed
   } catch (error) {
     reason =
       error instanceof KlaviyoError
