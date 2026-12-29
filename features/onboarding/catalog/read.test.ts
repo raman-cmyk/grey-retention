@@ -25,16 +25,24 @@ const row = (over: Record<string, unknown> = {}) => ({
   ...over
 })
 
-function database(rows: unknown[], error: unknown = null) {
+function database(
+  rows: unknown[],
+  error: unknown = null,
+  choices: { data: unknown[]; error: unknown } = { data: [], error: null }
+) {
   const ops: [string, unknown[]][] = []
-  const chain: Record<string, unknown> = {}
-  for (const op of ['select', 'eq', 'is', 'in', 'or', 'order', 'limit'])
-    chain[op] = (...args: unknown[]) => {
-      ops.push([op, args])
-      return chain
-    }
-  chain.then = (done: (v: unknown) => unknown) => done({ data: rows, error })
-  return { ops, db: { from: () => chain } as unknown as Db }
+  const from = (table: string) => {
+    const chain: Record<string, unknown> = {}
+    for (const op of ['select', 'eq', 'is', 'in', 'or', 'order', 'limit'])
+      chain[op] = (...args: unknown[]) => {
+        ops.push([op, args])
+        return chain
+      }
+    chain.then = (done: (v: unknown) => unknown) =>
+      done(table === 'sold_out_promotions' ? choices : { data: rows, error })
+    return chain
+  }
+  return { ops, db: { from } as unknown as Db }
 }
 
 /** A database that also answers which products the owner pushed first. */
@@ -183,12 +191,31 @@ describe('listCatalog', () => {
     expect(kept.ops).toContainEqual(['in', ['id', [id]]])
     expect(
       kept.ops.filter(([op, args]) => op === 'eq' && args[0] === 'tenant_id')
-    ).toHaveLength(3) // the products, the kept add-ons, the owner's pushes
+      // the products, the kept add-ons, the owner's pushes, sold out ones he promotes
+    ).toHaveLength(4)
     expect(
       (await listCatalog(database(stored).db, 't', { keep: [] })).map(
         (e) => e.id
       )
     ).toEqual(['p1'])
+  })
+
+  it('takes a sold out product the owner still promotes as one whose stock is unknown', async () => {
+    const rows = [row({ stock: 0, stock_known: true })]
+    const stock = async (chosen: boolean, error: unknown = null) =>
+      (
+        await listCatalog(
+          database(rows, null, {
+            data: chosen ? [{ product_id: 'p1' }] : [],
+            error
+          }).db,
+          't'
+        )
+      )[0]!.stock
+    expect(await stock(false)).toBe(0)
+    expect(await stock(true)).toBeNull()
+    // Not readable: it waits for stock, and the list still comes.
+    expect(await stock(true, { code: '42501' })).toBe(0)
   })
 
   it('never lists an add-on, though stored as a featurable bestseller, and still fills the list (ONB-202)', async () => {

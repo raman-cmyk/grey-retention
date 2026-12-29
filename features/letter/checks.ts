@@ -206,9 +206,16 @@ export function replyToProblem(replyTo: string | null | undefined) {
 }
 
 /** A drawn letter with a picture other than its small logo. */
-export function letterHtmlProblems(html: string, opts: { logo: boolean }) {
+export function letterHtmlProblems(
+  html: string,
+  opts: { logo: boolean; photo?: boolean }
+) {
   const pictures = (html.match(/<img\b/gi) ?? []).length
-  return pictures > (opts.logo ? 1 : 0)
-    ? ['A text email has no pictures: only its small logo at the top.']
+  return pictures > (opts.logo ? 1 : 0) + (opts.photo ? 1 : 0)
+    ? [
+        opts.photo
+          ? 'A text email has one product photo at most, and its small logo.'
+          : 'A text email has no pictures: only its small logo at the top.'
+      ]
     : []
 }

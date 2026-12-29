@@ -70,7 +70,19 @@ function database(answers: Record<string, Answer>) {
   return { db, calls }
 }
 
+const at = '2026-11-16T09:00:00Z'
+/** Every page he confirms is confirmed; no answers saved. */
+const confirmedAll = {
+  products_at: at,
+  customers_at: at,
+  angles_at: at,
+  words_at: at,
+  growth_at: at,
+  letter: null,
+  direction: null
+}
 const ready = {
+  setup_choices: { data: confirmedAll, error: null },
   brand_footers: { data: { style: 'logo' }, error: null },
   brand_profiles: {
     data: {
@@ -114,8 +126,8 @@ describe('setupReadModel (UI-ONBa)', () => {
     // The biggest discount alone, as setup saved it before.
     mocks.offersView.mockResolvedValue({ ...offers(20), plan: null })
     const view = await setupReadModel(context)
-    expect(view.flow!.steps[3]).toMatchObject({ name: 'Offers', done: false })
-    expect(view.flow!.current).toBe(3)
+    expect(view.flow!.steps[7]).toMatchObject({ name: 'Offers', done: false })
+    expect(view.flow!.current).toBe(7)
   })
 
   it('reads the steps from the saved records, the sample Klaviyo counting while keys are not live', async () => {
@@ -127,15 +139,12 @@ describe('setupReadModel (UI-ONBa)', () => {
     expect(view.state).toBe('ready')
     expect(view.owner).toBe(true)
     expect(view.liveKeys).toBe(false)
-    expect(view.flow!.steps.map((s) => s.done)).toEqual([
-      true,
-      true,
-      true,
-      true,
-      true,
-      false
+    expect(view.flow!.steps.filter((s) => !s.done).map((s) => s.key)).toEqual([
+      'rivals',
+      'check'
     ])
-    expect(view.flow!.current).toBe(5)
+    expect(view.flow!.current).toBe(8)
+    expect(view.choices).toMatchObject({ letter: null, direction: null })
     // The workspace has its onboarding row.
     expect(view.flow!.tracked).toBe(true)
     expect(view.brand).toEqual({
@@ -181,7 +190,7 @@ describe('setupReadModel (UI-ONBa)', () => {
     expect(flow.finished).toBe(true)
   })
 
-  it('starts a new workspace at Store, with nothing saved', async () => {
+  it('starts a new workspace at Connect, with nothing saved', async () => {
     const { db } = database({})
     mocks.createClient.mockResolvedValue(db)
     mocks.offersView.mockResolvedValue(offers(null))
@@ -207,8 +216,8 @@ describe('setupReadModel (UI-ONBa)', () => {
     mocks.createClient.mockResolvedValue(db)
     mocks.offersView.mockResolvedValue(offers(20))
     const flow = (await setupReadModel(context)).flow!
-    expect(flow.steps[2]!.done).toBe(false)
-    expect(flow.current).toBe(2)
+    expect(flow.steps[0]!.done).toBe(false)
+    expect(flow.current).toBe(0)
   })
 
   it('needs a real key once live keys are on', async () => {
@@ -218,8 +227,8 @@ describe('setupReadModel (UI-ONBa)', () => {
     mocks.offersView.mockResolvedValue(offers(20))
     const view = await setupReadModel(context)
     expect(view.liveKeys).toBe(true)
-    expect(view.flow!.steps[2]!.done).toBe(false)
-    expect(view.flow!.current).toBe(2)
+    expect(view.flow!.steps[0]!.done).toBe(false)
+    expect(view.flow!.current).toBe(0)
   })
 
   it('asks only for the session’s own workspace (row rules refuse the rest)', async () => {
@@ -241,6 +250,7 @@ describe('setupReadModel (UI-ONBa)', () => {
       'onboarding_steps',
       'competitor_subscriptions',
       'brand_footers',
+      'setup_choices',
       'workspace_connections'
     ]) {
       const { db } = database({
@@ -317,7 +327,7 @@ describe('setupReadModel (UI-ONBa)', () => {
     expect(view.reading).toBeNull()
   })
 
-  it('lets Brand wait while the website is read, not once it was read or failed (UI-ONBc)', async () => {
+  it('lets Look wait while the website is read, not once it was read or failed (UI-ONBc)', async () => {
     const site = (status: string) =>
       database({
         ...ready,
@@ -359,8 +369,8 @@ describe('setupReadModel (UI-ONBa)', () => {
       mocks.createClient.mockResolvedValue(site(status))
       const flow = (await setupReadModel(context)).flow!
       expect(flow.steps[1]!.waiting).toBe(waits)
-      // Klaviyo and Discount are done here: while Brand waits, Rivals is Now.
-      expect(flow.current).toBe(waits ? 5 : 1)
+      // Everything between is done here: while Look waits, Rivals is Now.
+      expect(flow.current).toBe(waits ? 8 : 1)
     }
   })
 
@@ -456,7 +466,7 @@ describe('setupReadModel (UI-ONBa)', () => {
       'not_started'
     ])
     expect(v.flow!.steps[1]).toMatchObject({ done: false, waiting: true })
-    expect(v.flow!.current).toBe(5)
+    expect(v.flow!.current).toBe(8)
     // A's logo is not B's; the owner's kit is shown as it is.
     expect(v.found).toMatchObject({ logo: null, ...kit })
     for (const kind of [
@@ -481,7 +491,7 @@ describe('setupReadModel (UI-ONBa)', () => {
     expect(v.flow!.steps[1]).toMatchObject({ done: false, waiting: false })
     expect(v.flow!.current).toBe(1)
 
-    // B read: Brand is Now.
+    // B read: Look is Now.
     view('north-loft.example', [
       readA,
       read('north-loft.example', 'succeeded', '2026-11-17T11:00:00Z')

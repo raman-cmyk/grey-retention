@@ -171,16 +171,23 @@ export function EditLink({
 export function LogoBox({
   url,
   dark = false,
-  className = 'h-[88px] w-[200px]'
+  className = 'h-[88px] w-[200px]',
+  onMist = false
 }: {
   url: string | null
   dark?: boolean
   className?: string
+  /** On a mist card the light box is white, so it still shows. */
+  onMist?: boolean
 }) {
   return (
     <div
       className={`flex shrink-0 items-center justify-center rounded-[var(--radius-md)] p-[var(--space-4)] ${className} ${
-        dark ? 'bg-[var(--ink)]' : 'bg-[var(--mist)]'
+        dark
+          ? 'bg-[var(--ink)]'
+          : onMist
+            ? 'bg-[var(--white)]'
+            : 'bg-[var(--mist)]'
       }`}
     >
       {url ? (

@@ -256,6 +256,54 @@ describe('a text email in Create email (TXT-001c)', () => {
     }
   })
 
+  it('builds the text email the owner chose: founder signs by name, with a photo and a button (ONB-NEW-001)', async () => {
+    const base = await store()
+    const chosen = {
+      ...base,
+      confirmed: {
+        founder: {
+          name: 'Maya Lee',
+          role: 'Founder',
+          note: ['I started the shop in my spare room in 2016.']
+        }
+      },
+      letter: {
+        feel: 'note' as const,
+        signer: 'founder' as const,
+        link: 'button' as const,
+        logo: false,
+        photo: true,
+        ps: true
+      }
+    }
+    const build = async (letter: typeof chosen.letter) => {
+      const ai = model()
+      const made = await buildEmail(
+        { planned, store: { ...chosen, letter }, offers: sampleOffers },
+        ctxWith(ai)
+      )
+      if (!made.ok) throw new Error('not built')
+      return { ai, html: made.email.html }
+    }
+    const { ai, html } = await build(chosen.letter)
+    const asked = ai.mock.calls.find((c) =>
+      c[0].callerKey.startsWith('letter-writer:')
+    )![0].request.user
+    expect(html).toContain('Maya Lee')
+    // Only the name: his words were never written for this email.
+    expect(asked).not.toContain('spare room')
+    expect(html).toContain('>Take a look</a>')
+    expect(html.match(/<img\b/g)).toHaveLength(1)
+    const team = await build({
+      ...chosen.letter,
+      signer: 'team' as never,
+      link: 'text' as never,
+      photo: false
+    })
+    expect(team.html).not.toContain('Maya')
+    expect(team.html).not.toMatch(/<img\b|>Take a look</)
+  })
+
   it('locks only what the letter shows: the lead product and the offer', () => {
     expect(letterLayout(planned).sections.map((s) => s.family)).toEqual([
       'product_feature',

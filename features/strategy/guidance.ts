@@ -6,6 +6,8 @@ import { localDate } from '@/features/holidays/entries'
 import { summaryWindowDays } from '@/features/inbox/brand-summary'
 import { offerTracker } from '@/features/inbox/offer-tracker'
 import { sendTimeMap } from '@/features/inbox/send-times'
+import { readSetupChoices, type Direction } from '@/features/onboarding/choices'
+import { chosenMix, slowMonth } from '@/features/results/chosen-mix'
 import { emailMix } from '@/features/results/mix'
 import {
   resultsReadModel,
@@ -28,7 +30,8 @@ type Db = SupabaseClient<Database>
  *   (`readRevenueGoals`), worked back to emails from the brand's Results
  *   lines (`goalProgress`), in the store's currency and timezone;
  * - #37: the brand's mix of offer, story, education and product emails
- *   (`emailMix`), with no more offers than the plan's rules allow;
+ *   (`emailMix`), with no more offers than the plan's rules allow; the
+ *   owner's own mix and direction from setup win over it (ONB-NEW-001);
  * - #48, #49: when and how often the brands the workspace follows send
  *   (`sendTimeMap`) and how often they discount (`offerTracker`), as dated
  *   facts (never their codes).
@@ -187,6 +190,14 @@ export function competitorFacts(
   return [...times, ...offers].slice(0, 12)
 }
 
+/** The owner's goal a year from now, as the plan's agents read it. */
+const goalWords: Record<Direction['goal'], string> = {
+  new: 'Win new customers: people who have not bought yet matter most.',
+  loyal: 'Keep loyal customers: second and later orders matter most.',
+  bigger: 'Bigger orders: customers buying more at a time matters most.',
+  known: 'A known brand: people remembering and trusting it matters most.'
+}
+
 /** The store's currency as its catalog read found it, else null. */
 async function storeCurrency(db: Db, tenantId: string) {
   const { data, error } = await db
@@ -258,11 +269,12 @@ export async function planGuidance(
       monthOf(addDays(input.start, pulseDays - 1))
     ])
   ]
-  const [lines, goals, currency, brands] = await Promise.all([
+  const [lines, goals, currency, brands, choices] = await Promise.all([
     resultsReadModel(db, tenantId, linesRead).catch(warn('results')),
     readRevenueGoals(db, tenantId, months).catch(warn('goals')),
     storeCurrency(db, tenantId).catch(warn('currency')),
-    followedBrands(db, tenantId, now).catch(warn('competitors'))
+    followedBrands(db, tenantId, now).catch(warn('competitors')),
+    readSetupChoices(db, tenantId).catch(warn('direction'))
   ])
   const guidance: PlanGuidance = {}
   if (lines && goals) {
@@ -277,11 +289,20 @@ export async function planGuidance(
     })
     if (g.length) guidance.goals = g
   }
-  if (lines) {
-    const mix = emailMix(lines, {
-      emails: Math.round((input.sendsPerWeek * pulseDays) / 7),
-      maxOffers: offersThatFit(input.sendsPerWeek, input.offers)
-    })
+  const room = {
+    emails: Math.round((input.sendsPerWeek * pulseDays) / 7),
+    maxOffers: offersThatFit(input.sendsPerWeek, input.offers)
+  }
+  const direction = choices?.direction
+  if (direction) {
+    const slow = direction.slow === 'offers' && !!lines && slowMonth(lines, now)
+    guidance.mix = {
+      counts: chosenMix(direction.mix, { ...room, slow }),
+      basis: 'owner'
+    }
+    guidance.direction = goalWords[direction.goal]
+  } else if (lines) {
+    const mix = emailMix(lines, room)
     guidance.mix = { counts: mix.counts, basis: mix.basis }
   }
   if (brands) {

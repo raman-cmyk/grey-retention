@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@/lib/supabase/database.types'
 import type { CatalogProduct } from '@/features/assembly/inputs'
+import { readSoldOutPromotions } from '../choices'
 import { maxProducts, minorUnits } from './clean'
 import { isNonProduct } from './non-product'
 
@@ -26,7 +27,7 @@ export type CatalogEntry = {
   compareAt: string | null
   image: string | null
   featurable: boolean
-  /** Why it is not featurable (no photo, a duplicate…), or null. */
+  /** Why it is not featurable (no photo, a duplicate, `owner_hidden`…), or null. */
   hiddenReason: string | null
   unitsSold30d: number
   unitsSold90d: number
@@ -35,7 +36,10 @@ export type CatalogEntry = {
   /** When it was added to the store, if known (ISO time). */
   launchedAt: string | null
   newArrival: boolean
-  /** Units in stock; null when the store does not say. */
+  /**
+   * Units in stock; null when the store does not say, or when the product
+   * is sold out and the owner wants it in his emails anyway.
+   */
   stock: number | null
   /** The owner pushed it first on Brand (UI-BRAND-9): it leads the ranks. */
   pushedFirst?: boolean
@@ -109,10 +113,12 @@ export async function listCatalog(
       addOns = addOns.eq('synthetic', options.synthetic)
     return addOns
   }
-  const [{ data, error }, extra, pushed] = await Promise.all([
+  const [{ data, error }, extra, pushed, stillPromoted] = await Promise.all([
     query,
     kept ? addOnRows() : { data: [], error: null },
-    pushedFirst(db, tenantId)
+    pushedFirst(db, tenantId),
+    // Not readable: a sold out product waits for stock, as without a choice.
+    readSoldOutPromotions(db, tenantId).catch(() => new Set<string>())
   ])
   if (error) throw error
   if (extra.error) throw extra.error
@@ -160,7 +166,10 @@ export async function listCatalog(
       bestsellerRank: rankOf(p),
       launchedAt: p.launched_at,
       newArrival: p.new_arrival,
-      stock: p.stock_known ? p.stock : null,
+      stock:
+        !p.stock_known || (p.stock === 0 && stillPromoted.has(p.id))
+          ? null
+          : p.stock,
       ...(lead.includes(p.id) ? { pushedFirst: true } : {})
     }
   })

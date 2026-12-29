@@ -681,7 +681,9 @@ describe('ownStoreSource (ONB-057b part 2)', () => {
       ['product_cutouts', 'eq', 'state', 'done'],
       // UI-BRAND-6: the owner's own main color and font.
       ['brand_kits', 'eq', 'tenant_id', tenantId],
-      ['brand_fonts', 'eq', 'tenant_id', tenantId]
+      ['brand_fonts', 'eq', 'tenant_id', tenantId],
+      // ONB-NEW-001: how his text emails read.
+      ['setup_choices', 'eq', 'tenant_id', tenantId]
     ])
     // None kept: the brand kit's font, as before.
     expect(store.fonts).toBeUndefined()

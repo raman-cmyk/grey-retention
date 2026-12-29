@@ -90,9 +90,12 @@ describe('Add images', () => {
       ids: [files[0]!.id, files[2]!.id]
     })
     expect(screen.getByRole('checkbox', { name: 'Product.png' })).toBeDisabled()
-    expect(
-      screen.getByRole('checkbox', { name: 'Lifestyle.png' })
-    ).toBeEnabled()
+    // The answer shows a moment before the import itself ends.
+    await waitFor(() =>
+      expect(
+        screen.getByRole('checkbox', { name: 'Lifestyle.png' })
+      ).toBeEnabled()
+    )
   })
   it('processes larger selections in batches and preserves failed files for retry', async () => {
     const user = await preview()

@@ -293,4 +293,59 @@ describe('the plan’s guidance from the workspace’s own data (PICK-WIRE)', ()
       })
     ).toEqual({})
   })
+
+  it('follows the owner’s own mix and direction, never the learned one (ONB-NEW-001)', async () => {
+    const dbWith = (choices: unknown, error: unknown = null) =>
+      ({
+        from: (table: string) => {
+          const answer = async () =>
+            table === 'setup_choices'
+              ? { data: choices, error }
+              : table === 'klaviyo_email_results'
+                ? { data: [], error: null }
+                : { data: null, error: { code: 'XX000' } }
+          const chain = {
+            select: () => chain,
+            eq: () => chain,
+            in: answer,
+            not: () => chain,
+            is: () => chain,
+            gte: () => chain,
+            order: () => chain,
+            limit: answer,
+            maybeSingle: answer
+          }
+          return chain
+        }
+      }) as never
+    const input = {
+      tenantId,
+      start: '2026-11-16',
+      timezone: 'America/New_York',
+      sendsPerWeek: 5,
+      offers: 2,
+      now
+    }
+    const chosen = {
+      letter: null,
+      direction: {
+        mix: { offer: 0, product: 5, education: 0, story: 5 },
+        goal: 'loyal',
+        slow: 'offers'
+      }
+    }
+    const guidance = await planGuidance(dbWith(chosen), input)
+    expect(guidance.mix!.basis).toBe('owner')
+    const { offer, education, product, story } = guidance.mix!.counts
+    // No results: not a slow month, so his mix as it is.
+    expect([offer, education]).toEqual([0, 0])
+    expect(Math.abs(product - story)).toBeLessThanOrEqual(1)
+    expect(guidance.direction).toMatch(/^Keep loyal customers/)
+    // None chosen, or not readable: the learned mix as before.
+    for (const db of [dbWith(null), dbWith(null, { code: '42501' })]) {
+      const before = await planGuidance(db, input)
+      expect(before.mix!.basis).toBe('default')
+      expect(before.direction).toBeUndefined()
+    }
+  })
 })

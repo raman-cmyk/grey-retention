@@ -86,13 +86,26 @@ export type LetterCopy = {
  * the Letter writer's. So a letter never carries the founder: it is signed
  * by the store's team, never written as the founder ("I") and never a
  * founder note, as before any founder was confirmed. No letter says
- * something the founder did not write.
+ * something the founder did not write. An owner who asked for his founder
+ * to sign (ONB-NEW-001) gets the name and role under the letter, still
+ * never a founder note: that needs the founder's own words.
  */
-const withoutFounder = (locked: LockedContent): LockedContent => {
+const withoutFounder = (
+  locked: LockedContent,
+  signs: boolean
+): LockedContent => {
   const confirmed = locked.input.confirmed
   if (!confirmed?.founder) return locked
-  const rest = { ...confirmed }
-  delete rest.founder
+  const { founder, ...others } = confirmed
+  const rest: typeof confirmed = signs
+    ? {
+        ...others,
+        founder: {
+          name: founder.name,
+          ...(founder.role ? { role: founder.role } : {})
+        }
+      }
+    : others
   return { ...locked, input: { ...locked.input, confirmed: rest } }
 }
 
@@ -102,12 +115,13 @@ const briefOf = (
   locked: LockedContent,
   kind?: LetterKind
 ): LetterBrief => ({
-  locked: withoutFounder(locked),
+  locked: withoutFounder(locked, store.letter?.signer === 'founder'),
   brandName: store.brand.name,
   site: store.brand.site,
   ...(kind ? { kind } : {}),
   // PIC-23 part 3b: the founder's voice, when their emails show it.
-  ...(store.founderVoice ? { voice: store.founderVoice } : {})
+  ...(store.founderVoice ? { voice: store.founderVoice } : {}),
+  ...(store.letter ? { choice: store.letter } : {})
 })
 
 /** Why a planned kind became no kind, in the owner's words (DST-PIC #24). */
@@ -295,14 +309,24 @@ export function letterDesignStep(input: {
   const { letter } = copy
   if (!letterOfferShown(letter, input.rules, input.sendAt))
     return { ok: false, code: 'offer_unsafe' }
-  const logo = !!store.brand.logo
+  const choice = store.letter
+  const logo = !!store.brand.logo && (choice?.logo ?? true)
+  const lead = store.products.find((p) => p.id === copy.productIds[0])
+  const photo =
+    choice?.photo && lead?.image ? { url: lead.image, alt: lead.title } : null
   let drawn: { html: string; text: string }
   try {
-    drawn = renderLetter(letter, { brand: store.brand, mode: 'klaviyo', logo })
+    drawn = renderLetter(letter, {
+      brand: store.brand,
+      mode: 'klaviyo',
+      logo,
+      photo,
+      button: choice?.link === 'button'
+    })
   } catch {
     return { ok: false, code: 'render_failed' }
   }
-  if (letterHtmlProblems(drawn.html, { logo }).length)
+  if (letterHtmlProblems(drawn.html, { logo, photo: !!photo }).length)
     return { ok: false, code: 'render_failed' }
   const code = letter.offer?.code ?? null
   return {
