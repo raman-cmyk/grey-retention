@@ -1,26 +1,24 @@
 import type { Route } from 'next'
-import { ActionButton } from '@/components/gros/action'
+import { ActionAnswers, ActionButton } from '@/components/gros/action'
 import { ButtonLink } from '@/components/gros/button'
 import { NavigationLink as Link } from '@/components/gros/navigation-link'
 import { cn } from '@/lib/utils'
 import { buildFlow } from './actions'
 import type { BuiltFlow } from './built'
 import { builtHref } from './built-screen'
-import type { DesignPack, PackEmail } from '@/features/design-packs/model'
+import { ExampleMessage } from './example-message'
 import styles from './journey.module.css'
-import { packPictures } from './pack-picks'
-import type { Pack } from './packs'
-import { MessageThumb } from './pack-screen'
 import {
   channelNames,
   connectHref,
-  designHref,
   flowHref,
   messageWords,
   setupHref,
+  templateHref,
   templatesHref
 } from './parts'
 import type { JourneyView } from './read'
+import { recipes, sendsWhen } from './recipes'
 import {
   templateGroups,
   templates,
@@ -30,7 +28,8 @@ import {
 
 export type TemplateNext =
   | { do: 'build'; request: string }
-  | { do: 'open'; label: string; href: Route }
+  /** `have`: the store already has a flow that does this, in a few words. */
+  | { do: 'open'; label: string; href: Route; have?: string }
   | { do: 'later' }
   /** GROS can make this one, but not here and now. */
   | { do: 'wait'; why: string }
@@ -56,7 +55,12 @@ export function templateNext(
   // A store has one flow of a kind: with texts or without (FLOW-115).
   if (built)
     return !!built.withTexts === template.texts
-      ? { do: 'open', label: 'Open', href: builtHref(built.id) }
+      ? {
+          do: 'open',
+          label: 'Open your flow',
+          href: builtHref(built.id),
+          have: 'You made this one'
+        }
       : {
           do: 'wait',
           why: built.withTexts ? 'Built with texts' : 'Built with emails only'
@@ -72,7 +76,12 @@ export function templateNext(
   if (!slot) return { do: 'wait', why: 'For stores with subscriptions' }
   const theirs = slot.flows[0] ?? slot.beside[0]
   if (theirs)
-    return { do: 'open', label: 'See flow', href: flowHref(theirs.id) }
+    return {
+      do: 'open',
+      label: 'Open your flow',
+      href: flowHref(theirs.id),
+      have: 'You have this flow'
+    }
   if (slot.state === 'missing')
     return {
       do: 'open',
@@ -86,23 +95,17 @@ export function templateNext(
     : { do: 'wait', why: 'Some flows could not be read' }
 }
 
-/** FLOW-105: every flow the owner can browse, and Build where GROS can. */
+/**
+ * FLOW-LIB-001: GROS's own library of flows. The examples belong to no brand:
+ * a store's emails, or those of a design pack, never show here.
+ */
 export function TemplatesScreen({
   group,
-  pack,
-  designs = null,
-  example = null,
   next
 }: {
   group: TemplateGroup | null
-  pack: Pack | null
-  /** The emails of the store's own design pack (PACK-001). */
-  designs?: PackEmail[] | null
-  /** Until the store chooses: the pack its flows are shown in. */
-  example?: DesignPack | null
   next: (template: FlowTemplate) => TemplateNext
 }) {
-  const emails = designs ?? example?.emails ?? []
   const shown = group ? templates.filter((t) => t.group === group) : templates
   return (
     <>
@@ -127,59 +130,50 @@ export function TemplatesScreen({
           </Link>
         ))}
       </nav>
-      {pack || designs ? null : (
-        <div className="flex flex-wrap items-center justify-between gap-[var(--space-4)] rounded-[var(--radius-lg)] bg-[var(--lime)] px-[var(--space-7)] py-[var(--space-5)] text-[var(--ink)]">
-          <p className="type-body-strong">
-            {example
-              ? `These emails are from ${example.name}. Choose the pack that suits your brand`
-              : 'Choose a design pack to see these flows in its look'}
-          </p>
-          <ButtonLink href={designHref} label="See design packs" size="row" />
-        </div>
-      )}
       <ul className={styles.cards}>
-        {shown.map((template) => (
-          <li key={template.key} className={styles.template}>
-            <TemplateStrip template={template} pack={pack} emails={emails} />
-            <div className="flex items-start justify-between gap-[var(--space-3)] px-1.5 pb-1">
-              <div className="min-w-0">
-                <h2 className="type-body-strong">{template.name}</h2>
-                <p className="type-caption mt-0.5 text-[var(--stone)]">
-                  {messageWords(template.messages.map((m) => m.channel))}
-                </p>
+        {shown.map((template) => {
+          const step = next(template)
+          return (
+            <li key={template.key} className={styles.template}>
+              <TemplateStrip template={template} />
+              <div className="flex items-start justify-between gap-[var(--space-3)] px-1.5 pb-1">
+                <div className="min-w-0">
+                  <h2 className="type-body-strong">{template.name}</h2>
+                  <p className="type-caption mt-0.5 text-[var(--stone)]">
+                    {[
+                      messageWords(template.messages.map((m) => m.channel)),
+                      step.do === 'open' && step.have
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </p>
+                </div>
+                <ButtonLink
+                  href={templateHref(template.key)}
+                  label="See template"
+                  spoken={`See template: ${template.name}`}
+                  kind="outline"
+                  size="row"
+                />
               </div>
-              <Next template={template} next={next(template)} />
-            </div>
-          </li>
-        ))}
+            </li>
+          )
+        })}
       </ul>
     </>
   )
 }
 
-/** A template's messages in order, in the store's look, with their times. */
-function TemplateStrip({
-  template,
-  pack,
-  emails
-}: {
-  template: FlowTemplate
-  pack: Pack | null
-  /** The emails of a real design pack; empty for a simple style. */
-  emails: PackEmail[]
-}) {
-  const pictures = packPictures(template, emails)
+/** A template's messages in order, small, with their times. */
+function TemplateStrip({ template }: { template: FlowTemplate }) {
   return (
-    <ol className={styles.strip}>
+    <ol className={styles.strip} data-many={template.messages.length > 3}>
       {template.messages.map((m, i) => (
         <li key={i}>
           <span aria-hidden className={styles.stripPicture}>
-            <MessageThumb
-              channel={m.channel}
-              pack={pack}
-              email={pictures[i]}
-              tall={i % 2 === 0}
-            />
+            <span className={styles.small} data-text={m.channel === 'text'}>
+              <ExampleMessage message={m} />
+            </span>
           </span>
           <span className="type-caption whitespace-nowrap text-[var(--stone)]">
             <span className="sr-only">{channelNames[m.channel]}, </span>
@@ -188,6 +182,59 @@ function TemplateStrip({
         </li>
       ))}
     </ol>
+  )
+}
+
+/** One template: every message to read, and the way to make it one's own. */
+export function TemplateScreen({
+  template,
+  next
+}: {
+  template: FlowTemplate
+  next: TemplateNext
+}) {
+  const { stopWords } = recipes[template.kind]
+  return (
+    <ActionAnswers first>
+      <div className="flex flex-wrap items-center justify-between gap-[var(--space-4)]">
+        <div className="flex min-w-0 items-center gap-[var(--space-4)]">
+          <ButtonLink
+            href={`${templatesHref}?kind=${template.group}` as Route}
+            label="Back"
+            kind="outline"
+            size="row"
+          />
+          <div className="min-w-0">
+            <h1 className="type-title break-words">{template.name}</h1>
+            <p className="type-body text-[var(--stone)]">
+              {`Starts when ${sendsWhen(template.kind)}.`}
+              {stopWords ? ` Stops when ${stopWords}.` : null}
+            </p>
+          </div>
+        </div>
+        <Next template={template} next={next} />
+      </div>
+      <p className="type-body text-[var(--ink)]">
+        These are examples. GROS writes and designs each one for your store,
+        with your products, logo and design pack
+      </p>
+      <ol className={styles.messages}>
+        {template.messages.map((m, i) => (
+          <li key={i}>
+            <div>
+              <p className="type-caption text-[var(--stone)]">
+                {channelNames[m.channel]} · {m.at}
+              </p>
+              <h2 className="type-heading">{m.title}</h2>
+              <p className="type-body mt-0.5 text-[var(--stone)]">{m.goal}</p>
+            </div>
+            <div className={styles.stage320}>
+              <ExampleMessage message={m} />
+            </div>
+          </li>
+        ))}
+      </ol>
+    </ActionAnswers>
   )
 }
 
@@ -203,9 +250,8 @@ function Next({
       return (
         <ActionButton
           action={buildFlow}
-          label="Build"
-          size="row"
-          spokenLabel={template.name}
+          label="Use this template"
+          spokenLabel={`Use this template: ${template.name}`}
           fields={{
             kind: template.kind,
             request: next.request,
@@ -215,16 +261,16 @@ function Next({
       )
     case 'open':
       return (
-        <ButtonLink
-          href={next.href}
-          label={next.label}
-          kind="outline"
-          size="row"
-        />
+        <div className="flex items-center gap-[var(--space-4)]">
+          {next.have ? (
+            <p className="type-body text-[var(--stone)]">{next.have}</p>
+          ) : null}
+          <ButtonLink href={next.href} label={next.label} />
+        </div>
       )
     default:
       return (
-        <p className="type-caption flex h-[var(--control-sm)] shrink-0 items-center text-[var(--stone)]">
+        <p className="type-body shrink-0 text-[var(--stone)]">
           {next.do === 'wait' ? next.why : 'Not ready yet'}
         </p>
       )

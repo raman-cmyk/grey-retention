@@ -589,7 +589,7 @@ export type StageView = Pick<
   'key' | 'name' | 'part' | 'who' | 'people'
 > & {
   slots: SlotView[]
-  /** Slots with a flow that is on. */
+  /** The store's flows that are on, as the list under the arch shows them. */
   live: number
 }
 export type JourneyMap = {
@@ -676,7 +676,7 @@ export function journeyMap(input: {
           who: stage.who,
           people: stage.people,
           slots,
-          live: slots.filter((s) => s.flows.some((f) => f.status === 'live'))
+          live: slots.flatMap((s) => s.flows).filter((f) => f.status === 'live')
             .length
         }
       }),

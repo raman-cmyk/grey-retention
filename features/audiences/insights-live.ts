@@ -19,6 +19,7 @@ import {
   orderItems,
   orderValue,
   readCustomerEvents,
+  readLongHistory,
   readGroups
 } from '@/lib/providers/klaviyo/customers'
 import { journeyPeople } from '@/features/journey/people'
@@ -36,10 +37,11 @@ export const orderDays = 730
 export const clickDays = 180
 /**
  * A read starts no new Klaviyo request after this long; with one last
- * request (`insightsCallMs`) and the save it ends well inside the page's
- * 60 seconds (`maxDuration`), so a read is always recorded or failed.
+ * request (`insightsCallMs`) and the save it ends inside the page's 120
+ * seconds (`maxDuration`), of which reading the flows may take 35, and
+ * inside the claim's 3 minutes, so a read is always recorded or failed.
  */
-export const readBudgetMs = 35_000
+export const readBudgetMs = 60_000
 /** The longest one Klaviyo request may take. */
 export const insightsCallMs = 8_000
 
@@ -86,10 +88,31 @@ export async function readCustomerData(
         )
       : Promise.resolve(none)
   const orders = metrics.placedOrder
-    ? await events(metrics.placedOrder, orderDays, orderFields, maxOrderPages)
+    ? more()
+      ? await readLongHistory(
+          client,
+          metrics.placedOrder,
+          new Date(now - orderDays * dayMs),
+          now,
+          orderFields,
+          maxOrderPages,
+          more
+        )
+      : none
     : { records: [], complete: true, skipped: 0 }
-  // The clicks may use half of what is left: the refunds and the groups on
-  // the Flows page (FLOW-112) come after them.
+  // FLOW-112: the people on the Flows page, before the clicks so they are not
+  // the first thing lost, and in half of what is left so the clicks are not
+  // either. Never the reason the numbers above are lost.
+  const share = clock() + (deadline - clock()) / 2
+  const journey = await readJourneyEvents(
+    client,
+    now,
+    () => clock() < share,
+    metrics.placedOrders.filter((id) => id !== metrics.placedOrder)
+  )
+  // Orders without a customer would leave people out of their group.
+  if (!readWhole(orders)) journey.orders.complete = false
+  // The clicks may use half of what is left: the refunds come after them.
   const halfway = clock() + (deadline - clock()) / 2
   const early = () => clock() < halfway
   const clicks = metrics.clickedEmail
@@ -98,15 +121,6 @@ export async function readCustomerData(
   const refunds = metrics.refundedOrder
     ? await events(metrics.refundedOrder, orderDays, [], maxRefundPages)
     : null
-  // FLOW-112: last, and never the reason the numbers above are lost.
-  const journey = await readJourneyEvents(
-    client,
-    now,
-    more,
-    metrics.placedOrders.filter((id) => id !== metrics.placedOrder)
-  )
-  // Orders without a customer would leave people out of their group.
-  if (!readWhole(orders)) journey.orders.complete = false
   return {
     now,
     currency,
@@ -197,7 +211,7 @@ const codeOf = (error: unknown) => {
 
 /**
  * One workspace's read, when its claim allows it (at most one at a time,
- * again after 12 hours): reads Klaviyo, stores the sums. The claim is
+ * again after 12 hours, or 1 while its people are not counted): reads Klaviyo, stores the sums. The claim is
  * taken before the key is read, so a fresh read costs one cheap query.
  * Never throws.
  */

@@ -68,7 +68,11 @@ test('FLOW-101 Flows asks for Klaviyo, then shows the journey and both sides of 
     await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)
   ).toBe(false)
 
+  // Back opens the group the flow was opened from.
   await page.getByRole('link', { name: 'Back', exact: true }).click()
+  await expect(
+    page.getByRole('heading', { name: 'Flows for first-time buyers' })
+  ).toBeVisible()
   // FLOW-106: the live flows and their numbers, for the days asked.
   await page.getByRole('link', { name: 'Live flows', exact: true }).click()
   await expect(page.getByText('$8,821')).toBeVisible()
@@ -97,20 +101,23 @@ test('FLOW-105 the owner browses templates and chooses a design pack', async ({
   const owner = await newOwner(page, { prefix: 'packs', name: 'Pack studio' })
   await page.goto('/journey/templates')
   await expect(page.getByRole('heading', { level: 2 })).toHaveCount(29)
-  // Without Klaviyo there is nothing to build into: every flow asks for it.
-  await expect(page.getByRole('link', { name: 'Connect Klaviyo' })).toHaveCount(
-    29
-  )
+  // GROS's own examples, never a store's emails (FLOW-LIB-001).
+  await expect(page.locator('ol img, ol iframe')).toHaveCount(0)
   await page
     .getByRole('navigation', { name: 'Kind of flow' })
     .getByRole('link', { name: 'Welcome' })
     .click()
   await expect(page).toHaveURL(/kind=welcome/)
   await expect(page.getByRole('heading', { level: 2 })).toHaveCount(3)
-  await expect(page.getByText('Not ready yet')).toHaveCount(0)
-  await expect(page.getByRole('link', { name: 'Connect Klaviyo' })).toHaveCount(
-    3
-  )
+  await page
+    .getByRole('link', { name: 'See template: Welcome, brand story' })
+    .click()
+  await expect(page).toHaveURL(/\/journey\/templates\/welcome$/)
+  await expect(page.getByText('Hello, good to meet you')).toBeVisible()
+  // Without Klaviyo there is nothing to build into: the flow asks for it.
+  await expect(
+    page.getByRole('link', { name: 'Connect Klaviyo' })
+  ).toBeVisible()
 
   await page.getByRole('link', { name: 'Design pack', exact: true }).click()
   await expect(

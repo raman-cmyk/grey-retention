@@ -25,7 +25,7 @@ import {
   XCircle,
   type LucideIcon
 } from 'lucide-react'
-import type { SlotKey } from './map'
+import type { SlotKey, StageKey } from './map'
 
 /** One icon per place on the journey, the same on every Flows page. */
 export const slotIcons: Record<SlotKey, LucideIcon> = {
@@ -50,6 +50,18 @@ export const slotIcons: Record<SlotKey, LucideIcon> = {
   subFailed: CalendarClock,
   subCancelled: XCircle,
   winBack: Undo2,
+  lost: Hourglass
+}
+/** A group whose people are not counted shows this, never another number. */
+export const stageIcons: Record<StageKey, LucideIcon> = {
+  visitors: MessageCircle,
+  signedUp: Hand,
+  left: ShoppingCart,
+  first: Heart,
+  repeat: Repeat,
+  subscribers: PackageOpen,
+  best: Trophy,
+  leaving: Undo2,
   lost: Hourglass
 }
 /** A flow of the store's own that has no place on the journey. */

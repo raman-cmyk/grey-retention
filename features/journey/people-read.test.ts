@@ -51,6 +51,9 @@ const read = async (
         }))
       })
     const id = /metric_id,"(\w+)"/.exec(decodeURIComponent(url))![1]!
+    // The older parts of a long history: every event here is of last week.
+    if (decodeURIComponent(url).includes('less-or-equal(datetime'))
+      return json({ data: [] })
     const answer = events(id)
     return answer === 'down'
       ? { status: 500, headers: {}, body: '' }
