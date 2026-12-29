@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { SentEmail } from '@/features/onboarding/history/facts'
 import type { CustomerInsights } from '@/features/audiences/insights'
-import { sendMissing } from './send-brief'
+import { isAnswered, sendQuestions } from './send-brief'
 import {
   crossSellMade,
   crossSellPair,
@@ -121,7 +121,9 @@ describe('what to send next', () => {
         holiday: { name: 'Valentine’s Day', date: '2027-01-12' }
       }
     })
-    expect(sendMissing(idea!.answers)).toEqual([])
+    expect(sendQuestions.filter((q) => !isAnswered(q, idea!.answers))).toEqual(
+      []
+    )
   })
 
   it('does not repeat a date that is on the calendar', () => {
@@ -167,7 +169,7 @@ describe('what to send next', () => {
     const cards = [
       card({
         date: '2027-01-03',
-        reuse: { productIds: ['p3'], audience: '', offerCode: null }
+        uses: { productIds: ['p3'], offerCode: null }
       })
     ]
     expect(only({ products, cards }, 'launch')).toEqual([])
@@ -313,7 +315,7 @@ describe('what to send next', () => {
       card({
         date: '2027-01-03',
         state: 'scheduled',
-        reuse: { productIds: [], audience: '', offerCode: 'TEN' }
+        uses: { productIds: [], offerCode: 'TEN' }
       })
     ]
     expect(only({ sent, scheduled, cards }, 'gap')).toEqual([])

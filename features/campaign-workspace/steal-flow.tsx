@@ -12,15 +12,12 @@ import type { SetupInput } from './setup-contract'
 export function StealSteps({
   stage,
   journey = 'steal',
-  text = false,
-  onStep
+  text = false
 }: {
   stage: number
   journey?: 'steal' | 'send'
   /** A text email has no design to pick. */
   text?: boolean
-  /** Makes the finished steps the way back to them. */
-  onStep?: (step: number) => void
 }) {
   const labels =
     journey === 'send'
@@ -44,13 +41,7 @@ export function StealSteps({
           <span className="campaign-steal-step-icon" aria-hidden="true">
             {stage > index + 1 ? <Check size={12} /> : index + 1}
           </span>
-          {onStep && stage > index + 1 ? (
-            <button type="button" onClick={() => onStep(index + 1)}>
-              {label}
-            </button>
-          ) : (
-            label
-          )}
+          {label}
         </li>
       ))}
     </ol>
@@ -65,13 +56,15 @@ export function StealCheck({
   reference,
   change,
   onBack,
-  onStep,
   chat,
   disabled,
   occurrence,
   missingProduct,
-  build
+  build,
+  steps = true
 }: {
+  /** False inside a window that shows the steps itself. */
+  steps?: boolean
   input: SetupInput
   journey?: 'steal' | 'send'
   products: SetupProduct[]
@@ -83,7 +76,6 @@ export function StealCheck({
   reference: { subject: string | null; html?: string | null } | undefined
   change: (patch: Partial<SetupInput>) => void
   onBack?: () => void
-  onStep?: (step: number) => void
   chat?: ReactNode
   disabled: boolean
   occurrence: boolean
@@ -101,11 +93,9 @@ export function StealCheck({
     (!occurrence || !!input.occurrence)
   return (
     <div className="campaign-steal-check">
-      <StealSteps
-        stage={journey === 'send' ? 3 : 2}
-        journey={journey}
-        onStep={disabled ? undefined : onStep}
-      />
+      {steps ? (
+        <StealSteps stage={journey === 'send' ? 3 : 2} journey={journey} />
+      ) : null}
       <fieldset disabled={disabled} className="campaign-steal-check-body">
         <div className="campaign-steal-check-previews">
           <section aria-label="Their design">
@@ -330,8 +320,10 @@ export function StealHandoff({
   immediate,
   standalone = false,
   journey = 'steal',
+  steps = true,
   track
 }: {
+  steps?: boolean
   id: string
   immediate: boolean
   standalone?: boolean
@@ -353,7 +345,9 @@ export function StealHandoff({
         </div>
       ) : (
         <>
-          <StealSteps stage={journey === 'send' ? 4 : 3} journey={journey} />
+          {steps ? (
+            <StealSteps stage={journey === 'send' ? 4 : 3} journey={journey} />
+          ) : null}
           <h3>
             {immediate
               ? 'Claude is opening'

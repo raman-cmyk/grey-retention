@@ -263,10 +263,12 @@ describe('Steal check and build', () => {
       request: '22222222-2222-4222-8222-222222222222',
       row: null,
       title: () => 'A sale: One',
-      toStep: vi.fn(),
+      toDesigns: vi.fn(),
       onInput: vi.fn(),
       onSaved: vi.fn(),
-      onBuilt: vi.fn()
+      onBuilt: vi.fn(),
+      onBuilding: vi.fn(),
+      wait: false
     }
     const design = '33333333-3333-4333-8333-333333333333'
     render(
@@ -293,10 +295,10 @@ describe('Steal check and build', () => {
     const saves = () => call.mock.calls.filter(([x]) => x.op === 'save')
     expect(saves()).toHaveLength(0)
     expect(screen.queryByText('Chat')).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: 'Describe' }))
-    expect(guided.toStep).toHaveBeenLastCalledWith(1)
+    // The chat around it shows the steps.
+    expect(screen.queryByRole('list', { name: /progress/ })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Change' }))
-    expect(guided.toStep).toHaveBeenLastCalledWith(2)
+    expect(guided.toDesigns).toHaveBeenCalledOnce()
     fireEvent.change(screen.getByLabelText('Brief'), {
       target: { value: 'A sale. Ends Sunday.' }
     })
@@ -306,6 +308,9 @@ describe('Steal check and build', () => {
     fireEvent.click(keep)
     await vi.waitFor(() => expect(guided.onBuilt).toHaveBeenCalledOnce())
     expect(guided.onBuilt).toHaveBeenCalledWith(true)
+    await vi.waitFor(() =>
+      expect(guided.onBuilding.mock.calls).toEqual([[true], [false]])
+    )
     expect(guided.onSaved).toHaveBeenCalledOnce()
     expect(saves()).toHaveLength(1)
     expect(saves()[0]![0]).toMatchObject({

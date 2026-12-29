@@ -15,7 +15,7 @@ import {
 } from './words'
 
 /** The past email reader's prompt version (ANGLE-001). */
-export const emailAngleReaderVersion = 'email-angles-v5'
+export const emailAngleReaderVersion = 'email-angles-v6'
 
 /** The most emails one call reads. */
 export const emailsPerRead = 20
@@ -112,8 +112,10 @@ export const emailAngleReader: AgentDefinition<
   instructions: [
     "You read a store's sent emails and give each email its one angle.",
     'An angle is the reason to buy, as one short plain sentence of 3 to 12 words, for example "One pan replaces five pots". It holds one reason, never two joined: what a product is made of and what it replaces are two angles.',
-    'A discount, a holiday, low stock, a launch by itself or a joke is not an angle. Put the discount or gift in offer and the holiday in holiday, in a few words, and still look for the reason to buy behind it. A holiday is a named day such as Christmas or Black Friday, never a season or the weather. When an email gives no reason to buy, its angle is null. Never guess one.',
-    'Work in this order. First reasons: read each email by itself. In line, copy the sentence of that email that gives its reason to buy, word for word, or null when it has none. In reason, say that one reason in plain words, or null. An email that only lists products, asks the reader to choose, plays a game or counts down to a sale often has none. repeats holds the lines an email shares with several others of the store, such as its slogan or a customer quote. The offer and the holiday may stand there, but never the reason, except what customers say in an email built on reviews or customer stories. Such an email has a reason whenever it shows their words: the one thing they praise most, for example "Runners say it outlasts their old pair", and it rests on reviews. One told by the founder about why or how it is made rests on that story.',
+    'A discount, a holiday, low stock, a launch by itself or a joke is not an angle. Put the discount or gift in offer and the holiday in holiday, in a few words, and still look for the reason to buy behind it. A holiday is a named day such as Christmas or Black Friday, never a season or the weather.',
+    'Work in this order. First reasons: read each email by itself, to its end. Most emails that show a product give a reason to buy, also inside a story, a joke, a game or a sale: what the product does for the customer, what makes it better, or why to change to it. In line, copy the sentence of that email that says it best, word for word. In reason, say that one reason in plain words. Both are null only when the email itself gives no reason, such as a bare sale reminder or a list of names and prices. Never guess one.',
+    'repeats holds the lines an email shares with several others of the store, such as its slogan. The offer and the holiday may stand there, but never the reason, except what customers say in an email built on reviews or customer stories. Every other reason is in the subject, the preview or says.',
+    'An email is built on reviews when its subject or says is about what customers say, not when it only carries a quote in repeats. Such an email has a reason whenever it shows their words: the one thing they praise most, for example "Runners say it outlasts their old pair". It rests on reviews, and its line may be a customer’s words from repeats. An email told by the founder about why or how the product is made rests on founder.',
     'Then newAngles: bring together only the emails whose reason is the same, even in other words, as one angle with its own ref (N1, N2). Then emails: give each email the ref of its angle, or null. Most brands use three to eight angles, so do not write one per email, and never put an email under an angle that is not its reason.',
     'restsOn: ingredients (what it is made of), replaces (it does the job of other products), reviews (what customers say), founder (the story behind it), other.',
     'onlyFor: who the angle is for when it only fits some customers, for example "runners"; null when it fits everyone.',

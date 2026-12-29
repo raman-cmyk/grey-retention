@@ -69,7 +69,7 @@ export type IdeaInput = {
     | 'date'
     | 'state'
     | 'channel'
-    | 'reuse'
+    | 'uses'
     | 'setupTitle'
     | 'klaviyoStatus'
   >[]
@@ -234,7 +234,7 @@ export function nextIdeas(input: IdeaInput): NextIdea[] {
         .map((s) => ({ text: s.text, productIds: [] as string[] })),
       ...cards
         .filter((c) => !c.date || c.date >= from)
-        .map((c) => ({ text: c.text, productIds: c.reuse?.productIds ?? [] }))
+        .map((c) => ({ text: c.text, productIds: c.uses?.productIds ?? [] }))
     ]
   }
   const shown = (p: IdeaProduct, days = repeatDays) =>
@@ -259,7 +259,7 @@ export function nextIdeas(input: IdeaInput): NextIdea[] {
   const tired = run >= offersInRow
   const offerDays = [
     ...order.flatMap((e) => (e.offer ? [e.date] : [])),
-    ...cards.flatMap((c) => (c.date && c.reuse?.offerCode ? [c.date] : []))
+    ...cards.flatMap((c) => (c.date && c.uses?.offerCode ? [c.date] : []))
   ]
 
   const drafts: Draft[] = []

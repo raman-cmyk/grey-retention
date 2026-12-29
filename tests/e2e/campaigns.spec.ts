@@ -269,12 +269,8 @@ test('Campaigns follows the reference calendar, List and New flows', async ({
     exact: true
   })
   await composer.getByRole('button', { name: 'Gift cards' }).click()
-  await expect(
-    composer.getByRole('button', { name: 'Gift cards' })
-  ).toHaveAttribute('aria-pressed', 'true')
-  await expect(
-    composer.getByRole('button', { name: 'Pick a design' })
-  ).toBeDisabled()
+  await expect(composer.getByText('Which gift card?')).toBeVisible()
+  await expect(composer.getByText('Which offer?')).toBeHidden()
   await page.keyboard.press('Escape')
   await expect(composer).toBeHidden()
 
