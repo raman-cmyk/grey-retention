@@ -56,13 +56,13 @@ export function CampaignOpportunitiesPanel({
       if (!response.ok || !Array.isArray(body?.opportunities))
         throw new Error(body?.error)
       if (gone.current) return null
-      const next = body as CampaignOpportunities
-      const waiting = next.refreshing && polls < maxPolls
+      const latest = body as CampaignOpportunities
+      const waiting = latest.refreshing && polls < maxPolls
       setError('')
-      setData({ ...next, refreshing: waiting })
+      setData({ ...latest, refreshing: waiting })
       if (waiting)
         timer.current = setTimeout(() => void read(false, polls + 1), pollMs)
-      return next
+      return latest
     } catch (e) {
       if (!gone.current) {
         setData((shown) => shown && { ...shown, refreshing: false })
@@ -84,7 +84,7 @@ export function CampaignOpportunitiesPanel({
         first &&
         !gone.current &&
         (first.state === 'reading' ||
-          (first.stale && !first.problem && !first.refreshing))
+          ((first.stale || first.retry) && !first.refreshing))
       )
         void read(true)
     })
@@ -98,21 +98,24 @@ export function CampaignOpportunitiesPanel({
   const shown = found.find((o) => o.key === chosen) ?? found[0]
   const updating = data?.refreshing === true
   const problem = error || data?.problem
-  const again =
-    problem && owner && (error || data?.retry) ? (
-      <button
-        type="button"
-        className="opportunities-action"
-        disabled={updating}
-        onClick={() => {
-          setError('')
-          setData((now) => now && { ...now, problem: null, refreshing: true })
-          void read(true)
-        }}
-      >
-        Try again
-      </button>
-    ) : null
+  // A failed Klaviyo read is tried again when the page opens, 15 minutes later
+  // at the soonest, so a button here could only pretend to do it now.
+  const next = error ? (
+    <button
+      type="button"
+      className="opportunities-action"
+      onClick={() => {
+        setError('')
+        void read(false)
+      }}
+    >
+      Try again
+    </button>
+  ) : (
+    <Link href="/settings#klaviyo" className="opportunities-action">
+      Check Klaviyo
+    </Link>
+  )
   const blocked = Boolean(data?.stale || data?.problem)
 
   return (
@@ -130,7 +133,7 @@ export function CampaignOpportunitiesPanel({
           {problem ? (
             <div className="opportunities-note">
               <p role="alert">{problem}</p>
-              {again}
+              {next}
             </div>
           ) : null}
           <div className="opportunities">
@@ -212,7 +215,7 @@ export function CampaignOpportunitiesPanel({
       ) : problem ? (
         <div className="opportunities-note">
           <p role="alert">{problem}</p>
-          {again}
+          {next}
         </div>
       ) : data?.state === 'connect' || data?.state === 'reconnect' ? (
         <div className="opportunities-note">

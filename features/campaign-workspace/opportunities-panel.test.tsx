@@ -118,21 +118,42 @@ describe('who to email next', () => {
     expect(screen.getByText(/They update when the owner/)).toBeInTheDocument()
   })
 
-  it('says what went wrong with one way to try again', async () => {
+  it('says what went wrong and tries again by itself', async () => {
     answer({
       state: 'unavailable',
       opportunities: [],
       problem: 'Klaviyo asked GROS to slow down.',
       retry: true
     })
+    answer({
+      state: 'unavailable',
+      opportunities: [],
+      problem: 'Klaviyo asked GROS to slow down.',
+      retry: true,
+      refreshing: true
+    })
     answer({})
     await show()
+    expect(sent()).toEqual([{ refresh: false }, { refresh: true }])
     expect(screen.getByRole('alert')).toHaveTextContent('slow down')
+    expect(screen.getByRole('link', { name: 'Check Klaviyo' })).toHaveAttribute(
+      'href',
+      '/settings#klaviyo'
+    )
+    await act(async () => vi.advanceTimersByTimeAsync(5000))
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('offers Try again when the page could not reach GROS', async () => {
+    call.mockRejectedValueOnce(new Error(''))
+    answer({})
+    await show()
     await act(async () =>
       fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
     )
-    expect(sent().at(-1)).toEqual({ refresh: true })
-    expect(screen.queryByRole('alert')).toBeNull()
+    expect(
+      screen.getByRole('link', { name: 'Create email' })
+    ).toBeInTheDocument()
   })
 
   it('asks for Klaviyo when no live store is connected', async () => {

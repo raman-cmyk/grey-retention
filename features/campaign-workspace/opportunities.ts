@@ -75,8 +75,8 @@ export function campaignOpportunities(
   return {
     ...read,
     // A big store's older orders do not all fit in one read, so a partial
-    // read is said plainly beside the numbers and never blocks the work: the
-    // real Klaviyo segment is still checked before anyone gets the email.
+    // read is said beside the numbers and to GROS (`audienceContext`), and
+    // never blocks the work: these counts are not a recipient list.
     source: {
       orders: i.window.orders,
       from: i.window.from,
