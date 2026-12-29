@@ -453,6 +453,28 @@ describe('the panel', () => {
     expect(mocks.refresh).toHaveBeenCalledOnce()
   })
 
+  it('leads to the edit page of a flow that is in Klaviyo', () => {
+    const door = () => screen.queryByRole('link', { name: 'Edit this flow' })
+    show({ save: saved() })
+    expect(door()).toHaveAttribute('href', '/journey/Abc123/edit')
+    // Not "tell me what to change" where nothing can be typed.
+    expect(screen.queryByText(/tell me what to change/)).toBeNull()
+    for (const over of [
+      { save: saved(), owner: false },
+      { save: saved(), gone: true },
+      { save: saved(), archived: true },
+      { save: saved({ state: 'saving' }) },
+      { save: saved({ state: 'paused' }) },
+      { save: saved({ state: 'paused', held: false }) },
+      { save: saved({ state: 'failed', held: false }) },
+      {}
+    ]) {
+      cleanup()
+      show(over)
+      expect(door()).toBeNull()
+    }
+  })
+
   it('says why there is no box', () => {
     const reason = (over: Parameters<typeof show>[0], words: RegExp) => {
       show({ changes: flowChangesOf([row(1, 'done')]), ...over })
@@ -462,11 +484,20 @@ describe('the panel', () => {
       cleanup()
     }
     reason({ owner: false }, /workspace owner/)
-    reason({ save: saved() }, /change it in Klaviyo/)
+    reason({ save: saved() }, /Press Edit this flow/)
     // Klaviyo said it is gone: the record stays until the owner removes it.
-    reason({ save: saved({ held: false }), gone: true }, /gone from Klaviyo/)
+    reason({ save: saved(), gone: true }, /gone from Klaviyo/)
+    reason({ save: saved(), archived: true }, /Restore it there first/)
+    reason({ save: saved({ state: 'paused' }) }, /stopped halfway/)
+    reason({ save: saved(), changes: null }, /could not be read/)
     reason({ save: saved({ state: 'saving' }) }, /being saved/)
     reason({ email: email('designing') }, /Claude is working/)
+    // A save that never reached Klaviyo leaves the flow free to change.
+    for (const state of ['paused', 'failed']) {
+      show({ save: saved({ state, held: false }) })
+      expect(screen.getByLabelText('Message GROS')).toBeVisible()
+      cleanup()
+    }
     // A draft that shows can be talked about (FLOW-120).
     show({ email: { ...email('designing'), html: '<p>Hello</p>' } })
     expect(screen.getByLabelText('Message GROS')).toBeVisible()
