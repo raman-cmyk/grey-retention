@@ -40,7 +40,48 @@ const row = (
   before_version: before
 })
 const email = (state: BuiltEmail['state'] = 'ready') =>
-  ({ position: 1, job: id(1), state }) as BuiltEmail
+  ({ position: 1, job: id(1), state, waitHours: 1 }) as BuiltEmail
+const second = { position: 2, job: id(2), state: 'ready', waitHours: 24 }
+const flow = (over: Partial<BuiltFlow> = {}) =>
+  ({
+    id: id(9),
+    kind: 'cart',
+    emails: [email(), second],
+    save: null,
+    ...over
+  }) as BuiltFlow
+/** A change of time, or a message taken out (FLOW-118). */
+const timed = (n: number, to: number | null, over: object = {}) => ({
+  ...row(n, 'done', null, id(2)),
+  what: to === null ? 'remove' : 'time',
+  message: 'Email 2',
+  from_minutes: 1440,
+  to_minutes: to,
+  ...over
+})
+/** The flow as the database gives it. */
+const stored = {
+  id: id(9),
+  kind: 'cart',
+  created_at: '2026-12-29T00:00:00Z',
+  mine: true,
+  texts: false,
+  save: null,
+  messages: [1, 24].map((wait_hours, i) => ({
+    position: i + 1,
+    wait_hours,
+    channel: 'email',
+    wait_minutes: 0,
+    job: id(i + 1),
+    status: 'awaiting_approval',
+    working: false,
+    revision: 1,
+    problem: null,
+    subject: 'Hello',
+    preview: null,
+    html: null
+  }))
+}
 const step = flowStepSchema.parse({
   flow: id(9),
   kind: 'cart',
@@ -49,9 +90,17 @@ const step = flowStepSchema.parse({
   waitHours: 1
 })
 
+/** What the database says to a command; the flow itself can be read. */
+const answers = (answer: object) =>
+  mocks.rpc
+    .mockReset()
+    .mockImplementation(async (name: string) =>
+      name === 'journey_flows_built' ? { data: [stored], error: null } : answer
+    )
+
 beforeEach(() => {
   mocks.context.mockResolvedValue({ tenantId: id(7), tenantRole: 'owner' })
-  mocks.rpc.mockReset().mockResolvedValue({ data: null, error: null })
+  answers({ data: null, error: null })
 })
 afterEach(cleanup)
 
@@ -71,6 +120,41 @@ describe('the changes of a flow email (FLOW-107)', () => {
     // The first design itself has nothing before it.
     expect(undo([row(1, 'done', null)])).toEqual([])
     expect(undo([row(1, 'open', null)])).toEqual(['Change 1'])
+  })
+
+  it('takes a time back apart from a design (FLOW-118)', () => {
+    const changes = flowChangesOf([
+      row(1, 'done', 1, id(2)),
+      timed(2, 2880),
+      timed(3, 4320),
+      row(4, 'open', 1, id(2))
+    ])
+    expect(changes.filter((c) => c.undo).map((c) => c.words)).toEqual([
+      'Change 3',
+      'Change 4'
+    ])
+    expect(changes[1]!.time).toEqual({
+      message: 'Email 2',
+      from: 1440,
+      to: 2880
+    })
+    expect(changes[0]!.time).toBeUndefined()
+  })
+
+  it('never gives a change of time to the one who writes the email', async () => {
+    const asked: unknown[][] = []
+    const query = {
+      select: () => query,
+      eq: (...by: unknown[]) => (asked.push(by), query),
+      order: () => query,
+      limit: async () => ({ data: [], error: null })
+    }
+    const db = { from: () => query } as never
+    await readFlowChanges(db, id(7), { job: id(1) })
+    expect(asked).toContainEqual(['what', 'design'])
+    asked.length = 0
+    await readFlowChanges(db, id(7), { flow: id(9) })
+    expect(asked).not.toContainEqual(['what', 'design'])
   })
 
   it('says it could not read them, instead of none', async () => {
@@ -124,14 +208,18 @@ const saved = (over: object = {}) =>
   }) as BuiltFlow['save']
 
 describe('the panel', () => {
-  const show = (over: Partial<Parameters<typeof ChangePanel>[0]> = {}) =>
+  const show = ({
+    save = null,
+    ...over
+  }: Partial<Parameters<typeof ChangePanel>[0]> & {
+    save?: BuiltFlow['save']
+  } = {}) =>
     render(
       <ChangePanel
-        flow={id(9)}
+        flow={flow({ save })}
         email={email()}
         changes={[]}
         owner
-        save={null}
         gone={false}
         request={id(50)}
         {...over}
@@ -174,6 +262,55 @@ describe('the panel', () => {
     expect(box).toHaveValue('Say hello first\nShorter words')
   })
 
+  it('shows a change of time beside every message, with what it was (FLOW-118)', () => {
+    show({
+      changes: flowChangesOf([
+        timed(1, 2880),
+        timed(2, null, { message: 'Text 1', campaign_id: id(3) })
+      ])
+    })
+    expect(
+      screen.getByText('Email 2 goes out after 2 days. Before: after 1 day')
+    ).toBeVisible()
+    expect(screen.getByText('Text 1 is out of this flow')).toBeVisible()
+    expect(screen.getAllByRole('button', { name: /^Undo/ })).toHaveLength(2)
+    expect(
+      screen.queryByRole('link', { name: 'Make the change in Claude' })
+    ).toBeNull()
+  })
+
+  it('keeps the ideas of an email when only another one was moved', () => {
+    show({ changes: flowChangesOf([timed(1, 2880)]) })
+    expect(screen.getByRole('button', { name: 'Shorter words' })).toBeVisible()
+  })
+
+  it('offers a time that works, and to take the message out', () => {
+    show()
+    expect(screen.getByText(/Send email 1 after 2 hours/)).toBeVisible()
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Send it after 2 hours' })
+    )
+    expect(screen.getByLabelText('Tell GROS what to change')).toHaveValue(
+      'Send it after 2 hours'
+    )
+    expect(
+      screen.getByRole('button', { name: 'Remove this email' })
+    ).toBeVisible()
+    cleanup()
+    // The only email stays.
+    render(
+      <ChangePanel
+        flow={flow({ emails: [email()] })}
+        email={email()}
+        changes={[]}
+        owner
+        gone={false}
+        request={id(50)}
+      />
+    )
+    expect(screen.queryByRole('button', { name: /^Remove/ })).toBeNull()
+  })
+
   it('reads the page again when the owner is back from Claude', () => {
     show()
     document.dispatchEvent(new Event('visibilitychange'))
@@ -203,8 +340,11 @@ describe('asking and undoing', () => {
     for (const [k, v] of Object.entries(fields)) f.set(k, v)
     return f
   }
-  const ask = (words = 'Bigger photo') =>
-    askFlowChange({}, form({ request: id(50), flow: id(9), email: '1', words }))
+  const ask = (words = 'Bigger photo', seen = '[[1,60],[2,1440]]') =>
+    askFlowChange(
+      {},
+      form({ request: id(50), flow: id(9), email: '1', seen, words })
+    )
   const undo = () => undoFlowChange({}, form({ flow: id(9), change: id(101) }))
 
   it('keeps the owner’s words for this store', async () => {
@@ -218,6 +358,63 @@ describe('asking and undoing', () => {
     })
   })
 
+  it('moves a message itself, from the flow the owner sees (FLOW-118)', async () => {
+    expect(await ask('Send the second email after 2 days')).toEqual({
+      message:
+        'Email 2 goes out after 2 days now. Its words stay the same: read them once more.'
+    })
+    expect(mocks.rpc).toHaveBeenLastCalledWith('time_journey_flow_message', {
+      t: id(7),
+      request: id(50),
+      flow: id(9),
+      message: 2,
+      words: 'Send the second email after 2 days',
+      seen: [
+        [1, 60],
+        [2, 1440]
+      ],
+      to_minutes: 2880
+    })
+    expect((await ask('Remove this email')).message).toBe(
+      'Email 1 is out of this flow.'
+    )
+    expect(mocks.rpc).toHaveBeenLastCalledWith(
+      'time_journey_flow_message',
+      expect.objectContaining({ message: 1, to_minutes: null })
+    )
+  })
+
+  it('never moves or removes from an old page, where "the second" is another', async () => {
+    const old = '[[1,60],[2,240],[3,1440]]'
+    for (const words of ['Remove the second email', 'Remove the third email'])
+      expect((await ask(words, old)).error).toContain('changed since')
+    expect(
+      mocks.rpc.mock.calls.every(([name]) => name === 'journey_flows_built')
+    ).toBe(true)
+    // Words for Claude are about the open email, which is the same one.
+    expect((await ask('Bigger photo', old)).message).toContain('Saved')
+  })
+
+  it('says why a time cannot be, and changes nothing', async () => {
+    const no = async (words: string, why: string) => {
+      mocks.rpc.mockClear()
+      expect((await ask(words)).error).toContain(why)
+      expect(mocks.rpc.mock.calls.map(([name]) => name)).toEqual([
+        'journey_flows_built'
+      ])
+    }
+    await no('Send this email after 2 days', 'before Email 2')
+    await no('Send this email after 1 hour', 'goes out after 1 hour already')
+    await no('Send it on Monday', 'not a weekday')
+    await no('Send email 2 after 40 days', 'within 30 days')
+  })
+
+  it('never guesses when the flow cannot be read', async () => {
+    mocks.rpc.mockReset().mockResolvedValue({ data: null, error: {} })
+    expect((await ask()).error).toContain('could not be read')
+    expect(mocks.rpc).toHaveBeenCalledOnce()
+  })
+
   it('refuses staff and empty words before the database', async () => {
     expect((await ask('   ')).error).toContain('Say what to change')
     mocks.context.mockResolvedValue({ tenantId: id(7), tenantRole: 'staff' })
@@ -227,15 +424,15 @@ describe('asking and undoing', () => {
   })
 
   it('says whether the old design is back or only the request is gone', async () => {
-    mocks.rpc.mockResolvedValue({ data: true, error: null })
+    answers({ data: true, error: null })
     expect((await undo()).message).toContain('as it was before')
-    mocks.rpc.mockResolvedValue({ data: false, error: null })
+    answers({ data: false, error: null })
     expect((await undo()).message).toContain('will not make this change')
   })
 
   it('says why the database refused', async () => {
     const no = (code: string, details?: string) =>
-      mocks.rpc.mockResolvedValue({ data: null, error: { code, details } })
+      answers({ data: null, error: { code, details } })
     no('PT409', 'working')
     expect((await ask()).error).toContain('Claude is working')
     no('PT409', 'klaviyo')
@@ -244,6 +441,12 @@ describe('asking and undoing', () => {
     expect((await undo()).error).toContain('first version')
     no('PT409', 'again')
     expect((await ask()).error).toContain('earlier words were saved')
+    no('PT409', 'moved')
+    expect((await ask('Remove this email')).error).toContain('changed since')
+    no('PT409', 'order')
+    expect((await undo()).error).toContain('Another message')
+    no('PT409', 'last')
+    expect((await ask('Remove this email')).error).toContain('one email')
     no('PT409', 'full')
     expect((await ask()).error).toContain('too many times')
     no('23514')

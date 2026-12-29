@@ -213,6 +213,22 @@ export function filterWords(
   )
 }
 
+/** A stretch of time in words: 30 minutes, 36 hours, 2 days, 5 days 3 hours. */
+export function lasting(minutes: number) {
+  // "36 hours" says more than "1 day 12 hours".
+  const days = minutes >= 72 * 60 || minutes % 1440 === 0
+  const d = days ? Math.floor(minutes / 1440) : 0
+  const h = Math.floor((minutes - d * 1440) / 60)
+  const m = minutes % 60
+  return (
+    [
+      ...(d ? [plural(d, 'day')] : []),
+      ...(h ? [plural(h, 'hour')] : []),
+      ...(m ? [plural(m, 'minute')] : [])
+    ].join(' ') || '0 minutes'
+  )
+}
+
 /** Hours after the start: Now, 30 min, 3 hours, Day 2. */
 export function atWords(hours: number) {
   if (hours <= 0) return 'Now'

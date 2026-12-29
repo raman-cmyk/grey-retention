@@ -32,6 +32,16 @@ import {
   sendingPorts,
   setFlowSending
 } from './sending'
+import { askedFor } from './ask-time'
+import {
+  goesOut,
+  messageName,
+  minutesOf,
+  movedTo,
+  seenOf,
+  timesProblem,
+  without
+} from './times'
 import { goneWords } from './words'
 import { signalKeys, signals, subscription } from './map'
 import { chosenPack } from './pack-store'
@@ -606,6 +616,9 @@ export async function checkSignal(
     : { error: 'Klaviyo did not give a clear answer. Try again soon.' }
 }
 
+const flowMoved =
+  'This flow changed since you opened this page. Look at it again, then ask once more.'
+
 /** Why a change was refused, in the owner's words (migration 20261230130000). */
 const changeRefused = (
   error: { code?: string; details?: string | null },
@@ -624,6 +637,12 @@ const changeRefused = (
       return 'Your earlier words were saved. Reload the page to see them.'
     case 'full':
       return 'This one was changed too many times to change again here.'
+    case 'moved':
+      return flowMoved
+    case 'order':
+      return 'Another message of this flow goes out at that time, or was moved past it. Move that one first.'
+    case 'last':
+      return 'A flow keeps at least one email. To stop the whole flow, delete it.'
     case 'first':
       return 'This is the first version, so there is nothing to go back to.'
     default:
@@ -635,12 +654,15 @@ const askForm = z.object({
   request: z.uuid(),
   flow: z.uuid(),
   email: z.coerce.number().int().min(1).max(6),
+  /** Each message and its time, as the page showed them (FLOW-118). */
+  seen: z.string().max(200),
   words: z.string().trim().min(1).max(500)
 })
 
 /**
  * FLOW-107: the owner asks for a change to one email. GROS keeps the words
- * and opens the email again; their own Claude makes the change.
+ * and opens the email again; their own Claude makes the change. FLOW-118:
+ * another time, or a message to take out, GROS does itself at once.
  */
 export async function askFlowChange(
   _state: ActionResult,
@@ -654,7 +676,54 @@ export async function askFlowChange(
   const db = await createClient()
   if (!db || process.env.AUTH_MODE === 'demo')
     return { error: 'Please sign in again.' }
-  const { request, flow, email, words } = parsed.data
+  const { request, flow, email, seen, words } = parsed.data
+  const now = await builtFlow(db, context.tenantId, flow)
+  if (!now) return { error: 'This flow could not be read just now. Try again.' }
+  const asked = askedFor(words, now.kind, now.emails, email)
+  // On an old page "the second email" can be another one by now.
+  if (asked.do !== 'claude' && seen !== seenOf(now.emails)) {
+    revalidatePath(`/journey/built/${flow}`)
+    return { error: flowMoved }
+  }
+  if (asked.do === 'say') return { error: asked.words }
+  if (asked.do !== 'claude') {
+    const about = now.emails.find((e) => e.position === asked.position)!
+    const name = messageName(about, now.emails)
+    const minutes = asked.do === 'time' ? asked.minutes : null
+    if (minutes === minutesOf(about))
+      return { error: `${name} goes out ${goesOut(minutes)} already.` }
+    const problem = timesProblem(
+      now.kind,
+      minutes === null
+        ? without(now.emails, about.position)
+        : movedTo(now.emails, about.position, minutes),
+      about.position
+    )
+    if (problem) return { error: problem }
+    const moved = await journeyRpc(db)('time_journey_flow_message', {
+      t: context.tenantId,
+      request,
+      flow,
+      message: about.position,
+      words,
+      seen: JSON.parse(seen),
+      to_minutes: minutes
+    })
+    revalidatePath(`/journey/built/${flow}`)
+    if (moved.error)
+      return {
+        error: changeRefused(
+          moved.error,
+          'Your change could not be saved. Try again.'
+        )
+      }
+    return {
+      message:
+        minutes === null
+          ? `${name} is out of this flow.`
+          : `${name} goes out ${goesOut(minutes)} now.${about.state === 'waiting' ? '' : ' Its words stay the same: read them once more.'}`
+    }
+  }
   const made = await journeyRpc(db)('ask_journey_flow_change', {
     t: context.tenantId,
     request,

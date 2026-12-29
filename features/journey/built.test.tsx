@@ -71,7 +71,8 @@ import {
   builtFlows,
   builtPreview,
   builtStore,
-  journeyBuildOn
+  journeyBuildOn,
+  messageName
 } from './built'
 import { BuiltFlowScreen, builtLine, nextEmail, savedNow } from './built-screen'
 import { FlowSendingCard } from './sending-card'
@@ -1497,6 +1498,38 @@ describe('a flow with texts on its page (FLOW-115)', () => {
         request={request}
       />
     )
+
+  it('keeps the titles of its plan when messages were taken out (FLOW-118)', async () => {
+    const left = text()
+    left.messages = [{ ...row().messages[1]!, position: 3, wait_minutes: 30 }]
+    const flow = (await builtFlow(
+      db([{ ...left, texts: true }]) as never,
+      tenant,
+      flowId
+    ))!
+    expect(flow).toMatchObject({ texts: false, withTexts: true })
+    expect(flow.emails[0]).toMatchObject({
+      position: 3,
+      title: 'Common doubts',
+      waitMinutes: 30
+    })
+    expect(messageName(flow.emails[0]!, flow.emails)).toBe('Email 1')
+    // The one asked for is gone: another one is open.
+    render(
+      <BuiltFlowScreen
+        flow={flow}
+        asked="1"
+        version={undefined}
+        owner
+        store={{ name: 'Sample Store', site: 'https://store.example' }}
+        changes={[]}
+        request={request}
+      />
+    )
+    expect(
+      screen.getByRole('heading', { name: '24 hours 30 minutes, email' })
+    ).toBeVisible()
+  })
 
   it('reads the channel, the words and the title of a text', async () => {
     const flow = await read({ status: 'awaiting_approval', text: words })

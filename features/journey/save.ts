@@ -65,6 +65,7 @@ import { signalOf, type SignalKey } from './map'
 import { needsOrders, ordersFor, recipes } from './recipes'
 import { fallbackName } from './step'
 import { plainText } from './text-step'
+import { minutesOf, timesProblem } from './times'
 
 /**
  * FLOW-103: the owner's "Save in Klaviyo". One complete draft flow in the
@@ -131,7 +132,14 @@ export type SavePorts = {
   current(): Promise<
     | Pick<
         BuiltFlow['emails'][number],
-        'position' | 'state' | 'subject' | 'preview' | 'html' | 'text'
+        | 'position'
+        | 'state'
+        | 'subject'
+        | 'preview'
+        | 'html'
+        | 'text'
+        | 'waitHours'
+        | 'waitMinutes'
       >[]
     | null
   >
@@ -257,6 +265,8 @@ export function saveProblem(
     return flow.texts
       ? 'Not every email and text is ready yet.'
       : 'Not every email is ready yet.'
+  const times = timesProblem(flow.kind, flow.emails)
+  if (times) return times
   if (!store.site || !tagLink(store.site))
     return 'Add your store’s website in your brand settings first. The emails link back to it.'
   for (const e of flow.emails) {
@@ -387,7 +397,9 @@ export async function saveFlowToKlaviyo(input: {
         now.subject !== e.subject ||
         now.preview !== e.preview ||
         now.html !== e.html ||
-        (now.text ?? null) !== (e.text ?? null)
+        (now.text ?? null) !== (e.text ?? null) ||
+        // Moved to another time in the same moment (FLOW-118).
+        minutesOf(now) !== minutesOf(e)
       )
     })
   )
@@ -837,6 +849,7 @@ export async function saveFlowToKlaviyo(input: {
             : {}),
           emails: letters.map((e, i) => ({
             afterHours: e.waitHours,
+            ...(e.waitMinutes ? { afterMinutes: e.waitMinutes } : {}),
             templateId: templates[i]!,
             subject: e.subject!.trim(),
             preview: (e.preview ?? '').trim()

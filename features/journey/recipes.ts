@@ -3,7 +3,7 @@ import { orderRanges, type SignalKey, type SlotKey } from './map'
 import { packKeys } from './packs'
 import { moreRecipes } from './recipes-more'
 import { anyOf, codes, firstOrder, goodbyes } from './untrue'
-import { atWords } from './words'
+import { atWords, lasting } from './words'
 
 /**
  * FLOW-102: the flows GROS can build, as plain data. A recipe says when the
@@ -627,10 +627,18 @@ export const sendsWhen = (kind: FlowKind) =>
     : recipes[kind].startWords
 
 /** When an email is sent, in a few words. */
-export const emailAt = (kind: FlowKind, waitHours: number, minutes = 0) =>
-  recipes[kind].restock && waitHours === 0 && minutes === 0
-    ? 'Back in stock'
-    : atWords(waitHours + minutes / 60)
+export const emailAt = (kind: FlowKind, waitHours: number, minutes = 0) => {
+  if (recipes[kind].restock && waitHours === 0 && minutes === 0)
+    return 'Back in stock'
+  // The owner can choose 36 hours (FLOW-118): that is not "Day 1".
+  return minutes
+    ? waitHours
+      ? lasting(waitHours * 60 + minutes)
+      : atWords(minutes / 60)
+    : waitHours > 24 && waitHours % 24
+      ? lasting(waitHours * 60)
+      : atWords(waitHours)
+}
 
 /** What an email's saved row says about the flow it belongs to. */
 export const flowStepSchema = z.object({
@@ -642,6 +650,8 @@ export const flowStepSchema = z.object({
   /** FLOW-115: the flow was built with texts, so its places count them too. */
   texts: z.boolean().optional(),
   waitMinutes: z.int().min(0).max(59).optional(),
+  /** FLOW-118: the places of messages the owner took out of the flow. */
+  removed: z.array(z.int()).optional(),
   /** The look the flow was built with (FLOW-105); none for older flows. */
   pack: z.enum(packKeys).nullish().catch(null)
 })
@@ -654,6 +664,15 @@ export function flowStepOf(checkpoint: unknown): FlowStep | null {
 
 const plannedMessage = (step: FlowStep) =>
   messagesOf(step.kind, step.texts)[step.position - 1] ?? null
+/** The owner chose another time than the plan's (FLOW-118). */
+export const timeChanged = (step: FlowStep) => {
+  const plan = plannedMessage(step)
+  return (
+    !!plan &&
+    (plan.waitHours !== step.waitHours ||
+      plan.waitMinutes !== (step.waitMinutes ?? 0))
+  )
+}
 export const recipeStep = (step: FlowStep) => plannedMessage(step)?.step ?? null
 /** Is this design job a text, and not an email? */
 export const isTextStep = (step: FlowStep | null) =>

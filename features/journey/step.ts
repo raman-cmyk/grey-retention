@@ -4,7 +4,14 @@ import type { DesignIssue } from '@/features/client-design/contracts'
 import { cartFields, cartMarker, scanCart } from './cart-block'
 import type { FlowChange } from './changes'
 import { packOf } from './packs'
-import { messagesOf, recipeStep, recipes, type FlowStep } from './recipes'
+import {
+  messagesOf,
+  recipeStep,
+  recipes,
+  timeChanged,
+  type FlowStep
+} from './recipes'
+import { lasting, minutesOf } from './times'
 
 /**
  * FLOW-102: what the client's Claude is told about an email that belongs to
@@ -26,12 +33,18 @@ When flow_step.changes.asked is not empty, the owner asked for these changes to 
 Use the reference for layout and rhythm as usual. Keep the email short: one idea, one main button. With a cart_block that button is a marked link and lead_product_id in review_copy is the stand-in product. Finish every job with submit_design.`
 
 /** How long after the start a message goes out, in words. */
-export const wait = ({ waitHours: h, waitMinutes: m = 0 }: FlowStep) => {
-  if (h === 0 && m) return `${m} minutes`
-  if (h === 0) return 'Right away'
-  const [n, unit] = h % 24 === 0 ? [h / 24, 'day'] : [h, 'hour']
-  return `${n} ${unit}${n === 1 ? '' : 's'}`
+export const wait = (step: FlowStep) => {
+  const minutes = minutesOf(step)
+  return minutes ? lasting(minutes) : 'Right away'
 }
+/** Said beside `sent` when the owner chose the time (FLOW-118). */
+export const newTime = (step: FlowStep) =>
+  timeChanged(step)
+    ? {
+        sent_note:
+          'The owner chose this time. Where another line here speaks of another time, sent is right.'
+      }
+    : {}
 
 /** GROS's decisions for the copy: no offer, and the stand-in as lead. */
 export function flowStepDirection(
@@ -105,7 +118,7 @@ export function flowStepBrief(
   const pack = packOf(step.pack)
   // The emails alone: a text between two of them is not one (FLOW-115).
   const emails = messagesOf(step.kind, step.texts).flatMap((m, i) =>
-    m.channel === 'email' ? [i + 1] : []
+    m.channel === 'email' && !step.removed?.includes(i + 1) ? [i + 1] : []
   )
   return {
     flow: flow.name,
@@ -118,6 +131,7 @@ export function flowStepBrief(
         : `${wait(step)} after ${flow.startWords}`,
       ...(flow.stopWords ? [`unless ${flow.stopWords} first`] : [])
     ].join(', '),
+    ...newTime(step),
     purpose: recipe?.title ?? null,
     goal: recipe?.goal ?? null,
     reader: {

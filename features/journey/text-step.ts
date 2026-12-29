@@ -3,7 +3,7 @@ import type { DesignIssue } from '@/features/client-design/contracts'
 import { checkCopy } from '@/features/copy-qa/check'
 import type { FlowChange } from './changes'
 import { recipeStep, recipes, type FlowStep } from './recipes'
-import { dated, literal, says, wait } from './step'
+import { dated, literal, newTime, says, wait } from './step'
 import { anyOf, scarce } from './untrue'
 
 /**
@@ -38,13 +38,16 @@ export function flowTextBrief(
   const recipe = recipeStep(step)
   return {
     flow: flow.name,
-    message: step.position,
+    message:
+      step.position -
+      (step.removed?.filter((p) => p < step.position).length ?? 0),
     of: step.of,
     starts_when: flow.startWords,
     sent: [
       `${wait(step)} after ${flow.startWords}`,
       ...(flow.stopWords ? [`unless ${flow.stopWords} first`] : [])
     ].join(', '),
+    ...newTime(step),
     purpose: recipe?.title ?? null,
     goal: recipe?.goal ?? null,
     angle: recipe?.angle ?? null,

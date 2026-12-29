@@ -383,6 +383,15 @@ describe('the journey flow GROS makes in Klaviyo (FLOW-103)', () => {
       // The first email would go to the order that starts the flow.
       { emails: [{ ...input.emails[0]!, afterHours: 0 }] },
       { emails: [{ ...input.emails[0]!, afterHours: 5041 }] },
+      { emails: [{ ...input.emails[0]!, afterHours: 5040, afterMinutes: 1 }] },
+      { emails: [{ ...input.emails[0]!, afterMinutes: 60 }] },
+      { emails: [{ ...input.emails[0]!, afterMinutes: 0.5 }] },
+      {
+        emails: [
+          { ...input.emails[0]!, afterMinutes: 30 },
+          { ...input.emails[1]!, afterHours: 1, afterMinutes: 30 }
+        ]
+      },
       { stopMetricIds: [], recentStops: { metricIds: ['MtrOrd'], days: 30 } }
     ])
       expect(() => journeyFlowBody({ ...away, ...over })).toThrow(

@@ -55,11 +55,11 @@ export function templateNext(
   const built = flows.find((f) => f.kind === template.kind)
   // A store has one flow of a kind: with texts or without (FLOW-115).
   if (built)
-    return !!built.texts === template.texts
+    return !!built.withTexts === template.texts
       ? { do: 'open', label: 'Open', href: builtHref(built.id) }
       : {
           do: 'wait',
-          why: built.texts ? 'Built with texts' : 'Built with emails only'
+          why: built.withTexts ? 'Built with texts' : 'Built with emails only'
         }
   if (view.state === 'not_connected')
     return { do: 'open', label: 'Connect Klaviyo', href: connectHref }

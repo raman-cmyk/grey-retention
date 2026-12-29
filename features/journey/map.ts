@@ -422,6 +422,15 @@ export const sharesItsStart = (start: Start) => !!along[start]
 export const slotAfter = (start: Start, firstHours: number): SlotKey =>
   along[start]?.findLast(([, from]) => firstHours >= from)?.[0] ??
   (start as SignalKey)
+/** The hours in which a first message is in the same slot as at this one. */
+export const slotSpan = (
+  start: Start,
+  hours: number
+): [from: number, until: number | null] => {
+  const ways = along[start] ?? []
+  const i = ways.findLastIndex(([, from]) => hours >= from)
+  return [ways[i]?.[1] ?? 0, ways[i + 1]?.[1] ?? null]
+}
 /** Whether a first message that comes this late or later can be in this slot. */
 export const canStillBe = (start: Start, slot: SlotKey, fromHours: number) => {
   const slots = (along[start] ?? []).map(([key]) => key)

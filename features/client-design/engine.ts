@@ -998,7 +998,7 @@ export function clientDesignTools(
       readDesignFacts(db, actor.tenant_id),
       readFlowChanges(db, actor.tenant_id, { job: job.campaign_id }),
       campaignTable(db)
-        .select('id,draft')
+        .select('id,draft,checkpoint')
         .eq('tenant_id', actor.tenant_id)
         .eq('checkpoint->journeyFlow->>flow', step.flow)
         .neq('id', job.campaign_id)
@@ -1015,8 +1015,11 @@ export function clientDesignTools(
       text_step: flowTextBrief(
         step,
         changes,
-        others.data.flatMap(
-          ({ draft }) => written.safeParse(draft).data?.text ?? []
+        // Not one the owner took out (FLOW-118): nobody gets it.
+        others.data.flatMap(({ draft, checkpoint }) =>
+          step.removed?.includes(flowStepOf(checkpoint)?.position ?? 0)
+            ? []
+            : (written.safeParse(draft).data?.text ?? [])
         )
       ),
       brand: { name: store.brand.name },
