@@ -10,6 +10,9 @@ import {
   type KlaviyoClient
 } from '@/lib/providers/klaviyo/client'
 import { angleTiming, readTenantAngles, runAngleReads } from './email-worker'
+import { readPictureWords } from './email-pictures'
+
+vi.mock('./email-pictures', () => ({ readPictureWords: vi.fn() }))
 
 type Row = Record<string, unknown>
 const T = '00000000-0000-4000-8000-000000000001'
@@ -109,7 +112,8 @@ const sent = (n: number, tenant = T): Row[] =>
     campaign_name: 'May',
     name: null,
     angle_read_at: null,
-    angle_tries: 0
+    angle_tries: 0,
+    picture_tries: 0
   }))
 const variation = (template: string | null) => ({
   data: [
@@ -568,5 +572,279 @@ describe('reading the angles of past emails (ANGLE-001)', () => {
         }
       })
     ).toEqual({ state: 'done', connected: 2, read: 1, emails: 1, failed: 1 })
+  })
+})
+
+describe('the words on the pictures of past emails (ANGLE-009)', () => {
+  const pictures = vi.mocked(readPictureWords)
+  const look = { lookFor: () => ({ ask: reader(), fetcher: {} }) }
+  const hour = 3_600_000
+  /** Its words, whether they were read, failed picture and angle reads. */
+  const seen = (tables: { klaviyo_campaigns: Row[] }) =>
+    tables.klaviyo_campaigns.map((r) => [
+      r.picture_words ?? null,
+      Boolean(r.pictures_read_at),
+      r.picture_tries,
+      r.angle_tries
+    ])
+  const readAll = (
+    db: SupabaseClient<Database>,
+    ask = reader(),
+    over = {},
+    client: { get: unknown } = klaviyo()
+  ) => readTenantAngles(db, T, deps(client, ask, { ...look, ...over }))
+  const said = (ask: ReturnType<typeof reader>, call = 0) =>
+    ask.mock.calls[call]![1].emails as unknown as {
+      says: string
+      repeats: string
+    }[]
+
+  it('reads each email’s pictures once and gives their words to the reader', async () => {
+    pictures.mockReset().mockResolvedValue({ words: 'It lasts for years.' })
+    const tables = { klaviyo_campaigns: sent(7) }
+    const { db } = fakeDb(tables)
+    const ask = reader()
+    const client = klaviyo()
+    const open = { deadline: start + 240_000 }
+    expect(await readAll(db, ask, open, client)).toEqual({
+      state: 'read',
+      emails: 7,
+      left: false
+    })
+    expect(pictures).toHaveBeenCalledTimes(7)
+    expect(pictures.mock.calls[0]![0]).toContain('One pan does the work')
+    expect(said(ask)).toHaveLength(7)
+    for (const e of said(ask))
+      expect(`${e.says} ${e.repeats}`).toMatch(
+        /It lasts for years\.\s+One pan does the work of five\./
+      )
+    // Two answers of Klaviyo for each email, not four.
+    expect(client.get).toHaveBeenCalledTimes(14)
+    // Read again: the pictures are not opened or paid for a second time.
+    for (const row of tables.klaviyo_campaigns) row.angle_read_at = null
+    expect(await readAll(db)).toMatchObject({ emails: 7 })
+    expect(pictures).toHaveBeenCalledTimes(7)
+  })
+
+  it('gives a long text and long pictures each their own share', async () => {
+    const many = (word: string) =>
+      Array.from({ length: 700 }, (_, i) => `${word}${i}`).join(' ')
+    pictures.mockReset().mockResolvedValue({ words: many('pic') })
+    const { db } = fakeDb({ klaviyo_campaigns: sent(1) })
+    const ok = klaviyo()
+    const client = {
+      get: async (path: string) => {
+        const read = await ok.get(path)
+        if (!path.startsWith('/api/templates/')) return read
+        const { data } = template('TM1')
+        const attributes = {
+          ...data.attributes,
+          html: `<p>${many('text')}</p>`
+        }
+        return { data: { ...data, attributes } }
+      }
+    }
+    const ask = reader()
+    await readAll(db, ask, {}, client)
+    const { says } = said(ask)[0]!
+    expect(says.match(/pic\d+/g)!.length).toBeGreaterThan(150)
+    expect(says.match(/text\d+/g)!.length).toBeGreaterThan(150)
+  })
+
+  it('reads the text alone while no AI that sees is set up', async () => {
+    pictures.mockReset()
+    const tables = { klaviyo_campaigns: sent(1) }
+    const { db } = fakeDb(tables)
+    expect(await readAll(db, reader(), { lookFor: () => null })).toMatchObject({
+      emails: 1
+    })
+    expect(pictures).not.toHaveBeenCalled()
+    expect(seen(tables)).toEqual([[null, false, 0, 0]])
+  })
+
+  it('reads an email from its text once its pictures failed three times', async () => {
+    pictures.mockReset().mockResolvedValue({ failed: 'pictures_not_opened' })
+    const tables = { klaviyo_campaigns: sent(1) }
+    const { db } = fakeDb(tables)
+    const states = []
+    for (let run = 0; run < 3; run++) {
+      const at = start + run * hour
+      const over = { now: () => at, deadline: at + 54_000 }
+      states.push((await readAll(db, reader(), over)).state)
+      // Within the hour it is not tried or paid for again.
+      if (run < 2)
+        expect(await readAll(db, reader(), over)).toEqual({ state: 'waiting' })
+    }
+    expect(states).toEqual(['failed', 'failed', 'read'])
+    // Only the third try goes on without a picture that is late.
+    expect(pictures.mock.calls.map((call) => call[4])).toEqual([
+      false,
+      false,
+      true
+    ])
+    expect(seen(tables)).toEqual([[null, false, 3, 0]])
+    expect(tables.klaviyo_campaigns[0]!.angle_read_at).toBe('now')
+  })
+
+  it('keeps what it paid for and blames no email when the budget is spent', async () => {
+    pictures
+      .mockReset()
+      .mockResolvedValueOnce({ words: 'Made by hand.' })
+      .mockResolvedValue({ failed: 'cap_reached' })
+    const tables = { klaviyo_campaigns: sent(3) }
+    const { db } = fakeDb(tables)
+    const ask = reader()
+    expect(await readAll(db, ask)).toEqual({
+      state: 'failed',
+      reason: 'cap_reached'
+    })
+    expect(ask).not.toHaveBeenCalled()
+    expect(seen(tables)).toEqual([
+      ['Made by hand.', true, 0, 0],
+      [null, false, 0, 0],
+      [null, false, 0, 0]
+    ])
+  })
+
+  it('stops after one group when nothing can be read, and still finds the other angles', async () => {
+    pictures.mockReset().mockResolvedValue({ failed: 'provider_account' })
+    const tables = {
+      klaviyo_campaigns: sent(15).map((r, i) =>
+        i < 12 ? r : { ...r, pictures_read_at: 'before', picture_words: 'Old.' }
+      )
+    }
+    const { db } = fakeDb(tables)
+    expect(
+      await readAll(db, reader(), { deadline: start + 240_000 })
+    ).toMatchObject({ state: 'read', emails: 3 })
+    expect(pictures).toHaveBeenCalledTimes(5)
+    expect(seen(tables).filter(([, , tries]) => tries === 1)).toHaveLength(5)
+    // However long it lasts, every email gets an answer in the end.
+    let run = 1
+    for (; run < 30; run++) {
+      const at = start + run * hour
+      const read = await readAll(db, reader(), {
+        now: () => at,
+        deadline: at + 54_000
+      })
+      if (read.state === 'nothing') break
+    }
+    expect(run).toBeLessThan(15)
+  })
+
+  it('never lets one email Klaviyo hangs on hold up the others', async () => {
+    pictures.mockReset().mockResolvedValue({ words: null })
+    const tables = { klaviyo_campaigns: sent(4) }
+    const { db } = fakeDb(tables)
+    const ok = klaviyo()
+    let at = start
+    const client = {
+      get: async (path: string) => {
+        if (/M2(?:\D|$)/.test(path)) {
+          at += 6_000
+          throw new KlaviyoError('unavailable', { endpoint: '/x' })
+        }
+        return ok.get(path)
+      }
+    }
+    let run = 0
+    for (; run < 30; run++) {
+      at = start + run * hour
+      const read = await readAll(
+        db,
+        reader(),
+        { now: () => at, deadline: at + 54_000 },
+        client
+      )
+      if (run === 3)
+        expect(tables.klaviyo_campaigns.map((r) => r.angle_read_at)).toEqual([
+          'now',
+          null,
+          'now',
+          'now'
+        ])
+      if (read.state === 'nothing') break
+    }
+    expect(run).toBeLessThan(12)
+    expect(tables.klaviyo_campaigns[1]!.angle_read_at).toBe('now')
+  })
+
+  it('reads the ready emails first when there is no time for both', async () => {
+    pictures.mockReset().mockResolvedValue({ words: null })
+    const tables = {
+      klaviyo_campaigns: [
+        ...sent(1),
+        ...sent(4)
+          .slice(1)
+          .map((r) => ({ ...r, pictures_read_at: 'before' }))
+      ]
+    }
+    const { db } = fakeDb(tables)
+    let at = start
+    const slow = vi.fn(async (d: unknown, input: { emails?: [] }) => {
+      at += 10_000
+      return reader()(d, input as never)
+    })
+    // An hourly run with a new email: the three that wait get their angle.
+    expect(await readAll(db, slow as never, { now: () => at })).toMatchObject({
+      state: 'read',
+      emails: 3
+    })
+    expect(pictures).not.toHaveBeenCalled()
+  })
+
+  it('counts nothing while Klaviyo is down', async () => {
+    pictures.mockReset()
+    const tables = { klaviyo_campaigns: sent(3) }
+    const { db } = fakeDb(tables)
+    const down = {
+      get: async () => {
+        throw new KlaviyoError('unavailable', { endpoint: '/x' })
+      }
+    }
+    expect(await readAll(db, reader(), {}, down)).toMatchObject({
+      state: 'failed'
+    })
+    expect(seen(tables)).toEqual([0, 1, 2].map(() => [null, false, 0, 0]))
+  })
+
+  it('does not call pictures read when the key cannot open the email', async () => {
+    pictures.mockReset()
+    const tables = { klaviyo_campaigns: sent(2) }
+    const { db } = fakeDb(tables)
+    const client = {
+      get: async (path: string) => {
+        if (path.startsWith('/api/templates/'))
+          throw new KlaviyoError('missing_scope', { endpoint: '/x' })
+        return variation('T1')
+      }
+    }
+    expect(await readAll(db, reader(), {}, client)).toMatchObject({ emails: 2 })
+    expect(pictures).not.toHaveBeenCalled()
+    expect(seen(tables)).toEqual([0, 1].map(() => [null, false, 3, 0]))
+  })
+
+  it('starts no pictures and no angles that cannot end in time', async () => {
+    let at = start
+    pictures.mockReset().mockImplementation(async () => {
+      at += 4_000
+      return { words: null }
+    })
+    const tables = { klaviyo_campaigns: sent(12) }
+    const { db } = fakeDb(tables)
+    const ask = reader()
+    expect(await readAll(db, ask, { now: () => at })).toEqual({
+      state: 'read',
+      emails: 0,
+      left: true
+    })
+    // The second five would end after the run does.
+    expect(seen(tables).filter(([, done]) => done)).toHaveLength(5)
+    expect(ask).not.toHaveBeenCalled()
+    // With the time the Angles page has, all is done in one go.
+    at = start
+    expect(
+      await readAll(db, ask, { now: () => at, deadline: start + 240_000 })
+    ).toEqual({ state: 'read', emails: 12, left: false })
   })
 })

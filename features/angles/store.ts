@@ -13,6 +13,10 @@ export type SentRow = MirrorRow & {
   angle_holiday: string | null
   angle_read_at: string | null
   angle_tries: number
+  /** ANGLE-009: the words on its pictures, and when they were looked at. */
+  picture_words: string | null
+  pictures_read_at: string | null
+  picture_tries: number
 }
 export type AngleSyncRow = SyncRow & {
   angles_lease_until: string | null
@@ -51,7 +55,9 @@ type AngleDatabase = {
       klaviyo_campaigns: {
         Row: SentRow
         Insert: never
-        Update: never
+        Update: Partial<
+          Pick<SentRow, 'picture_words' | 'pictures_read_at' | 'picture_tries'>
+        >
         Relationships: []
       }
       klaviyo_campaign_syncs: {
