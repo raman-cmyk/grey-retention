@@ -1,21 +1,18 @@
 import type { Metadata } from 'next'
 import { AppPage } from '@/components/gros/nav'
 import { requireRequestContext } from '@/features/auth/application/request-context'
-import { builtFlows, journeyBuildOn } from '@/features/journey/built'
-import { chosenPack, firstPack } from '@/features/journey/pack-store'
 import {
   Problem,
   SampleNote,
   Tabs,
   templatesHref
 } from '@/features/journey/parts'
-import { journeyView } from '@/features/journey/read'
 import { isTemplateGroup } from '@/features/journey/templates'
 import {
   templateNext,
   TemplatesScreen
 } from '@/features/journey/templates-screen'
-import { createClient } from '@/lib/supabase/server'
+import { templateState } from '@/features/journey/templates-read'
 
 export const metadata: Metadata = { title: 'Flow templates' }
 /** One store's own data: never made at build time. */
@@ -30,18 +27,8 @@ export default async function FlowTemplatesPage({
 }) {
   const context = await requireRequestContext('client')
   const { kind } = await searchParams
-  const [view, db] = await Promise.all([journeyView(context), createClient()])
-  const [flows, choice] = db
-    ? await Promise.all([
-        builtFlows(db, context.tenantId),
-        chosenPack(db, context.tenantId)
-      ])
-    : [[], null]
-  const undecided = choice && !choice.failed && !choice.pack && !choice.designs
-  const example = undecided ? await firstPack() : null
-  const buildOn = journeyBuildOn()
-  const request =
-    buildOn && context.tenantRole === 'owner' ? crypto.randomUUID() : null
+  const state = await templateState(context)
+  const { view } = state
   return (
     <AppPage current="flows" title="Flow templates">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -53,12 +40,7 @@ export default async function FlowTemplatesPage({
       ) : null}
       <TemplatesScreen
         group={isTemplateGroup(kind) ? kind : null}
-        pack={choice?.pack ?? null}
-        designs={choice?.designs?.emails ?? null}
-        example={example}
-        next={(template) =>
-          templateNext(template, { view, flows, buildOn, request })
-        }
+        next={(template) => templateNext(template, state)}
       />
     </AppPage>
   )

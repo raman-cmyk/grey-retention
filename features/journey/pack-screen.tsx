@@ -3,12 +3,7 @@ import { Lock } from 'lucide-react'
 import { ActionAnswers, ActionButton } from '@/components/gros/action'
 import { ButtonLink } from '@/components/gros/button'
 import { EmailThumb } from '@/features/admin-email-catalog/email-picture'
-import {
-  emailCount,
-  type DesignPack,
-  type PackEmail
-} from '@/features/design-packs/model'
-import { cn } from '@/lib/utils'
+import { emailCount, type DesignPack } from '@/features/design-packs/model'
 import { chooseDesignPack, chooseDesigns } from './actions'
 import styles from './journey.module.css'
 import { packs, type Pack } from './packs'
@@ -300,59 +295,3 @@ const Bar = ({
     style={{ width, background: ink, order: first ? 0 : 2 }}
   />
 )
-
-/** A flow's messages as small pictures, in the look the owner chose. */
-export function MessageThumb({
-  channel,
-  pack,
-  email = null,
-  tall
-}: {
-  channel: string
-  pack: Pack | null
-  /** The email of the store's own design pack this one is laid out from. */
-  email?: PackEmail | null
-  tall: boolean
-}) {
-  if (channel !== 'email')
-    return (
-      <span className={styles.bubble}>
-        <span className="w-full" />
-        <span className="w-[85%]" />
-        <span className="w-1/2" />
-      </span>
-    )
-  if (email)
-    return (
-      <span className={styles.realThumb}>
-        <EmailThumb card={email} eager={false} />
-      </span>
-    )
-  const look = (pack ?? packs[0]!).look
-  return (
-    <span
-      className={styles.thumb}
-      style={{ background: look.ground, alignItems: items(pack ?? packs[0]!) }}
-    >
-      <span
-        className="h-1 w-6 rounded-[var(--radius-pill)]"
-        style={{ background: look.ink }}
-      />
-      {look.photo === 'none' ? null : (
-        <span
-          className="w-full rounded-[4px]"
-          style={{
-            height: tall ? 44 : 30,
-            background: tall ? look.tint : look.otherTint
-          }}
-        />
-      )}
-      <span className={cn(styles.thumbLine, 'w-full')} />
-      <span className={cn(styles.thumbLine, 'w-[70%]')} />
-      <span
-        className="h-2.5 w-[34px]"
-        style={{ borderRadius: look.buttonRadius, background: look.button }}
-      />
-    </span>
-  )
-}
