@@ -45,6 +45,9 @@ export function messageWords(channels: Message['channel'][]) {
   )
 }
 
+const statusWord = (status: FlowDefinition['status']) =>
+  status === 'live' ? 'Live' : status === 'manual' ? 'Manual' : 'Off'
+
 /** Whether a flow is on, always as a word. */
 export function FlowStatus({ status }: { status: FlowDefinition['status'] }) {
   const live = status === 'live'
@@ -63,7 +66,7 @@ export function FlowStatus({ status }: { status: FlowDefinition['status'] }) {
           className="gros-status-dot rounded-[var(--radius-pill)] bg-[var(--lime)]"
         />
       ) : null}
-      {live ? 'Live' : status === 'manual' ? 'Manual' : 'Off'}
+      {statusWord(status)}
     </span>
   )
 }
@@ -151,48 +154,48 @@ export function Problem({
   )
 }
 
-/** One flow: what it is, what it sends, and the one thing to do. */
+/** A flow's status in a list: a dot and a word, in its own column. */
+export function RowStatus({ status }: { status: FlowDefinition['status'] }) {
+  const live = status === 'live'
+  return (
+    <span
+      className={cn(
+        'type-label inline-flex items-center gap-[var(--space-2)]',
+        live ? 'text-[var(--ink)]' : 'text-[var(--stone)]'
+      )}
+    >
+      <span aria-hidden className={styles.statusDot} data-live={live} />
+      {statusWord(status)}
+    </span>
+  )
+}
+
+/** One flow: what it is, whether it is on, what it sends, and the button. */
 export function Row({
   title,
   line,
-  on = false,
-  mark,
+  status,
   sends,
   children
 }: {
   title: string
   line?: string
-  on?: boolean
-  mark?: React.ReactNode
+  status?: FlowDefinition['status']
   sends?: React.ReactNode
   children?: React.ReactNode
 }) {
   return (
-    <li
-      className={cn(styles.row, on ? 'bg-[var(--lime)]' : 'bg-[var(--mist)]')}
-    >
+    <li className={styles.row}>
       <div>
-        <p className="type-body-strong flex flex-wrap items-center gap-[var(--space-3)] break-words">
-          {title}
-          {mark}
-        </p>
+        <p className="type-body-strong break-words">{title}</p>
         {line ? (
-          <p
-            className={cn(
-              'type-caption mt-0.5 break-words',
-              on ? 'text-[var(--forest)]' : 'text-[var(--stone)]'
-            )}
-          >
+          <p className="type-caption mt-0.5 break-words text-[var(--stone)]">
             {line}
           </p>
         ) : null}
       </div>
-      <div
-        className={cn(
-          'type-caption flex flex-wrap items-center gap-[var(--space-3)]',
-          on ? 'text-[var(--forest)]' : 'text-[var(--stone)]'
-        )}
-      >
+      <div>{status ? <RowStatus status={status} /> : null}</div>
+      <div className="type-label flex flex-wrap items-center gap-x-[var(--space-4)] gap-y-[var(--space-1)] text-[var(--stone)]">
         {sends}
       </div>
       <div className={styles.rowEnd}>{children}</div>

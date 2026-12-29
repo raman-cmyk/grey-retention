@@ -1,7 +1,7 @@
 import type { Route } from 'next'
 import { ButtonLink } from '@/components/gros/button'
 import { Card } from '@/components/gros/card'
-import { connectHref, FlowStatus, Row } from './parts'
+import { connectHref, Row } from './parts'
 import type { SitePopup, SitePopups } from './site-popups'
 
 /** FLOW-110: the Visitors stage: the popup on the website, or that none is. */
@@ -85,8 +85,7 @@ export function Visitors({ popups }: { popups: SitePopups | null }) {
                   ? `Yours in Klaviyo: “${p.name}”`
                   : 'Yours in Klaviyo'
             }
-            on
-            mark={<FlowStatus status="live" />}
+            status="live"
             sends={numbers(p)}
           >
             {p.from === 'gros' ? (

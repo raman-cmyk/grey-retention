@@ -7,7 +7,7 @@ import type { FlowRange } from '@/lib/providers/klaviyo/flow-totals'
 import { cn } from '@/lib/utils'
 import styles from './journey.module.css'
 import { clickRate, ranges, type LiveFlows, type LiveRow } from './live'
-import { flowHref, FlowStatus, journeyHref, liveHref } from './parts'
+import { flowHref, journeyHref, liveHref } from './parts'
 
 const count = (n: number) => new Intl.NumberFormat('en-US').format(n)
 
@@ -63,62 +63,61 @@ export function LiveScreen({
     )
   return (
     <>
-      <section
-        aria-label="Flow results"
-        className="flex flex-col gap-[var(--space-7)] rounded-[var(--radius-lg)] bg-[var(--lime)] p-[var(--space-8)] text-[var(--ink)]"
-      >
-        <nav
-          aria-label="Date range"
-          className="flex flex-wrap gap-[var(--space-2)]"
-        >
-          {ranges.map((days) => (
-            <Link
-              key={days}
-              href={`${liveHref}?days=${days}` as Route}
-              // A click on each one costs a question Klaviyo allows few of.
-              prefetch={false}
-              scroll={false}
-              aria-current={days === range ? 'true' : undefined}
-              className={cn(
-                'gros-tab inline-flex items-center rounded-[var(--radius-pill)]',
-                days === range
-                  ? 'bg-[var(--forest)] text-[var(--white)]'
-                  : 'bg-[var(--lime-soft)] text-[var(--ink)]'
-              )}
-            >
-              {days} days
-            </Link>
-          ))}
-        </nav>
-        <dl className="flex flex-wrap items-end gap-x-[72px] gap-y-[var(--space-6)]">
-          {total ? (
-            <>
+      <Card label="Flow results">
+        <div className="flex flex-col gap-[var(--space-7)]">
+          <nav
+            aria-label="Date range"
+            className="flex flex-wrap gap-[var(--space-2)]"
+          >
+            {ranges.map((days) => (
+              <Link
+                key={days}
+                href={`${liveHref}?days=${days}` as Route}
+                // A click on each one costs a question Klaviyo allows few of.
+                prefetch={false}
+                scroll={false}
+                aria-current={days === range ? 'true' : undefined}
+                className={cn(
+                  'gros-tab inline-flex items-center rounded-[var(--radius-pill)]',
+                  days === range
+                    ? 'bg-[var(--forest)] text-[var(--white)]'
+                    : 'bg-[var(--mist)] text-[var(--ink)]'
+                )}
+              >
+                {days} days
+              </Link>
+            ))}
+          </nav>
+          <dl className="flex flex-wrap items-end gap-x-[72px] gap-y-[var(--space-6)]">
+            {total ? (
+              <>
+                <div>
+                  <dt className="type-body-strong">
+                    Sales from live flows, last {range} days
+                  </dt>
+                  <dd className="type-number-xl mt-[var(--space-3)]">
+                    {money(Math.round(total.sales), currency)}
+                  </dd>
+                </div>
+                <Total name="Messages sent" value={count(total.sent)} />
+              </>
+            ) : null}
+            <Total name="Flows live" value={count(rows.length)} />
+          </dl>
+          {notes.length ? (
+            <div className="flex flex-wrap items-center gap-[var(--space-4)]">
               <div>
-                <dt className="type-body-strong">
-                  Sales from live flows, last {range} days
-                </dt>
-                <dd className="type-number-xl mt-[var(--space-3)]">
-                  {money(Math.round(total.sales), currency)}
-                </dd>
+                {notes.map((note) => (
+                  <p key={note} className="type-body">
+                    {note}
+                  </p>
+                ))}
               </div>
-              <Total name="Messages sent" value={count(total.sent)} />
-            </>
-          ) : null}
-          <Total name="Flows live" value={count(rows.length)} />
-        </dl>
-        {notes.length ? (
-          <div className="flex flex-wrap items-center gap-[var(--space-4)]">
-            <div>
-              {notes.map((note) => (
-                <p key={note} className="type-body">
-                  {note}
-                </p>
-              ))}
+              {retry ? again : null}
             </div>
-            {retry ? again : null}
-          </div>
-        ) : null}
-      </section>
+          ) : null}
+        </div>
+      </Card>
       <Card>
         <h1 className="type-number-md">Live flows</h1>
         {total ? (
@@ -156,17 +155,16 @@ function Row({ row, currency }: { row: LiveRow; currency: string | null }) {
       ]
     : []
   return (
-    <li className={cn(styles.liveRow, 'bg-[var(--lime-soft)]')}>
-      <div className={styles.liveName}>
+    <li className={styles.liveRow}>
+      <div>
         <h2 className="type-body-strong break-words">{row.name}</h2>
-        <p className="type-caption mt-0.5 text-[var(--forest)]">{row.place}</p>
+        <p className="type-caption mt-0.5 text-[var(--stone)]">{row.place}</p>
       </div>
-      <FlowStatus status={row.status} />
       {numbers.length ? (
         <dl className={styles.liveNumbers}>
           {numbers.map(([name, value]) => (
             <div key={name} className="flex flex-col-reverse">
-              <dt className="type-caption text-[var(--forest)]">{name}</dt>
+              <dt className="type-caption text-[var(--stone)]">{name}</dt>
               <dd className="type-heading">{value}</dd>
             </div>
           ))}

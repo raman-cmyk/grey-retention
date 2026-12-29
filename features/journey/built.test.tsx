@@ -760,9 +760,7 @@ describe('saving a built flow in Klaviyo (FLOW-103)', () => {
         'GROS built this: 2 emails, saved in Klaviyo as a draft. Not turned on'
       )
     ).toBeVisible()
-    expect(
-      screen.queryByText(/Yours in Klaviyo: “GROS · Left a cart/)
-    ).toBeNull()
+    expect(screen.queryByText(/^GROS · Left a cart/)).toBeNull()
     expect(
       screen.queryByRole('button', { name: 'Build: Left a cart' })
     ).toBeNull()
