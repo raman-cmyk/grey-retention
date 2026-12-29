@@ -164,7 +164,7 @@ describe('the go-live switches (OPS-LIVE)', () => {
       byLabel(lock === undefined ? {} : { KLAVIYO_WRITE_LOCK: lock })[
         'Klaviyo writing'
       ]
-    for (const lock of [undefined, '', 'UNLOCKED', 'off'])
+    for (const lock of [undefined, '', 'locked', 'off'])
       expect(says(lock)).toMatchObject({
         state: 'off',
         detail: expect.stringContaining('Locked for every store')
@@ -177,15 +177,30 @@ describe('the go-live switches (OPS-LIVE)', () => {
       expect(says(lock)).toMatchObject({
         state: 'on',
         detail:
-          'Open for one Klaviyo key only: pk_ABCDE…WXYZ. Every other store is locked.'
+          'Open for the flows of one Klaviyo key only: pk_ABCDE…WXYZ. Everything else, and every other store, is locked.'
       })
     // A whole key by mistake: locked, and never shown again.
     const whole = `pk_${'a1'.repeat(17)}`
-    for (const lock of ['only:', `only:${whole}`, 'only: pk_ABCDE:WXYZ']) {
+    for (const lock of [
+      'only:',
+      `only:${whole}`,
+      whole,
+      'only: pk_ABCDE:WXYZ',
+      'Only:pk_ABCDE:WXYZ',
+      'UNLOCKED'
+    ]) {
       expect(says(lock)!.state).toBe('attention')
       expect(says(lock)!.detail).toContain('Locked for every store')
-      expect(says(lock)!.detail).not.toContain('pk_')
+      expect(says(lock)!.detail).not.toContain(whole)
     }
+    // Never a word about opening every store while one key is open.
+    const drafts = byLabel({
+      KLAVIYO_MODE: 'live',
+      KLAVIYO_DRAFT_PUSH: 'live',
+      KLAVIYO_WRITE_LOCK: 'only:pk_ABCDE:WXYZ'
+    })['Klaviyo drafts']!
+    expect(drafts.detail).toContain('stay locked for every store')
+    expect(drafts.detail).not.toContain('unlocked')
   })
 
   it('says when the fake AI is forced over a real key', () => {

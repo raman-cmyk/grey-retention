@@ -43,14 +43,6 @@ const buying: Record<PaymentsSetup['mode'], Omit<LiveSwitch, 'label'>> = {
   }
 }
 
-/**
- * OPS-LIVE: the switches that make GROS work on a real brand, as this
- * server sees them (the live app's Vercel settings), in plain words for
- * the owner. Read from the same helpers the app uses, so the page says
- * what the app does. Never shows a key or a setting's value: only whether
- * it is set. `SCHEDULED_JOBS_ENABLED` is a GitHub setting the app cannot
- * read, so it is named, not judged.
- */
 /** KLV-LOCK-001: whether GROS may change anything in Klaviyo, and where. */
 function writing(env: Env): LiveSwitch {
   const label = 'Klaviyo writing'
@@ -65,14 +57,15 @@ function writing(env: Env): LiveSwitch {
     return {
       label,
       state: 'on',
-      detail: `Open for one Klaviyo key only: ${one.start}…${one.end}. Every other store is locked.`
+      detail: `Open for the flows of one Klaviyo key only: ${one.start}…${one.end}. Everything else, and every other store, is locked.`
     }
-  return env.KLAVIYO_WRITE_LOCK?.trim().startsWith('only')
+  return env.KLAVIYO_WRITE_LOCK?.trim() &&
+    !['locked', 'off'].includes(env.KLAVIYO_WRITE_LOCK)
     ? {
         label,
         state: 'attention',
         detail:
-          'Locked for every store: GROS cannot read KLAVIYO_WRITE_LOCK. Write only: and then the key as Settings shows it, with no spaces. Never the whole key.'
+          'Locked for every store: GROS cannot read KLAVIYO_WRITE_LOCK. For one key it looks like this, with the key as Settings shows it and no spaces: only:pk_ABCDE••••••••WXYZ. Never the whole key.'
       }
     : {
         label,
@@ -81,6 +74,14 @@ function writing(env: Env): LiveSwitch {
       }
 }
 
+/**
+ * OPS-LIVE: the switches that make GROS work on a real brand, as this
+ * server sees them (the live app's Vercel settings), in plain words for
+ * the owner. Read from the same helpers the app uses, so the page says
+ * what the app does. Never shows a secret: only whether it is
+ * set, and which key writing is open for, masked as in Settings. `SCHEDULED_JOBS_ENABLED` is a GitHub setting the app cannot
+ * read, so it is named, not judged.
+ */
 export function liveSwitches(env: Env = process.env): LiveSwitch[] {
   const copy = aiSetup('copy', env as NodeJS.ProcessEnv)
   const plan = aiSetup('plan', env as NodeJS.ProcessEnv)
@@ -238,26 +239,33 @@ export function liveSwitches(env: Env = process.env): LiveSwitch[] {
           detail:
             'On: a created email lands in the brand’s Klaviyo as a draft, never scheduled or sent.'
         }
-      : draftPushLive(env)
+      : draftPushLive(env) && klaviyoOneKey(env)
         ? {
             label: 'Klaviyo drafts',
-            state: 'attention',
+            state: 'off',
             detail:
-              'KLAVIYO_DRAFT_PUSH=live, but Klaviyo writing is locked (KLV-LOCK-001): no draft is written. Set KLAVIYO_WRITE_LOCK=unlocked only when the owner decides.'
+              'Campaign drafts stay locked for every store while writing is open for one key only.'
           }
-        : draftsAsked
+        : draftPushLive(env)
           ? {
               label: 'Klaviyo drafts',
               state: 'attention',
               detail:
-                'KLAVIYO_DRAFT_PUSH=live, but Klaviyo reading is off: no draft is written. Set KLAVIYO_MODE=live too.'
+                'KLAVIYO_DRAFT_PUSH=live, but Klaviyo writing is locked (KLV-LOCK-001): no draft is written. Set KLAVIYO_WRITE_LOCK=unlocked only when the owner decides.'
             }
-          : {
-              label: 'Klaviyo drafts',
-              state: 'off',
-              detail:
-                'Off: sample drafts only. Set KLAVIYO_DRAFT_PUSH=live (with KLAVIYO_MODE=live).'
-            },
+          : draftsAsked
+            ? {
+                label: 'Klaviyo drafts',
+                state: 'attention',
+                detail:
+                  'KLAVIYO_DRAFT_PUSH=live, but Klaviyo reading is off: no draft is written. Set KLAVIYO_MODE=live too.'
+              }
+            : {
+                label: 'Klaviyo drafts',
+                state: 'off',
+                detail:
+                  'Off: sample drafts only. Set KLAVIYO_DRAFT_PUSH=live (with KLAVIYO_MODE=live).'
+              },
     // SHOPIFY-ACCESS: read only, both ways of connecting.
     shopifyMode(env) === 'live'
       ? {

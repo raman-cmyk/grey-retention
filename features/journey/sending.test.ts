@@ -443,7 +443,7 @@ describe('turning a saved flow on (FLOW-104)', () => {
     })
     expect(other.sent).toEqual([])
     vi.stubEnv('KLAVIYO_WRITE_LOCK', 'only:pk_00000:0000')
-    expect((await turn(account(), record(), 'live')).state).not.toBe('refused')
+    expect((await turn(account(), record(), 'live')).state).toBe('live')
   })
 
   it('needs a flow that is saved in Klaviyo', async () => {

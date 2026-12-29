@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('server-only', () => ({}))
 const mocks = vi.hoisted(() => ({
   live: vi.fn(),
@@ -90,13 +90,32 @@ function client(over: Record<string, unknown> = {}) {
   }
 }
 
+afterEach(() => vi.unstubAllEnvs())
 beforeEach(() => {
+  vi.stubEnv('KLAVIYO_WRITE_LOCK', 'unlocked')
   vi.clearAllMocks()
   forgetWelcomeReads()
   mocks.serviceRpc.mockResolvedValue({ data: true, error: null })
 })
 
 describe('the welcome flow in Klaviyo (POP-AUTO-102)', () => {
+  it('makes nothing, no template either, unless the lock is open for all (FLOW-125)', async () => {
+    for (const lock of ['', 'only:pk_ABCDE:WXYZ']) {
+      vi.stubEnv('KLAVIYO_WRITE_LOCK', lock)
+      const c = client()
+      mocks.live.mockResolvedValue({ client: c })
+      const result = await ensureWelcomeFlow(
+        database().db,
+        tenantId,
+        'LstNews',
+        email
+      )
+      expect(result.state).toBe('failed')
+      expect(c.write).not.toHaveBeenCalled()
+      expect(c.createWelcomeFlow).not.toHaveBeenCalled()
+    }
+  })
+
   it('makes a draft once, on the owner’s click: template, then flow, with the account’s sender', async () => {
     const c = client()
     mocks.live.mockResolvedValue({ client: c })

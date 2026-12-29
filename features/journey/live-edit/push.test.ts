@@ -333,7 +333,7 @@ describe('pushing changes to a live flow', () => {
     expect(other.sent).toEqual([])
     vi.stubEnv('KLAVIYO_WRITE_LOCK', 'only:pk_aaaaa:aaaa')
     const yes = await run(account(), [change('A1', subject('New'))])
-    expect(yes.result.state).not.toBe('refused')
+    expect(yes.result.state).toBe('done')
   })
 
   it('changes nothing at all when one step is no longer what the owner saw', async () => {

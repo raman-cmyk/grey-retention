@@ -33,8 +33,8 @@ A push of a draft ("Create email" with `KLAVIYO_DRAFT_PUSH=live`) stops before i
 
 ## How it is enforced (twice)
 
-1. **In the client** (`lib/providers/klaviyo/client.ts`): every request goes through `send()`, which checks the method and the address it is about to send before calling the transport. `write()` checks it first too, so a write of any kind says `write_locked`.
-2. **In the transport** (`fetchTransport`, the only code that reaches the network): it checks the method and address again by itself, so code that holds the transport cannot go round the client. It also never sends anything to a host other than `https://a.klaviyo.com`, locked or not (the key goes in the request's header).
+1. **In the client** (`lib/providers/klaviyo/client.ts`): every request goes through `send()`, which checks the method, the address and the key it is about to send before calling the transport. `write()` checks it first too, so a write of any kind says `write_locked`.
+2. **In the transport** (`fetchTransport`, the only code that reaches the network): it checks the method, the address and the key in the header again by itself, so code that holds the transport cannot go round the client. It also never sends anything to a host other than `https://a.klaviyo.com`, locked or not (the key goes in the request's header).
 
 The lock is read from the server's environment at every request. Nothing a caller passes (an option, an argument, a setting) can release it.
 
@@ -43,11 +43,11 @@ The lock is read from the server's environment at every request. Nothing a calle
 Only the server environment variable `KLAVIYO_WRITE_LOCK`, with one of two values:
 
 - exactly `unlocked`: open for **every** connected store;
-- `only:` and one key as Settings shows it: open for **that key only** (FLOW-125, the owner's "Build one-account limit" of 29 Dec 2026). For example `only:pk_ABCDE••••••••WXYZ`, or shorter `only:pk_ABCDE:WXYZ`. Never the whole key.
+- `only:` and one key as Settings shows it: open for **that key only, and only for flows** (FLOW-125, the owner's "Build one-account limit" of 29 Dec 2026). For example `only:pk_ABCDE••••••••WXYZ`, or shorter `only:pk_ABCDE:WXYZ`. Never the whole key.
 
 Missing, empty, spaces around it, `Unlocked`, `true`, `false`, `off`, `0`, `no`, a whole key, two keys or anything else: locked for all. It is a server-only value (never `NEXT_PUBLIC_…`), listed in `lib/env/server.ts`.
 
-**Open for one key.** The client and `fetchTransport` compare the key each request carries, so a request for any other store is refused before any network call. Save, Turn on and Turn off, Push to live and Send to my phone ask the store's own client (`mayWrite`). Code that does not hold the key asks `klaviyoWritesUnlocked()`, which stays false: popup sign-ups and their retries, campaign drafts and the Klaviyo connector (MCP) stay locked for every store, the test store too. Other clicks in the open store itself (a popup form going live, a popup welcome email, the savings segment) go through, because the client allows that key. Admin → Operations → Go-live switches shows "Klaviyo writing": locked, open for one key, or open for every store. Having this value is not a leave to set it: the rule above still holds.
+**Open for one key.** The client and `fetchTransport` compare the key each request carries, so a change for any other store is refused before any network call. For the open key only these go through (`oneKeyWrites` in the client): making a flow and turning it on or off, one step of a flow, a template, a picture, and one test email. Everything else stays locked, for the open store too: campaigns, popups with their list, sign-ups and welcome email, segments and suppression, and the Klaviyo connector (MCP). Save, Turn on and Turn off, Push to live and Send to my phone ask the store's own client (`mayWrite`); all other code asks `klaviyoWritesUnlocked()`, which stays false. Admin → Operations → Go-live switches shows "Klaviyo writing": locked, open for one key, or open for every store. That this value exists is not leave to set it: the rule above still holds.
 
 The lock wins over the other switches: `KLAVIYO_MODE=live` (reads from a real account) and `KLAVIYO_DRAFT_PUSH=live` (drafts into Klaviyo) write nothing while it is on. `KLAVIYO_DRAFT_PUSH` stays off.
 

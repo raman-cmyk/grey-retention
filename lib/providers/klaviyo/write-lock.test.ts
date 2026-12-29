@@ -563,14 +563,65 @@ describe('with the lock released for one key only (FLOW-125)', () => {
     }
   })
 
-  it('still writes only what GROS may write at all', async () => {
+  it('opens only flows and their emails for that key', async () => {
     vi.stubEnv('KLAVIYO_WRITE_LOCK', only)
     const { calls, client } = as(testKey)
-    const error = await failure(
-      client.write('POST', '/api/profiles', { data: {} }, 'campaigns:write')
-    )
-    expect(error.kind).not.toBe('write_locked')
-    expect(calls).toEqual([])
+    await client.write('POST', '/api/images', { data: {} }, 'images:write')
+    await deleteTemplate(client, 'Tpl1')
+    await client.sendTemplatePreview!('Tpl1', 'me@shop.example')
+    await client.setJourneyFlowStatus!('FlwNew', 'draft' as never)
+    expect(calls).toHaveLength(4)
+    for (const call of [
+      () =>
+        createCampaign(client, {
+          name: 'N',
+          description: 'GROS draft k',
+          audienceId: 'LstAll',
+          timezone: 'UTC'
+        }),
+      () => setEvenTest(client, 'Msg1'),
+      () => client.scheduleMessage!('Msg1', '2099-01-01T10:00:00Z'),
+      () => client.revertCampaign!('Cmp1'),
+      // A popup, its list, its sign-up and its welcome email.
+      () => client.write('POST', '/api/forms', { data: {} }, 'forms:write'),
+      () => client.write('POST', popupSubscribePath, {}, 'lists:write'),
+      () => client.createPopupList!(),
+      () => client.createWelcomeFlow!({} as never),
+      () => client.setWelcomeFlowStatus!('FlwNew', 'live'),
+      // Segments and people.
+      () => client.suppressSavingsSegment!('SegAll'),
+      () => client.write('POST', '/api/profiles', {}, 'campaigns:write')
+    ])
+      await locked(call() as Promise<unknown>)
+    expect(calls).toHaveLength(4)
+  })
+
+  it('lets no address that only looks like a flow through', async () => {
+    vi.stubEnv('KLAVIYO_WRITE_LOCK', only)
+    const fetched = vi.fn(async () => new Response('{}', { status: 200 }))
+    vi.stubGlobal('fetch', fetched)
+    for (const [method, url] of [
+      ['POST', `${host}/client/flows?company_id=ABC123`],
+      ['POST', `${host}/api/flows?x=1`],
+      ['POST', `${host}/api/flows/`],
+      ['POST', `${host}/api/flows/../campaigns`],
+      ['POST', `${host}.evil.example/api/flows`],
+      ['PATCH', `${host}/api/flows`],
+      ['PATCH', `${host}/api/flows/a/b`],
+      ['PATCH', `${host}/api/flows/%2e%2e`],
+      ['DELETE', `${host}/api/flows/FlwNew`],
+      ['post', `${host}/api/flows`]
+    ] as const)
+      await locked(
+        fetchTransport({
+          method: method as never,
+          url,
+          headers: { authorization: `Klaviyo-API-Key ${testKey}` },
+          body: '{}',
+          timeoutMs: 1000
+        })
+      )
+    expect(fetched).not.toHaveBeenCalled()
   })
 
   it('checks the key a request really carries in fetchTransport too', async () => {

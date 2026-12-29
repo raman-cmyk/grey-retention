@@ -146,8 +146,8 @@ const maxBodyBytes = 8 * 1024 * 1024
  * origin) is refused as `write_locked` before any network call: by the
  * client (`send`, `write`, `query`) and again by `fetchTransport` itself.
  * Only the server environment's `KLAVIYO_WRITE_LOCK=unlocked`, exactly,
- * or `only:…` for the one key it names (FLOW-125), read at each request,
- * releases it: no option, argument or setting a
+ * or `only:…` for the flows of the one key it names (FLOW-125), read at
+ * each request, releases it: no option, argument or setting a
  * caller passes can. It wins over KLAVIYO_MODE and KLAVIYO_DRAFT_PUSH
  * (docs/KLAVIYO_WRITE_LOCK.md).
  */
@@ -200,12 +200,39 @@ const absolute = (path: string) =>
   /^[a-z][a-z0-9+.-]*:/i.test(path) ? path : `${klaviyoHost}${path}`
 
 /**
- * Refuses what the lock does not let through, before any network call. It
- * may be released for one key (FLOW-125): then it asks for this request's.
+ * FLOW-125: all that is open while the lock is released for one key: a
+ * flow, its steps, its emails and pictures, and one test email. Everything
+ * else (campaigns, popups, lists, segments, people) stays locked for that
+ * store too.
  */
+const id = '[A-Za-z0-9_-]{1,64}'
+const oneKeyWrites: readonly [method: string, address: RegExp][] = [
+  ['POST', /^\/api\/(?:flows|templates|images|template-preview-send-jobs)$/],
+  ['PATCH', new RegExp(`^/api/(?:flows|flow-actions)/${id}$`)],
+  ['DELETE', new RegExp(`^/api/templates/${id}$`)]
+]
+const flowWrite = (method: string, url: string) =>
+  url.startsWith(klaviyoHost) &&
+  oneKeyWrites.some(
+    ([m, address]) =>
+      m === method && address.test(url.slice(klaviyoHost.length))
+  )
+
+/** Refuses what the lock does not let through, before any network call. */
 function lockGuard(method: string, url: string, apiKey: string) {
-  if (!klaviyoKeyUnlocked(apiKey) && !readOnlyRequest(method, url))
-    throw new KlaviyoError('write_locked', { endpoint: endpointOf(url) })
+  if (
+    klaviyoWritesUnlocked() ||
+    readOnlyRequest(method, url) ||
+    (klaviyoKeyUnlocked(apiKey) && flowWrite(method, url))
+  )
+    return
+  throw new KlaviyoError('write_locked', { endpoint: endpointOf(url) })
+}
+
+/** A popup's welcome email needs the lock released for every store. */
+function allUnlocked(endpoint: string) {
+  if (!klaviyoWritesUnlocked())
+    throw new KlaviyoError('write_locked', { endpoint })
 }
 
 /** The key a request really carries; empty when it carries none. */
@@ -219,7 +246,7 @@ const keyOf = (headers: Record<string, string>) => {
 }
 
 /**
- * Whether GROS may change something in this client's store right now: the
+ * Whether GROS may change a flow in this client's store right now: the
  * lock is released for all, or for its key. Asked before a flow is read for
  * a change; every request is checked again on its own.
  */
@@ -227,7 +254,7 @@ export const mayWrite = (client: Pick<KlaviyoClient, 'keyUnlocked'>) =>
   klaviyoWritesUnlocked() || client.keyUnlocked?.() === true
 
 export const fetchTransport: KlaviyoTransport = async (request) => {
-  // The lock again, from the method and address alone: code holding this
+  // The lock again, from the request itself: code holding this
   // transport cannot go round the client.
   lockGuard(request.method, request.url, keyOf(request.headers))
   // Klaviyo's own origin only, always: the key goes in the header.
@@ -678,6 +705,7 @@ export function klaviyoClient(
         body: JSON.stringify(popupListBody())
       }),
     createWelcomeFlow: async (input) => {
+      allUnlocked(welcomeFlowPath)
       let body: string
       try {
         body = JSON.stringify(welcomeFlowBody(input))
@@ -752,6 +780,7 @@ export function klaviyoClient(
       })
     },
     setWelcomeFlowStatus: async (flowId, status) => {
+      allUnlocked(welcomeFlowPath)
       let body: string
       let path: string
       try {

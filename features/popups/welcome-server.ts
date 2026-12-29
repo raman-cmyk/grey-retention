@@ -1,6 +1,7 @@
 import 'server-only'
 import { readFooterBrand } from '@/features/brand-footer/data'
 import { brandFooterHtml } from '@/features/brand-footer/render'
+import { klaviyoWritesUnlocked } from '@/lib/env/server'
 import { logger } from '@/lib/logger'
 import { KlaviyoError } from '@/lib/providers/klaviyo/client'
 import {
@@ -249,6 +250,9 @@ export async function ensureWelcomeFlow(
       (path) => live.client.get(path, 'templates:read'),
       `${name} email`.slice(0, 120)
     )
+    // No template either for a flow that cannot be made (FLOW-125).
+    if (!klaviyoWritesUnlocked())
+      throw new KlaviyoError('write_locked', { endpoint: '/api/flows' })
     if (!template) {
       // GROS-FOOTER-001: unread or not chosen, the plain line.
       const own = await readFooterBrand(db, tenantId).catch(() => null)

@@ -11,7 +11,7 @@ The write lock used to be one switch for the whole server. Open, GROS could writ
 - In Vercel you set `KLAVIYO_WRITE_LOCK` to `only:` and then the key exactly as GROS shows it in Settings, with the dots, for example `only:pk_ABCDE••••••••WXYZ`. Never the whole key.
 - A wrong or half-typed value keeps everything locked.
 - **Admin → Operations → Go-live switches** says it in plain words: locked, open for one key, or open for every store. Look there before you start.
-- Popup sign-ups and campaign emails stay locked for every store during this test, also for the test account.
+- Also for the test account, only flows and their emails are open. Campaigns, popups, lists and segments stay locked.
 
 If "Klaviyo writing" already says "Open for every connected store", tell Claude first. The new value would then lock the other stores.
 
