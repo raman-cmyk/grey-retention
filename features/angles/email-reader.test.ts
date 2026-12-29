@@ -574,6 +574,19 @@ describe('an angle is the email’s own, not the store’s slogan (ANGLE-006)', 
       'Such an email has a reason whenever it shows their words'
     )
   })
+
+  it('expects a reason of an email that shows a product, and does not talk the reader out of one (ANGLE-007)', () => {
+    const says = emailAngleReader.instructions as string
+    expect(says).toContain(
+      'Most emails that show a product give a reason to buy, also inside a story, a joke, a game or a sale'
+    )
+    expect(says).not.toContain('often has none')
+    // "One" is a reason, not a holiday: the ban stands where null is explained.
+    expect(says).toMatch(/itself gives no reason, [^.]+\. Never guess one\./)
+    expect(says).toContain(
+      'except what customers say in an email built on reviews or customer stories'
+    )
+  })
 })
 
 describe('what an email says', () => {
