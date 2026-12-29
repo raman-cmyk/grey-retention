@@ -1,4 +1,5 @@
 import type {
+  Condition,
   FlowDefinition,
   NamedMetric
 } from '@/lib/providers/klaviyo/flow-definitions'
@@ -21,6 +22,7 @@ export type SignalKey =
   | 'backInStock'
   | 'subStarted'
   | 'subUpcoming'
+  | 'subSkipped'
   | 'subFailed'
   | 'subCancelled'
 
@@ -80,7 +82,8 @@ export const signals: Record<
   },
   subStarted: {
     name: 'Starts a subscription',
-    pattern: /^subscription (started|created|activated)\b/i,
+    pattern:
+      /^([\w .]+: |commerce )?(new )?subscription ?(started|created|activated)\b/i,
     source: 'Your subscription app',
     fix: 'Connect your subscription app'
   },
@@ -91,6 +94,13 @@ export const signals: Record<
     source: 'Your subscription app',
     fix: 'Connect your subscription app'
   },
+  subSkipped: {
+    name: 'Skips or pauses a box',
+    pattern:
+      /^([\w .]+: |commerce )?((subscription|(contract )?order|charge|box) (skipped|paused)|skipped (order|charge|box))\b/i,
+    source: 'Your subscription app',
+    fix: 'Turn on this event in your subscription app'
+  },
   subFailed: {
     name: 'Subscription payment fails',
     pattern: /\b(charge|payment|billing)( attempt)? failed\b/i,
@@ -99,7 +109,7 @@ export const signals: Record<
   },
   subCancelled: {
     name: 'Cancels a subscription',
-    pattern: /^subscription (cancell?ed|expired)\b/i,
+    pattern: /^([\w .]+: |commerce )?subscription ?(cancell?ed|expired)\b/i,
     source: 'Your subscription app',
     fix: 'Turn on this event in your subscription app'
   }
@@ -111,11 +121,23 @@ export type StageKey =
   | 'visitors'
   | 'signedUp'
   | 'left'
-  | 'bought'
+  | 'first'
+  | 'repeat'
   | 'subscribers'
+  | 'best'
   | 'leaving'
   | 'lost'
-export type SlotKey = 'welcome' | 'again' | 'winBack' | 'lost' | SignalKey
+export type SlotKey =
+  | 'welcome'
+  | 'firstProduct'
+  | 'checkIn'
+  | 'again'
+  | 'second'
+  | 'subCheckIn'
+  | 'best'
+  | 'winBack'
+  | 'lost'
+  | SignalKey
 /** The three parts of the journey, in order. */
 export type PartKey = 'before' | 'bought' | 'leaving'
 export const parts: Record<PartKey, string> = {
@@ -155,7 +177,13 @@ export const stages: Stage[] = [
     who: 'On your list, no order yet',
     people: 'new sign-ups',
     slots: [
-      { key: 'welcome', name: 'Welcome', when: 'Joins a list', signal: null }
+      { key: 'welcome', name: 'Welcome', when: 'Joins a list', signal: null },
+      {
+        key: 'firstProduct',
+        name: 'Pick your first product',
+        when: 'A week or more after joining',
+        signal: null
+      }
     ]
   },
   {
@@ -198,11 +226,11 @@ export const stages: Stage[] = [
     ]
   },
   {
-    key: 'bought',
-    name: 'Buyers',
+    key: 'first',
+    name: 'First-time buyers',
     part: 'bought',
-    who: 'Ordered at least once',
-    people: 'buyers',
+    who: 'One order so far',
+    people: 'first-time buyers',
     slots: [
       {
         key: 'order',
@@ -223,9 +251,30 @@ export const stages: Stage[] = [
         signal: 'delivered'
       },
       {
+        key: 'checkIn',
+        name: 'Check in and ask for a review',
+        when: 'A week or more after it ships',
+        signal: 'shipped'
+      },
+      {
         key: 'again',
         name: 'Next order',
         when: 'A week or more after an order',
+        signal: 'order'
+      }
+    ]
+  },
+  {
+    key: 'repeat',
+    name: 'Repeat buyers',
+    part: 'bought',
+    who: 'Two orders so far',
+    people: 'repeat buyers',
+    slots: [
+      {
+        key: 'second',
+        name: 'Second order thank you',
+        when: 'Right after a second order',
         signal: 'order'
       }
     ]
@@ -244,10 +293,22 @@ export const stages: Stage[] = [
         signal: 'subStarted'
       },
       {
+        key: 'subCheckIn',
+        name: 'How is it going',
+        when: 'A week or more after they start',
+        signal: 'subStarted'
+      },
+      {
         key: 'subUpcoming',
         name: 'Box ships soon',
         when: 'Before the next box',
         signal: 'subUpcoming'
+      },
+      {
+        key: 'subSkipped',
+        name: 'Skipped a box',
+        when: 'Skips or pauses',
+        signal: 'subSkipped'
       },
       {
         key: 'subFailed',
@@ -260,6 +321,21 @@ export const stages: Stage[] = [
         name: 'Cancelled',
         when: 'Cancels a subscription',
         signal: 'subCancelled'
+      }
+    ]
+  },
+  {
+    key: 'best',
+    name: 'Best customers',
+    part: 'bought',
+    who: 'Three orders or more',
+    people: 'best customers',
+    slots: [
+      {
+        key: 'best',
+        name: 'Best customer thank you',
+        when: 'Right after a third order or later',
+        signal: 'order'
       }
     ]
   },
@@ -318,7 +394,7 @@ const afterOrder: SlotKey[] = ['order', 'again', 'winBack', 'lost']
 /** Whether a first message that comes this late or later can be in this slot. */
 export const canStillBe = (slot: SlotKey, fromHours: number) =>
   afterOrder.indexOf(slotAfterOrder(fromHours)) <= afterOrder.indexOf(slot)
-/** Where a flow belongs, from what starts it and when it first writes. */
+/** What a flow does, from what starts it and when it first writes. */
 export function slotOf(
   flow: FlowDefinition,
   metrics: Map<string, NamedMetric>
@@ -331,6 +407,63 @@ export function slotOf(
   if (signal !== 'order') return signal
   const first = firstMessageHours(flow)
   return first === null ? null : slotAfterOrder(first)
+}
+
+/** The fewest orders ever a rule asks for; null when it is not such a rule. */
+function ordersAsked(c: Condition, metrics: Map<string, NamedMetric>) {
+  const part = (v: unknown) => (v ?? {}) as Record<string, unknown>
+  const metric = metrics.get(String(c.metric_id))
+  const { operator, value } = part(c.measurement_filter)
+  if (
+    c.type !== 'profile-metric' ||
+    !metric ||
+    signalOf(metric) !== 'order' ||
+    c.measurement !== 'count' ||
+    part(c.timeframe_filter).operator !== 'alltime' ||
+    // Orders of one product say nothing about how many orders there were.
+    (Array.isArray(c.metric_filters) && c.metric_filters.length) ||
+    typeof value !== 'number'
+  )
+    return null
+  return operator === 'greater-than'
+    ? value + 1
+    : operator === 'equals' || operator === 'greater-than-or-equal'
+      ? value
+      : null
+}
+
+/**
+ * FLOW-112: where the Journey page shows a flow. Finer than what it does
+ * (`slotOf`, which Save goes by): a flow for a second order also writes right
+ * after an order, so with GROS's Thank you a customer would get both.
+ */
+export function placeOf(
+  flow: FlowDefinition,
+  metrics: Map<string, NamedMetric>
+): SlotKey | null {
+  const slot = slotOf(flow, metrics)
+  if (slot === 'order') {
+    // Klaviyo joins the groups with "and": one rule alone in a group holds
+    // for everyone who gets the flow.
+    const orders = [...flow.filters, ...(flow.triggers[0]?.filters ?? [])]
+      .flatMap((group) =>
+        group.length === 1 ? [ordersAsked(group[0]!, metrics) ?? 0] : []
+      )
+      .reduce((most, n) => Math.max(most, n), 0)
+    return orders >= 3 ? 'best' : orders === 2 ? 'second' : slot
+  }
+  if ((firstMessageHours(flow) ?? 0) < week) return slot
+  switch (slot) {
+    case 'welcome':
+      return 'firstProduct'
+    case 'shipped':
+    case 'delivered':
+      return 'checkIn'
+    case 'subStarted':
+      return 'subCheckIn'
+    default:
+      return slot
+  }
 }
 
 export type SignalState = 'arriving' | 'quiet' | 'missing' | 'unknown'
@@ -356,7 +489,12 @@ export type FlowCard = {
   status: FlowDefinition['status']
   channels: Message['channel'][]
 }
-export type SlotView = Slot & { flows: FlowCard[]; state: SignalState | null }
+export type SlotView = Slot & {
+  flows: FlowCard[]
+  /** Shown in another place, but they do this one's job for some people. */
+  beside: FlowCard[]
+  state: SignalState | null
+}
 export type StageView = Pick<
   Stage,
   'key' | 'name' | 'part' | 'who' | 'people'
@@ -393,7 +531,8 @@ export function journeyMap(input: {
   const byId = new Map(input.metrics.map((m) => [m.id, m]))
   const placed = input.flows.map((f) => ({
     card: card(f),
-    slot: slotOf(f, byId)
+    job: slotOf(f, byId),
+    slot: placeOf(f, byId)
   }))
   const states = signalKeys.map((key) => {
     const mine = input.metrics.filter((m) => signalOf(m) === key)
@@ -422,6 +561,10 @@ export function journeyMap(input: {
           state: slot.signal ? (stateOf.get(slot.signal) ?? 'unknown') : null,
           flows: placed
             .filter((p) => p.slot === slot.key)
+            .map((p) => p.card)
+            .sort(liveFirst),
+          beside: placed
+            .filter((p) => p.job === slot.key && p.slot !== slot.key)
             .map((p) => p.card)
             .sort(liveFirst)
         }))

@@ -21,6 +21,8 @@ import {
   readCustomerEvents,
   readGroups
 } from '@/lib/providers/klaviyo/customers'
+import { journeyPeople } from '@/features/journey/people'
+import { readJourneyEvents, readWhole } from '@/features/journey/people-read'
 import { readBillCheck } from './bill-check'
 import { buildInsights, type CustomerData } from './insights'
 import { insightsDb } from './insights-db'
@@ -70,27 +72,41 @@ export async function readCustomerData(
     metric: string,
     days: number,
     fields: readonly string[],
-    pages: number
+    pages: number,
+    go = more
   ) =>
-    more()
+    go()
       ? readCustomerEvents(
           client,
           metric,
           new Date(now - days * dayMs),
           fields,
           pages,
-          more
+          go
         )
       : Promise.resolve(none)
   const orders = metrics.placedOrder
     ? await events(metrics.placedOrder, orderDays, orderFields, maxOrderPages)
     : { records: [], complete: true, skipped: 0 }
+  // The clicks may use half of what is left: the refunds and the groups on
+  // the Flows page (FLOW-112) come after them.
+  const halfway = clock() + (deadline - clock()) / 2
+  const early = () => clock() < halfway
   const clicks = metrics.clickedEmail
-    ? await events(metrics.clickedEmail, clickDays, [], maxClickPages)
+    ? await events(metrics.clickedEmail, clickDays, [], maxClickPages, early)
     : null
   const refunds = metrics.refundedOrder
     ? await events(metrics.refundedOrder, orderDays, [], maxRefundPages)
     : null
+  // FLOW-112: last, and never the reason the numbers above are lost.
+  const journey = await readJourneyEvents(
+    client,
+    now,
+    more,
+    metrics.placedOrders.filter((id) => id !== metrics.placedOrder)
+  )
+  // Orders without a customer would leave people out of their group.
+  if (!readWhole(orders)) journey.orders.complete = false
   return {
     now,
     currency,
@@ -120,7 +136,8 @@ export async function readCustomerData(
     lists: lists
       ? lists.records.map(({ id, name, people }) => ({ id, name, people }))
       : null,
-    ...(bill ? { bill } : {})
+    ...(bill ? { bill } : {}),
+    journey
   }
 }
 
@@ -133,7 +150,11 @@ export function storedFrom(data: CustomerData): StoredInsights {
     segments: data.segments,
     lists: data.lists
   }
-  return data.bill ? { ...insights, bill: data.bill } : insights
+  return {
+    ...insights,
+    ...(data.bill ? { bill: data.bill } : {}),
+    people: journeyPeople(data, data.journey ?? null)
+  }
 }
 
 /** Where a workspace's read goes: its live account, or why it is not read. */

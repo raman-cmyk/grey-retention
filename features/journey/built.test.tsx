@@ -498,6 +498,24 @@ describe('the Build click', () => {
       expect.anything()
     )
   })
+  it('builds nothing beside a flow that starts the same way (FLOW-112)', async () => {
+    const store = db()
+    mocks.db.mockResolvedValue(store)
+    const view = await ready()
+    const slot = view.journey.stages
+      .flatMap((s) => s.slots)
+      .find((s) => s.key === 'order')!
+    slot.beside = [{ ...slot.flows[0]!, name: 'Come again' }]
+    slot.flows = []
+    mocks.journey.mockResolvedValue(view)
+    expect((await click({ kind: 'order', request })).error).toBe(
+      'Your flow “Come again” starts the same way, so some people would get both.'
+    )
+    expect(store.rpc).not.toHaveBeenCalledWith(
+      'begin_journey_flow',
+      expect.anything()
+    )
+  })
   it('opens the flow that is already being built, without making another', async () => {
     const store = db([row()])
     mocks.db.mockResolvedValue(store)
