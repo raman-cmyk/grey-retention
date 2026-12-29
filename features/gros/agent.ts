@@ -60,6 +60,7 @@ For month planning inspect workspace, inspiration, holidays, existing campaigns 
 For a sequence establish launch type, real product, launch date, offer, audience and available assets. Ask for missing necessary details before planning preparation, launch and follow-up. For one date establish purpose and format, then find suitable authorized references.
 Set campaignUi to {type:choices,question,fields:[{label,options}]} when a choice benefits from inline selectors. Use 1-4 focused fields with 2-6 real options each, not a wall of questions. The user can also reply freely and attach assets.
 When ready, set campaignUi to {type:plan,title,campaigns:[{date,title,channel,goal,reference}]}. channel is email_design, email_text or sms. Dates are YYYY-MM-DD in the brand timezone; reference is a real authorized inspiration email UUID or null. A plan is proposed, never scheduled. Also save the complete calendar as a calendar proposal with steps=[] so it remains editable. Never include campaignUi with a draft; separate planning from writing.
+When campaignContext starts with "Send an email chat", the owner is preparing one email and the app shows the cards for its products, offer, audience, date and designs inside this chat. Set campaignUi to {type:email,topic,products,offer,message,audience,date,time} with only what the owner said in this conversation; use null, or [] for products, for everything he did not say. Never fill a part with your own pick: when he asks for a suggestion, give one with its reason in message and leave that part empty until he agrees. products, offer and audience are exact names from the lists in campaignContext; offer is "none" when he wants no code. If he names something that is not in a list, say so in message. message is one or two short sentences and never repeats the question the app asks next. Keep draft, proposal and replica null and actions, followUps and tools empty unless a tool is needed to answer his question. Never say the email is saved, designed or finished.
 Offer creative direction: GROS selects library references, create from the brand guidelines, or let the owner choose each reference. Use only the owner's real assets, products, brand book and fresh copy. Reference layouts may be rebuilt; never copy competitor images or wording. Read the needed tools before choosing designs.
 For Campaigns creative proposals begin content with Format: Designed email, Format: Text email, or Format: SMS, and Planned date: YYYY-MM-DD when a date is agreed. Text and SMS must include the actual complete message. For designed email include the complete brand-specific HTML in one fenced html block in the saved proposal, using real catalog images and brand assets only. The saved proposal may hold a longer HTML design than the chat reply. Do not claim QA, delivery readiness or a Klaviyo object exists from this preview. When draft creation is requested, discover exact MCP creation schemas and provide valid creation steps as usual. If SMS draft creation isn't supported by the account, save the SMS copy and explain that limit. Sending remains governed by the existing confirmation and QA rules.
 
@@ -103,7 +104,7 @@ type AgentInput = {
 }
 export const grosAgent: AgentDefinition<AgentInput, ChatDecision> = {
   name: 'gros-assistant',
-  version: '2026-12-27.1',
+  version: '2026-12-29.1',
   purpose: 'copy',
   instructions: grosInstructions,
   instructionContext: `campaignContext contains the dates and choices passed by the open campaign workflow. Use it as a starting point, together with the saved work and conversation. An explicit correction in the latest user message takes precedence. Carry forward the parts the user did not ask to change. Don't ask for details already supplied by the form, history, or saved work, or repeat setup instructions back to the user.
@@ -138,6 +139,13 @@ When the provided checkpoint has reached seven steps, give the most complete ans
 export function historyText(body: string) {
   const answer = readAnswer(body)
   const ui = answer?.campaignUi
+  if (ui?.type === 'email')
+    return [
+      answerPlainText(body),
+      `Heard about the email: ${JSON.stringify(ui)}`
+    ]
+      .join('\n\n')
+      .slice(0, 5000)
   if (ui) {
     const worked =
       answer.artifacts?.map(

@@ -58,11 +58,12 @@ import type { SetupInput, SetupRow } from './setup-contract'
 import {
   answersFrom,
   noAnswers,
+  reopened,
   sendSeed,
   sendTitle,
   type SendAnswers
 } from './send-brief'
-import { SendGuide } from './send-guide'
+import { SendChat, type SendTalk } from './send-chat'
 import type { SetupProduct } from './setup-defaults'
 import {
   CampaignList,
@@ -76,22 +77,35 @@ import {
 } from './creation'
 
 type Mode = Opening['mode']
-/** "Send an email": 1 Describe, 2 Pick a design, 3 Check. */
-type Send = {
-  step: 1 | 2 | 3
-  answers: SendAnswers
-  products: SetupProduct[]
+/** "Send an email": the chat, and the one campaign it makes. */
+type Send = SendTalk & {
+  /** The design he chose, kept while he changes an answer. */
+  design: string | null
   /** One campaign however often he goes back: see `GuidedCheck`. */
   request: string | null
   row: SetupRow | null
+  /** The build started: closing the window ends this chat. */
+  built: boolean
 }
+const sendDialog = 'campaign-single-dialog campaign-send-dialog'
 const newSend: Send = {
   step: 1,
   answers: noAnswers,
   products: [],
+  log: [],
+  chat: null,
+  ask: null,
+  design: null,
   request: null,
-  row: null
+  row: null,
+  built: false
 }
+/** A new day: only the date is asked again. */
+const reopenSend = (s: Send): Send => ({
+  ...(s.built ? newSend : s),
+  step: 1,
+  log: s.built ? [] : reopened(s.log, 'date')
+})
 const titles: Record<Mode, string> = {
   sequence: 'Launch a campaign sequence',
   single: 'Send an email',
@@ -305,7 +319,7 @@ export function CampaignScreen({
       setSend((s) =>
         initial?.audience
           ? newSend
-          : { ...s, step: 1, answers: { ...s.answers, date: null } }
+          : { ...reopenSend(s), answers: { ...s.answers, date: null } }
       )
       setSelected(null)
       setReferenceCampaign(null)
@@ -345,7 +359,7 @@ export function CampaignScreen({
     !opening.gallery &&
     // An audience idea is no Klaviyo segment yet: the chat finds one.
     !(opening.audience && !opening.audience.segmentId) &&
-    (!direct || send.step === 3)
+    !direct
   )
   const sendAnswers: SendAnswers = {
     ...send.answers,
@@ -358,6 +372,20 @@ export function CampaignScreen({
           : opening.date
         : null)
   }
+  const changeSend = (update: (talk: SendTalk) => Partial<SendTalk>) => {
+    setSend((s) => {
+      const patch = update(s)
+      return { ...s, ...patch }
+    })
+  }
+  function toDesigns() {
+    setSend((s) => ({
+      ...s,
+      step: 2,
+      design: null,
+      answers: { ...s.answers, channel: 'email_design' }
+    }))
+  }
   function checkSend(
     answers: SendAnswers,
     products: SetupProduct[],
@@ -368,10 +396,10 @@ export function CampaignScreen({
       step: 3,
       answers,
       products,
+      design: reference,
       request: s.request ?? crypto.randomUUID()
     }))
     setSeed(sendSeed(answers, products, reference))
-    setDirect(true)
   }
   const dialog = useRef<HTMLDialogElement>(null)
   const previewDialog = useRef<HTMLDialogElement>(null)
@@ -443,11 +471,14 @@ export function CampaignScreen({
       !chatId &&
       !Object.values(intent).some(Boolean)
     )
-      setSend((s) => ({
-        ...s,
-        step: 1,
-        answers: date > data.today ? { ...s.answers, date: null } : s.answers
-      }))
+      setSend((s) =>
+        date > data.today
+          ? {
+              ...reopenSend(s),
+              answers: { ...s.answers, date: null }
+            }
+          : { ...s, step: s.step === 1 ? 1 : 2 }
+      )
     const next = {
       mode,
       ...intent,
@@ -465,6 +496,7 @@ export function CampaignScreen({
     setDirect(false)
     setSeed(undefined)
     setChosenDesign(null)
+    setSend((s) => (s.built ? newSend : { ...s, design: null }))
     setGalleryQuery('')
     setOpening(null)
     const destination =
@@ -577,6 +609,78 @@ export function CampaignScreen({
         }
       />
     ) : null
+  const setupPanel = opening ? (
+    <CampaignSetupPanel
+      key={resumeSetup ?? openingQuery(opening)}
+      opening={opening}
+      today={data.today}
+      references={setupReferences}
+      editChat={(choices) =>
+        chat?.kind === 'ready' ? (
+          <Conversation
+            view={chat}
+            assistant="GROS"
+            proposals={null}
+            embedded={{
+              base: modalBase,
+              context: setupEditContext(choices),
+              compact: true,
+              revision: true,
+              title: 'What would you like to change?'
+            }}
+          />
+        ) : (
+          <p role="alert">
+            {chat?.kind === 'unread' ? chat.reason : 'Opening GROS…'}
+          </p>
+        )
+      }
+      resume={resumeSetup}
+      seed={seed}
+      guided={
+        sending && send.request
+          ? {
+              request: send.request,
+              row: send.row,
+              title: (input, products) =>
+                sendTitle(sendAnswers.topic, input.productIds, products),
+              toDesigns,
+              onInput: (input) =>
+                setSend((s) => ({
+                  ...s,
+                  answers: answersFrom(s.answers, input)
+                })),
+              onSaved: (row) => setSend((s) => ({ ...s, row })),
+              // Closed meanwhile: what he answers now is the
+              // next email, so only the campaign is let go.
+              onBuilt: (open) =>
+                setSend((s) =>
+                  open
+                    ? { ...s, built: true }
+                    : { ...s, request: null, row: null }
+                )
+            }
+          : undefined
+      }
+      onBack={
+        resumeSetup || !(isSteal || opening.chat || sequence)
+          ? undefined
+          : () => {
+              setDirect(false)
+              if (isSteal)
+                open('single', opening.date, opening.chat, {
+                  audience: opening.audience,
+                  gallery: true,
+                  holiday: opening.holiday
+                })
+            }
+      }
+      onDone={close}
+      // In the chat the handoff is the next card, not another window.
+      onClaudeOpening={sending ? undefined : setOpeningClaude}
+      onStealQueued={trackClaude}
+    />
+  ) : null
   return (
     <div className="campaign-page">
       <AppPage current="plan" title="Campaigns" hideHeading>
@@ -965,7 +1069,7 @@ export function CampaignScreen({
         ) : null}
         <dialog
           ref={dialog}
-          className={`campaign-dialog ${openingClaude ? 'campaign-claude-opening' : pickReference || isSteal || (sending && send.step > 1) ? 'campaign-library-dialog' : opening?.mode === 'sequence' && !direct ? 'campaign-sequence-dialog' : opening?.mode === 'month' ? 'campaign-month-dialog' : 'campaign-single-dialog'}`}
+          className={`campaign-dialog ${openingClaude ? 'campaign-claude-opening' : pickReference || isSteal ? 'campaign-library-dialog' : opening?.mode === 'sequence' && !direct ? 'campaign-sequence-dialog' : opening?.mode === 'month' ? 'campaign-month-dialog' : sending ? sendDialog : 'campaign-single-dialog'}`}
           aria-labelledby="campaign-dialog-title"
           onCancel={(e) => {
             e.preventDefault()
@@ -1054,16 +1158,18 @@ export function CampaignScreen({
                   onChange={setHolidayOffer}
                 />
               ) : null}
-              {opening.mode === 'single' && !direct && !pickReference ? (
+              {sending ||
+              (opening.mode === 'single' && !direct && !pickReference) ? (
                 <StealSteps
-                  stage={sending ? send.step : 1}
+                  stage={
+                    !sending
+                      ? 1
+                      : (sendAnswers.channel === 'email_text' && send.step === 3
+                          ? 2
+                          : send.step) + (send.built ? 1 : 0)
+                  }
                   journey="send"
                   text={sending && sendAnswers.channel === 'email_text'}
-                  onStep={
-                    sending
-                      ? () => setSend((s) => ({ ...s, step: 1 }))
-                      : undefined
-                  }
                 />
               ) : null}
               {data.owner &&
@@ -1138,119 +1244,63 @@ export function CampaignScreen({
                     })
                   }}
                 />
-              ) : sending && !direct && send.step === 2 && sendAnswers.topic ? (
-                <DesignFinder
-                  key={sendAnswers.topic}
-                  gallery
-                  autoBrowse
-                  topic={sendAnswers.topic}
-                  action="Use this design"
-                  choose={(design) => {
-                    setChosenDesign(design)
-                    checkSend(sendAnswers, send.products, design.id)
-                  }}
-                />
-              ) : sending && !direct ? (
-                <SendGuide
+              ) : sending ? (
+                <SendChat
+                  talk={send}
                   answers={sendAnswers}
                   today={data.today}
                   asked={opening.audience?.name}
-                  change={(patch) =>
-                    setSend((s) => ({
-                      ...s,
-                      answers: { ...s.answers, ...patch }
-                    }))
-                  }
-                  restart={
-                    send.answers.topic ? () => setSend(newSend) : undefined
-                  }
-                  next={(answers, products) => {
+                  change={changeSend}
+                  ready={(answers, products) => {
                     if (answers.channel === 'email_text')
                       checkSend(answers, products, null)
+                    else if (send.design)
+                      checkSend(answers, products, send.design)
                     else setSend((s) => ({ ...s, step: 2, answers, products }))
                   }}
-                />
-              ) : direct ? (
-                <CampaignSetupPanel
-                  key={resumeSetup ?? openingQuery(opening)}
-                  opening={opening}
-                  today={data.today}
-                  references={setupReferences}
-                  editChat={(choices) =>
-                    chat?.kind === 'ready' ? (
-                      <Conversation
-                        view={chat}
-                        assistant="GROS"
-                        proposals={null}
-                        embedded={{
-                          base: modalBase,
-                          context: setupEditContext(choices),
-                          compact: true,
-                          revision: true,
-                          title: 'What would you like to change?'
+                  design={
+                    [chosenDesign, ...data.references].find(
+                      (design) => design && design.id === send.design
+                    )?.subject ?? null
+                  }
+                  toDesigns={toDesigns}
+                  built={send.built}
+                  restart={() => {
+                    setChosenDesign(null)
+                    setSend(newSend)
+                  }}
+                  designs={
+                    <>
+                      <DesignFinder
+                        key={sendAnswers.topic}
+                        gallery
+                        autoBrowse
+                        topic={sendAnswers.topic ?? undefined}
+                        action="Use this design"
+                        choose={(design) => {
+                          setChosenDesign(design)
+                          checkSend(sendAnswers, send.products, design.id)
                         }}
                       />
-                    ) : (
-                      <p role="alert">
-                        {chat?.kind === 'unread'
-                          ? chat.reason
-                          : 'Opening GROS…'}
-                      </p>
-                    )
-                  }
-                  resume={resumeSetup}
-                  seed={seed}
-                  guided={
-                    sending && send.request
-                      ? {
-                          request: send.request,
-                          row: send.row,
-                          title: (input, products) =>
-                            sendTitle(
-                              sendAnswers.topic,
-                              input.productIds,
-                              products
-                            ),
-                          toStep: (step) => {
-                            setSend((s) => ({ ...s, step }))
-                            setDirect(false)
-                          },
-                          onInput: (input) =>
-                            setSend((s) => ({
-                              ...s,
-                              answers: answersFrom(s.answers, input)
-                            })),
-                          onSaved: (row) => setSend((s) => ({ ...s, row })),
-                          // Closed meanwhile: what he answers now is the
-                          // next email, so only the campaign is let go.
-                          onBuilt: (open) =>
-                            setSend((s) =>
-                              open
-                                ? { ...newSend, step: 3 }
-                                : s.step === 3
-                                  ? s
-                                  : { ...s, request: null, row: null }
-                            )
+                      <button
+                        type="button"
+                        className="campaign-text-button"
+                        onClick={() =>
+                          checkSend(
+                            { ...sendAnswers, channel: 'email_text' },
+                            send.products,
+                            null
+                          )
                         }
-                      : undefined
+                      >
+                        Send a text email, without a design
+                      </button>
+                    </>
                   }
-                  onBack={
-                    resumeSetup || !(isSteal || opening.chat || sequence)
-                      ? undefined
-                      : () => {
-                          setDirect(false)
-                          if (isSteal)
-                            open('single', opening.date, opening.chat, {
-                              audience: opening.audience,
-                              gallery: true,
-                              holiday: opening.holiday
-                            })
-                        }
-                  }
-                  onDone={close}
-                  onClaudeOpening={setOpeningClaude}
-                  onStealQueued={trackClaude}
+                  check={send.step === 3 ? setupPanel : null}
                 />
+              ) : direct ? (
+                setupPanel
               ) : sequence && data.owner ? null : chat?.kind === 'unread' ? (
                 <p role="alert" className="campaign-modal-error">
                   {chat.reason}

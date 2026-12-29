@@ -27,6 +27,7 @@ import { loadGrosFiles } from './file-store'
 import { runReplica } from '@/features/email-replica/run'
 import { ReplicaSourceError } from '@/features/email-replica/source'
 import { unpackQuestion } from './message-context'
+import { isSendChat } from '@/features/campaign-workspace/send-brief'
 import { chatTier, deepChatEnv } from './model-route'
 
 export async function runGrosTurn(
@@ -371,7 +372,17 @@ export async function runGrosTurn(
           return
         }
         checkpoint = { ...checkpoint, steps: checkpoint.steps + 1 }
-        const decision = result.output
+        // CAMP-SEND-001: this chat prepares one email with the app's own cards,
+        // so a reply here never saves separate work.
+        const decision = isSendChat(campaignContext)
+          ? {
+              ...result.output,
+              draft: null,
+              proposal: null,
+              replica: null,
+              actions: []
+            }
+          : result.output
         if (decision.replica) {
           checkpoint.replica = {
             request: decision.replica,

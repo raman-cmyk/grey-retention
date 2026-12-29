@@ -30,7 +30,35 @@ export const campaignChoicesSchema = z.object({
 })
 export type CampaignPlan = z.infer<typeof campaignPlanSchema>
 export type CampaignChoices = z.infer<typeof campaignChoicesSchema>
+/** Kinds of email "Send an email" can make, as `sendTopics` words them. */
+export const emailTopics = [
+  'sale',
+  'new',
+  'stock',
+  'gift',
+  'holiday',
+  'other'
+] as const
+/**
+ * CAMP-SEND-001: what the owner said about one email, in the store's own
+ * names. Null or empty: not said. The app asks him to confirm each part.
+ */
+export const heardEmailSchema = z.object({
+  topic: z.enum(emailTopics).nullable(),
+  products: z.array(z.string().min(1).max(200)).max(3),
+  /** A code, or "none" when he wants no discount code. */
+  offer: z.string().min(1).max(80).nullable(),
+  message: z.string().max(280).nullable(),
+  audience: z.string().min(1).max(200).nullable(),
+  date: z.iso.date().nullable(),
+  time: z
+    .string()
+    .regex(/^([01]\d|2[0-3]):[0-5]\d$/)
+    .nullable()
+})
+export type HeardEmail = z.infer<typeof heardEmailSchema>
 export const campaignUiSchema = z.discriminatedUnion('type', [
+  heardEmailSchema.extend({ type: z.literal('email') }),
   campaignPlanSchema.extend({ type: z.literal('plan') }),
   campaignChoicesSchema.extend({ type: z.literal('choices') })
 ])

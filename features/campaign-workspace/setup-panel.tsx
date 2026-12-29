@@ -27,7 +27,7 @@ import { localTimeCandidates } from '@/lib/local-time'
 import { DesignFinder } from './design-finder'
 import type { CampaignDesign } from './design-model'
 import { CampaignPreview } from './preview'
-import { StealCheck, StealHandoff, StealSteps } from './steal-flow'
+import { StealCheck, StealHandoff } from './steal-flow'
 import { stealClaudeUrl } from '@/features/client-design/skill'
 import {
   defaultAudience,
@@ -53,7 +53,7 @@ export type GuidedCheck = {
   request: string
   row: SetupRow | null
   title: (input: SetupInput, products: SetupProduct[]) => string
-  toStep: (step: 1 | 2) => void
+  toDesigns: () => void
   /** Kept by the window, so closing it never loses them. */
   onInput: (input: SetupInput) => void
   onSaved: (row: SetupRow) => void
@@ -407,9 +407,6 @@ export function CampaignSetupPanel({
       input.channel === 'email_design' &&
       !!input.reference)
   const journey = input.mode === 'steal' ? 'steal' : 'send'
-  const toStep = guided
-    ? (step: number) => guided.toStep(step === 1 ? 1 : 2)
-    : undefined
   const stealJob = referenceCheck
     ? result?.jobs.find(({ kind }) => kind === 'reference')
     : null
@@ -418,6 +415,7 @@ export function CampaignSetupPanel({
       <StealHandoff
         id={stealJob.id}
         journey={journey}
+        steps={!guided}
         immediate={immediate}
         track={onStealQueued ? () => onStealQueued(stealJob.id) : undefined}
       />
@@ -458,14 +456,6 @@ export function CampaignSetupPanel({
     )
   return (
     <section className="campaign-setup-body" aria-label="Campaign setup">
-      {guided && !referenceCheck ? (
-        <StealSteps
-          journey="send"
-          text
-          stage={2}
-          onStep={busy ? undefined : toStep}
-        />
-      ) : null}
       {error ? (
         <p role="alert" className="campaign-modal-error">
           {error}
@@ -545,8 +535,8 @@ export function CampaignSetupPanel({
           options={options}
           reference={selectedDesign}
           change={change}
-          onBack={toStep ? () => toStep(2) : onBack}
-          onStep={toStep}
+          steps={!guided}
+          onBack={guided ? guided.toDesigns : onBack}
           chat={guided ? undefined : editChat?.(input)}
           disabled={busy}
           occurrence={!!ambiguous}
