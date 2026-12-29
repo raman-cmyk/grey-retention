@@ -48,6 +48,12 @@ export const setupInputSchema = z
       })
   })
 export type SetupInput = z.infer<typeof setupInputSchema>
+/**
+ * GROS-ASK-001: one text email can be only the owner's message (an apology, a
+ * delay, a thank-you). Every other email shows a product.
+ */
+export const needsProduct = (input: Pick<SetupInput, 'mode' | 'channel'>) =>
+  !(input.mode === 'single' && input.channel === 'email_text')
 
 /** The needs (`features/needs/registry.ts`) a setup is refused without. */
 export const setupNeedKeys = [

@@ -14,6 +14,7 @@ import {
   fullLog,
   messageLimit,
   messageQuestion,
+  neededLog,
   nextQuestion,
   questionText,
   reopened,
@@ -21,6 +22,7 @@ import {
   sendTopics,
   typedMessage,
   usableAnswers,
+  withTopic,
   type SendAnswers,
   type SendLine,
   type SendQuestion
@@ -170,7 +172,10 @@ export function SendChat({
       ? usableAnswers(next, { ...store, offers: offersOn(next.date) })
       : next
   const answers = usable(given)
-  const log = talk.step > 1 ? fullLog(talk.log) : talk.log
+  const log = neededLog(
+    talk.step > 1 ? fullLog(talk.log, answers) : talk.log,
+    answers
+  )
   // An answer the store lost is asked again, also while he picks a design.
   const question =
     talk.step === 3 || (talk.step === 2 && !options)
@@ -182,7 +187,10 @@ export function SendChat({
 
   function answer(asking: SendQuestion, patch: Partial<SendAnswers>) {
     setError('')
-    const next = { ...answers, ...patch }
+    const next = {
+      ...(patch.topic ? withTopic(answers, patch.topic) : answers),
+      ...patch
+    }
     const lines = confirmed(log, asking)
     change(() => ({ step: 1, answers: next, log: lines }))
     if (!nextQuestion(lines, usable(next))) ready(next, products)
@@ -230,7 +238,7 @@ export function SendChat({
                   reply.campaignUi,
                   { ...now.store, offers: options!.offers },
                   today,
-                  asking ? undefined : now.question
+                  !asking
                 )
               : { answers: now.answers, log: now.log, changed: [] }
           const lines: SendLine[] = [
@@ -340,7 +348,13 @@ export function SendChat({
   const said = (q: SendQuestion): string => {
     switch (q) {
       case 'topic':
-        return sendTopics.find(({ id }) => id === answers.topic)?.label ?? ''
+        return (
+          (answers.topic === 'update' || answers.topic === 'other'
+            ? answers.title
+            : undefined) ??
+          sendTopics.find(({ id }) => id === answers.topic)?.label ??
+          ''
+        )
       case 'products':
         return products
           .filter(({ id }) => answers.productIds.includes(id))

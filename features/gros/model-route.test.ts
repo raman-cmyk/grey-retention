@@ -26,6 +26,15 @@ describe('GROS chat model routing', () => {
     expect(chatTier({ question, observations: [] })).toBe('deep')
   })
 
+  it('reads what he wants to send with the deep model', () => {
+    expect(
+      chatTier({
+        question: 'say sorry to christmas buyers',
+        campaignContext: 'Send an email chat.',
+        observations: []
+      })
+    ).toBe('deep')
+  })
   it.each([
     'Write an email for our product drop',
     'make the subject shorter',

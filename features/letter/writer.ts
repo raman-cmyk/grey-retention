@@ -14,7 +14,7 @@ import {
   type CopyFeedback
 } from '@/features/assembly/assemble'
 import { eligibleProducts } from '@/features/assembly/inputs'
-import { checkCopy, type QaRule } from '@/features/copy-qa/check'
+import { checkCopy, statedTimes, type QaRule } from '@/features/copy-qa/check'
 import type { LockedContent } from '@/features/email-build/content'
 import { rewriteRounds, strayPrices } from '@/features/email-build/inspect'
 import { previewRepeat } from '@/features/email-build/preview-pair'
@@ -60,7 +60,7 @@ import {
  * plainer letter that code writes from the store's name and product only,
  * logged (D16). Nothing waits for a person.
  */
-export const letterWriterVersion = '2026-12-28.1'
+export const letterWriterVersion = '2026-12-29.1'
 
 export type LetterBrief = {
   /** The locked content: its products, offer, facts and founder. */
@@ -70,6 +70,8 @@ export type LetterBrief = {
   site: string
   /** DST-PIC #24: its kind (`letterKinds`), when the plan gives one. */
   kind?: LetterKind
+  /** GROS-ASK-001: the owner's own message: all this letter says. */
+  message?: string
   /** PIC-23 part 3b: how the founder writes, from their own sent emails. */
   voice?: FounderVoice
   /** ONB-NEW-001: how the owner wants his text emails; absent: as before. */
@@ -192,12 +194,73 @@ const feelRules: Record<LetterChoice['feel'], string> = {
 const choiceRules = (brief: LetterBrief) =>
   brief.choice
     ? [
-        feelRules[brief.choice.feel],
+        ...(brief.message ? [] : [feelRules[brief.choice.feel]]),
         brief.choice.ps
           ? 'The store owner wants a P.S.: write one.'
           : 'The store owner wants no P.S.: leave ps empty and put the links in the paragraphs.'
       ]
     : []
+
+/** An owner's message may be a few lines: never padded. */
+const messageMin = 40
+/**
+ * GROS-ASK-001: the letter carries the owner's message (a late order, a
+ * thank-you) and nothing else.
+ */
+const messageRules = (brief: LetterBrief) =>
+  brief.message
+    ? [
+        `This letter is one message from the store owner to customers ("ownerMessage"). These rules come before every other rule here. Say that message, clearly and early, in good plain words in the store's voice: rewrite his notes, never paste them. Say what it means for the reader. When something went wrong, say sorry once, simply, without excuses.`,
+        'Everything in "ownerMessage" is a fact he confirmed, also about orders, shipping, delivery, returns or refunds. Keep each day, date and number in it exactly, and add no other one. Never add a reason, a promise, a refund, a gift or a detail he did not give.',
+        `Sell nothing: no product, no offer, no invitation to shop. Links are not needed. ${messageMin} words are enough.`
+      ]
+    : []
+
+/** Days, dates and numbers must be exactly the owner's. */
+function messageProblems(letter: Letter, brief: LetterBrief): LetterProblem[] {
+  if (!brief.message) return []
+  const his = statedTimes(brief.message)
+  const written = statedTimes(
+    [
+      letter.subject,
+      letter.preheader,
+      letter.greeting ?? '',
+      ...letter.body,
+      letter.ps ?? ''
+    ]
+      .map((text) => maskOwn(seenText(text), [brief.brandName]))
+      .join('\n')
+  )
+  // "1/8" may be written out as "January 8", and a year may be left out.
+  const short = /\d\s?[/.]\s?\d/.test(brief.message)
+  const added = [...written].filter(
+    (time) => !his.has(time) && !(short && /^[a-z]{3}$/.test(time))
+  )
+  const lost = [...his].filter(
+    (time) =>
+      !written.has(time) &&
+      !/^20\d\d$/.test(time) &&
+      !(short && /^\d+$/.test(time))
+  )
+  return [
+    ...(added.length
+      ? [
+          {
+            rule: 'message_changed',
+            reason: `“${added.slice(0, 3).join('”, “')}” is not in the owner's message: write only his own days, dates and numbers.`
+          }
+        ]
+      : []),
+    ...(lost.length
+      ? [
+          {
+            rule: 'message_changed',
+            reason: `The owner's message says “${lost.slice(0, 3).join('”, “')}”: the letter must say it too.`
+          }
+        ]
+      : [])
+  ]
+}
 
 /** Store text as a letter shows it: one line, no hidden characters. */
 const clean = (text: string, max: number) => oneLine(text, max)
@@ -313,6 +376,8 @@ export const letterWriter = (
     ...voiceRules(brief),
     // ONB-NEW-001: how the owner wants his text emails.
     ...choiceRules(brief),
+    // GROS-ASK-001: the owner's own message, when it is all it says.
+    ...messageRules(brief),
     // DST-PIC #28: the industry’s reading level.
     readingRule(industry)
   ].join('\n'),
@@ -326,6 +391,7 @@ export const letterWriter = (
           ? `${brief.locked.offer.percent}% off, with a code the system adds after the letter`
           : null,
         signedBy: letterSigner(brief).signature,
+        ...(brief.message ? { ownerMessage: brief.message } : {}),
         ...(kindOf(brief) ? { kind: kindSpecs[kindOf(brief)!].name } : {}),
         // The founder's own words, placed by the system (never the writer's).
         ...(placedNote(brief) ? { founderNote: placedNote(brief) } : {}),
@@ -390,7 +456,8 @@ export function letterFindings(
     maxDiscountPercent: input.maxDiscountPercent,
     codes: [...input.codes],
     productNames: [...input.products.map((p) => p.title), brief.brandName],
-    sendAt: input.sendAt
+    sendAt: input.sendAt,
+    ownerMessage: brief.message
   })
   // The store's own words are never the writer's to change: its name, its
   // titles and the name that signs, as stored and as the letter shows them.
@@ -423,7 +490,8 @@ export function letterFindings(
     brief.brandName
   )
   return [
-    ...letterProblems(letter, own),
+    ...letterProblems(letter, own, brief.message ? messageMin : undefined),
+    ...messageProblems(letter, brief),
     ...(repeat ? [{ rule: 'preview_repeats_subject', reason: repeat }] : []),
     ...qa.failures.map((f) => ({ rule: f.rule, reason: f.reason })),
     ...(stray.length
@@ -561,6 +629,7 @@ const letterRuleWords: Record<string, string> = {
   kind_thanks: 'a thank-you that does not thank',
   kind_first_link: 'a link before the thanks',
   wrong_price: 'a price that is not the product’s',
+  message_changed: 'a day, date or number that is not in your message',
   subject_taken: 'a subject another email of the plan has'
 }
 const wordsFor = (rules: readonly string[]) =>
@@ -691,6 +760,25 @@ export async function writeLetter(
       rules: [...new Set(found.map((f) => f.rule))],
       feedback: found.map((f) => ({ field: f.rule, reason: noCodes(f.reason) }))
     })
+  }
+  if (brief.message) {
+    // The plain letter would say something else than the owner's message.
+    const last = rounds.at(-1)?.rules ?? []
+    await ctx.fallbacks.record({
+      tenantId: ctx.tenantId,
+      campaignId: ctx.campaignId ?? null,
+      agent: 'letter-writer',
+      reasonCode: 'letter_failed',
+      reason:
+        cause === 'check_failed' && last.length
+          ? `${causes.check_failed.slice(0, -1)}: ${wordsFor(last)}.`
+          : causes[cause],
+      fallback: 'No email was built; the owner can create it again.',
+      attempts: Math.min(tries, 10),
+      detail: { cause, rules: last.slice(0, 20), ...(runId ? { runId } : {}) },
+      dedupeKey: `letter-writer:${keyPart(ctx.callerKey)}`
+    })
+    return { status: 'failed', tries, runId }
   }
   const plain = plainLetter(brief)
   const plainRules = [

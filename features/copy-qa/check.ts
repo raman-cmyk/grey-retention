@@ -119,6 +119,54 @@ function maskKnown(text: string, phrases: string[]) {
   return out
 }
 
+const weekday =
+  /\b(mon|tues|wednes|thurs|fri|satur|sun)days?\b|\b(mon|tues?|wed|thu(?:rs?)?|fri)\b/gi
+const numbers = 'one two three four five six seven eight nine ten'.split(' ')
+const spelled = new RegExp(
+  `\\b(an?|${numbers.join('|')})\\s+(?:more\\s+|extra\\s+|full\\s+)?(?:business\\s+|working\\s+)?(?:day|week|month)s?\\b`,
+  'gi'
+)
+const monthDay =
+  /\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d|\d(?:st|nd|rd|th)?\s+(?:of\s+)?(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b/gi
+const soon = /\b(today|tonight|tomorrow|this week|next week)\b/gi
+
+/** Every day, date and number of days a text states, in one spelling. */
+export function statedTimes(text: string) {
+  const found = (re: RegExp, word: (m: RegExpMatchArray) => string) =>
+    [...text.matchAll(re)].map((m) => word(m).toLowerCase())
+  return new Set([
+    ...found(weekday, (m) => (m[1] ?? m[2])!.slice(0, 3)),
+    ...found(spelled, (m) =>
+      String(Math.max(numbers.indexOf(m[1]!.toLowerCase()), 0) + 1)
+    ),
+    ...found(monthDay, (m) => (m[1] ?? m[2])!),
+    ...found(soon, (m) => m[1]!),
+    ...found(/\d+/g, (m) => String(Number(m[0])))
+  ])
+}
+const speaksOfDelivery =
+  /\b(orders?|deliver\w*|ship\w*|arriv\w*|parcels?|packages?|dispatch\w*)\b/i
+
+/**
+ * GROS-ASK-001: the owner may state when orders arrive himself ("up to Friday
+ * January 8"). A sentence with only his own days and dates is his, not a
+ * promise GROS made up.
+ */
+function saidByOwner(text: string, at: number, message: string | undefined) {
+  if (!message || !speaksOfDelivery.test(message)) return false
+  const from = Math.max(
+    ...['. ', '! ', '? '].map((end) => {
+      const i = text.lastIndexOf(end, at)
+      return i < 0 ? 0 : i + 1
+    })
+  )
+  const rest = text.slice(at).search(/[.!?](?:\s|$)/)
+  const sentence = text.slice(from, rest < 0 ? undefined : at + rest)
+  const his = statedTimes(message)
+  const stated = [...statedTimes(sentence)]
+  return stated.length > 0 && stated.every((time) => his.has(time))
+}
+
 function excerpt(text: string, index: number, length: number) {
   const start = Math.max(0, index - 25)
   const end = Math.min(text.length, index + length + 25)
@@ -146,6 +194,8 @@ export function checkCopy(input: {
   productNames: string[]
   /** When the email sends; codes must be valid then. */
   sendAt: string
+  /** The owner's own message this email carries, when it has one. */
+  ownerMessage?: string
 }): QaResult {
   const failures: QaFailure[] = []
   const max = input.maxDiscountPercent ?? 0
@@ -336,7 +386,7 @@ export function checkCopy(input: {
     const promise = scan.match(
       /\b(arrives?|delivered|get it|ships?)\s+(by|before|in time for)\b|\bin time for (christmas|the holidays|valentine'?s|mother'?s day|father'?s day|black friday)\b|\b(next|same|one|two|2|1)[-\s]day (shipping|delivery)\b|\bexpress (shipping|delivery)\b/i
     )
-    if (promise)
+    if (promise && !saidByOwner(scan, promise.index!, input.ownerMessage))
       fail(
         'delivery_promise',
         field,
@@ -353,7 +403,7 @@ export function checkCopy(input: {
     const time = scan.match(
       /\b(?:ships?|shipped|shipping|dispatch(?:es|ed)?|arrives?|arrival|delivered|delivery)\s+(?:with)?in\s+(?:(\d+)(?:\s*[-–]\s*(\d+))?|an?|one)\s*(?:business\s+|working\s+)?(hours?|days?|weeks?)\b|\b(?:ships?|arrives?)\s+(?:the\s+)?(?:same|next)\s+day\b/i
     )
-    if (time) {
+    if (time && !saidByOwner(scan, time.index!, input.ownerMessage)) {
       const unit = (time[3] ?? 'day').toLowerCase()
       const stated =
         Number(time[2] ?? time[1] ?? 1) *

@@ -12,6 +12,7 @@ import {
 } from '@/features/email-replica/campaign-checks'
 import { readReferenceOriginal } from './reference-layout'
 import {
+  needsProduct,
   setupMessages,
   SetupNeed,
   type SetupInput,
@@ -146,10 +147,10 @@ export async function prepareSetup(
   if (!messages.some((m) => !m.skipped))
     throw new Error('Keep at least one message.')
   const hasEmail = messages.some((m) => !m.skipped && m.channel !== 'sms')
-  if (hasEmail && (!input.productIds.length || !input.audience))
-    throw new Error(
-      'Choose at least one product and an audience for your email.'
-    )
+  if (hasEmail && needsProduct(input) && !input.productIds.length)
+    throw new Error('Choose at least one product for your email.')
+  if (hasEmail && !input.audience)
+    throw new Error('Choose an audience for your email.')
   if (
     messages.some(
       (m) =>

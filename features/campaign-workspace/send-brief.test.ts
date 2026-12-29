@@ -7,12 +7,15 @@ import {
   applyHeard,
   fullLog,
   isSendChat,
+  keepIdea,
   nextQuestion,
   noAnswers,
+  questionText,
   sendContext,
   typedMessage,
   sendSeed,
   usableAnswers,
+  withTopic,
   type SendAnswers
 } from './send-brief'
 
@@ -25,7 +28,7 @@ const sale: SendAnswers = {
   audience: 'Engaged90',
   date: '2027-01-05'
 }
-const all = fullLog([])
+const all = fullLog([], sale)
 const store = {
   products,
   audiences: [{ id: 'Engaged90', label: 'Engaged 90 days' }],
@@ -60,7 +63,7 @@ describe('the brief of one email', () => {
     expect(nextQuestion(all, now)).toBe('products')
     expect(now.offer).toBeUndefined()
   })
-  it('fills in what GROS heard, and he still confirms it', () => {
+  it('takes over what GROS heard, and asks only for the rest', () => {
     const heard = applyHeard(
       noAnswers,
       [{ from: 'you', text: 'winter sale on the balm' }],
@@ -74,7 +77,7 @@ describe('the brief of one email', () => {
       },
       store,
       '2026-12-29',
-      'topic'
+      true
     )
     expect(heard.answers).toMatchObject({
       topic: 'sale',
@@ -83,7 +86,7 @@ describe('the brief of one email', () => {
       audience: 'Engaged90',
       date: null
     })
-    expect(nextQuestion(heard.log, heard.answers)).toBe('products')
+    expect(nextQuestion(heard.log, heard.answers)).toBe('offer')
   })
   it('takes his typed answer to the question on screen, and asks again what he changes', () => {
     const typed = applyHeard(
@@ -92,7 +95,7 @@ describe('the brief of one email', () => {
       { ...quiet, offer: 'none' },
       store,
       '2026-12-29',
-      'offer'
+      true
     )
     expect(typed.answers.offer).toBeNull()
     expect(nextQuestion(typed.log, typed.answers)).toBe('message')
@@ -101,10 +104,66 @@ describe('the brief of one email', () => {
       all,
       { ...quiet, offer: 'none', message: 'Lower prices' },
       store,
-      '2026-12-29'
+      '2026-12-29',
+      false
     )
     expect(later.changed).toEqual(['offer', 'message'])
     expect(nextQuestion(later.log, later.answers)).toBe('offer')
+  })
+  it('understands an apology: no product, no code, and not asked twice', () => {
+    const heard = applyHeard(
+      noAnswers,
+      [],
+      {
+        ...quiet,
+        topic: 'update',
+        title: 'Sorry for late Christmas orders',
+        message: 'Christmas orders can take until Friday, January 8 to arrive.',
+        who: 'Bought between December 20 and 27, 2026'
+      },
+      store,
+      '2026-12-29',
+      true
+    )
+    const answers = keepIdea(noAnswers, heard.answers)
+    expect(answers).toMatchObject({
+      topic: 'update',
+      channel: 'email_text',
+      title: 'Sorry for late Christmas orders',
+      productIds: [],
+      offer: null
+    })
+    expect(nextQuestion(heard.log, answers)).toBe('audience')
+    expect(questionText('audience', answers)).toBe(
+      'No segment matches “Bought between December 20 and 27, 2026” yet. Who gets it?'
+    )
+    expect(sendSeed(answers, products, null)).toMatchObject({
+      title: 'Sorry for late Christmas orders',
+      brief: 'Christmas orders can take until Friday, January 8 to arrive.',
+      channel: 'email_text',
+      productIds: [],
+      offerCode: null
+    })
+    const done = { ...answers, audience: 'Engaged90', date: '2026-12-30' }
+    const log = fullLog(heard.log, done)
+    expect(nextQuestion(log, done)).toBeUndefined()
+    // Built in a design, or as a sale after all: then it needs a product.
+    expect(nextQuestion(log, { ...done, channel: 'email_design' })).toBe(
+      'products'
+    )
+    expect(nextQuestion(log, withTopic(done, 'sale'))).toBe('products')
+  })
+  it('does not take a question to GROS as an answer', () => {
+    const heard = applyHeard(
+      { ...noAnswers, topic: 'sale' },
+      [{ answer: 'topic' }],
+      { ...quiet, products: ['Tallow Balm'] },
+      store,
+      '2026-12-29',
+      false
+    )
+    expect(heard.answers.productIds).toEqual(['balm'])
+    expect(nextQuestion(heard.log, heard.answers)).toBe('products')
   })
   it('takes typed words as the message, but not a wish or a question', () => {
     expect(typedMessage('Ends Sunday.', false)).toBe('Ends Sunday.')

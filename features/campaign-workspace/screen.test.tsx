@@ -552,7 +552,7 @@ describe('Campaigns workspace', () => {
     )
     expect(dialog).not.toHaveTextContent('Tallow Balm')
   })
-  it('lets him type to GROS, and shows what it understood for him to confirm', async () => {
+  it('lets him type to GROS, and asks only for what he did not say', async () => {
     mocks.setupCall.mockResolvedValue({
       options: {
         timezone: 'UTC',
@@ -614,19 +614,102 @@ describe('Campaigns workspace', () => {
           context: expect.stringContaining('Send an email chat.')
         })
       )
+      expect(dialog).toHaveTextContent('Tallow Balm')
       expect(
-        within(dialog).getByRole('button', { name: 'Tallow Balm' })
-      ).toHaveAttribute('aria-pressed', 'true')
+        within(dialog).queryByRole('button', { name: 'Use this product' })
+      ).toBeNull()
       expect(
-        within(dialog).getByRole('button', { name: 'Use this product' })
-      ).toBeEnabled()
-      expect(dialog).not.toHaveTextContent('Which offer?')
+        within(dialog).getByRole('button', { name: 'Change: What’s on sale?' })
+      ).toBeVisible()
+      expect(dialog).toHaveTextContent('Which offer?')
       // GROS can't answer: his words are back in the box.
       mocks.ask.mockResolvedValue({ error: 'Wait a minute.' })
       fireEvent.change(box, { target: { value: 'which one sells best?' } })
       fireEvent.click(within(dialog).getByRole('button', { name: 'Send' }))
       expect(await within(dialog).findByText('Wait a minute.')).toBeVisible()
       expect(box).toHaveValue('which one sells best?')
+    } finally {
+      fetching.mockRestore()
+    }
+  })
+  it('sets up an apology without asking for a product, an offer or a design', async () => {
+    mocks.setupCall.mockResolvedValue({
+      options: {
+        timezone: 'UTC',
+        products: [{ id: 'balm', title: 'Tallow Balm' }],
+        offers: [{ code: 'WINTER10', percent: 10 }],
+        audiences: [{ id: 'Engaged90', label: 'Engaged 90 days' }]
+      }
+    })
+    mocks.ask.mockResolvedValue({ chat: 'chat-1', turn: 'turn-1' })
+    const fetching = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation(async () =>
+        Response.json({
+          id: 'turn-1',
+          chat: 'chat-1',
+          status: 'succeeded',
+          progress: '',
+          canResume: false,
+          body: JSON.stringify({
+            format: 'gros-answer-v1',
+            source: '',
+            blocks: [{ type: 'text', text: 'An apology for late orders.' }],
+            campaignUi: {
+              type: 'email',
+              topic: 'update',
+              title: 'Sorry for late Christmas orders',
+              products: [],
+              offer: null,
+              message: 'Your order can take until Friday, January 8.',
+              audience: null,
+              who: 'Bought between December 20 and 27, 2026',
+              date: null,
+              time: null
+            }
+          })
+        })
+      )
+    try {
+      render(
+        <CampaignScreen
+          data={data}
+          chat={chat}
+          initial={{ mode: 'single', date: '2026-12-20' }}
+        />
+      )
+      const dialog = screen.getByRole('dialog', { name: 'Send an email' })
+      const press = async (name: string) =>
+        fireEvent.click(await within(dialog).findByRole('button', { name }))
+      fireEvent.change(within(dialog).getByLabelText('Message to GROS'), {
+        target: { value: 'say sorry to christmas buyers' }
+      })
+      await vi.waitFor(() =>
+        expect(
+          within(dialog).getByRole('button', { name: 'Send' })
+        ).toBeEnabled()
+      )
+      await press('Send')
+      expect(
+        await within(dialog).findByText('An apology for late orders.')
+      ).toBeVisible()
+      expect(dialog).toHaveTextContent('Sorry for late Christmas orders')
+      expect(dialog).toHaveTextContent('until Friday, January 8.')
+      expect(dialog).toHaveTextContent(
+        'No segment matches “Bought between December 20 and 27, 2026” yet.'
+      )
+      await press('Engaged 90 days')
+      await press('Use this date')
+      expect(dialog).not.toHaveTextContent('Which products')
+      expect(dialog).not.toHaveTextContent('Which offer?')
+      expect(mocks.setup.mock.lastCall![0].seed).toMatchObject({
+        title: 'Sorry for late Christmas orders',
+        brief: 'Your order can take until Friday, January 8.',
+        channel: 'email_text',
+        productIds: [],
+        offerCode: null,
+        reference: null
+      })
     } finally {
       fetching.mockRestore()
     }

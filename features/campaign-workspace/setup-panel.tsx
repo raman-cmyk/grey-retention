@@ -13,7 +13,7 @@ import {
   playbooks,
   touchpointsFor
 } from './playbooks'
-import { setupInputSchema, setupNeedOf } from './setup-contract'
+import { needsProduct, setupInputSchema, setupNeedOf } from './setup-contract'
 import { SetupFix } from './setup-fix'
 import type {
   SetupInput,
@@ -397,9 +397,10 @@ export function CampaignSetupPanel({
       !point.needsNonOpeners &&
       !input.skipped.includes(index)
   )
+  const productNeeded = hasEmail && needsProduct(input)
   /** No product at all: the main button says what to do instead. */
   const missingProduct =
-    hasEmail && options && !products.length
+    productNeeded && options && !products.length
       ? () => setFix({ need: 'product', message: '', open: true })
       : undefined
   const pointDate = (day: number) => {
@@ -763,7 +764,7 @@ export function CampaignSetupPanel({
                 ) : null}
                 <details
                   className="campaign-compact-extras"
-                  open={hasEmail && !input.productIds.length}
+                  open={productNeeded && !input.productIds.length}
                 >
                   <summary>
                     {hasEmail
@@ -865,7 +866,8 @@ export function CampaignSetupPanel({
                 disabled={
                   !missingProduct &&
                   hasEmail &&
-                  (!input.productIds.length || !input.audience)
+                  ((productNeeded && !input.productIds.length) ||
+                    !input.audience)
                 }
               >
                 Set it up
@@ -1179,7 +1181,8 @@ export function CampaignSetupPanel({
                 disabled={
                   !missingProduct &&
                   hasEmail &&
-                  (!input.productIds.length || !input.audience)
+                  ((productNeeded && !input.productIds.length) ||
+                    !input.audience)
                 }
               >
                 Review

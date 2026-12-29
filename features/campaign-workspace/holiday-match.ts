@@ -47,6 +47,7 @@ export const topicTerms: Record<SendTopic, string[]> = {
   stock: ['back in stock', 'restock', 'restocked', 'is back', 'are back'],
   gift: ['gift card', 'gift cards', 'egift', 'gift', 'gifts'],
   holiday: anyHolidayTerms,
+  update: ['thank you', 'thanks', 'update', 'sorry', 'a note'],
   other: []
 }
 /** Common subject words, for when a kind has too few emails of its own. */
