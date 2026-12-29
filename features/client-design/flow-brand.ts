@@ -5,7 +5,8 @@ import type { DesignIssue } from './contracts'
 /**
  * FLOW-BRAND-001: a design pack can come from any brand. It only sets the
  * standard of the design. This check makes sure the finished email is in the
- * store's own colours and font, whatever the pack looks like.
+ * store's own colours, whatever the pack looks like. Its fonts are settled in
+ * `email-fonts.ts`.
  */
 type Rgb = [number, number, number]
 const rgbOf = (hex: string): Rgb => [
@@ -116,113 +117,12 @@ function coloursIn(value: string) {
   return [...hex, ...rgb, ...(other ? [other] : [])]
 }
 
-const generic = new Set(
-  'arial,helvetica,helvetica neue,georgia,times,times new roman,verdana,tahoma,trebuchet ms,courier new,sans-serif,serif,monospace'.split(
-    ','
-  )
-)
-const families = (value: string) =>
-  value
-    .split(',')
-    .map((name) =>
-      name
-        .replace(/["']|!important/g, '')
-        .trim()
-        .toLowerCase()
-    )
-    .filter(Boolean)
-
-/** The owner may ask for another colour or font: then theirs is the choice.
+/** The owner may ask for another colour: then theirs is the choice.
  * No words that are products or plain layout too, such as coral or white. */
 const colourWords =
   /#[\da-f]{3,8}\b|\b(?:colou?r(?:s|ed|ful)?|palette|warmer|cooler|(?:light |dark |pale )?(?:red|blue|green|yellow|orange|purple|pink|brown|teal|navy|turquoise|beige|cream|gold(?:en)?|burgundy|bordeaux|maroon|terracotta|lilac|mauve|mustard|magenta|violet|crimson))\b/i
 export const asksForColour = (words: readonly string[]) =>
   words.some((said) => colourWords.test(said))
-const ownFont =
-  /\b(?:our|my|own|brand(?:[’']?s)?|store(?:[’']?s)?|(?:web)?site(?:[’']?s)?)\s+(?:own\s+|brand\s+)?(?:fonts?|typefaces?|lettering)\b/gi
-/** Not when they ask for the store's own font: that is what GROS wants too. */
-export const asksForFont = (words: readonly string[], named: string[] = []) =>
-  words.some(
-    (said) =>
-      /\b(?:fonts?|typefaces?|lettering|serif)\b/i.test(
-        said.replace(ownFont, '')
-      ) || named.some((family) => said.toLowerCase().includes(family))
-  )
-
-const storeFonts = (font: string, others: readonly string[]) => [
-  ...new Set([font, ...others].map((f) => f.trim()).filter(Boolean))
-]
-
-/**
- * FLOW-NOTES-001: a font of the design pack is not worth holding an email for,
- * because GROS can repair it. Puts the store's font first in every
- * `font-family` that `checkFlowBrand` would refuse and takes unknown fonts
- * out. Only style attributes change, each by itself, so a section stays the
- * same text as its part of the email.
- */
-export function storeFontFixer(
-  html: string,
-  context: {
-    font: string
-    fonts: readonly string[]
-    pack: boolean
-    asked: readonly string[]
-  }
-): (html: string) => string {
-  const own = storeFonts(context.font, context.fonts)
-  if (!own.length) return (same) => same
-  const known = new Set(own.map((f) => f.toLowerCase()))
-  const seen = new Set<string>()
-  const rewrite = (part: string) =>
-    part.replace(
-      /(\sstyle\s*=\s*)(?:"([^"]*)"|'([^']*)')/gi,
-      (all, start: string, double?: string, single?: string) => {
-        const css = (double ?? single ?? '')
-          .replace(/&(?:quot|#0*34|#x0*22);/gi, '"')
-          .replace(/&(?:apos|#0*39|#x0*27);/gi, "'")
-        // The end of another entity would read as the end of a rule.
-        if (/&#?\w+;/.test(css)) return all
-        const fixed = css.replace(
-          /((?:^|;)\s*font-family\s*:)([^;]*)/gi,
-          (rule, name: string, value: string) => {
-            const named = families(value)
-            const wrong = named.filter(
-              (family, i) =>
-                !known.has(family) &&
-                (!generic.has(family) || (context.pack && i === 0))
-            )
-            if (!wrong.length) return rule
-            for (const family of wrong) seen.add(family)
-            const rest = named.filter(
-              (family) => known.has(family) || generic.has(family)
-            )
-            const list = known.has(rest[0] ?? '')
-              ? rest
-              : [
-                  own[0]!.toLowerCase(),
-                  ...rest.filter((f) => f !== own[0]!.toLowerCase())
-                ]
-            if (!list.some((f) => generic.has(f))) list.push('sans-serif')
-            const written = list.map((family) => {
-              const name = own.find((f) => f.toLowerCase() === family) ?? family
-              return /^[a-z-]+$/.test(name)
-                ? name
-                : `'${name.replace(/['"\\<>;]/g, '')}'`
-            })
-            return `${name}${written.join(',')}${/!important/i.test(value) ? ' !important' : ''}`
-          }
-        )
-        return fixed === css
-          ? all
-          : `${start}"${fixed.replace(/"/g, '&quot;')}"`
-      }
-    )
-  rewrite(html)
-  return !seen.size || asksForFont(context.asked, [...seen])
-    ? (same) => same
-    : rewrite
-}
-
 export function checkFlowBrand(
   /** The email without the GROS footer, which is the owner's already. */
   html: string,
@@ -230,12 +130,6 @@ export function checkFlowBrand(
     brand: BlockBrand
     /** The store's other colours, beside the four in `brand`. */
     colours?: readonly string[]
-    /** The families the store itself uses. */
-    fonts: readonly string[]
-    /** Serifs GROS offers when it knows no font of the store. */
-    openFonts: readonly string[]
-    /** The design pack is a set of real emails, not a simple GROS style. */
-    pack: boolean
     /** What the owner asked to change in this email. */
     asked?: readonly string[]
   }
@@ -244,14 +138,6 @@ export function checkFlowBrand(
   const bases = own.map(rgbOf)
   const wrong = new Set<string>()
   const used = new Set<string>()
-  const strange = new Set<string>()
-  const unbranded = new Set<string>()
-  const brandFonts = storeFonts(context.brand.font, context.fonts)
-  const first = new Set(
-    (brandFonts.length ? brandFonts : context.openFonts).map((f) =>
-      f.toLowerCase()
-    )
-  )
   const paint = (value: string) => {
     for (const found of coloursIn(value)) {
       const hex = safeColor(found, '')
@@ -275,18 +161,6 @@ export function checkFlowBrand(
         const key = part.slice(0, at).trim().toLowerCase()
         const css = part.slice(at + 1).trim()
         if (paints.test(key)) paint(css)
-        if (key !== 'font-family') continue
-        const named = families(css)
-        for (const family of named)
-          if (!first.has(family) && !generic.has(family)) strange.add(family)
-        // A simple style may ask for Georgia in its headline.
-        if (
-          context.pack &&
-          brandFonts.length &&
-          named[0] &&
-          !first.has(named[0])
-        )
-          unbranded.add(named[0])
       }
     }
     stack.push(...node.childNodes)
@@ -311,15 +185,5 @@ export function checkFlowBrand(
         allowed: accent
       })
   }
-  const letters = [...new Set([...strange, ...unbranded])]
-  if (!asksForFont(asked, letters) && (strange.size || unbranded.size))
-    issues.push({
-      check: 'brand',
-      message: brandFonts.length
-        ? 'Use the store’s own font first in every font-family, headlines too. Take only the size, weight and spacing of the letters from the design pack.'
-        : 'Use only a font listed in flow_step.fonts, or a standard email font.',
-      found: letters.slice(0, 6).join(', '),
-      allowed: (brandFonts.length ? brandFonts : context.openFonts).join(', ')
-    })
   return issues
 }

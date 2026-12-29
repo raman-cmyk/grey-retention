@@ -11,4 +11,3 @@
 - Changed contracts: none. Migrations: none. Dependencies: none.
 - Tests: `behind-window.test.tsx`, `form-stats.test.ts`, and "a popup window opens over the Popups page" in `modal-buttons.spec.ts`.
 - Known issues: `popups.spec.ts` needs `connections.spec.ts` to run before it (it connects the sample Klaviyo), as in the full run. It was already so.
-- Next consumer: PR 1145 changes one line of the old `app/(gros)/popups/page.tsx` (`popupsPageStyles`); that line now lives in `features/popups/popups-list.tsx`.

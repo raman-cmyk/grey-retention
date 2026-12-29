@@ -9,6 +9,7 @@ import {
   prefillPrivacy,
   type BrandInputs
 } from './brand-values'
+import { slimDocument } from './bare-document'
 import { libraryPreview } from './library-preview'
 import { bestFor, popupKind, recommendedStyle } from './autosetup'
 import { cleanPhotos, photoFocus } from './photo-check'
@@ -89,7 +90,14 @@ export function countWords(stats: PopupStats | null) {
   return `${stats.views} views · ${stats.submissions} sign-ups · ${rate} converted`
 }
 
-export async function popupsPage(context: ClientRequestContext) {
+/** How many styles the Popups page shows; the rest are one click away. */
+export const popupsPageStyles = 4
+
+export async function popupsPage(
+  context: ClientRequestContext,
+  /** Only this many styles get a picture, the first ones shown. */
+  pictures = Number.POSITIVE_INFINITY
+) {
   const client = await db()
   const popupsRead = listBrandPopups(client, context.tenantId)
   // Reports depend only on the saved form IDs, not on the style library.
@@ -155,7 +163,7 @@ export async function popupsPage(context: ClientRequestContext) {
         counts: countWords(fromKlaviyo.get(popup.id) ?? stats),
         ...optimizingWords(popup.status, tests.get(popup.id)),
         ...(alertOf.has(popup.id) ? { alert: alertOf.get(popup.id) } : {}),
-        ...(own ? { preview: own } : {})
+        ...(own ? { preview: slimDocument(own) } : {})
       }
     })
   )
@@ -176,9 +184,18 @@ export async function popupsPage(context: ClientRequestContext) {
   )
   // Each card its own photo, while the brand has enough of them.
   const shown = new Set<string>()
-  const items: GalleryItem[] = gallery.map(({ template, version }) => ({
+  const ranked = [...gallery].sort(
+    (a, b) =>
+      Number(b.template.id === recommended) -
+      Number(a.template.id === recommended)
+  )
+  const items: GalleryItem[] = ranked.map(({ template, version }, i) => ({
     id: template.id,
-    bestFor: bestFor[kinds.get(template.id)!],
+    // The owner's own styles each say what they are for.
+    bestFor:
+      version.compiled.layout === 'split' && template.description
+        ? template.description
+        : bestFor[kinds.get(template.id)!],
     recommended: template.id === recommended,
     version: version.version,
     title: template.title,
@@ -186,10 +203,15 @@ export async function popupsPage(context: ClientRequestContext) {
     category: template.category,
     tags: template.tags,
     coverUrl: template.coverUrl,
-    preview: libraryPreview(version.compiled, brand, {
-      askFirst: asksFirst(template),
-      used: shown
-    }),
+    preview:
+      i < pictures
+        ? slimDocument(
+            libraryPreview(version.compiled, brand, {
+              askFirst: asksFirst(template),
+              used: shown
+            })
+          )
+        : '',
     code: null,
     missing: []
   }))
