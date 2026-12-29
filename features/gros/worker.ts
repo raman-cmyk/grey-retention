@@ -1,4 +1,7 @@
 import 'server-only'
+import { ruleOffer } from '@/features/brand-rules/rules'
+import { rulesForChat } from '@/features/brand-rules/store'
+import { readAnswer } from './answer'
 import { figmaBackendEnabled } from '@/features/figma-design/runtime'
 import { requestNativeDesign } from '@/features/figma-design/prepare'
 import { checkedWork } from './work-contract'
@@ -299,6 +302,11 @@ export async function runGrosTurn(
                 })
               ).data)
     )
+    // BRAND-RULES-001: what he has, turned down or was offered before.
+    const { rules, turnedDown } = await rulesForChat(db, turn.tenant)
+    const offered = history.flatMap(
+      (m) => (m.role === 'user' ? null : readAnswer(m.body)?.rule?.rule) ?? []
+    )
     while (checkpoint.steps < 8 && now() + 30000 < until) {
       if (!checkpoint.pendingTools.length) {
         // Leave time to persist a slow model's decision before the slice ends.
@@ -326,7 +334,8 @@ export async function runGrosTurn(
             campaign: turn.campaign,
             workspace,
             attachments: files?.files,
-            images: files?.images
+            images: files?.images,
+            ...(turnedDown.length ? { rules_turned_down: turnedDown } : {})
           },
           {
             tenantId: turn.tenant,
@@ -443,7 +452,18 @@ export async function runGrosTurn(
                     ...checkpoint.observations
                   ].slice(-12)
                 },
-                work
+                work,
+                ruleOffer(decision.rule, {
+                  latest: question,
+                  earlier: history
+                    .filter((m) => m.role === 'user')
+                    .map((m) => unpackQuestion(m.body).message),
+                  known: [
+                    ...rules.map((r) => r.rule),
+                    ...turnedDown,
+                    ...offered
+                  ]
+                })
               )
             )
           })

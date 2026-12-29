@@ -871,6 +871,7 @@ describe('BrandScreen', () => {
       '/brand',
       '/brand/about',
       '/brand/voice',
+      '/brand/rules',
       '/brand/look',
       '/brand/footer',
       '/brand/products',

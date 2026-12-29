@@ -59,6 +59,10 @@ function database(answer: { data: unknown; error: unknown }) {
       const chain = {
         select: (columns: string) => ((call.columns = columns), chain),
         eq: (...args: unknown[]) => (call.filters.push(['eq', ...args]), chain),
+        neq: (...args: unknown[]) => (
+          call.filters.push(['neq', ...args]),
+          chain
+        ),
         or: (...args: unknown[]) => (call.filters.push(['or', ...args]), chain),
         order: (...args: unknown[]) => (call.orders.push(args), chain),
         limit: async (n: number) => ((call.limit = n), answer)
@@ -81,6 +85,7 @@ describe('learnedRows (UI-LRNa)', () => {
         filters: [
           ['eq', 'tenant_id', 'tenant-1'],
           ['eq', 'status', 'active'],
+          ['neq', 'source', 'owner_rule'],
           [
             'or',
             'pinned.is.true,and(confidence.gte.0.5,or(expires_at.is.null,expires_at.gt.2026-11-16T15:00:00.000Z))'

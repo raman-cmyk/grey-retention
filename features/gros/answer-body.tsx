@@ -4,6 +4,8 @@ import { ArrowUpRight } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { readAnswer } from './answer'
 import { WorkflowActions } from './workflow-actions'
+import { RuleOfferCard } from '@/features/brand-rules/offer-card'
+import type { RuleAnswer } from '@/features/brand-rules/words'
 import { CampaignChatUi } from '@/features/campaign-workspace/chat-ui'
 
 /** GROS sometimes writes that&#39;s: he reads that's. */
@@ -189,7 +191,8 @@ export function AnswerBody({
   owner = false,
   onReply,
   replyDisabled = false,
-  renderArtifact
+  renderArtifact,
+  ruleAnswers
 }: {
   body: string
   chat?: string
@@ -197,6 +200,8 @@ export function AnswerBody({
   onReply?: (text: string) => void
   replyDisabled?: boolean
   renderArtifact?: (id: string) => ReactNode
+  /** What the owner said to the rules offered in this conversation. */
+  ruleAnswers?: Record<string, RuleAnswer>
 }) {
   const answer = readAnswer(body)
   if (!answer)
@@ -357,6 +362,14 @@ export function AnswerBody({
       ) : null}
       {answer.actions?.length ? (
         <WorkflowActions actions={answer.actions} chat={chat} owner={owner} />
+      ) : null}
+      {owner && answer.rule ? (
+        <div className="my-5">
+          <RuleOfferCard
+            offer={answer.rule}
+            answered={ruleAnswers?.[answer.rule.id]}
+          />
+        </div>
       ) : null}
       {answer.artifacts?.map((work) => (
         <section

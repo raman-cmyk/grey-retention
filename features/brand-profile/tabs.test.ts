@@ -14,6 +14,7 @@ describe('the Brand parts', () => {
       'overview',
       'about',
       'voice',
+      'rules',
       'look',
       'footer',
       'products',

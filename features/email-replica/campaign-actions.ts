@@ -1,4 +1,6 @@
 'use server'
+import { rulesToWrite } from '@/features/brand-rules/store'
+import { rulesAsData } from '@/features/brand-rules/words'
 import {
   cloneDesignBudgetPauseSchema,
   cloneBudgetPauseMessage
@@ -541,7 +543,12 @@ export async function suggestReferenceCampaignCopy(input: unknown) {
             version: referenceCopyPromptVersion
           },
           system: referenceCopyInstructions,
-          user: JSON.stringify({ kind: field.kind, current, instruction }),
+          user: JSON.stringify({
+            kind: field.kind,
+            current,
+            instruction,
+            owner_rules: rulesAsData(await rulesToWrite(db, context.tenantId))
+          }),
           maxOutputTokens: 256,
           temperature: 0.4,
           responseKind: 'json',

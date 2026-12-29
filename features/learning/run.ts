@@ -233,6 +233,8 @@ export async function weeklyLearningFor(
     .from('agent_memory_rules')
     .select('kind,rule,status,created_at,updated_at,retired_by')
     .eq('tenant_id', tenantId)
+    // Not learned: the owner set them himself (BRAND-RULES-001).
+    .neq('source', 'owner_rule')
     .or(`created_at.gte.${since},updated_at.gte.${since}`)
     .limit(200)
   if (error) throw error

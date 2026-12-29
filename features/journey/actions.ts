@@ -1,5 +1,8 @@
 'use server'
 
+import { ruleOffer } from '@/features/brand-rules/rules'
+import { rulesForChat } from '@/features/brand-rules/store'
+import type { RuleOffer } from '@/features/brand-rules/words'
 import type { Route } from 'next'
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
@@ -768,7 +771,12 @@ async function addMessage(
 }
 
 /** `reply`: GROS answered and changed nothing. `note`: said after a change. */
-export type FlowAnswer = ActionResult & { reply?: string; note?: string }
+export type FlowAnswer = ActionResult & {
+  reply?: string
+  note?: string
+  /** BRAND-RULES-001: a hard rule GROS offers with its answer. */
+  rule?: RuleOffer
+}
 
 /**
  * FLOW-107: the owner asks for a change to one email. GROS keeps the words
@@ -855,10 +863,19 @@ export async function askFlowChange(
   // Refused below anyway: no AI for it.
   const closed =
     now.save?.held || (working && !about?.html && !about?.text?.trim())
+  const own = closed
+    ? { rules: [], turnedDown: [] }
+    : await rulesForChat(db, context.tenantId)
   const talk = closed
     ? null
-    : await talkAboutFlow(context.tenantId, now, email, words, turns)
-  if (talk?.kind === 'answer') return { reply: talk.reply }
+    : await talkAboutFlow(context.tenantId, now, email, words, turns, own)
+  const heard = ruleOffer(talk?.rule, {
+    latest: words,
+    earlier: turns.filter((t) => t.who === 'owner').map((t) => t.words),
+    known: [...own.rules.map((r) => r.rule), ...own.turnedDown]
+  })
+  const rule = heard ? { rule: heard } : {}
+  if (talk?.kind === 'answer') return { reply: talk.reply, ...rule }
   // Asking for a change opens the email again, so a question never may.
   if (!talk && !closed && needsAnswer(words, turns))
     return {
@@ -889,7 +906,7 @@ export async function askFlowChange(
         'Your change could not be saved. Try again.'
       )
     }
-  return { message: 'Saved. Open Claude to make the change.' }
+  return { message: 'Saved. Open Claude to make the change.', ...rule }
 }
 
 const undoForm = z.object({ flow: z.uuid(), change: z.uuid() })

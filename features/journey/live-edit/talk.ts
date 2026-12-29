@@ -3,6 +3,9 @@ import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { SupabaseBudgetLedger } from '@/features/ai/budget-ledger'
 import { runAi } from '@/features/ai/run'
+import { ruleHeard, ruleHeardJson } from '@/features/brand-rules/heard'
+import { ruleInstructions } from '@/features/brand-rules/rules'
+import { rulesAsData, type OwnerRule } from '@/features/brand-rules/words'
 import { createServiceClient } from '@/lib/supabase/service'
 import { logger } from '@/lib/logger'
 import type { FlowDefinition } from '@/lib/providers/klaviyo/flow-definitions'
@@ -71,13 +74,14 @@ export const liveFlowEditOutput = {
   name: 'live_flow_edit',
   definition: {
     type: 'object',
-    required: ['reply', 'steps', 'email_label', 'email_edits'],
+    required: ['reply', 'steps', 'email_label', 'email_edits', 'rule'],
     additionalProperties: false,
     properties: {
       reply: { type: 'string' },
       steps: change('step', steps),
       email_label: { type: ['string', 'null'] },
-      email_edits: change('at', edits)
+      email_edits: change('at', edits),
+      rule: ruleHeardJson
     }
   }
 }
@@ -101,7 +105,8 @@ const output = z.object({
         value: z.string().nullable()
       })
     )
-    .max(60)
+    .max(60),
+  rule: ruleHeard
 })
 export type EditAnswer = z.infer<typeof output>
 
@@ -405,6 +410,8 @@ export async function askAboutLiveFlow(input: {
   /** The words of the piece of the email the owner clicked. */
   part: string | null
   turns: TalkTurn[]
+  /** BRAND-RULES-001: the owner's hard rules, and those he turned down. */
+  own?: { rules: readonly OwnerRule[]; turnedDown: readonly string[] }
 }): Promise<EditAnswer | null> {
   const service = createServiceClient()
   if (!service) return null
@@ -417,14 +424,17 @@ export async function askAboutLiveFlow(input: {
         request: {
           prompt: {
             key: liveFlowEditPromptKey,
-            version: liveFlowEditPromptVersion
+            version: liveFlowEditPromptVersion,
+            context: ruleInstructions
           },
-          system: liveFlowEditInstructions,
+          system: `${liveFlowEditInstructions}\n${ruleInstructions}`,
           user: JSON.stringify({
             latest: input.words,
             part: input.part,
             conversation: input.turns,
-            ...editContext(input.flow, input.changes, input.openId, input.open)
+            ...editContext(input.flow, input.changes, input.openId, input.open),
+            owner_rules: rulesAsData(input.own?.rules ?? []),
+            rules_turned_down: input.own?.turnedDown ?? []
           }),
           maxOutputTokens: 4000,
           temperature: 0.3,

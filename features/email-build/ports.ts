@@ -1,3 +1,4 @@
+import type { OwnerRule } from '@/features/brand-rules/words'
 import type { DesignPreferences } from '@/features/brand-data/design'
 import type { LetterChoice } from '@/features/onboarding/choices'
 import type { DesignTokens } from '@/features/design-engine/tokens'
@@ -83,6 +84,12 @@ export type Store = {
    * QA. Absent for the sample store and before a history read learned any.
    */
   neverWords?: string[]
+  /**
+   * BRAND-RULES-001: the owner's own do's and don'ts, hard rules for every
+   * email. Their exact words are in `facts.bannedPhrases` too. Absent when
+   * he set none.
+   */
+  ownerRules?: OwnerRule[]
   /**
    * BDI-002: the emails the owner marked as liked or never again
    * (`brand_email_examples`), of the same account's history only, for the

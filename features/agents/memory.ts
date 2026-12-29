@@ -10,7 +10,9 @@ export const ruleSourceSchema = z.enum([
   'results',
   'inspector',
   'owner_edit',
-  'seed'
+  'seed',
+  // BRAND-RULES-001: a hard rule the owner set himself.
+  'owner_rule'
 ])
 
 export const memoryRuleSchema = z.object({
@@ -94,7 +96,8 @@ export const inUseFilter = (now: Date) =>
  * Picks the rules an agent should read: in use (above), meant for this
  * agent. Pinned rules come first (at most 20 per workspace, so all fit), then
  * the brand's own rules, then its industry's, then global ones; within
- * each, higher confidence first.
+ * each, higher confidence first. The owner's hard rules (BRAND-RULES-001)
+ * come before all of these and never count against the limit.
  */
 export function selectRules(
   rules: readonly MemoryRule[],
@@ -108,16 +111,18 @@ export function selectRules(
   const now = Date.parse(input.now)
   const scope = (r: MemoryRule) =>
     r.tenantId !== null ? 0 : r.industry !== null ? 1 : 2
-  return rules
-    .filter(
-      (r) =>
-        inUse(r, now) &&
-        (r.appliesTo.length === 0 || r.appliesTo.includes(input.agent)) &&
-        (r.tenantId === null || r.tenantId === input.tenantId) &&
-        (r.tenantId !== null ||
-          r.industry === null ||
-          r.industry === input.industry)
-    )
+  const mine = rules.filter(
+    (r) =>
+      inUse(r, now) &&
+      (r.appliesTo.length === 0 || r.appliesTo.includes(input.agent)) &&
+      (r.tenantId === null || r.tenantId === input.tenantId) &&
+      (r.tenantId !== null ||
+        r.industry === null ||
+        r.industry === input.industry)
+  )
+  const set = mine.filter((r) => r.source === 'owner_rule')
+  const learned = mine
+    .filter((r) => r.source !== 'owner_rule')
     .sort(
       (a, b) =>
         Number(b.pinned === true) - Number(a.pinned === true) ||
@@ -126,16 +131,34 @@ export function selectRules(
         b.evidenceCount - a.evidenceCount
     )
     .slice(0, maxRulesInPrompt)
+  return [...set, ...learned]
 }
 
-/** The "lessons learned" block every agent's instructions end with. */
+/**
+ * The block every agent's instructions end with: the owner's hard rules,
+ * then the lessons learned.
+ */
 export function lessonsBlock(rules: readonly MemoryRule[]) {
   if (!rules.length) return ''
   const line = (r: MemoryRule) =>
     `- ${r.kind === 'do' ? 'DO' : "DON'T"}: ${r.rule}${r.why ? ` (why: ${r.why})` : ''}`
+  const set = rules.filter((r) => r.source === 'owner_rule')
+  const learned = rules.filter((r) => r.source !== 'owner_rule')
   return [
-    'Lessons learned from past emails. Follow them unless they break a hard rule:',
-    ...rules.map(line)
+    ...(set.length
+      ? [
+          "The store owner's hard rules for this brand. Follow every one, every time. They win over the lessons, the Brand book, examples and your own taste:",
+          ...set.map(
+            (r) => `- ${r.kind === 'do' ? 'ALWAYS' : 'NEVER'}: ${r.rule}`
+          )
+        ]
+      : []),
+    ...(learned.length
+      ? [
+          'Lessons learned from past emails. Follow them unless they break a hard rule:',
+          ...learned.map(line)
+        ]
+      : [])
   ].join('\n')
 }
 

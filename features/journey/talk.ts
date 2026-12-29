@@ -2,6 +2,9 @@ import 'server-only'
 import { z } from 'zod'
 import { SupabaseBudgetLedger } from '@/features/ai/budget-ledger'
 import { runAi } from '@/features/ai/run'
+import { ruleHeard, ruleHeardJson } from '@/features/brand-rules/heard'
+import { ruleInstructions } from '@/features/brand-rules/rules'
+import { rulesAsData, type OwnerRule } from '@/features/brand-rules/words'
 import { htmlToText } from '@/features/email-generation/html'
 import { createServiceClient } from '@/lib/supabase/service'
 import type { BuiltFlow } from './built'
@@ -28,23 +31,26 @@ export const flowTalkOutput = {
   name: 'flow_talk',
   definition: {
     type: 'object',
-    required: ['kind', 'reply', 'request'],
+    required: ['kind', 'reply', 'request', 'rule'],
     additionalProperties: false,
     properties: {
       kind: { type: 'string', enum: ['change', 'answer'] },
       reply: { type: 'string' },
-      request: { type: ['string', 'null'] }
+      request: { type: ['string', 'null'] },
+      rule: ruleHeardJson
     }
   }
 }
 const output = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('change'),
-    request: z.string().trim().min(1).max(500).nullable().catch(null)
+    request: z.string().trim().min(1).max(500).nullable().catch(null),
+    rule: ruleHeard
   }),
   z.object({
     kind: z.literal('answer'),
-    reply: z.string().trim().min(1).max(1200)
+    reply: z.string().trim().min(1).max(1200),
+    rule: ruleHeard
   })
 ])
 
@@ -110,7 +116,12 @@ export async function talkAboutFlow(
   flow: BuiltFlow,
   position: number,
   words: string,
-  turns: TalkTurn[]
+  turns: TalkTurn[],
+  /** BRAND-RULES-001: the owner's hard rules, and those he turned down. */
+  own: { rules: readonly OwnerRule[]; turnedDown: readonly string[] } = {
+    rules: [],
+    turnedDown: []
+  }
 ): Promise<z.infer<typeof output> | null> {
   const service = createServiceClient()
   if (!service) return null
@@ -121,12 +132,18 @@ export async function talkAboutFlow(
         purpose: 'copy',
         callerKey: `flow-talk:${flow.id}`,
         request: {
-          prompt: { key: flowTalkPromptKey, version: flowTalkPromptVersion },
-          system: flowTalkInstructions,
+          prompt: {
+            key: flowTalkPromptKey,
+            version: flowTalkPromptVersion,
+            context: ruleInstructions
+          },
+          system: `${flowTalkInstructions}\n${ruleInstructions}`,
           user: JSON.stringify({
             latest: words,
             conversation: turns,
-            ...talkContext(flow, position)
+            ...talkContext(flow, position),
+            owner_rules: rulesAsData(own.rules),
+            rules_turned_down: own.turnedDown
           }),
           maxOutputTokens: 600,
           temperature: 0.3,

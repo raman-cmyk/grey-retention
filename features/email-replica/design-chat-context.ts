@@ -1,4 +1,6 @@
 import 'server-only'
+import { rulesToWrite } from '@/features/brand-rules/store'
+import { rulesAsData } from '@/features/brand-rules/words'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@/lib/supabase/database.types'
 import { SupabaseOfferSource } from '@/features/offers/source'
@@ -20,7 +22,8 @@ export async function designChatContext(
   tenant: string,
   row: Pick<ReferenceCampaign, 'draft' | 'send_at'>
 ) {
-  const [profile, offers] = await Promise.all([
+  const [rules, profile, offers] = await Promise.all([
+    rulesToWrite(db, tenant),
     db
       .from('brand_profiles')
       .select('brand_name,positioning,voice,prohibitions')
@@ -36,6 +39,8 @@ export async function designChatContext(
   ])
   const brief = row.draft?.editorial_brief ?? null
   return {
+    // BRAND-RULES-001: his hard rules, also when he only changes a draft.
+    owner_rules: rulesAsData(rules),
     brand: profile
       ? {
           name: clip(profile.brand_name, 120),

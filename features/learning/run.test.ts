@@ -217,6 +217,7 @@ function database(opts: {
     const chain = {
       select: () => chain,
       eq: (c: string, v: unknown) => (call.filters.push(['eq', c, v]), chain),
+      neq: (c: string, v: unknown) => (call.filters.push(['neq', c, v]), chain),
       gte: (c: string, v: unknown) => (call.filters.push(['gte', c, v]), chain),
       or: (v: string) => (call.filters.push(['or', '', v]), chain),
       order: () => chain,

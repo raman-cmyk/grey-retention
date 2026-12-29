@@ -11,6 +11,8 @@ import {
   type ChatDecision,
   type ChatCheckpoint
 } from './agent-contract'
+import { ruleInstructions } from '@/features/brand-rules/rules'
+import type { RuleOffer } from '@/features/brand-rules/words'
 import type { WorkRef } from './work-contract'
 import type { AiImage } from '@/lib/providers/contracts'
 import type { FileContext } from './file-store'
@@ -120,6 +122,8 @@ type AgentInput = {
   workspace?: unknown
   attachments?: FileContext['files']
   images?: AiImage[]
+  /** BRAND-RULES-001: rules the owner said no to. */
+  rules_turned_down?: string[]
 }
 export const grosAgent: AgentDefinition<AgentInput, ChatDecision> = {
   name: 'gros-assistant',
@@ -129,7 +133,8 @@ export const grosAgent: AgentDefinition<AgentInput, ChatDecision> = {
   instructionContext: `campaignContext contains the dates and choices passed by the open campaign workflow. Use it as a starting point, together with the saved work and conversation. An explicit correction in the latest user message takes precedence. Carry forward the parts the user did not ask to change. Don't ask for details already supplied by the form, history, or saved work, or repeat setup instructions back to the user.
 Answer the latest question directly. For example, if the owner asks what you would change, give a recommendation and its reasoning before asking for a decision. Use selectors only for choices that benefit from them. If details are incomplete, make useful progress with verified facts and ask the one question that would materially change the plan. On a revision, preserve agreed dates, products, audience, offer and format unless the owner asks to change them. Say briefly what changed and provide the revised work when requested.
 Be direct and useful. Lead with the answer, include a readable table where it helps, and explain caveats next. When a useful next question follows naturally, put up to 3 short, distinct messages the user could actually send in followUps. Omit suggestions that repeat your reply or the current decision card.
-When the provided checkpoint has reached seven steps, give the most complete answer that the current evidence supports, with any unresolved details clearly identified. Request no additional tools at that point.`,
+When the provided checkpoint has reached seven steps, give the most complete answer that the current evidence supports, with any unresolved details clearly identified. Request no additional tools at that point.
+${ruleInstructions}`,
   usesBrandBook: true,
   reasoningEffort: 'none',
   task: (input) =>
@@ -204,7 +209,8 @@ export function historyText(body: string) {
 export function finalAnswer(
   decision: z.input<typeof decisionSchema>,
   checkpoint: ChatCheckpoint,
-  work?: WorkRef
+  work?: WorkRef,
+  rule?: RuleOffer | null
 ): RichAnswer {
   const labels = [...new Set(checkpoint.observations.map((o) => o.label))]
   const source = labels.length
@@ -220,6 +226,7 @@ export function finalAnswer(
       ? { campaignUi: decision.campaignUi }
       : {}),
     ...(work ? { artifacts: [work] } : {}),
+    ...(rule ? { rule } : {}),
     ...(decision.actions?.length ? { actions: decision.actions } : {}),
     work: checkpoint.observations
       .map((o) => ({ label: o.label, detail: toolDetail(o.data) }))
@@ -244,6 +251,7 @@ export function finalAnswer(
   if (!fits()) delete answer.work
   if (!fits()) delete answer.followUps
   if (!fits()) delete answer.actions
+  if (!fits()) delete answer.rule
   // Keep the whole calendar (never silently drop sends); compact its rationale
   // before bounding prose to the durable message's 8,000-character limit.
   if (!fits() && answer.campaignUi?.type === 'plan')
