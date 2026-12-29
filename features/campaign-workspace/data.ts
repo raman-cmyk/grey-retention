@@ -291,6 +291,7 @@ export async function campaignPageData(
       time: actualLocal?.slice(11, 16) ?? slot?.time ?? null,
       subject: email.success ? email.data.subject : null,
       html: email.success ? originalPreviewHtml(email.data.html) : null,
+      setupTitle: slot?.title,
       text: email.success
         ? (email.data.text ?? htmlToText(email.data.html))
         : null,
@@ -451,6 +452,7 @@ export async function campaignPageData(
       previewText: c.edits?.preview ?? c.draft?.preview,
       ...(setup
         ? {
+            setupTitle: setup.title,
             reuse: {
               productIds: setup.products.map((p) => p.id),
               audience: setup.audience.id,

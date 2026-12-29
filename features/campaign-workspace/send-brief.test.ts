@@ -64,4 +64,12 @@ describe('the brief of one email', () => {
       sendSeed({ ...sale, channel: 'email_text' }, products, 'design').reference
     ).toBeNull()
   })
+  it('drops the name of an idea once its products change', () => {
+    const idea = { ...sale, title: 'Meet Tallow Balm', who: 'Bought soap' }
+    const input = { ...setupFixture, productIds: ['balm'] }
+    expect(answersFrom(idea, input).title).toBe('Meet Tallow Balm')
+    const other = answersFrom(idea, { ...input, productIds: ['soap'] })
+    expect(other.title).toBeUndefined()
+    expect(other.who).toBeUndefined()
+  })
 })

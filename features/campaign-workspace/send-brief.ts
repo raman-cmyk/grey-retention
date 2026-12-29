@@ -34,6 +34,12 @@ export type SendAnswers = {
   date: string | null
   time: string
   channel: 'email_design' | 'email_text'
+  /** CAMP-NEXT-001: an idea GROS suggested brings its own name. */
+  title?: string
+  /** The group the idea is for, which is not a Klaviyo segment yet. */
+  who?: string
+  /** The day it is about: Pick a design opens on that day's designs. */
+  holiday?: { name: string; date: string }
 }
 export const noAnswers: SendAnswers = {
   topic: null,
@@ -109,6 +115,18 @@ export function sendTitle(
   return (first ? `${name}: ${first}` : name).slice(0, 120)
 }
 
+/** Another kind of email or other products: it is not the idea any more. */
+export const changeAnswers = (
+  answers: SendAnswers,
+  patch: Partial<SendAnswers>
+): SendAnswers => ({
+  ...answers,
+  ...('topic' in patch || 'productIds' in patch
+    ? { title: undefined, who: undefined, holiday: undefined }
+    : {}),
+  ...patch
+})
+
 /** The confirmed answers, as the Check step starts with them. */
 export function sendSeed(
   answers: SendAnswers,
@@ -119,7 +137,8 @@ export function sendSeed(
   const message = answers.message.trim()
   return {
     mode: 'single',
-    title: sendTitle(answers.topic, answers.productIds, products),
+    title:
+      answers.title ?? sendTitle(answers.topic, answers.productIds, products),
     brief: (!topic || topic.id === 'other'
       ? message
       : `${topic.label}.${message ? ` ${message}` : ''}`
@@ -142,8 +161,11 @@ export function answersFrom(
   const label = topicOf(answers)?.label
   // An emptied brief is empty for him, not GROS's own words.
   const brief = input.brief === referenceBrief ? '' : input.brief
+  const same = answers.productIds.join() === input.productIds.join()
   return {
-    ...answers,
+    ...(same
+      ? answers
+      : changeAnswers(answers, { productIds: input.productIds })),
     productIds: input.productIds,
     offer: input.offerCode,
     audience: input.audience,

@@ -32,6 +32,7 @@ import {
   type JourneyPeople
 } from './people'
 import type { JourneyRead } from './read'
+import { crossSellMissing, missingFlows, type CrossSell } from './missing'
 import { recipes, type FlowKind } from './recipes'
 import type { SitePopups } from './site-popups'
 import { templateFor } from './templates'
@@ -75,7 +76,8 @@ export function JourneyScreen({
   popups = null,
   building = { flows: [], request: null },
   people = null,
-  counting = false
+  counting = false,
+  crossSell = null
 }: {
   journey: JourneyRead
   stage: unknown
@@ -86,8 +88,19 @@ export function JourneyScreen({
   people?: JourneyPeople | null
   /** The first count is under way. */
   counting?: boolean
+  /** CAMP-NEXT-001: two products whose one campaign was already made. */
+  crossSell?: CrossSell | null
 }) {
   const { stages } = journey
+  const missing = missingFlows(
+    journey,
+    new Set(building.flows.map((f) => recipes[f.kind].slot))
+  )
+  const pair =
+    crossSell && crossSellMissing(journey, crossSell) ? crossSell : null
+  const missingIn = (s: StageView) =>
+    s.slots.filter((slot) => missing.has(slot.key)).length +
+    (pair && s.key === 'first' ? 1 : 0)
   const peopleIn = (key: StageView['key']) =>
     key === 'visitors' ? null : (people?.[key] ?? null)
   // Without any number of people the circles count the live flows.
@@ -177,6 +190,11 @@ export function JourneyScreen({
                       ? `${s.live} of ${s.slots.length} live`
                       : `${s.live} live found`}
                 </span>
+                {missingIn(s) ? (
+                  <span className="type-caption text-[var(--ink)]">
+                    {missingIn(s)} missing
+                  </span>
+                ) : null}
               </Link>
             ))}
           </nav>
@@ -217,6 +235,8 @@ export function JourneyScreen({
           // A flow GROS could not place may be the one that seems missing.
           placedAll={!journey.other.length}
           building={building}
+          missing={missing}
+          crossSell={open.key === 'first' ? pair : null}
         />
       ) : (
         <Visitors popups={popups} />
@@ -261,13 +281,18 @@ function Stage({
   stage,
   complete,
   placedAll,
-  building
+  building,
+  missing,
+  crossSell
 }: {
   stage: StageView
   complete: boolean
   placedAll: boolean
   building: Building
+  missing: ReadonlySet<SlotView['key']>
+  crossSell: CrossSell | null
 }) {
+  const nextOrder = templateFor('again')
   // One kind of template fits the whole stage: open the page on it.
   const groups = new Set(
     stage.slots.flatMap((slot) => templateFor(slot.key)?.group ?? [])
@@ -297,7 +322,17 @@ function Stage({
           const theirs = slot.flows.filter((f) => !saved.has(f.id))
           return [
             ...theirs.map((f) => (
-              <FlowRow key={f.id} flow={f} title={slot.name} line={f.name} />
+              <FlowRow
+                key={f.id}
+                flow={f}
+                title={slot.name}
+                line={
+                  // It is there, but it sends nothing until it is on.
+                  missing.has(slot.key)
+                    ? `${missingWords} until “${f.name}” is live`
+                    : f.name
+                }
+              />
             )),
             ...built.map((f) => (
               <Row
@@ -331,6 +366,7 @@ function Stage({
                     slot={slot}
                     complete={complete}
                     placedAll={placedAll}
+                    gap={missing.has(slot.key)}
                     build={
                       kind &&
                       complete &&
@@ -343,6 +379,22 @@ function Stage({
                 ])
           ]
         })}
+        {crossSell ? (
+          <Row
+            title={`Bought ${crossSell.bought}`}
+            line={`Show ${crossSell.show} to new buyers`}
+            sends={<span className="text-[var(--ink)]">{missingWords}</span>}
+          >
+            {nextOrder ? (
+              <ButtonLink
+                href={`${templatesHref}?kind=${nextOrder.group}` as Route}
+                label="See template"
+                kind="outline"
+                size="row"
+              />
+            ) : null}
+          </Row>
+        ) : null}
       </ul>
     </Card>
   )
@@ -396,6 +448,8 @@ function FlowRow({
   )
 }
 
+const missingWords = 'You’re missing this flow'
+
 /** Stores often start these from a segment, which GROS cannot place. */
 const oftenElsewhere: SlotView['key'][] = ['firstProduct', 'second', 'best']
 
@@ -404,11 +458,14 @@ function EmptySlot({
   slot,
   complete,
   placedAll,
+  gap,
   build
 }: {
   slot: SlotView
   complete: boolean
   placedAll: boolean
+  /** One of the flows every store needs, and no live one does its job. */
+  gap: boolean
   build: { kind: FlowKind; request: string } | null
 }) {
   const missing = slot.state === 'missing'
@@ -434,7 +491,9 @@ function EmptySlot({
       title={slot.name}
       line={slot.when}
       sends={
-        missing ? (
+        gap ? (
+          <span className="text-[var(--ink)]">{missingWords}</span>
+        ) : missing ? (
           'No signal yet'
         ) : slot.state === 'quiet' ? (
           'No recent signal'

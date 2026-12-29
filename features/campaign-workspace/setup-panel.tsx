@@ -53,6 +53,8 @@ export type GuidedCheck = {
   request: string
   row: SetupRow | null
   title: (input: SetupInput, products: SetupProduct[]) => string
+  /** The group the idea is for; not a Klaviyo segment yet. */
+  who?: string
   toStep: (step: 1 | 2) => void
   /** Kept by the window, so closing it never loses them. */
   onInput: (input: SetupInput) => void
@@ -85,6 +87,8 @@ export function CampaignSetupPanel({
   guided?: GuidedCheck
   onDone: () => void
 }) {
+  /** The chosen group, by name, as this window opened. */
+  const [group] = useState(opening.audience?.name ?? guided?.who)
   const [options, setOptions] = useState<Options | null>(null)
   const [row, setRow] = useState<SetupRow | null>(guided?.row ?? null)
   const [resumedReference, setResumedReference] = useState<Reference | null>(
@@ -190,8 +194,7 @@ export function CampaignSetupPanel({
             // A chosen group that is not a Klaviyo segment yet is never
             // swapped for another audience without a word.
             audience:
-              i.audience ||
-              (opening.audience ? '' : defaultAudience(loaded.audiences)),
+              i.audience || (group ? '' : defaultAudience(loaded.audiences)),
             ...(i.mode === 'steal'
               ? {
                   title:
@@ -215,7 +218,7 @@ export function CampaignSetupPanel({
     return () => {
       live = false
     }
-  }, [resume, opening.audience, opening.reference, loadAttempt])
+  }, [resume, group, opening.reference, loadAttempt])
   const change = (patch: Partial<SetupInput>) => {
     setInput((i) => ({ ...i, ...patch }))
     guided?.onInput({ ...input, ...patch })
@@ -641,12 +644,12 @@ export function CampaignSetupPanel({
                   </div>
                 </div>
                 {hasEmail &&
-                opening.audience &&
-                !opening.audience.segmentId &&
+                group &&
+                !opening.audience?.segmentId &&
                 !input.audience ? (
                   <p>
-                    {opening.audience.name} is not a segment in Klaviyo yet.
-                    Choose who gets this email.
+                    {group} is not a segment in Klaviyo yet. Choose who gets
+                    this email.
                   </p>
                 ) : null}
                 {hasEmail && !options.audiences.length ? (

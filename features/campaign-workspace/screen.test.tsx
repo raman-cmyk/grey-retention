@@ -1010,4 +1010,87 @@ describe('Campaigns workspace', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
     expect(mocks.reply).toHaveBeenCalledWith('Launch type: Restock')
   })
+
+  it('CAMP-NEXT-001: Create email opens the designs with Describe answered', async () => {
+    const idea = {
+      key: 'date:2026-12-25',
+      kind: 'date',
+      title: 'Christmas Day',
+      why: 'Nothing on your calendar mentions it.',
+      date: '2026-12-18',
+      audience: 'Engaged 90 days',
+      people: 900,
+      offer: null,
+      money: null,
+      products: [{ id: 'p1', title: 'Cap' }],
+      answers: {
+        topic: 'holiday',
+        productIds: ['p1'],
+        offer: null,
+        audience: 'S1',
+        message: 'Say why our products fit this day.',
+        date: '2026-12-18',
+        time: '09:00',
+        channel: 'email_design',
+        title: 'Christmas Day',
+        holiday: { name: 'Christmas Day', date: '2026-12-25' }
+      }
+    }
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({
+        ok: true,
+        json: async () => ({
+          state: 'ready',
+          ideas: [idea],
+          problem: null,
+          stale: false,
+          refreshing: false
+        })
+      }))
+    )
+    mocks.holiday.mockResolvedValue({
+      items: [
+        {
+          id: '00000000-0000-4000-8000-000000000001',
+          subject: 'Merry everything',
+          source: 'A brand',
+          channel: 'email_design',
+          html: '<p>Hi</p>',
+          text: ''
+        }
+      ],
+      error: null
+    })
+    render(<CampaignScreen data={data} chat={chat} initial={null} />)
+    const next = await screen.findByRole('region', {
+      name: 'What to send next'
+    })
+    fireEvent.click(
+      await within(next).findByRole('button', { name: 'Create email' })
+    )
+    const dialog = await screen.findByRole('dialog')
+    expect(mocks.holiday).toHaveBeenCalledWith('Christmas Day', '2026-12-25')
+    fireEvent.click(
+      await within(dialog).findByRole('button', { name: 'Merry everything' })
+    )
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: 'Use this design' })
+    )
+    expect(mocks.setup).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        seed: expect.objectContaining({
+          title: 'Christmas Day',
+          brief: 'Holiday message. Say why our products fit this day.',
+          productIds: ['p1'],
+          audience: 'S1',
+          offerCode: null,
+          date: '2026-12-18',
+          time: '09:00',
+          reference: '00000000-0000-4000-8000-000000000001'
+        })
+      })
+    )
+    vi.unstubAllGlobals()
+  })
 })

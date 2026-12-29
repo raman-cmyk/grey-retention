@@ -1,6 +1,7 @@
 'use client'
 import { CampaignModeControl, BuildDeliveryControl } from './delivery-controls'
-import { CampaignOpportunitiesPanel } from './opportunities-panel'
+import { NextIdeasPanel } from './next-ideas-panel'
+import type { NextIdea } from './next-ideas'
 import { CampaignSetupPanel } from './setup-panel'
 import { audienceContext } from '@/features/audiences/campaign-intent'
 import { useCallback, useContext, useEffect, useRef, useState } from 'react'
@@ -57,6 +58,7 @@ import { SequencePlanner } from './sequence-planner'
 import type { SetupInput, SetupRow } from './setup-contract'
 import {
   answersFrom,
+  changeAnswers,
   noAnswers,
   sendSeed,
   sendTitle,
@@ -463,6 +465,16 @@ export function CampaignScreen({
       { scroll: false }
     )
   }
+  /** Describe is already answered by the idea: straight to its designs. */
+  function createIdea(idea: NextIdea) {
+    open('single', idea.date)
+    setSend({
+      ...newSend,
+      step: 2,
+      answers: idea.answers,
+      products: idea.products
+    })
+  }
   function close() {
     setOpeningClaude(null)
     setDirect(false)
@@ -782,7 +794,7 @@ export function CampaignScreen({
               </div>
             )}
           </section>
-          <CampaignOpportunitiesPanel owner={data.owner} calendarHref={base} />
+          <NextIdeasPanel owner={data.owner} create={createIdea} />
           <section className="campaign-shelf" aria-label="Launch a sequence">
             <header>
               <h2>Launch a sequence</h2>
@@ -1151,10 +1163,12 @@ export function CampaignScreen({
                 />
               ) : sending && !direct && send.step === 2 && sendAnswers.topic ? (
                 <DesignFinder
-                  key={sendAnswers.topic}
+                  key={sendAnswers.holiday?.name ?? sendAnswers.topic}
                   gallery
                   autoBrowse
                   topic={sendAnswers.topic}
+                  holiday={sendAnswers.holiday?.name}
+                  holidayDate={sendAnswers.holiday?.date}
                   action="Use this design"
                   choose={(design) => {
                     setChosenDesign(design)
@@ -1169,7 +1183,7 @@ export function CampaignScreen({
                   change={(patch) =>
                     setSend((s) => ({
                       ...s,
-                      answers: { ...s.answers, ...patch }
+                      answers: changeAnswers(s.answers, patch)
                     }))
                   }
                   restart={
@@ -1216,7 +1230,9 @@ export function CampaignScreen({
                       ? {
                           request: send.request,
                           row: send.row,
+                          who: sendAnswers.who,
                           title: (input, products) =>
+                            sendAnswers.title ??
                             sendTitle(
                               sendAnswers.topic,
                               input.productIds,

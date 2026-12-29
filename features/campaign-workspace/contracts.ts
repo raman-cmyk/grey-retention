@@ -66,6 +66,8 @@ export type CampaignCard = {
   removalPending?: boolean
   audienceLabel?: string
   previewText?: string
+  /** The name the owner gave it in its setup, when the subject is another. */
+  setupTitle?: string
   reuse?: {
     productIds: string[]
     audience: string

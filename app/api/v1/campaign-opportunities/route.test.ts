@@ -14,8 +14,8 @@ vi.mock('@/features/auth/application/request-context', () => ({
   resolveRequestContext: m.ctx
 }))
 vi.mock('@/features/gros/request-origin', () => ({ sameGrosOrigin: m.origin }))
-vi.mock('@/features/audiences/read-model', () => ({
-  audiencesReadModel: m.read
+vi.mock('@/features/campaign-workspace/next-ideas-read', () => ({
+  readNextIdeas: m.read
 }))
 vi.mock('@/features/audiences/insights-live', () => ({
   refreshCustomerInsights: m.refresh
@@ -40,7 +40,7 @@ beforeEach(() => {
     tenantRole: 'owner'
   })
   m.service.mockReturnValue({})
-  m.read.mockResolvedValue({ state: 'not_connected' })
+  m.read.mockResolvedValue({ state: 'connect', ideas: [], refreshing: false })
 })
 describe('opportunity endpoint', () => {
   it('checks origin and authentication before reading customer data', async () => {

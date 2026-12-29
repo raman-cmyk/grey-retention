@@ -645,6 +645,55 @@ describe('the screens', () => {
     ).toHaveAttribute('href', '/journey/templates')
   })
 
+  it('CAMP-NEXT-001: says which flows are missing, and nothing for live ones', async () => {
+    const journey = await readJourney(client, now)
+    const full = { ...journey, complete: true, other: [] }
+    const bare = {
+      ...full,
+      afterOrder: [],
+      stages: full.stages.map((s) => ({
+        ...s,
+        live: 0,
+        slots: s.slots.map((slot) => ({
+          ...slot,
+          flows: [],
+          beside: [],
+          state: slot.signal ? ('arriving' as const) : null
+        }))
+      }))
+    }
+    const pair = { bought: 'Day Cream', show: 'Night Oil' }
+    const { rerender } = render(
+      <JourneyScreen journey={bare} stage="first" crossSell={pair} />
+    )
+    // Next order, and the cross-sell for new buyers.
+    expect(screen.getAllByText('You’re missing this flow')).toHaveLength(2)
+    expect(screen.getByText('Show Night Oil to new buyers')).toBeVisible()
+    expect(
+      screen.getByRole('link', { name: /Slipping away.*1 missing/ })
+    ).toBeVisible()
+    const live = {
+      ...bare,
+      afterOrder: ['Meet Night Oil'],
+      stages: bare.stages.map((s) => ({
+        ...s,
+        slots: s.slots.map((slot) => ({
+          ...slot,
+          flows: [
+            {
+              id: slot.key,
+              name: slot.name,
+              status: 'live' as const,
+              channels: ['email' as const]
+            }
+          ]
+        }))
+      }))
+    }
+    rerender(<JourneyScreen journey={live} stage="first" crossSell={pair} />)
+    expect(screen.queryByText(/missing/)).toBeNull()
+  })
+
   it('opens each side of a split from its own link', async () => {
     const [post, metrics] = await Promise.all([
       flow('FlwPost'),

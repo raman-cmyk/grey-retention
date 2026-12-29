@@ -580,6 +580,11 @@ export type JourneyMap = {
   stages: StageView[]
   /** Flows we could read but not place. */
   other: FlowCard[]
+  /**
+   * CAMP-NEXT-001: per live flow that starts with an order, its names,
+   * subjects and rules in one text: which products it is about.
+   */
+  afterOrder: string[]
   signals: { key: SignalKey; state: SignalState; last: string | null }[]
 }
 
@@ -663,6 +668,18 @@ export function journeyMap(input: {
       .filter((p) => !p.slot)
       .map((p) => p.card)
       .sort(liveFirst),
+    afterOrder: input.flows
+      .filter((f) => {
+        const metric = byId.get(f.triggers[0]?.id ?? '')
+        return f.status === 'live' && !!metric && signalOf(metric) === 'order'
+      })
+      .map((f) =>
+        [
+          f.name,
+          JSON.stringify([f.triggers, f.filters]),
+          ...messagesFrom(f, f.entry).flatMap((m) => [m.name, m.subject])
+        ].join(' . ')
+      ),
     signals: states.filter((s) => subscribes || !subscription(s.key))
   }
 }
