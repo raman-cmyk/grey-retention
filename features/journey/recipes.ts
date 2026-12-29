@@ -15,7 +15,8 @@ import { atWords } from './words'
  * FLOW-110: one that starts with an order shows what the reader bought.
  * FLOW-111: Win back and Last try start with an order too, and write only
  * when no other order came: about the brand, months later. FLOW-114: every
- * other place on the journey (recipes-more.ts).
+ * other place on the journey (recipes-more.ts). FLOW-115: seven of them can
+ * have texts beside their emails (`textPlans`).
  */
 /** A wait GROS may use, in hours: 210 days. */
 export const longestWait = 5040
@@ -428,6 +429,190 @@ export const recipes: Record<FlowKind, Recipe> = {
   ...moreRecipes
 }
 
+/**
+ * FLOW-115: a text in a flow. It has words only, so it needs no look and
+ * shows no product.
+ */
+type TextStep = Pick<Step, 'title' | 'goal' | 'angle'> & {
+  /** When the flow's words about its reader no longer hold this late. */
+  reader?: { did: string; say: string[] }
+}
+type Planned = {
+  waitHours: number
+  /** Minutes on top of the hours: a text can go out after 10 minutes. */
+  waitMinutes?: number
+} & ({ email: number } | { text: TextStep })
+
+/**
+ * FLOW-115: the same flow with texts beside its emails, as the approved
+ * design shows it. `email` is the place of an email in the recipe's own
+ * steps, so both versions write the same emails. Left checkout has one text
+ * and not the two of the design: US carriers allow one text per checkout a
+ * person left, within 48 hours.
+ */
+export const textPlans: Partial<
+  Record<FlowKind, { name: string; messages: Planned[] }>
+> = {
+  welcome: {
+    name: 'Welcome, emails and texts',
+    messages: [
+      { waitHours: 0, email: 0 },
+      {
+        waitHours: 0,
+        waitMinutes: 10,
+        text: {
+          title: 'A quick hello',
+          goal: 'Greet the reader by text and open the door to the store.',
+          angle:
+            'Say hello in one warm sentence, in the brand’s own voice, and say in a few words what this store is about. The link leads into the store.'
+        }
+      },
+      { waitHours: 48, email: 1 },
+      {
+        waitHours: 120,
+        text: {
+          title: 'A good place to start',
+          goal: 'Help the reader take a first look around.',
+          angle:
+            'One friendly line that invites the reader to look around, with one true reason from the approved facts. No product names and no pressure.'
+        }
+      }
+    ]
+  },
+  checkout: {
+    name: 'Checkout, text first',
+    messages: [
+      {
+        waitHours: 0,
+        waitMinutes: 30,
+        text: {
+          title: 'Pick up where they left off',
+          goal: 'Bring the reader back to the checkout they started.',
+          angle:
+            'Say in one friendly sentence that if they still want what they picked, the link takes them back to their checkout. They can have finished it by now, so never say that it is unfinished. No pressure and no discount.'
+        }
+      },
+      { waitHours: 3, email: 0 },
+      { waitHours: 24, email: 1 }
+    ]
+  },
+  cart: {
+    name: 'Cart, email and text',
+    messages: [
+      { waitHours: 1, email: 0 },
+      {
+        waitHours: 4,
+        text: {
+          title: 'A short reminder',
+          goal: 'Bring the reader back to the product they left.',
+          angle:
+            'Say in one friendly sentence that if they still want what they picked, the link takes them back to it. They can have ordered by now, so never say that it is still in their cart. No pressure and no discount.'
+        }
+      },
+      { waitHours: 24, email: 1 }
+    ]
+  },
+  again: {
+    name: 'Next order, emails and a text',
+    messages: [
+      { waitHours: 30 * 24, email: 0 },
+      {
+        waitHours: 33 * 24,
+        text: {
+          title: 'A friendly nudge',
+          goal: 'Give a recent customer an easy way back to the store.',
+          angle:
+            'One light sentence that invites the reader to see what else the store has. Do not say they need more of anything or guess what they bought.'
+        }
+      },
+      { waitHours: 37 * 24, email: 1 }
+    ]
+  },
+  substart: {
+    name: 'Subscription, emails and a text',
+    messages: [
+      { waitHours: 24, email: 0 },
+      { waitHours: 5 * 24, email: 1 },
+      {
+        waitHours: 27 * 24,
+        text: {
+          title: 'A word of thanks',
+          goal: 'Make the reader glad they subscribed.',
+          angle:
+            'Thank the reader for being a subscriber in one warm sentence. Do not mention their next box, a day or a price. It sells nothing.',
+          reader: {
+            did: 'They started a subscription almost a month ago and did not cancel it. GROS does not know what is in it, how many boxes they got or how they like it.',
+            say: ['your subscription', 'glad you are with us', 'thank you']
+          }
+        }
+      }
+    ]
+  },
+  subfailed: {
+    name: 'Payment failed, emails and texts',
+    messages: [
+      { waitHours: 0, email: 0 },
+      {
+        waitHours: 24,
+        text: {
+          title: 'The payment needs a look',
+          goal: 'Help the reader fix the payment quickly.',
+          angle:
+            'Say calmly that a subscription payment did not go through. GROS does not know where they manage the subscription and the link leads to the store, so never let the words promise more than that. No alarm and no blame.'
+        }
+      },
+      { waitHours: 72, email: 1 },
+      {
+        waitHours: 120,
+        text: {
+          title: 'A short reminder',
+          goal: 'Remind the reader once more, in case they missed it.',
+          angle:
+            'A friendly reminder that the payment still needs a look, and that they can ignore this when they already fixed it. No threat and no deadline.'
+        }
+      }
+    ]
+  },
+  winback: {
+    name: 'Win back, emails and a text',
+    messages: [
+      { waitHours: 90 * 24, email: 0 },
+      { waitHours: 97 * 24, email: 1 },
+      {
+        waitHours: 104 * 24,
+        text: {
+          title: 'A short hello',
+          goal: 'Offer a customer who stayed away one easy way back.',
+          angle:
+            'One warm sentence that says it has been a while and that the store would be glad to see them again. No guilt, no discount and no goodbye.'
+        }
+      }
+    ]
+  }
+}
+
+/** One message a flow of this kind sends, with or without texts. */
+export type PlannedMessage = {
+  channel: 'email' | 'text'
+  waitHours: number
+  waitMinutes: number
+  step: TextStep & Partial<Pick<Step, 'products'>>
+  /** The email's place in the recipe; null for a text. */
+  email: number | null
+}
+export function messagesOf(kind: FlowKind, texts = false): PlannedMessage[] {
+  const { steps } = recipes[kind]
+  const plan: Planned[] =
+    (texts ? textPlans[kind]?.messages : null) ??
+    steps.map((step, email) => ({ waitHours: step.waitHours, email }))
+  return plan.map((m) => {
+    const at = { waitHours: m.waitHours, waitMinutes: m.waitMinutes ?? 0 }
+    return 'text' in m
+      ? { ...at, channel: 'text', step: m.text, email: null }
+      : { ...at, channel: 'email', step: steps[m.email]!, email: m.email }
+  })
+}
+
 /** Which orders of a customer the flow is for; null: any. */
 export const ordersFor = (kind: FlowKind) =>
   orderRanges[recipes[kind].slot] ?? null
@@ -442,10 +627,10 @@ export const sendsWhen = (kind: FlowKind) =>
     : recipes[kind].startWords
 
 /** When an email is sent, in a few words. */
-export const emailAt = (kind: FlowKind, waitHours: number) =>
-  recipes[kind].restock && waitHours === 0
+export const emailAt = (kind: FlowKind, waitHours: number, minutes = 0) =>
+  recipes[kind].restock && waitHours === 0 && minutes === 0
     ? 'Back in stock'
-    : atWords(waitHours)
+    : atWords(waitHours + minutes / 60)
 
 /** What an email's saved row says about the flow it belongs to. */
 export const flowStepSchema = z.object({
@@ -454,6 +639,9 @@ export const flowStepSchema = z.object({
   position: z.int().min(1).max(6),
   of: z.int().min(1).max(6),
   waitHours: z.int().min(0).max(longestWait),
+  /** FLOW-115: the flow was built with texts, so its places count them too. */
+  texts: z.boolean().optional(),
+  waitMinutes: z.int().min(0).max(59).optional(),
   /** The look the flow was built with (FLOW-105); none for older flows. */
   pack: z.enum(packKeys).nullish().catch(null)
 })
@@ -464,8 +652,12 @@ export function flowStepOf(checkpoint: unknown): FlowStep | null {
   return read.success ? read.data.journeyFlow : null
 }
 
-export const recipeStep = (step: FlowStep) =>
-  recipes[step.kind].steps[step.position - 1] ?? null
+const plannedMessage = (step: FlowStep) =>
+  messagesOf(step.kind, step.texts)[step.position - 1] ?? null
+export const recipeStep = (step: FlowStep) => plannedMessage(step)?.step ?? null
+/** Is this design job a text, and not an email? */
+export const isTextStep = (step: FlowStep | null) =>
+  !!step && plannedMessage(step)?.channel === 'text'
 
 export type Look = {
   id: string

@@ -1,14 +1,19 @@
 import { ActionAnswers, ActionButton } from '@/components/gros/action'
 import { buttonClasses } from '@/components/gros/button'
 import { Card } from '@/components/gros/card'
-import { flowClaudeUrl } from '@/features/client-design/skill'
 import { cn } from '@/lib/utils'
 import { undoFlowChange } from './actions'
 import type { BuiltEmail, BuiltFlow } from './built'
 import { ChangeForm, ChangeLog, FreshOnReturn } from './change-form'
 import type { FlowChange } from './changes'
+import { messageClaudeUrl } from './message-link'
 
 const ideas = ['Shorter words', 'Bigger photo', 'Another subject'] as const
+const textIdeas = [
+  'Make it shorter',
+  'Make it friendlier',
+  'Say it another way'
+] as const
 
 const bubble =
   'type-body max-w-[340px] rounded-[var(--radius-md)] px-4 py-3 break-words'
@@ -37,6 +42,7 @@ export function ChangePanel({
   /** A fresh key for this page's Ask click. */
   request: string
 }) {
+  const isText = email.channel === 'text'
   const mine = (changes ?? []).filter((c) => c.job === email.job)
   const working = email.state === 'designing'
   const open = mine.some((c) => c.state === 'open')
@@ -51,7 +57,7 @@ export function ChangePanel({
           ? 'This flow is in Klaviyo. GROS cannot change it from here yet: change it in Klaviyo.'
           : 'This flow is being saved in Klaviyo. Finish that first.'
       : working
-        ? 'Claude is working on this email. You can ask again when it is saved.'
+        ? `Claude is working on this ${isText ? 'text' : 'email'}. You can ask again when it is saved.`
         : null
   return (
     <Card size="small">
@@ -60,8 +66,9 @@ export function ChangePanel({
         <ActionAnswers>
           <ChangeLog count={mine.length}>
             <li className={cn(bubble, 'self-start bg-[var(--mist)]')}>
-              Words, photos and look of this email. When it is sent stays the
-              same.
+              {isText
+                ? 'The words of this text. When it is sent stays the same.'
+                : 'Words, photos and look of this email. When it is sent stays the same.'}
             </li>
             {changes ? null : (
               <li className={cn(bubble, 'self-start bg-[var(--mist)]')}>
@@ -76,7 +83,9 @@ export function ChangePanel({
                 <div className="flex flex-wrap items-center gap-x-3">
                   <p className="type-caption text-[var(--stone)]">
                     {change.state === 'done'
-                      ? 'New design saved'
+                      ? isText
+                        ? 'New words saved'
+                        : 'New design saved'
                       : change.state === 'undone'
                         ? 'Taken back'
                         : working
@@ -99,7 +108,7 @@ export function ChangePanel({
           <FreshOnReturn />
           {owner && open && !working && !inKlaviyo ? (
             <a
-              href={flowClaudeUrl(email.job)}
+              href={messageClaudeUrl(email)}
               target="_blank"
               rel="noreferrer"
               className={cn(buttonClasses('outline', 'row'), 'self-start')}
@@ -112,7 +121,10 @@ export function ChangePanel({
           ) : (
             <ChangeForm
               key={email.position}
-              ideas={mine.length ? [] : ideas}
+              ideas={mine.length ? [] : isText ? textIdeas : ideas}
+              example={
+                isText ? 'Make it sound like us' : 'Make the photo bigger'
+              }
               fields={{ request, flow, email: String(email.position) }}
             />
           )}

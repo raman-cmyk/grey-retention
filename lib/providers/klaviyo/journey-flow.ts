@@ -12,9 +12,13 @@
  * then (FLOW-113). Klaviyo makes every new flow a draft and every email here
  * is a draft too: nothing is sent until the owner turns it on.
  *
+ * FLOW-115: a flow can hold texts beside its emails. Each goes only to people
+ * who agreed to texts, inside Klaviyo's quiet hours, with the store's name in
+ * front and the way to opt out behind it, both written by Klaviyo.
+ *
  * The shape is Klaviyo's Create Flow at revision 2026-10-15 (a metric
  * or list trigger, `profile_filter`, `reentry_criteria`, `time-delay` and
- * `send-email` actions). It has not been tried against a real account yet:
+ * `send-email` and `send-sms` actions). It has not been tried against a real account yet:
  * docs/FLOW_LEFT_A_CART_PLAN.md, "Must be proved first".
  */
 import type { FlowDefinition } from './flow-definitions'
@@ -88,6 +92,13 @@ export type JourneyFlowEmail = {
   subject: string
   preview: string
 }
+export type JourneyFlowText = {
+  /** Hours after the start, and minutes on top of them. */
+  afterHours: number
+  afterMinutes?: number
+  /** The words, and one link on the line below: `flowTextBody`. */
+  body: string
+}
 export type JourneyFlowInput = {
   /** From `journeyFlowName`. */
   name: string
@@ -119,7 +130,11 @@ export type JourneyFlowInput = {
    */
   reentryDays: number | null
   emails: JourneyFlowEmail[]
+  /** Texts between the emails; together at most six messages. */
+  texts?: JourneyFlowText[]
   smartSending: boolean
+  /** The same for the texts, which Klaviyo counts apart. On when not said. */
+  textSmartSending?: boolean
   /** The account's default sender (Klaviyo's own), when it has one. */
   fromEmail?: string | null
   fromLabel?: string | null
@@ -148,18 +163,18 @@ const upcomingDays = 35
  * be checked at the start, and someone who agrees or cancels later would never
  * come in.
  */
-const agreed = {
+const agreed = (channel: 'email' | 'sms') => ({
   conditions: [
     {
       type: 'profile-marketing-consent',
       consent: {
-        channel: 'email',
+        channel,
         can_receive_marketing: true,
         consent_status: { subscription: 'subscribed' }
       }
     }
   ]
-}
+})
 
 const cancelledOnce = (metricId: string) => ({
   type: 'profile-metric',
@@ -171,7 +186,8 @@ const cancelledOnce = (metricId: string) => ({
 
 /** Is one of these rules, as Klaviyo gives them back, exactly that? */
 const asksWhoAgreed = (
-  filters: readonly (readonly Record<string, unknown>[])[]
+  filters: readonly (readonly Record<string, unknown>[])[],
+  channel: 'email' | 'sms'
 ) =>
   filters.some((group) => {
     const [only] = group
@@ -180,28 +196,32 @@ const asksWhoAgreed = (
     const part = (v: unknown) => (v ?? {}) as Record<string, unknown>
     const consent = part(only!.consent)
     return (
-      consent.channel === 'email' &&
+      consent.channel === channel &&
       consent.can_receive_marketing === true &&
       part(consent.consent_status).subscription === 'subscribed'
     )
   })
 
-/** Does every email of a flow, as Klaviyo gives it back, ask for that? */
+/**
+ * Does every email and every text of a flow, as Klaviyo gives it back, ask
+ * for that? An email asks who agreed to emails, a text who agreed to texts.
+ */
 export function onlyWhoAgreed(flow: FlowDefinition) {
   const actions = [...flow.actions.values()]
   // A test GROS cannot read may hold an email.
   if (actions.some((a) => a.kind === 'other' && /test|experiment/.test(a.type)))
     return false
-  const emails = actions.filter(
-    (a) => a.kind === 'message' && a.channel === 'email'
+  const messages = actions.flatMap((a) =>
+    a.kind === 'message' && (a.channel === 'email' || a.channel === 'text')
+      ? [{ ...a, asks: a.channel === 'email' ? 'email' : 'sms' } as const]
+      : []
   )
-  return (
-    asksWhoAgreed(flow.filters) ||
-    (emails.length > 0 &&
-      emails.every(
-        // Another version of an email in a test may ask nobody (not read).
-        (a) => a.kind === 'message' && !a.versions && asksWhoAgreed(a.filters)
-      ))
+  if (!messages.length) return asksWhoAgreed(flow.filters, 'email')
+  return messages.every(
+    // Another version of a message in a test may ask nobody (not read).
+    (m) =>
+      asksWhoAgreed(flow.filters, m.asks) ||
+      (!m.versions && asksWhoAgreed(m.filters, m.asks))
   )
 }
 
@@ -224,15 +244,61 @@ const orderCount = (
   ]
 })
 
-/** A wait in whole days when it is one, in hours otherwise. */
-const delay = (hours: number) =>
-  hours % 24 === 0
+/**
+ * A wait of so many minutes: in whole days when it is one, in hours, or in
+ * hours and minutes. Klaviyo's `secondary_value` is the next unit down.
+ */
+const delay = (minutes: number) => {
+  const hours = Math.floor(minutes / 60)
+  const left = minutes % 60
+  if (left && !hours) return { unit: 'minutes', value: left }
+  if (left) return { unit: 'hours', value: hours, secondary_value: left }
+  return hours % 24 === 0
     ? { unit: 'days', value: hours / 24 }
     : { unit: 'hours', value: hours }
+}
+
+/** One https link, or an event's own link with one to fall back on. */
+const textLink =
+  /^(?:https:\/\/[^\s{}<>'"\\]{1,300}|\{\{ event(?:\.[A-Za-z0-9_.]{1,200}|\|lookup:'[A-Za-z0-9_ ]{1,60}')\|default:'https:\/\/[^\s{}<>'"\\]{1,300}' \}\})$/
+
+/**
+ * What a text says in Klaviyo: its words, and the link on the next line.
+ * Throws when the words could be read as code or the link is not one.
+ */
+export function flowTextBody(words: string, link: string) {
+  if (!plainWords(300).test(words) || !textLink.test(link))
+    throw new Error('Not a flow text')
+  return `${words}\n${link}`
+}
+const isTextBody = (body: string) => {
+  const [words, link, ...rest] = body.split('\n')
+  return (
+    !rest.length &&
+    plainWords(300).test(words ?? '') &&
+    textLink.test(link ?? '')
+  )
+}
 
 /** The create-flow request. Throws on anything that is not this flow. */
 export function journeyFlowBody(input: JourneyFlowInput) {
-  const waits = input.emails.map((e) => e.afterHours)
+  const texts = input.texts ?? []
+  // Every message by when it is sent, in minutes after the start.
+  const messages = [
+    ...input.emails.map((e, i) => ({
+      id: `gros-email-${i + 1}`,
+      at: e.afterHours * 60,
+      email: e,
+      text: null
+    })),
+    ...texts.map((t, i) => ({
+      id: `gros-text-${i + 1}`,
+      at: t.afterHours * 60 + (t.afterMinutes ?? 0),
+      email: null,
+      text: t
+    }))
+  ].sort((a, b) => a.at - b.at)
+  const waits = messages.map((m) => m.at)
   const recent = input.recentStops ?? { metricIds: [], days: 1 }
   const stops = [...input.stopMetricIds, ...recent.metricIds]
   const { started, cancelled, upcoming } = input.subscription ?? {
@@ -275,20 +341,39 @@ export function journeyFlowBody(input: JourneyFlowInput) {
     recent.days > 30 ||
     // Klaviyo asks again before each email, so the days must reach back past
     // the start: otherwise an early stop would be forgotten by the last one.
-    (recent.metricIds.length > 0 && recent.days * 24 <= (waits.at(-1) ?? 0)) ||
+    (recent.metricIds.length > 0 &&
+      recent.days * 24 * 60 <= (waits.at(-1) ?? 0)) ||
     (input.reentryDays !== null &&
       (!Number.isInteger(input.reentryDays) ||
         input.reentryDays < 0 ||
         input.reentryDays > 365)) ||
     input.emails.length < 1 ||
-    input.emails.length > 6 ||
+    messages.length > 6 ||
     typeof input.smartSending !== 'boolean' ||
+    (input.textSmartSending !== undefined &&
+      typeof input.textSmartSending !== 'boolean') ||
+    !input.emails.every(
+      (e, i, all) =>
+        Number.isInteger(e.afterHours) &&
+        (i === 0 || e.afterHours > all[i - 1]!.afterHours)
+    ) ||
+    !texts.every(
+      (t) =>
+        Number.isInteger(t.afterHours) &&
+        t.afterHours >= 0 &&
+        Number.isInteger(t.afterMinutes ?? 0) &&
+        (t.afterMinutes ?? 0) >= 0 &&
+        (t.afterMinutes ?? 0) < 60 &&
+        isTextBody(t.body)
+    ) ||
+    // A back in stock email comes first: a text would not wait for it.
+    (input.restock === true && messages[0]?.text !== null) ||
     !waits.every(
-      (h, i) =>
-        Number.isInteger(h) &&
-        h >= 0 &&
-        h <= longestWait &&
-        (i === 0 || h > waits[i - 1]!)
+      (at, i) =>
+        Number.isInteger(at) &&
+        at >= 0 &&
+        at <= longestWait * 60 &&
+        (i === 0 || at > waits[i - 1]!)
     ) ||
     !input.emails.every(
       (e) =>
@@ -302,7 +387,7 @@ export function journeyFlowBody(input: JourneyFlowInput) {
   )
     throw new Error('Not a journey flow')
   // Klaviyo joins the groups with "and", and the rules in one with "or".
-  const who = {
+  const who = (channel: 'email' | 'sms') => ({
     condition_groups: [
       ...started.map((id) => ({
         conditions: [
@@ -317,42 +402,65 @@ export function journeyFlowBody(input: JourneyFlowInput) {
           unit: 'day'
         })
       ),
-      agreed
+      agreed(channel)
     ]
-  }
+  })
+  /** Where a step leads: to the wait before a message, or the message. */
+  const into = (i: number) =>
+    !messages[i]
+      ? null
+      : messages[i].at > (waits[i - 1] ?? 0)
+        ? `gros-wait-${i + 1}`
+        : messages[i].id
   const actions: Record<string, unknown>[] = input.restock
     ? [
         {
           temporary_id: 'gros-back',
           type: 'back-in-stock-delay',
-          links: { next: waits[0]! > 0 ? 'gros-wait-1' : 'gros-email-1' }
+          links: { next: into(0) }
         }
       ]
     : []
-  input.emails.forEach((e, i) => {
-    const n = i + 1
-    const wait = e.afterHours - (waits[i - 1] ?? 0)
+  messages.forEach((m, i) => {
+    const wait = m.at - (waits[i - 1] ?? 0)
     if (wait > 0)
       actions.push({
-        temporary_id: `gros-wait-${n}`,
+        temporary_id: `gros-wait-${i + 1}`,
         type: 'time-delay',
-        links: { next: `gros-email-${n}` },
+        links: { next: m.id },
         data: delay(wait)
       })
-    const after = input.emails[i + 1]
+    if (m.text) {
+      actions.push({
+        temporary_id: m.id,
+        type: 'send-sms',
+        links: { next: into(i + 1) },
+        data: {
+          message: {
+            name: `Text ${m.id.slice(-1)}`,
+            body: m.text.body,
+            shorten_links: true,
+            // The store's name in front, and how to opt out at the end.
+            add_org_prefix: true,
+            add_opt_out_language: true,
+            smart_sending_enabled: input.textSmartSending ?? true,
+            sms_quiet_hours_enabled: true,
+            transactional: false,
+            additional_filters: who('sms')
+          },
+          status: 'draft'
+        }
+      })
+      return
+    }
+    const e = m.email!
     actions.push({
-      temporary_id: `gros-email-${n}`,
+      temporary_id: m.id,
       type: 'send-email',
-      links: {
-        next: !after
-          ? null
-          : after.afterHours > e.afterHours
-            ? `gros-wait-${n + 1}`
-            : `gros-email-${n + 1}`
-      },
+      links: { next: into(i + 1) },
       data: {
         message: {
-          name: `Email ${n}`,
+          name: `Email ${m.id.slice(-1)}`,
           ...(input.fromEmail ? { from_email: input.fromEmail } : {}),
           ...(input.fromLabel ? { from_label: input.fromLabel } : {}),
           subject_line: e.subject,
@@ -360,7 +468,7 @@ export function journeyFlowBody(input: JourneyFlowInput) {
           template_id: e.templateId,
           smart_sending_enabled: input.smartSending,
           transactional: false,
-          additional_filters: who
+          additional_filters: who('email')
         },
         status: 'draft'
       }

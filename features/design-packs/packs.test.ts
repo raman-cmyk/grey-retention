@@ -234,7 +234,7 @@ describe('a pack’s emails on the flow templates', () => {
     ]
     expect(
       packPictures(of('welcome-text'), emails).map((e) => e?.id ?? null)
-    ).toEqual(['hi', null, 'sale', null])
+    ).toEqual(['hi', null, 'cart', null])
     // The same choice Build makes.
     expect(packPictures(of('cart'), emails).map((e) => e?.id)).toEqual([
       'cart',

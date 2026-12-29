@@ -96,11 +96,10 @@ test('FLOW-105 the owner browses templates and chooses a design pack', async ({
 }) => {
   const owner = await newOwner(page, { prefix: 'packs', name: 'Pack studio' })
   await page.goto('/journey/templates')
-  await expect(page.getByRole('heading', { level: 2 })).toHaveCount(28)
-  // Without Klaviyo there is nothing to build into: the 22 flows GROS can
-  // make ask for it.
+  await expect(page.getByRole('heading', { level: 2 })).toHaveCount(29)
+  // Without Klaviyo there is nothing to build into: every flow asks for it.
   await expect(page.getByRole('link', { name: 'Connect Klaviyo' })).toHaveCount(
-    22
+    29
   )
   await page
     .getByRole('navigation', { name: 'Kind of flow' })
@@ -108,9 +107,9 @@ test('FLOW-105 the owner browses templates and chooses a design pack', async ({
     .click()
   await expect(page).toHaveURL(/kind=welcome/)
   await expect(page.getByRole('heading', { level: 2 })).toHaveCount(3)
-  await expect(page.getByText('Not ready yet')).toHaveCount(1)
+  await expect(page.getByText('Not ready yet')).toHaveCount(0)
   await expect(page.getByRole('link', { name: 'Connect Klaviyo' })).toHaveCount(
-    2
+    3
   )
 
   await page.getByRole('link', { name: 'Design pack', exact: true }).click()
@@ -527,6 +526,95 @@ test('FLOW-114 a back in stock flow and a best customer flow say when they send'
   ).toBeVisible()
   await expect(
     page.getByRole('link', { name: /Now: A real thank you/ }).first()
+  ).toBeVisible()
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)
+  ).toBe(false)
+})
+
+test('FLOW-115 a flow with texts shows each text as a phone does', async ({
+  page
+}) => {
+  const owner = await newOwner(page, {
+    prefix: 'flow-texts',
+    name: 'Texts studio'
+  })
+  const tenant = (await owner.from('tenants').select('id').single()).data!
+  const made = await owner.rpc(
+    'begin_journey_flow' as never,
+    {
+      t: tenant.id,
+      request: randomUUID(),
+      flow_kind: 'welcome',
+      steps: [
+        { reference: randomUUID(), waitHours: 0 },
+        {
+          reference: randomUUID(),
+          waitHours: 0,
+          waitMinutes: 10,
+          channel: 'text'
+        },
+        { reference: randomUUID(), waitHours: 48 },
+        { reference: randomUUID(), waitHours: 120, channel: 'text' }
+      ]
+    } as never
+  )
+  expect(made.error).toBeNull()
+  const flow = made.data as unknown as string
+  const texts = await owner
+    .from('journey_flow_messages' as never)
+    .select('campaign_id')
+    .eq('flow_id', flow)
+    .eq('position', 2)
+    .single()
+  const service = createClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.SUPABASE_SERVICE_ROLE_KEY!,
+    { auth: { persistSession: false } }
+  )
+  // The owner's Claude claims the text and saves its words.
+  const lease = randomUUID()
+  const job = {
+    t: tenant.id,
+    actor: (await owner.auth.getUser()).data.user!.id,
+    job: (texts.data as unknown as { campaign_id: string }).campaign_id,
+    p_lease: lease
+  }
+  const claimed = await service.rpc(
+    'client_design_claim' as never,
+    { ...job, p_playbook: { version: 'text.1', text: 'Fixture' } } as never
+  )
+  expect(claimed.error).toBeNull()
+  const words = 'So glad you are here. Come and see what we make.'
+  const saved = await service.rpc(
+    'client_design_submit_text' as never,
+    { ...job, p_version: 1, p_text: words } as never
+  )
+  expect(saved.error).toBeNull()
+
+  await page.goto(`/journey/built/${flow}`)
+  await expect(
+    page.getByText('1 of 4 emails and texts ready', { exact: false })
+  ).toBeVisible()
+  const steps = page.getByRole('list', { name: 'Sequence' })
+  await steps
+    .getByRole('link', { name: `Text, 10 min: ${words}, Ready` })
+    .click()
+  await expect(
+    page.getByRole('heading', { name: '10 min, text' })
+  ).toBeVisible()
+  await expect(page.getByText(/Reply STOP to opt out/)).toBeVisible()
+  await page.getByRole('button', { name: 'Make it friendlier' }).click()
+  await page.getByRole('button', { name: 'Ask', exact: true }).click()
+  await expect(
+    page.getByRole('link', { name: 'Make the change in Claude' })
+  ).toHaveAttribute('href', /submit_text/)
+  // The other text still waits for Claude.
+  await steps
+    .getByRole('link', { name: /^Text, Day 5: A good place to start/ })
+    .click()
+  await expect(
+    page.getByRole('link', { name: 'Open this text in Claude' })
   ).toBeVisible()
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)

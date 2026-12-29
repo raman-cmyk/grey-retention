@@ -8,6 +8,11 @@ import {
   flowStepPromptKey,
   flowStepPromptVersion
 } from '@/features/journey/step'
+import {
+  flowTextInstructions,
+  flowTextPromptKey,
+  flowTextPromptVersion
+} from '@/features/journey/text-step'
 import 'server-only'
 import {
   v9MapAgent,
@@ -237,6 +242,17 @@ const entries: AgentEntry[] = [
     codeVersion: flowStepPromptVersion,
     purpose: 'copy',
     instructions: flowStepInstructions,
+    locked: null,
+    tierFixed: true
+  },
+  {
+    key: flowTextPromptKey,
+    label: 'Client Claude flow text',
+    does: 'Tells Claude how to write one text message of an automated flow.',
+    stage: 'Building an email',
+    codeVersion: flowTextPromptVersion,
+    purpose: 'copy',
+    instructions: flowTextInstructions,
     locked: null,
     tierFixed: true
   },

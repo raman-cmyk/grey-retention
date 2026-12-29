@@ -1,11 +1,17 @@
 import type { SlotKey } from './map'
-import { emailAt, recipes, type FlowKind } from './recipes'
+import {
+  emailAt,
+  messagesOf,
+  recipes,
+  textPlans,
+  type FlowKind
+} from './recipes'
 import type { Message } from './sequence'
 
 /**
- * FLOW-105: the flows an owner can browse. One with a `kind` is a recipe
- * GROS can build today, and its messages come from that recipe; the others
- * show what is planned and cannot be started yet.
+ * FLOW-105: the flows an owner can browse. Each is a recipe GROS can build,
+ * and its messages come from that recipe. FLOW-115: some have a second
+ * version with texts beside the emails.
  */
 export const templateGroups = [
   ['welcome', 'Welcome'],
@@ -25,30 +31,32 @@ export type FlowTemplate = {
   group: TemplateGroup
   slot: SlotKey
   messages: { channel: Message['channel']; at: string }[]
-  kind: FlowKind | null
+  kind: FlowKind
+  /** The version with texts (FLOW-115). */
+  texts: boolean
 }
 
-const email = (at: string) => ({ channel: 'email' as const, at })
-const text = (at: string) => ({ channel: 'text' as const, at })
-const planned = (
-  key: string,
-  name: string,
-  group: TemplateGroup,
-  slot: SlotKey,
-  messages: FlowTemplate['messages']
-): FlowTemplate => ({ key, name, group, slot, messages, kind: null })
-const ready = (
+const of = (
   kind: FlowKind,
+  texts: boolean,
   name: string,
   group: TemplateGroup
 ): FlowTemplate => ({
-  key: kind,
+  key: texts ? `${kind}-text` : kind,
   name,
   group,
   slot: recipes[kind].slot,
-  messages: recipes[kind].steps.map((s) => email(emailAt(kind, s.waitHours))),
-  kind
+  messages: messagesOf(kind, texts).map((m) => ({
+    channel: m.channel,
+    at: emailAt(kind, m.waitHours, m.waitMinutes)
+  })),
+  kind,
+  texts
 })
+const ready = (kind: FlowKind, name: string, group: TemplateGroup) =>
+  of(kind, false, name, group)
+const withTexts = (kind: FlowKind, group: TemplateGroup) =>
+  of(kind, true, textPlans[kind]!.name, group)
 
 export const templates: FlowTemplate[] = [
   ready('cart', 'Cart, quick reminder', 'cart'),
@@ -73,48 +81,17 @@ export const templates: FlowTemplate[] = [
   ready('subskipped', 'Subscription, skipped a box', 'subscription'),
   ready('subfailed', 'Subscription, payment failed', 'subscription'),
   ready('subcancelled', 'Subscription, after they cancel', 'subscription'),
-  planned('welcome-text', 'Welcome, emails and texts', 'welcome', 'welcome', [
-    email('Now'),
-    text('10 min'),
-    email('Day 2'),
-    text('Day 5')
-  ]),
-  planned('checkout-text', 'Checkout, text first', 'checkout', 'checkout', [
-    text('30 min'),
-    email('3 hours'),
-    email('Day 1'),
-    text('Day 2')
-  ]),
-  planned('cart-questions', 'Cart, answer questions', 'cart', 'cart', [
-    email('1 hour'),
-    text('4 hours'),
-    email('Day 1')
-  ]),
-  planned('reorder', 'Reorder reminder', 'reorder', 'again', [
-    email('Day 24'),
-    text('Day 27'),
-    email('Day 34')
-  ]),
-  planned(
-    'subscription-start',
-    'Subscription, emails and texts',
-    'subscription',
-    'subStarted',
-    [email('Now'), email('Day 20'), text('Day 27')]
-  ),
-  planned(
-    'card-failed',
-    'Payment failed, emails and texts',
-    'subscription',
-    'subFailed',
-    [email('Now'), text('Day 1'), email('Day 3'), text('Day 5')]
-  )
+  withTexts('welcome', 'welcome'),
+  withTexts('checkout', 'checkout'),
+  withTexts('cart', 'cart'),
+  withTexts('again', 'reorder'),
+  withTexts('substart', 'subscription'),
+  withTexts('subfailed', 'subscription'),
+  withTexts('winback', 'winback')
 ]
 
-/** What a place on the journey could send: the one GROS can build first. */
-export const templateFor = (slot: SlotKey) => {
-  const mine = templates.filter((t) => t.slot === slot)
-  return mine.find((t) => t.kind) ?? mine[0] ?? null
-}
+/** What a place on the journey could send: the version with emails only. */
+export const templateFor = (slot: SlotKey) =>
+  templates.find((t) => t.slot === slot) ?? null
 export const isTemplateGroup = (value: unknown): value is TemplateGroup =>
   templateGroups.some(([key]) => key === value)

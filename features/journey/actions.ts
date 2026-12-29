@@ -11,6 +11,7 @@ import {
 } from '@/features/admin-email-catalog/references'
 import { requireRequestContext } from '@/features/auth/application/request-context'
 import { createClient } from '@/lib/supabase/server'
+import { readSmsReadiness } from '@/lib/providers/klaviyo/sms-readiness'
 import { createServiceClient } from '@/lib/supabase/service'
 import { liveKlaviyoClient } from '@/features/popups/lists'
 import {
@@ -22,7 +23,7 @@ import {
   journeySaveOn,
   journeyTurnOnOn
 } from './built'
-import { saveFlowToKlaviyo, savePorts } from './save'
+import { saveFlowToKlaviyo, savePorts, textsNotReady } from './save'
 import {
   journeySettings,
   readFlowNow,
@@ -36,10 +37,22 @@ import { signalKeys, signals } from './map'
 import { chosenPack } from './pack-store'
 import { packKeys, packOf } from './packs'
 import { checkJourney, forgetFlows, journeyView } from './read'
-import { flowKinds, needsOrders, pickLooks, recipes } from './recipes'
+import {
+  flowKinds,
+  messagesOf,
+  needsOrders,
+  pickLooks,
+  recipes,
+  textPlans
+} from './recipes'
 
 const ownerOnly = 'Only the workspace owner can do this.'
-const buildForm = z.object({ kind: z.enum(flowKinds), request: z.uuid() })
+const buildForm = z.object({
+  kind: z.enum(flowKinds),
+  request: z.uuid(),
+  /** The version with texts (FLOW-115). */
+  texts: z.literal('on').optional()
+})
 
 /**
  * FLOW-102: the owner's Build click. It makes the flow in GROS and one
@@ -61,6 +74,9 @@ export async function buildFlow(
   if (!db || !service || process.env.AUTH_MODE === 'demo')
     return { error: 'Please sign in again.' }
   const { kind, request } = parsed.data
+  const texts = parsed.data.texts === 'on'
+  if (texts && !textPlans[kind])
+    return { error: 'Reload the page and try again.' }
   const recipe = recipes[kind]
   let flow = (await builtFlows(db, context.tenantId)).find(
     (f) => f.kind === kind
@@ -106,6 +122,30 @@ export async function buildFlow(
         error:
           'Your store does not send orders to Klaviyo yet, so this flow would not stop for people who buy. Connect your store platform to Klaviyo first.'
       }
+    // Before Claude writes a text: Save would refuse the flow (FLOW-115).
+    if (texts) {
+      // These come with the database that knows texts: an older one, in the
+      // minute of a release, would make every text an email.
+      if (!(await journeySettings(db, context.tenantId)))
+        return {
+          error: 'The flow could not be started. Try again in a minute.'
+        }
+      const live = await liveKlaviyoClient(
+        db,
+        context.tenantId,
+        process.env,
+        6_000
+      )
+      const cannot =
+        'error' in live
+          ? null
+          : textsNotReady(
+              await readSmsReadiness(live.client),
+              'Build',
+              'Or build the flow with emails only.'
+            )
+      if (cannot) return { error: cannot }
+    }
     // The store's own design pack comes first, whatever its niche (PACK-001).
     const choice = await chosenPack(db, context.tenantId)
     if (choice.failed)
@@ -146,9 +186,11 @@ export async function buildFlow(
       t: context.tenantId,
       request,
       flow_kind: kind,
-      steps: recipe.steps.map((step, i) => ({
-        reference: looks[i],
-        waitHours: step.waitHours
+      steps: messagesOf(kind, texts).map((m) => ({
+        // A text has no look; its row holds the first email's.
+        reference: looks[m.email ?? 0],
+        waitHours: m.waitHours,
+        ...(texts ? { waitMinutes: m.waitMinutes, channel: m.channel } : {})
       }))
     })
     if (made.error || typeof made.data !== 'string')
@@ -257,7 +299,8 @@ export async function saveBuiltFlow(
     client: live.client,
     ports: savePorts(db, service, context.tenantId, flow.id),
     list: parsed.data.list || null,
-    smartSending: settings.smartSending
+    smartSending: settings.smartSending,
+    textSmartSending: settings.textSmartSending
   })
   revalidatePath('/journey')
   revalidatePath(`/journey/built/${flow.id}`)
@@ -416,7 +459,10 @@ export async function removeGoneFlow(
   redirect('/journey' as Route)
 }
 
-const smartForm = z.object({ enabled: z.enum(['on', 'off']) })
+const smartForm = z.object({
+  enabled: z.enum(['on', 'off']),
+  channel: z.enum(['email', 'text'])
+})
 
 /**
  * FLOW-104: the owner's Smart Sending switch for the flows GROS makes. It
@@ -434,10 +480,11 @@ export async function setSmartSending(
   if (!db || process.env.AUTH_MODE === 'demo')
     return { error: 'Please sign in again.' }
   const on = parsed.data.enabled === 'on'
-  const saved = await journeyRpc(db)('set_journey_smart_sending', {
-    t: context.tenantId,
-    enabled: on
-  })
+  const text = parsed.data.channel === 'text'
+  const saved = await journeyRpc(db)(
+    text ? 'set_journey_text_smart_sending' : 'set_journey_smart_sending',
+    { t: context.tenantId, enabled: on }
+  )
   if (saved.error)
     return {
       error:
@@ -447,9 +494,7 @@ export async function setSmartSending(
     }
   revalidatePath('/settings')
   return {
-    message: on
-      ? 'Smart Sending is on for flows GROS saves from now on.'
-      : 'Smart Sending is off for flows GROS saves from now on.'
+    message: `Smart Sending for ${text ? 'texts' : 'emails'} is ${on ? 'on' : 'off'} for flows GROS saves from now on.`
   }
 }
 
@@ -571,15 +616,15 @@ const changeRefused = (
   if (error.code !== 'PT409') return otherwise
   switch (error.details) {
     case 'working':
-      return 'Claude is working on this email. Try again when it is saved.'
+      return 'Claude is working on this one. Try again when it is saved.'
     case 'klaviyo':
       return 'This flow is in Klaviyo, or being saved there. Change it in Klaviyo.'
     case 'again':
       return 'Your earlier words were saved. Reload the page to see them.'
     case 'full':
-      return 'This email was changed too many times to change again here.'
+      return 'This one was changed too many times to change again here.'
     case 'first':
-      return 'This is the first design, so there is nothing to go back to.'
+      return 'This is the first version, so there is nothing to go back to.'
     default:
       return 'This flow was deleted. Reload the page.'
   }
@@ -659,7 +704,7 @@ export async function undoFlowChange(
   return {
     message:
       undone.data === true
-        ? 'Taken back. The email is as it was before.'
+        ? 'Taken back. It is as it was before.'
         : 'Taken back. Your Claude will not make this change.'
   }
 }

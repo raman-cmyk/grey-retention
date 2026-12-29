@@ -70,6 +70,51 @@ describe('read-only SMS sender readiness', () => {
           .configured
       ).toBe(false)
     })
+  it.each([
+    ['alpha', null, true],
+    ['long_code', null, true],
+    ['toll_free', null, false],
+    // Klaviyo does not speak of a registration at all: not known.
+    ['alpha', undefined, false],
+    [undefined, null, false]
+  ])('a %s sender with registration %s', async (sender_type, data, ready) => {
+    const s = fixture()
+    const answer = s.get.getMockImplementation()!
+    s.get.mockImplementation(async (path) => {
+      const got = await answer(path)
+      if (!path.startsWith('/api/text-messaging-senders')) return got
+      return {
+        data: [
+          {
+            id: 'Sender01',
+            attributes: {
+              status: 'active',
+              sender_type,
+              sender_identifier: 'EXAMPLE',
+              sender_details: { country: 'GB' }
+            },
+            relationships:
+              data === undefined
+                ? {}
+                : { 'text-messaging-sender-registration': { data } }
+          }
+        ]
+      } as never
+    })
+    expect((await readSmsReadiness(s.client)).configured).toBe(ready)
+  })
+  it.each(['rate_limited', 'unavailable', 'bad_key'] as const)(
+    'says when Klaviyo did not answer: %s',
+    async (kind) => {
+      const s = fixture()
+      s.get.mockRejectedValue(new KlaviyoError(kind, { endpoint: '/api/x' }))
+      expect(await readSmsReadiness(s.client)).toMatchObject({
+        configured: false,
+        complete: false,
+        failure: kind
+      })
+    }
+  )
   it('fails closed on missing scopes without provisioning a number', async () => {
     const s = fixture()
     s.get.mockRejectedValue(

@@ -390,9 +390,13 @@ export async function setFlowSending(input: {
           'In Klaviyo this flow no longer waits until the product is back in stock, so GROS did not turn it on. Nothing was changed.'
         )
       // FLOW-113: nor one that writes to people who never signed up.
+      // The owner can have added a text in Klaviyo to a flow of emails.
+      const hasTexts = [...flowNow.actions.values()].some(
+        (a) => a.kind === 'message' && a.channel === 'text'
+      )
       if (!onlyWhoAgreed(flowNow))
         return refused(
-          'In Klaviyo, not every email of this flow is only for people who agreed to marketing emails, or one of them is in a test, so GROS did not turn it on. Nothing was changed. Set each of its emails in Klaviyo to people who are subscribed, then turn it on again.'
+          `In Klaviyo, not every email of this flow is only for people who agreed to marketing emails${hasTexts ? ' (or not every text only for people who agreed to texts)' : ''}, or one of them is in a test, so GROS did not turn it on. Nothing was changed. Set each of its ${hasTexts ? 'messages' : 'emails'} in Klaviyo to people who are subscribed, then turn it on again.`
         )
     }
 
@@ -522,7 +526,11 @@ export function sendingPorts(
 }
 
 /** FLOW-104: the store's choices for the flows GROS makes. */
-export type JourneySettings = { smartSending: boolean }
+export type JourneySettings = {
+  smartSending: boolean
+  /** Klaviyo counts texts apart from emails (FLOW-115). */
+  textSmartSending: boolean
+}
 
 /** Null when they could not be read; on by default when never set. */
 export async function journeySettings(
@@ -531,11 +539,14 @@ export async function journeySettings(
 ): Promise<JourneySettings | null> {
   const read = await untyped(db)
     .from('journey_settings')
-    .select('smart_sending')
+    .select('smart_sending,text_smart_sending')
     .eq('tenant_id', tenantId)
     .maybeSingle()
   if (read.error) return null
-  return { smartSending: read.data?.smart_sending !== false }
+  return {
+    smartSending: read.data?.smart_sending !== false,
+    textSmartSending: read.data?.text_smart_sending !== false
+  }
 }
 
 /**
@@ -560,12 +571,12 @@ export async function savedFlowNow(
 export async function flowSendingView(
   tenantId: string,
   owner: boolean
-): Promise<{ smartSending: boolean | null; owner: boolean } | null> {
+): Promise<{ sending: JourneySettings | null; owner: boolean } | null> {
   if (!journeySaveOn()) return null
   const db = await createClient()
   if (!db) return null
   return {
-    smartSending: (await journeySettings(db, tenantId))?.smartSending ?? null,
+    sending: await journeySettings(db, tenantId),
     owner
   }
 }

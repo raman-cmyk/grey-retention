@@ -409,6 +409,102 @@ describe('the Build click', () => {
       'browse_abandonment'
     ])
   })
+  describe('with texts (FLOW-115)', () => {
+    /** What Klaviyo says about text messaging; null: nothing is set up. */
+    const sms = (status: string | null) =>
+      mocks.live.mockResolvedValue({
+        client: {
+          get: async (path: string) => {
+            if (path.startsWith('/api/accounts'))
+              return { data: [{ id: 'Acc1' }] }
+            if (!status) throw new Error('not found')
+            return {
+              data: {
+                id: 'Acc1',
+                attributes: {
+                  status,
+                  org_prefix: 'Store',
+                  opt_out_language: 'x'
+                }
+              }
+            }
+          }
+        }
+      })
+    /** The database with its settings; `old`: it does not know texts yet. */
+    const withSettings = (old = false) => {
+      const q: Record<string, unknown> = {
+        select: () => q,
+        eq: () => q,
+        maybeSingle: async () => ({
+          data: null,
+          error: old ? { code: '42703' } : null
+        })
+      }
+      return { ...db(), from: () => q }
+    }
+    const texts = (kind = 'cart') =>
+      buildFlow({}, form({ kind, request, texts: 'on' }))
+    it('says which messages are texts, and when', async () => {
+      const store = withSettings()
+      mocks.db.mockResolvedValue(store)
+      mocks.journey.mockResolvedValue(await ready())
+      mocks.live.mockResolvedValue({ error: 'Klaviyo is not connected live.' })
+      await expect(texts()).rejects.toThrow('redirect:')
+      expect(store.rpc).toHaveBeenCalledWith(
+        'begin_journey_flow',
+        expect.objectContaining({
+          steps: [
+            {
+              reference: 'look-a',
+              waitHours: 1,
+              waitMinutes: 0,
+              channel: 'email'
+            },
+            {
+              reference: 'look-a',
+              waitHours: 4,
+              waitMinutes: 0,
+              channel: 'text'
+            },
+            {
+              reference: 'look-b',
+              waitHours: 24,
+              waitMinutes: 0,
+              channel: 'email'
+            }
+          ]
+        })
+      )
+    })
+    it('starts nothing when Klaviyo cannot send texts, or it cannot be read', async () => {
+      const store = withSettings()
+      mocks.db.mockResolvedValue(store)
+      mocks.journey.mockResolvedValue(await ready())
+      sms('disabled')
+      expect((await texts()).error).toMatch(/not set up to send texts yet/)
+      sms(null)
+      expect((await texts()).error).toMatch(/could not see in Klaviyo/)
+      // A kind without texts never gets here from a real page.
+      expect((await texts('browse')).error).toBe(
+        'Reload the page and try again.'
+      )
+      expect(store.rpc).not.toHaveBeenCalledWith(
+        'begin_journey_flow',
+        expect.anything()
+      )
+    })
+    it('makes nothing while the database would turn a text into an email', async () => {
+      const store = withSettings(true)
+      mocks.db.mockResolvedValue(store)
+      mocks.journey.mockResolvedValue(await ready())
+      expect((await texts()).error).toContain('Try again in a minute')
+      expect(store.rpc).not.toHaveBeenCalledWith(
+        'begin_journey_flow',
+        expect.anything()
+      )
+    })
+  })
   it('lays the flow out from the store’s own design pack (PACK-001)', async () => {
     const store = db([])
     mocks.db.mockResolvedValue(store)
@@ -1232,47 +1328,70 @@ describe('turning a saved flow on and off (FLOW-104)', () => {
   })
 })
 
-describe('the Smart Sending switch (FLOW-104)', () => {
-  it('says what it does and that a saved flow keeps its setting', () => {
-    render(<FlowSendingCard view={{ smartSending: true, owner: true }} />)
-    const card = screen.getByRole('region', { name: 'Flow emails' })
-    expect(within(card).getByText('Smart Sending is on')).toBeVisible()
+describe('the Smart Sending switches (FLOW-104, FLOW-115)', () => {
+  const sending = (smartSending: boolean, textSmartSending: boolean) => ({
+    smartSending,
+    textSmartSending
+  })
+  it('says what each does and that a saved flow keeps its setting', () => {
+    render(
+      <FlowSendingCard view={{ sending: sending(true, false), owner: true }} />
+    )
+    const card = screen.getByRole('region', { name: 'Flow emails and texts' })
+    expect(
+      within(card).getByText('Smart Sending for emails is on')
+    ).toBeVisible()
+    expect(
+      within(card).getByText('Smart Sending for texts is off')
+    ).toBeVisible()
     expect(
       within(card).getByText(/already\s+there keeps the setting/)
     ).toBeVisible()
     expect(
-      within(card).getByRole('button', { name: 'Turn Smart Sending off' })
+      within(card).getByRole('button', {
+        name: 'Turn off: Smart Sending for emails'
+      })
+    ).toBeVisible()
+    expect(
+      within(card).getByRole('button', {
+        name: 'Turn on: Smart Sending for texts'
+      })
     ).toBeVisible()
   })
-  it('offers to turn it back on, to the owner only', () => {
-    render(<FlowSendingCard view={{ smartSending: false, owner: true }} />)
-    expect(screen.getByText('Smart Sending is off')).toBeVisible()
-    expect(
-      screen.getByRole('button', { name: 'Turn Smart Sending on' })
-    ).toBeVisible()
-    cleanup()
-    render(<FlowSendingCard view={{ smartSending: false, owner: false }} />)
+  it('offers them to the owner only', () => {
+    render(
+      <FlowSendingCard view={{ sending: sending(false, true), owner: false }} />
+    )
+    expect(screen.getByText('Smart Sending for emails is off')).toBeVisible()
     expect(screen.queryByRole('button')).toBeNull()
   })
   it('never shows a guess when the setting could not be read', () => {
-    render(<FlowSendingCard view={{ smartSending: null, owner: true }} />)
+    render(<FlowSendingCard view={{ sending: null, owner: true }} />)
     expect(screen.getByText(/could not read this setting/)).toBeVisible()
     expect(screen.queryByRole('button')).toBeNull()
   })
 
   describe('the click', () => {
-    const click = (enabled: string) => setSmartSending({}, form({ enabled }))
+    const click = (enabled: string, channel = 'email') =>
+      setSmartSending({}, form({ enabled, channel }))
     it('saves the owner’s choice through the owner-only command', async () => {
       const mine = db()
       mocks.db.mockResolvedValue(mine)
       expect((await click('off')).message).toBe(
-        'Smart Sending is off for flows GROS saves from now on.'
+        'Smart Sending for emails is off for flows GROS saves from now on.'
       )
       expect(mine.rpc).toHaveBeenCalledWith('set_journey_smart_sending', {
         t: tenant,
         enabled: false
       })
       expect((await click('on')).message).toContain('is on')
+      expect((await click('off', 'text')).message).toBe(
+        'Smart Sending for texts is off for flows GROS saves from now on.'
+      )
+      expect(mine.rpc).toHaveBeenLastCalledWith(
+        'set_journey_text_smart_sending',
+        { t: tenant, enabled: false }
+      )
     })
     it('refuses staff, a made-up value and a failed save in plain words', async () => {
       const mine = db()
@@ -1282,6 +1401,9 @@ describe('the Smart Sending switch (FLOW-104)', () => {
         'Only the workspace owner can do this.'
       )
       expect((await click('maybe')).error).toBe(
+        'Reload the page and try again.'
+      )
+      expect((await click('on', 'push')).error).toBe(
         'Reload the page and try again.'
       )
       expect(mine.rpc).not.toHaveBeenCalled()
@@ -1318,14 +1440,98 @@ describe('the Smart Sending switch (FLOW-104)', () => {
         from: (table: string) => (table === 'journey_settings' ? q : brand)
       })
     }
-    settings({ data: { smart_sending: false }, error: null })
+    settings({
+      data: { smart_sending: false, text_smart_sending: true },
+      error: null
+    })
     await saveBuiltFlow({}, form({ flow: flowId }))
-    expect(mocks.save.mock.calls[0]![0].smartSending).toBe(false)
+    expect(mocks.save.mock.calls[0]![0]).toMatchObject({
+      smartSending: false,
+      textSmartSending: true
+    })
     mocks.save.mockClear()
     settings({ data: null, error: { code: 'x' } })
     expect((await saveBuiltFlow({}, form({ flow: flowId }))).error).toBe(
       'GROS could not read your settings. Try again.'
     )
     expect(mocks.save).not.toHaveBeenCalled()
+  })
+})
+
+describe('a flow with texts on its page (FLOW-115)', () => {
+  const words = 'You left something in your cart.'
+  const text = (over: object = {}) => ({
+    ...row(done, { channel: 'text', wait_hours: 0, wait_minutes: 30 }),
+    messages: [
+      { ...row(done).messages[0]! },
+      {
+        ...row().messages[1]!,
+        channel: 'text',
+        wait_hours: 4,
+        wait_minutes: 0,
+        ...over
+      }
+    ]
+  })
+  const read = async (over: object = {}) =>
+    (await builtFlow(db([text(over)]) as never, tenant, flowId))!
+  const show = async (over: object = {}, asked = '2') =>
+    render(
+      <BuiltFlowScreen
+        flow={await read(over)}
+        asked={asked}
+        version={undefined}
+        owner
+        store={{ name: 'Sample Store', site: 'https://store.example' }}
+        changes={[]}
+        request={request}
+      />
+    )
+
+  it('reads the channel, the words and the title of a text', async () => {
+    const flow = await read({ status: 'awaiting_approval', text: words })
+    expect(flow).toMatchObject({ texts: true, ready: 2 })
+    expect(flow.emails[1]).toMatchObject({
+      channel: 'text',
+      title: 'A short reminder',
+      text: words
+    })
+    expect(builtLine(flow)).toBe(
+      'GROS built this: 1 email, 1 text ready. Not in Klaviyo yet'
+    )
+  })
+
+  it('shows the words as a phone does, with the link and the way out', async () => {
+    await show({ status: 'awaiting_approval', text: words })
+    expect(
+      screen.getByRole('link', { name: `Text, 4 hours: ${words}, Ready` })
+    ).toHaveAttribute('aria-current', 'true')
+    expect(screen.getByRole('heading', { name: '4 hours, text' })).toBeVisible()
+    expect(screen.getByText(/^Sample Store: You left/)).toHaveTextContent(
+      `Sample Store: ${words} [link] Reply STOP to opt out`
+    )
+    expect(screen.queryByTitle('Email')).toBeNull()
+    expect(
+      screen.getByText(
+        /Emails only for people who agreed to emails, texts only for people who agreed to texts/
+      )
+    ).toBeVisible()
+    expect(
+      screen.getByRole('button', { name: 'Make it friendlier' })
+    ).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'Bigger photo' })).toBeNull()
+  })
+
+  it('opens a text in Claude with its own words, not the design ones', async () => {
+    await show()
+    const link = screen.getByRole('link', { name: 'Open this text in Claude' })
+    const prompt = decodeURIComponent(link.getAttribute('href')!)
+    expect(prompt).toContain('submit_text')
+    expect(prompt).not.toContain('steal-email-design')
+    expect(
+      screen.getByText(
+        'This text is written in your own Claude. Open it there to start.'
+      )
+    ).toBeVisible()
   })
 })
