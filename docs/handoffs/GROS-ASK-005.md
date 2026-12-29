@@ -32,7 +32,7 @@ products. An open day, brand news or a sale on everything may have none.
 - `CampaignDirection.no_product?: true`.
 - `needsProduct(input)` in `setup-contract.ts`; `isMessage` still means text only.
 - `ownLinksIn` moved from the letter writer to `features/letter/own-links.ts`.
-- Prompts: `client-claude-email-design` 2026-12-29.2, `gros-assistant` 2026-12-29.8.
+- Prompts: `client-claude-email-design` 2026-12-29.3, `gros-assistant` 2026-12-29.8.
 - No migration.
 
 ## Limits
