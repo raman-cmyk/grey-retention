@@ -1,4 +1,10 @@
-import { cleanup, render, screen, within } from '@testing-library/react'
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within
+} from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ClientRequestContext } from '@/features/auth/domain/types'
 import {
@@ -8,7 +14,11 @@ import {
 import { recordedFlowsTransport } from '@/lib/providers/klaviyo/recorded-flows'
 
 vi.mock('server-only', () => ({}))
-const world = vi.hoisted(() => ({ client: null as unknown }))
+const world = vi.hoisted(() => ({ client: null as unknown, query: '' }))
+vi.mock('next/navigation', async (original) => ({
+  ...(await original<typeof import('next/navigation')>()),
+  useSearchParams: () => new URLSearchParams(world.query)
+}))
 vi.mock('@/lib/env/server', async (original) => ({
   ...(await original<object>()),
   getServerEnvironment: () => ({ AUTH_MODE: 'supabase', ADAPTER_MODE: 'real' })
@@ -39,7 +49,8 @@ vi.mock('@/features/popups/lists', () => ({
 }))
 
 import { flowsPath } from '@/lib/providers/klaviyo/history'
-import { clickRate, liveFlows, rangeOf } from './live'
+import type { BuiltFlow } from './built'
+import { clickRate, liveFlows, rangeOf, type LiveFlows } from './live'
 import { LiveScreen } from './live-screen'
 import { forgetFlows, forgetJourneys, liveView } from './read'
 
@@ -74,6 +85,7 @@ const store = (
   }
 }
 beforeEach(() => {
+  world.query = ''
   asked = []
   forgetJourneys()
   store()
@@ -176,7 +188,7 @@ describe('live flows (FLOW-106)', () => {
 
     render(
       <LiveScreen
-        live={{ rows: [], total: null }}
+        live={{ rows: [], drafts: [], total: null }}
         range={30}
         currency={null}
         notes={[
@@ -214,9 +226,9 @@ describe('live flows (FLOW-106)', () => {
       })
     })
     // Remembered, also for another store's change.
-    forgetFlows('b')
+    await forgetFlows('b')
     expect((await shown()).live.rows).toHaveLength(3)
-    forgetFlows('a')
+    await forgetFlows('a')
     expect((await shown()).live.rows).toHaveLength(0)
   })
 
@@ -396,6 +408,101 @@ describe('live flows (FLOW-106)', () => {
     expect(
       screen.getByRole('heading', { name: 'No flow is live yet' })
     ).toBeVisible()
+  })
+
+  const list = (live: LiveFlows, built: BuiltFlow[] = []) =>
+    render(
+      <LiveScreen
+        live={live}
+        range={30}
+        currency={null}
+        notes={[]}
+        retry={false}
+        built={built}
+      />
+    )
+  const search = (value: string) =>
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search flows' }), {
+      target: { value }
+    })
+  const names = () =>
+    screen.queryAllByRole('listitem').map((li) => {
+      return within(li).getByRole('heading').textContent
+    })
+
+  it('searches the live flows by name and place (FLOW-FIND-001)', async () => {
+    const { live } = await shown()
+    list(live)
+    expect(names()).toHaveLength(3)
+    search('  REMINDER checkout ')
+    expect(names()).toEqual(['Checkout reminder (Jan)'])
+    // Its place on the journey counts too, not only its Klaviyo name.
+    search('thank you')
+    expect(names()).toEqual(['Post purchase v3'])
+    // What is only among the drafts is one click away.
+    search('comeback')
+    expect(names()).toEqual([])
+    expect(screen.getByText('No live flow matches “comeback”')).toBeVisible()
+    expect(screen.getByRole('button', { name: 'See 1 draft' })).toBeVisible()
+  })
+
+  it('lists the flows that are not on under Draft, without a new read (FLOW-FIND-001)', async () => {
+    const { live } = await shown()
+    world.query = 'show=draft&days=7'
+    list(live)
+    expect(screen.getByRole('button', { name: 'Draft' })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    )
+    expect(names()).toEqual(live.drafts.map((f) => f.name))
+    expect(names()).toContain('comeback test')
+    expect(names()).not.toContain('Post purchase v3')
+    // A flow set to manual is not called a draft without saying so.
+    expect(screen.getByText('VIP by country').closest('li')).toHaveTextContent(
+      'Set to manual in Klaviyo'
+    )
+    // The days keep the list that is open.
+    expect(screen.getByRole('link', { name: '90 days' })).toHaveAttribute(
+      'href',
+      '/journey/live?show=draft&days=90'
+    )
+  })
+
+  it('shows a flow GROS built once: before and after it is in Klaviyo (FLOW-FIND-001)', () => {
+    world.query = 'show=draft'
+    const built = (id: string, klaviyoFlow: string | null): BuiltFlow => ({
+      id,
+      kind: 'cart',
+      name: 'Left a cart',
+      emails: [],
+      ready: 0,
+      save: klaviyoFlow
+        ? {
+            state: 'saved',
+            klaviyoFlow,
+            note: '',
+            held: true,
+            sending: null,
+            asked: null
+          }
+        : null
+    })
+    const flow = (id: string, status: 'live' | 'draft') => ({
+      id,
+      name: id,
+      status,
+      channels: []
+    })
+    const live = liveFlows(
+      { stages: [], other: [flow('FlwA', 'draft'), flow('FlwB', 'live')] },
+      null
+    )
+    list(live, [built('one', null), built('two', 'FlwA'), built('on', 'FlwB')])
+    expect(
+      screen
+        .getAllByRole('link', { name: /^See flow/ })
+        .map((a) => a.getAttribute('href'))
+    ).toEqual(['/journey/built/one', '/journey/built/two'])
   })
 
   it('a live flow that sent nothing is zero, not unknown', () => {
