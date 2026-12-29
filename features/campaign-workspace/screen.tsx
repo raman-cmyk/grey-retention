@@ -28,6 +28,7 @@ import { CampaignWindow } from './campaign-window'
 import { MonthPlanIntro, MonthPlanSteps } from './month-plan-intro'
 import { readAnswer } from '@/features/gros/answer'
 import { campaignIcon, CampaignPlanReviewContext } from './chat-ui'
+import { addDays } from './playbooks'
 import {
   adjacentMonth,
   compareCampaigns,
@@ -53,7 +54,16 @@ import {
   type SequenceShelf
 } from './sequence-cards'
 import { SequencePlanner } from './sequence-planner'
-import type { SetupInput } from './setup-contract'
+import type { SetupInput, SetupRow } from './setup-contract'
+import {
+  answersFrom,
+  noAnswers,
+  sendSeed,
+  sendTitle,
+  type SendAnswers
+} from './send-brief'
+import { SendGuide } from './send-guide'
+import type { SetupProduct } from './setup-defaults'
 import {
   CampaignList,
   campaignStage,
@@ -66,6 +76,22 @@ import {
 } from './creation'
 
 type Mode = Opening['mode']
+/** "Send an email": 1 Describe, 2 Pick a design, 3 Check. */
+type Send = {
+  step: 1 | 2 | 3
+  answers: SendAnswers
+  products: SetupProduct[]
+  /** One campaign however often he goes back: see `GuidedCheck`. */
+  request: string | null
+  row: SetupRow | null
+}
+const newSend: Send = {
+  step: 1,
+  answers: noAnswers,
+  products: [],
+  request: null,
+  row: null
+}
 const titles: Record<Mode, string> = {
   sequence: 'Launch a campaign sequence',
   single: 'Send an email',
@@ -193,6 +219,7 @@ export function CampaignScreen({
       : undefined
   }
   const [seed, setSeed] = useState(openingSeed)
+  const [send, setSend] = useState(newSend)
   const [newChoices, setNewChoices] = useState(false)
   const [sequenceQuery, setSequenceQuery] = useState('')
   const [allSequences, setAllSequences] = useState(false)
@@ -284,7 +311,8 @@ export function CampaignScreen({
     }
   }
   const referenceInSetup = [chosenDesign, initialReference].find(
-    (reference) => reference && reference.id === opening?.reference
+    (reference) =>
+      reference && reference.id === (opening?.reference ?? seed?.reference)
   )
   const setupReferences =
     referenceInSetup &&
@@ -301,6 +329,42 @@ export function CampaignScreen({
   const isSteal = Boolean(
     opening?.reference && (!seed || seed.mode === 'steal')
   )
+  /** The owner's guided "Send an email", not a chat or a chosen design. */
+  const sending = Boolean(
+    data.owner &&
+    opening?.mode === 'single' &&
+    !opening.chat &&
+    !opening.reference &&
+    !opening.setup &&
+    !opening.gallery &&
+    (!direct || send.step === 3)
+  )
+  const sendAnswers: SendAnswers = {
+    ...send.answers,
+    audience: send.answers.audience || opening?.audience?.segmentId || '',
+    date:
+      send.answers.date ??
+      (opening
+        ? opening.date <= data.today
+          ? addDays(data.today, 1)
+          : opening.date
+        : null)
+  }
+  function checkSend(
+    answers: SendAnswers,
+    products: SetupProduct[],
+    reference: string | null
+  ) {
+    setSend((s) => ({
+      ...s,
+      step: 3,
+      answers,
+      products,
+      request: s.request ?? crypto.randomUUID()
+    }))
+    setSeed(sendSeed(answers, products, reference))
+    setDirect(true)
+  }
   const dialog = useRef<HTMLDialogElement>(null)
   const previewDialog = useRef<HTMLDialogElement>(null)
   const newDialog = useRef<HTMLDialogElement>(null)
@@ -364,6 +428,9 @@ export function CampaignScreen({
   ) {
     if (!opening && !selected)
       origin.current = document.activeElement as HTMLElement | null
+    // His answers stay until the email is built; the day is the new one.
+    if (!opening && mode === 'single')
+      setSend((s) => ({ ...s, step: 1, answers: { ...s.answers, date: null } }))
     const next = {
       mode,
       ...intent,
@@ -881,7 +948,7 @@ export function CampaignScreen({
         ) : null}
         <dialog
           ref={dialog}
-          className={`campaign-dialog ${openingClaude ? 'campaign-claude-opening' : pickReference || isSteal ? 'campaign-library-dialog' : opening?.mode === 'sequence' && !direct ? 'campaign-sequence-dialog' : opening?.mode === 'month' ? 'campaign-month-dialog' : 'campaign-single-dialog'}`}
+          className={`campaign-dialog ${openingClaude ? 'campaign-claude-opening' : pickReference || isSteal || (sending && send.step > 1) ? 'campaign-library-dialog' : opening?.mode === 'sequence' && !direct ? 'campaign-sequence-dialog' : opening?.mode === 'month' ? 'campaign-month-dialog' : 'campaign-single-dialog'}`}
           aria-labelledby="campaign-dialog-title"
           onCancel={(e) => {
             e.preventDefault()
@@ -971,12 +1038,22 @@ export function CampaignScreen({
                 />
               ) : null}
               {opening.mode === 'single' && !direct && !pickReference ? (
-                <StealSteps stage={1} journey="send" />
+                <StealSteps
+                  stage={sending ? send.step : 1}
+                  journey="send"
+                  text={sending && sendAnswers.channel === 'email_text'}
+                  onStep={
+                    sending
+                      ? () => setSend((s) => ({ ...s, step: 1 }))
+                      : undefined
+                  }
+                />
               ) : null}
               {data.owner &&
               chat?.kind === 'unread' &&
               opening.mode === 'single' &&
               !direct &&
+              !sending &&
               !pickReference ? (
                 <button
                   type="button"
@@ -1044,6 +1121,37 @@ export function CampaignScreen({
                     })
                   }}
                 />
+              ) : sending && !direct && send.step === 2 && sendAnswers.topic ? (
+                <DesignFinder
+                  key={sendAnswers.topic}
+                  gallery
+                  autoBrowse
+                  topic={sendAnswers.topic}
+                  action="Use this design"
+                  choose={(design) => {
+                    setChosenDesign(design)
+                    checkSend(sendAnswers, send.products, design.id)
+                  }}
+                />
+              ) : sending && !direct ? (
+                <SendGuide
+                  answers={sendAnswers}
+                  today={data.today}
+                  change={(patch) =>
+                    setSend((s) => ({
+                      ...s,
+                      answers: { ...s.answers, ...patch }
+                    }))
+                  }
+                  restart={
+                    send.answers.topic ? () => setSend(newSend) : undefined
+                  }
+                  next={(answers, products) => {
+                    if (answers.channel === 'email_text')
+                      checkSend(answers, products, null)
+                    else setSend((s) => ({ ...s, step: 2, answers, products }))
+                  }}
+                />
               ) : direct ? (
                 <CampaignSetupPanel
                   key={resumeSetup ?? openingQuery(opening)}
@@ -1074,6 +1182,30 @@ export function CampaignScreen({
                   }
                   resume={resumeSetup}
                   seed={seed}
+                  guided={
+                    sending && send.request
+                      ? {
+                          request: send.request,
+                          row: send.row,
+                          title: (input, products) =>
+                            sendTitle(
+                              sendAnswers.topic,
+                              input.productIds,
+                              products
+                            ),
+                          toStep: (step, input, row) => {
+                            setSend((s) => ({
+                              ...s,
+                              step,
+                              row,
+                              answers: answersFrom(s.answers, input)
+                            }))
+                            setDirect(false)
+                          },
+                          onBuilt: () => setSend({ ...newSend, step: 3 })
+                        }
+                      : undefined
+                  }
                   onBack={
                     resumeSetup
                       ? undefined

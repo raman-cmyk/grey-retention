@@ -107,3 +107,64 @@
 .campaign-page .campaign-dialog .campaign-chat-card .campaign-modal-footer {
   padding-bottom: 16px;
 }
+
+/* CAMP-SEND-001: the questions of "Send an email". */
+.campaign-send-guide {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+.campaign-send-question {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 10px;
+  padding: 0 4px;
+  font-size: 15px;
+}
+.campaign-send-question strong {
+  font-size: 17px;
+  font-weight: 600;
+}
+.campaign-send-question strong + span {
+  color: var(--stone);
+}
+.campaign-send-question .campaign-conversation-ideas {
+  align-items: center;
+}
+.campaign-send-question .campaign-conversation-ideas button:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+.campaign-send-question a {
+  text-decoration: underline;
+}
+.campaign-page .campaign-send-question .campaign-input {
+  width: 100%;
+  min-width: 0;
+  min-height: 46px;
+  padding: 10px 16px;
+  background: var(--mist);
+  font-size: 16px;
+}
+.campaign-send-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
+  gap: 24px 16px;
+}
+.campaign-send-footer {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.campaign-send-footer > span {
+  flex: 1;
+  color: var(--stone);
+  font-size: 15px;
+  text-align: right;
+}
+.campaign-steal-steps button {
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}

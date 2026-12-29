@@ -11,14 +11,22 @@ import type { SetupInput } from './setup-contract'
 
 export function StealSteps({
   stage,
-  journey = 'steal'
+  journey = 'steal',
+  text = false,
+  onStep
 }: {
   stage: number
   journey?: 'steal' | 'send'
+  /** A text email has no design to pick. */
+  text?: boolean
+  /** Makes the finished steps the way back to them. */
+  onStep?: (step: number) => void
 }) {
   const labels =
     journey === 'send'
-      ? ['Describe', 'Pick a design', 'Check', 'Build', 'Approve']
+      ? text
+        ? ['Describe', 'Check', 'Build', 'Approve']
+        : ['Describe', 'Pick a design', 'Check', 'Build', 'Approve']
       : ['Pick an email', 'Check', 'Build', 'Approve']
   return (
     <ol
@@ -36,7 +44,13 @@ export function StealSteps({
           <span className="campaign-steal-step-icon" aria-hidden="true">
             {stage > index + 1 ? <Check size={12} /> : index + 1}
           </span>
-          {label}
+          {onStep && stage > index + 1 ? (
+            <button type="button" onClick={() => onStep(index + 1)}>
+              {label}
+            </button>
+          ) : (
+            label
+          )}
         </li>
       ))}
     </ol>
@@ -51,6 +65,7 @@ export function StealCheck({
   reference,
   change,
   onBack,
+  onStep,
   chat,
   disabled,
   occurrence,
@@ -68,6 +83,7 @@ export function StealCheck({
   reference: { subject: string | null; html?: string | null } | undefined
   change: (patch: Partial<SetupInput>) => void
   onBack?: () => void
+  onStep?: (step: number) => void
   chat?: ReactNode
   disabled: boolean
   occurrence: boolean
@@ -85,12 +101,18 @@ export function StealCheck({
     (!occurrence || !!input.occurrence)
   return (
     <div className="campaign-steal-check">
-      <StealSteps stage={journey === 'send' ? 3 : 2} journey={journey} />
+      <StealSteps
+        stage={journey === 'send' ? 3 : 2}
+        journey={journey}
+        onStep={disabled ? undefined : onStep}
+      />
       <fieldset disabled={disabled} className="campaign-steal-check-body">
         <div className="campaign-steal-check-previews">
           <section aria-label="Their design">
             <header>
-              <strong>Their design</strong>
+              <strong>
+                {journey === 'send' ? 'Chosen design' : 'Their design'}
+              </strong>
               {onBack ? (
                 <button
                   type="button"
@@ -272,10 +294,12 @@ export function StealCheck({
               </select>
             </label>
           ) : null}
-          <div className="campaign-steal-edit-chat">
-            <h3>Want to change anything about the brief?</h3>
-            <section aria-label="Talk to GROS">{chat}</section>
-          </div>
+          {chat ? (
+            <div className="campaign-steal-edit-chat">
+              <h3>Want to change anything about the brief?</h3>
+              <section aria-label="Talk to GROS">{chat}</section>
+            </div>
+          ) : null}
         </div>
       </fieldset>
       <footer className="campaign-steal-actions">

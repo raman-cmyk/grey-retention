@@ -5,7 +5,7 @@ export type CampaignDesign = {
   channel: 'email_design' | 'email_text'
   html: string | null
   text: string
-  /** Found for another holiday than the one asked for. */
+  /** Found for another holiday, or kind of email, than the one asked for. */
   otherHoliday?: true
 }
 export type DesignSearchResult = {

@@ -123,8 +123,10 @@ test('every step of the campaign windows shows its main button without scrolling
     )
   ])
     expect(error).toBeNull()
+  const setupCalls: string[] = []
   await page.route('**/api/v1/campaign-setups', async (route) => {
     const request = route.request().postDataJSON()
+    setupCalls.push(request.op)
     if (request.op === 'options')
       return route.fulfill({
         json: {
@@ -170,7 +172,7 @@ test('every step of the campaign windows shows its main button without scrolling
 
   for (const [option, button] of [
     ['Plan my month', 'Plan my month'],
-    ['Send an email', /^Send/]
+    ['Send an email', 'Pick a design']
   ] as const) {
     await page.goto('/plan')
     await page.getByRole('button', { name: 'New', exact: true }).click()
@@ -180,6 +182,31 @@ test('every step of the campaign windows shows its main button without scrolling
     ).toBeVisible()
     await seesButton(page, dialog, button)
   }
+
+  // CAMP-SEND-001: the steps lead one email from the questions to Check.
+  setupCalls.length = 0
+  const pick = dialog.getByRole('button', { name: 'Pick a design' })
+  await dialog.getByRole('button', { name: 'A sale' }).click()
+  await dialog.getByRole('button', { name: 'Fixture balm 1' }).click()
+  await dialog.getByRole('button', { name: 'No code' }).click()
+  await expect(pick).toBeDisabled()
+  await dialog.getByLabel('What is the deal?').fill('Lower prices all week.')
+  await dialog.getByLabel('Who gets it?').selectOption('Engaged90')
+  await seesButton(page, dialog, 'Pick a design')
+  await pick.click()
+  await expect(dialog.getByRole('article').first()).toBeAttached()
+  await seesButton(page, dialog, 'Use this design')
+  await dialog.getByRole('article').first().getByRole('button').first().click()
+  await dialog.getByRole('button', { name: 'Use this design' }).click()
+  await expect(dialog.getByLabel('Brief')).toHaveValue(
+    'A sale. Lower prices all week.'
+  )
+  await seesButton(page, dialog, 'Design it right now')
+  await dialog.getByRole('button', { name: 'Describe', exact: true }).click()
+  await expect(dialog.getByLabel('What is the deal?')).toHaveValue(
+    'Lower prices all week.'
+  )
+  expect(setupCalls.every((op) => op === 'options')).toBe(true)
 
   await page.goto('/plan')
   await page

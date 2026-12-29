@@ -17,11 +17,13 @@ const mocks = vi.hoisted(() => ({
   remove: vi.fn(),
   refresh: vi.fn(),
   search: vi.fn(),
+  topic: vi.fn(),
   holiday: vi.fn()
 }))
 vi.mock('./design-search', () => ({
   searchCampaignDesigns: mocks.search,
-  searchHolidayDesigns: mocks.holiday
+  searchHolidayDesigns: mocks.holiday,
+  searchTopicDesigns: mocks.topic
 }))
 vi.mock('./setup-client', () => ({ setupCall: mocks.setupCall }))
 vi.mock('./removal-actions', () => ({ campaignRemovalAction: mocks.remove }))
@@ -373,7 +375,7 @@ describe('Campaigns workspace', () => {
       screen.getByRole('heading', { name: 'G | The jar review', hidden: true })
     ).toBeInTheDocument()
   })
-  it('opens compact one-message planning from the New chooser', () => {
+  it('guides one email from the New chooser, without a chat', () => {
     render(<CampaignScreen data={data} chat={chat} initial={null} />)
     fireEvent.click(screen.getByRole('button', { name: /^New$/ }))
     const choices = screen.getByRole('group', { name: 'New campaign options' })
@@ -390,10 +392,125 @@ describe('Campaigns workspace', () => {
       within(choices).getByRole('button', { name: 'Send an email' })
     )
     expect(screen.getByRole('dialog', { name: 'Send an email' })).toBeVisible()
-    expect(mocks.conversation).toHaveBeenCalledWith(
-      expect.objectContaining({
-        embedded: expect.objectContaining({ compact: true })
-      })
+    expect(mocks.conversation).not.toHaveBeenCalled()
+  })
+  it('asks about the email, shows designs, and only then opens Check', async () => {
+    const id = '11111111-1111-4111-8111-111111111111'
+    mocks.setupCall.mockResolvedValue({
+      options: {
+        timezone: 'UTC',
+        products: [{ id: 'balm', title: 'Tallow Balm' }],
+        offers: [{ code: 'WINTER10', percent: 10, expiresAt: '2027-01-31' }],
+        audiences: [{ id: 'Engaged90', label: 'Engaged 90 days' }]
+      }
+    })
+    mocks.topic.mockResolvedValue({
+      items: [
+        {
+          id,
+          subject: 'Sale inspiration',
+          source: 'Fixture brand',
+          channel: 'email_design',
+          html: '<h1>Original</h1>',
+          text: ''
+        }
+      ],
+      error: null
+    })
+    render(
+      <CampaignScreen
+        data={data}
+        chat={chat}
+        initial={{ mode: 'single', date: '2026-12-20' }}
+      />
+    )
+    const dialog = screen.getByRole('dialog', { name: 'Send an email' })
+    const step = () =>
+      within(dialog)
+        .getByRole('list', { name: 'Send an email progress' })
+        .querySelector('[aria-current="step"]')
+    expect(step()).toHaveTextContent('Describe')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'A sale' }))
+    const product = await within(dialog).findByRole('button', {
+      name: 'Tallow Balm'
+    })
+    const code = within(dialog).getByRole('button', {
+      name: '10% off · WINTER10'
+    })
+    // Nothing is chosen for him.
+    expect(product).toHaveAttribute('aria-pressed', 'false')
+    expect(code).toHaveAttribute('aria-pressed', 'false')
+    expect(within(dialog).getByLabelText('Who gets it?')).toHaveValue('')
+    const next = within(dialog).getByRole('button', { name: 'Pick a design' })
+    expect(next).toBeDisabled()
+    expect(dialog).toHaveTextContent('Still needed: products, offer, who')
+    fireEvent.click(product)
+    fireEvent.click(code)
+    fireEvent.change(within(dialog).getByLabelText('Who gets it?'), {
+      target: { value: 'Engaged90' }
+    })
+    fireEvent.click(next)
+    expect(step()).toHaveTextContent('Pick a design')
+    expect(mocks.topic).toHaveBeenCalledWith('sale')
+    const use = within(dialog).getByRole('button', { name: 'Use this design' })
+    expect(use).toBeDisabled()
+    fireEvent.click(
+      await within(dialog).findByRole('button', { name: 'Sale inspiration' })
+    )
+    expect(mocks.setup).not.toHaveBeenCalled()
+    fireEvent.click(use)
+    const check = mocks.setup.mock.lastCall![0]
+    expect(check.seed).toMatchObject({
+      mode: 'single',
+      title: 'A sale: Tallow Balm',
+      brief: 'A sale.',
+      productIds: ['balm'],
+      offerCode: 'WINTER10',
+      audience: 'Engaged90',
+      date: '2026-12-20',
+      reference: id
+    })
+    expect(check.references).toContainEqual(expect.objectContaining({ id }))
+    expect(
+      mocks.setupCall.mock.calls.every(([{ op }]) => op === 'options')
+    ).toBe(true)
+    // Back to the questions keeps his changes and the same campaign.
+    const row = { id: 'saved' }
+    act(() =>
+      check.guided.toStep(
+        1,
+        {
+          ...check.seed,
+          channel: 'email_design',
+          offerCode: null,
+          brief: 'A sale. Ends Sunday.'
+        },
+        row
+      )
+    )
+    expect(
+      await within(dialog).findByLabelText('What is the deal?')
+    ).toHaveValue('Ends Sunday.')
+    fireEvent.click(
+      await within(dialog).findByRole('button', { name: 'Pick a design' })
+    )
+    fireEvent.click(
+      await within(dialog).findByRole('button', { name: 'Sale inspiration' })
+    )
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: 'Use this design' })
+    )
+    const again = mocks.setup.mock.lastCall![0]
+    expect(again.guided.row).toBe(row)
+    expect(again.guided.request).toBe(check.guided.request)
+    // Built: the next email starts empty.
+    act(() => again.guided.onBuilt())
+    act(() => again.onDone())
+    fireEvent.click(screen.getByRole('button', { name: /^New$/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Send an email' }))
+    expect(screen.getByRole('button', { name: 'A sale' })).toHaveAttribute(
+      'aria-pressed',
+      'false'
     )
   })
   it('shows Klaviyo, designed and unscheduled work in the artboard list and opens actual previews', () => {
