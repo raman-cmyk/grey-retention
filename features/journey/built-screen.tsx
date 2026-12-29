@@ -21,6 +21,7 @@ import { cartMarker } from './cart-block'
 import { ChangePanel } from './change-panel'
 import type { FlowChange } from './changes'
 import { EmailFrame } from './email-frame'
+import { BackLink } from './back-to-list'
 import styles from './journey.module.css'
 import { builtHref, messageClaudeUrl } from './message-link'
 import { ChannelIcon, FlowStatus, journeyHref, messageWords } from './parts'
@@ -261,13 +262,13 @@ export function BuiltFlowScreen({
         className="flex flex-wrap items-center justify-between gap-[var(--space-4)]"
       >
         <div className="flex min-w-0 flex-1 items-center gap-[var(--space-4)]">
-          <Link
+          <BackLink
             href={journeyHref}
             aria-label="Back to Flows"
             className={styles.back}
           >
             <ArrowLeft aria-hidden size={20} strokeWidth={2} />
-          </Link>
+          </BackLink>
           <div className="min-w-0">
             <h1 className="type-title flex flex-wrap items-center gap-[var(--space-3)] break-words">
               {recipe.name}
