@@ -21,6 +21,8 @@ export type CampaignDirection = {
   /** ANGLE-002: the owner's approved angle this email uses, with its proof. */
   approved_angle?: ApprovedAngle
   lead_product_id: string
+  /** GROS-ASK-005: the email is about no product. The lead only fills its field. */
+  no_product?: true
   /** FLOW-109: the products a brand email of a flow may show, kept for the job. */
   product_ids?: string[]
   offer: OfferDirection
@@ -103,6 +105,8 @@ export type DirectionEvidence = {
   audience: string | null
   noOffer: boolean
   selectedOffer: boolean
+  /** GROS-ASK-005: his own words, for an email about no product. */
+  ownerMessage?: string
   selected: DiscountCode | null
   eligible: DiscountCode[]
   shipping: BrandFacts['freeShipping']
@@ -169,7 +173,10 @@ function offerDirection(
   if (input.planned)
     return {
       kind: 'none',
-      reason: 'The campaign plan has no offer for this send.'
+      reason:
+        input.ownerMessage === undefined
+          ? 'The campaign plan has no offer for this send.'
+          : 'There is no discount code. State a discount, a gift or free shipping only when the owner’s brief does, in exactly those terms.'
     }
   const kind =
     input.ref.offerKind ?? (offerRequested.test(owner) ? 'percent' : null)
@@ -310,6 +317,7 @@ export function chooseCampaignDirection(
       `Show where ${lead.title} fits in the reader’s day and lead with one verified reason to choose it.`,
     ...(approved ? { approved_angle: approved } : {}),
     lead_product_id: lead.id,
+    ...(input.ownerMessage === undefined ? {} : { no_product: true as const }),
     offer
   }
 }
@@ -333,9 +341,12 @@ export function campaignDirectionIssues(
   offer: DiscountCode | null,
   shipping: BrandFacts['freeShipping'],
   /** The owner asked for changes: the offer may stay out or move. */
-  offerOptional = false
+  offerOptional = false,
+  /** GROS-ASK-005: what he offers in his own words is no other promotion. */
+  ownerMessage?: string
 ): DesignIssue[] {
   const issues: DesignIssue[] = []
+  const his = discoverOffers(ownerMessage ?? '')
   const add = (message: string) => issues.push({ check: 'brief', message })
   if (objective && objective !== direction.objective)
     add(
@@ -404,8 +415,14 @@ export function campaignDirectionIssues(
   } else if (
     copy.offer_code ||
     discoverOffers(everything).some(
-      ({ kind }) =>
+      ({ kind, value }) =>
         kind !== 'code' &&
+        !his.some(
+          (own) =>
+            own.kind === kind &&
+            own.value.percent === value.percent &&
+            own.value.amount === value.amount
+        ) &&
         // A flow email answers doubts: shipping terms are a fact there, and
         // facts need no approval in a flow (FLOW-OFFER-001).
         !(direction.source === 'journey_flow' && kind === 'shipping')

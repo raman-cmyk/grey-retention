@@ -30,6 +30,11 @@ import { createImageFetcher } from '@/features/inbox/image-fetch'
 import { emailLinks } from '@/features/release-qa/checks'
 import type { CampaignDb } from './campaign-store'
 import { brandPhotoAssets, storagePath } from './photo-assets'
+import {
+  ownMessageOf,
+  setupReference
+} from '@/features/campaign-workspace/setup-reference'
+import { ownLinksIn } from '@/features/letter/own-links'
 import { replicaLinkIssues } from './link-issues'
 import {
   designClaimEvidence,
@@ -119,6 +124,8 @@ export async function checkCampaignContent(
   const offers = await offersAt(new SupabaseOfferSource(db), row.tenant_id, at)
   const draft = row.draft
   const ownerAccepted = row.checkpoint.ownerAccepted === true
+  // GROS-ASK-005: an email about no product says what he wrote himself.
+  const ownerMessage = ownMessageOf(setupReference(row.checkpoint))
   const claude = row.checkpoint.referenceEngine === 'client_claude'
   // The brand facts a Claude design was checked against are approved here too.
   const approvedClaims = claude
@@ -147,6 +154,7 @@ export async function checkCampaignContent(
         ]
       },
       ...offers,
+      ownerMessage,
       productNames: store.products.map((p) => p.title),
       sendAt: at
     }).failures.map((f) => f.reason)
@@ -184,11 +192,10 @@ export async function checkCampaignContent(
     )
   else if (
     addresses &&
-    !ownLinks(
-      addresses.links,
-      store.brand.site,
-      await readBrandSocials(db, row.tenant_id)
-    )
+    !ownLinks(addresses.links, store.brand.site, [
+      ...(await readBrandSocials(db, row.tenant_id)),
+      ...ownLinksIn(ownerMessage).map((url) => ({ url }))
+    ])
   )
     problems.push(
       'A link in this email leaves your store. Open it in Claude to change it.'

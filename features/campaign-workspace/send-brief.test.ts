@@ -154,10 +154,15 @@ describe('the brief of one email', () => {
     })
     const log = fullLog(heard.log, done)
     expect(nextQuestion(log, done)).toBeUndefined()
-    // Built in a design after all: then it needs a product.
-    expect(nextQuestion(log, { ...done, channel: 'email_design' })).toBe(
-      'products'
-    )
+    // Built in a design after all: still no product needed (GROS-ASK-005).
+    const designed = { ...done, channel: 'email_design' as const }
+    expect(nextQuestion(log, designed)).toBeUndefined()
+    expect(sendSeed(designed, products, 'design')).toMatchObject({
+      channel: 'email_design',
+      productIds: [],
+      messageOnly: true,
+      reference: 'design'
+    })
   })
   it('asks about a discount once, before who gets it, and carries his code (GROS-ASK-003)', () => {
     const ask = 'Do you want to give them a discount, to say sorry?'
@@ -290,7 +295,9 @@ describe('the brief of one email', () => {
       message: 'Sorry, orders arrive by Friday, January 8.',
       channel: 'email_design'
     }
-    expect(sendSeed(withoutProducts(mine), products, null)).toMatchObject({
+    expect(
+      sendSeed(asText(withoutProducts(mine)), products, null)
+    ).toMatchObject({
       channel: 'email_text',
       productIds: [],
       // GROS-ASK-003: a code he chose for them stays.
@@ -350,6 +357,24 @@ describe('the brief of one email', () => {
     )
     expect(heard.answers.productIds).toEqual(['balm'])
     expect(nextQuestion(heard.log, heard.answers)).toBe('products')
+  })
+  it('never asks for a product GROS does not need, also for a design', () => {
+    const heard = applyHeard(
+      noAnswers,
+      [],
+      {
+        ...quiet,
+        title: 'Open day',
+        message: 'We open our studio on January 16.',
+        format: 'design',
+        ask: []
+      },
+      store,
+      '2026-12-29',
+      true
+    )
+    expect(heard.answers.channel).toBe('email_design')
+    expect(nextQuestion(heard.log, heard.answers)).toBe('audience')
   })
   it('takes typed words as the message, but not a wish or a question', () => {
     expect(typedMessage('Ends Sunday.', false)).toBe('Ends Sunday.')
@@ -607,7 +632,11 @@ describe('any campaign', () => {
     const log = [{ answer: 'topic' as const }, { answer: 'message' as const }]
     expect(answers.message).toBe('we open our studio on Jan 16')
     expect(nextQuestion(log, answers)).toBe('products')
-    // Without a product it is a text email.
+    // Without a product it can be a design too (GROS-ASK-005).
+    expect(withoutProducts(answers)).toMatchObject({
+      channel: answers.channel,
+      productIds: []
+    })
     expect(nextQuestion(log, withoutProducts(answers))).toBe('offer')
   })
   it('asks again for what he presses Change on, also when GROS did not', () => {

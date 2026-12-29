@@ -190,6 +190,20 @@ it('hands Claude the approved angle and its proof with the claimed job', async (
     expect(await ownerWords('Tell our founder story')).toMatchObject({
       ownerWords: 'Tell our founder story'
     })
+    // GROS-ASK-005: no product chosen, so no reason to buy one either.
+    vi.mocked(angleForEmail).mockClear()
+    const said = 'We open our studio for visitors on January 16.'
+    setup = { ...setupFixture, mode: 'single', brief: said, productIds: [] }
+    const saved = campaign.checkpoint.setup as object
+    campaign.checkpoint = {
+      setup: { ...saved, brief: said, goal: said, products: [] }
+    }
+    job = queued
+    await tools.claim_job.call({ job_id: jobId, claim_request: lease })
+    expect(vi.mocked(angleForEmail)).not.toHaveBeenCalled()
+    expect(job.playbook).toMatchObject({
+      campaign_direction: { no_product: true, goal: said }
+    })
   } finally {
     offers.mockRestore()
   }

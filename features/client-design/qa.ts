@@ -1,3 +1,6 @@
+import { ownLinksIn } from '@/features/letter/own-links'
+import { moneyIn } from '@/features/email-build/inspect'
+import { ownDiscountRules } from './copy'
 import { parse, type DefaultTreeAdapterTypes as T } from 'parse5'
 import { klaviyoUtilityTag } from '@/features/blocks/klaviyo-tags'
 import { hardProblems } from '@/features/email-build/hard-checks'
@@ -109,6 +112,10 @@ export type DesignQaContext = {
   omitPrices?: boolean
   /** A flow email: facts need no approval (FLOW-OFFER-001). */
   factsOpen?: boolean
+  /** GROS-ASK-005: his own words, for an email about no product. */
+  ownerMessage?: string
+  /** The most he allows, for a discount he words himself. */
+  maxDiscountPercent?: number
   /**
    * Which of `products` the email must show: every one (not set), at least
    * one, or none. A flow email about the brand may do without (FLOW-109).
@@ -155,6 +162,9 @@ export function checkClientDesign(
     'full_html'
   const { store, products, assets, offer } = context
   const own = url(store.brand.site)
+  // His own pages (a sign-up, a map) may be on another site than the store.
+  const ownLinks = new Set(ownLinksIn(context.ownerMessage))
+  const ownMoney = new Set(moneyIn(context.ownerMessage ?? ''))
   const socialLinks = new Set(
     context.socialLinks?.map((link) => url(link)?.href)
   )
@@ -293,6 +303,11 @@ export function checkClientDesign(
       const href = attr('href') ?? ''
       if (!utilityLink.test(href)) {
         const target = url(href)
+        if (target && ownLinks.has(target.href)) {
+          links.add(target.href)
+          stack.push(...el.childNodes)
+          continue
+        }
         if (target && socialLinks.has(target.href)) {
           stack.push(...el.childNodes)
           continue
@@ -417,6 +432,8 @@ export function checkClientDesign(
   )
   const labelledMoney =
     /(?:[$€£]\s*\d[\d,]*(?:\.\d+)?|\bUSD\s*\d[\d,]*(?:\.\d+)?|\b\d[\d,]*(?:\.\d+)?\s*USD\b)/gi
+  const priceValue = (value: string) =>
+    Number(value.replace(/USD|[$€£,\s]/gi, ''))
   const priceText = (text: string) => {
     const labelled = [...text.matchAll(labelledMoney)].map(([price]) => price)
     const bare =
@@ -425,10 +442,9 @@ export function checkClientDesign(
         .match(
           /(?<![\w.])\d[\d,]*\.\d{2,}(?![\w.%]|\s*(?:g|ml|oz|kg|l|stars)\b)/gi
         ) ?? []
-    return [...labelled, ...bare]
+    // An entry price he names belongs to no product.
+    return [...labelled, ...bare].filter((p) => !ownMoney.has(priceValue(p)))
   }
-  const priceValue = (value: string) =>
-    Number(value.replace(/USD|[$€£,\s]/gi, ''))
   if (
     [draft.subject, draft.preview_text].some((text) => priceText(text).length)
   )
@@ -479,6 +495,7 @@ export function checkClientDesign(
     for (const [phrase] of block.matchAll(numericClaim))
       if (
         !context.factsOpen &&
+        !context.ownerMessage?.toLowerCase().includes(phrase.toLowerCase()) &&
         !store.facts.approvedClaims.some(
           (claim) =>
             claim.toLowerCase().includes(phrase.toLowerCase()) &&
@@ -495,7 +512,7 @@ export function checkClientDesign(
     facts: store.facts,
     productNames: products.map((product) => product.title),
     codes: offer ? [offer] : [],
-    maxDiscountPercent: offer?.percent ?? 0,
+    ...ownDiscountRules(context),
     sendAt: context.sendAt
   }).failures.filter(({ rule }) => !(context.factsOpen && factRules.has(rule))))
     add('claims', failure.reason, {
@@ -507,7 +524,7 @@ export function checkClientDesign(
       found: failure.excerpt
     })
   for (const problem of hardProblems(html, {
-    maxDiscountPercent: offer?.percent ?? 0,
+    maxDiscountPercent: ownDiscountRules(context).maxDiscountPercent,
     known: [...products.map((p) => p.title), ...store.facts.approvedClaims],
     brandName: store.brand.name,
     storeHosts: own ? [storeHost(own.hostname)] : [],

@@ -62,6 +62,36 @@ describe('client Claude deterministic review', () => {
       links: [link]
     })
   })
+  it('takes his own words in an email about no product (GROS-ASK-005)', () => {
+    const shop = 'utm_source=gros&utm_medium=email&utm_campaign=openday'
+    const page = (words: string, href = `https://store.example/?${shop}`) => ({
+      ...make(
+        `<div style="color:#222222;background-color:#ffffff"><h1>Open day</h1><p>${words}</p><p><a href="${href}">Come and see us</a> <a href="https://store.example/?${shop}">Visit the store</a></p></div>`
+      ),
+      asset_ids: []
+    })
+    const found = (draft: DesignSubmission, ownerMessage?: string) =>
+      checkClientDesign(draft, {
+        ...context,
+        showProducts: 'none',
+        ownerMessage,
+        maxDiscountPercent: 20
+      }).issues.map((i) => i.check)
+    const said =
+      'Open day on January 16. Entry is $15. 20% off everything that day. Sign up at tickets.example.com/openday.'
+    const signUp = 'https://tickets.example.com/openday'
+    const his = page('Entry is $15, and 20% off everything that day.', signUp)
+    expect(found(his, said)).toEqual([])
+    // The same words are refused when he never said them.
+    expect(found(his, 'Open day on January 16.')).toEqual(
+      expect.arrayContaining(['links', 'prices', 'claims'])
+    )
+    // Another discount than his is never made up, also within his max.
+    expect(found(page('Take 15% off that day.'), said)).toContain('claims')
+    expect(
+      found(page('Take 30% off everything.'), '30% off everything.')
+    ).toContain('claims')
+  })
   it('lets a flow email about the brand do without products (FLOW-109)', () => {
     const bare = {
       ...make(

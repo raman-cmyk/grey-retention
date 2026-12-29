@@ -93,9 +93,9 @@ export const asText = (answers: SendAnswers): SendAnswers => ({
   ...answers,
   channel: 'email_text'
 })
-/** It shows no product, so it is a text email and none is asked for. */
+/** GROS-ASK-005: it is about no product, text or designed: none is asked for. */
 export const withoutProducts = (answers: SendAnswers): SendAnswers => ({
-  ...asText(answers),
+  ...answers,
   productIds: [],
   plan: answers.plan.filter(({ about }) => about !== 'products')
 })
@@ -171,7 +171,7 @@ const withAsk = (answers: SendAnswers, question: SendQuestion): SendAnswers =>
 /**
  * What this email needs, in order. An idea and a sequence have their own list.
  * For anything else GROS's questions come first, then only what no email can go
- * without: what it says, a product when it is designed, and who gets it.
+ * without: what it says and who gets it.
  */
 function needed(answers: SendAnswers): SendQuestion[] {
   if (answers.sequence)
@@ -182,13 +182,7 @@ function needed(answers: SendAnswers): SendQuestion[] {
   // Not clear yet what he wants: only what GROS asks about that.
   if (!isAnswered('topic', answers)) return [...plan, 'topic']
   const list: SendQuestion[] = [
-    ...new Set<SendQuestion>([
-      'topic',
-      ...plan,
-      'message',
-      ...(answers.channel === 'email_design' ? (['products'] as const) : []),
-      'audience'
-    ])
+    ...new Set<SendQuestion>(['topic', ...plan, 'message', 'audience'])
   ]
   // GROS is making that segment: he answers the others meanwhile.
   return answers.who && !answers.audience

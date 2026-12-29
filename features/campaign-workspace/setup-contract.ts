@@ -66,6 +66,10 @@ export const isMessage = (
   input.mode === 'single' &&
   input.channel === 'email_text'
 
+/** GROS-ASK-005: an email in his own words can be about no product at all. */
+export const needsProduct = (input: Pick<SetupInput, 'mode' | 'messageOnly'>) =>
+  !input.messageOnly || input.mode !== 'single'
+
 /** The needs (`features/needs/registry.ts`) a setup is refused without. */
 export const setupNeedKeys = [
   'klaviyo',

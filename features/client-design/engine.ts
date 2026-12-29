@@ -12,7 +12,10 @@ import {
   captureDesign,
   fetchCaptureImage
 } from '@/features/email-replica/capture'
-import { setupReference } from '@/features/campaign-workspace/setup-reference'
+import {
+  ownMessageOf,
+  setupReference
+} from '@/features/campaign-workspace/setup-reference'
 import { referenceBrief } from '@/features/campaign-workspace/setup-defaults'
 import { typedBrief } from '@/features/campaign-workspace/setup-contract'
 import { setupTable } from '@/features/campaign-workspace/setup-store'
@@ -526,6 +529,9 @@ async function campaignInputs(
     products,
     offer,
     eligibleOffers,
+    // GROS-ASK-005: his own words, when the email is about no product.
+    ownerMessage: step ? undefined : ownMessageOf(setup),
+    maxDiscountPercent: offers.maxDiscountPercent,
     sendAt,
     planningAt,
     referenceSubject,
@@ -595,7 +601,15 @@ async function prepareCampaignDirection(
   job: DesignJob
 ) {
   const input = await campaignInputs(db, actor, job)
-  const { setup, campaign, store, products, offer, eligibleOffers } = input
+  const {
+    setup,
+    campaign,
+    store,
+    products,
+    offer,
+    eligibleOffers,
+    ownerMessage
+  } = input
   if (input.step) {
     // A failed read is not the same as a store without a code.
     if (
@@ -670,20 +684,24 @@ async function prepareCampaignDirection(
     rankedProducts: evidence?.winning_products
   })
   // ANGLE-002: null when the brand approved none; then all is as before.
-  const approved = await angleForEmail(db, {
-    tenantId: actor.tenant_id,
-    key: `design:${job.id}`,
-    sendAt: campaign.send_at ?? job.send_at,
-    plannedAt: campaign.created_at,
-    audience: setup?.audience.label ?? null,
-    product: lead.title,
-    catalog: store.products.map(({ title }) => title),
-    // The goals of a sequence come from the library, not from the owner.
-    ownerWords: ownersAngle(
-      mode === 'sequence' ? null : goal && typedBrief(typedIn, goal),
-      brief && typedBrief(typedIn, brief)
-    )
-  })
+  // An email about no product has no reason to buy one (GROS-ASK-005).
+  const approved =
+    ownerMessage !== undefined
+      ? null
+      : await angleForEmail(db, {
+          tenantId: actor.tenant_id,
+          key: `design:${job.id}`,
+          sendAt: campaign.send_at ?? job.send_at,
+          plannedAt: campaign.created_at,
+          audience: setup?.audience.label ?? null,
+          product: lead.title,
+          catalog: store.products.map(({ title }) => title),
+          // The goals of a sequence come from the library, not from the owner.
+          ownerWords: ownersAngle(
+            mode === 'sequence' ? null : goal && typedBrief(typedIn, goal),
+            brief && typedBrief(typedIn, brief)
+          )
+        })
   return chooseCampaignDirection({
     ref: readReferenceDirection(reference),
     planned,
@@ -693,6 +711,7 @@ async function prepareCampaignDirection(
     audience: setup?.audience.label ?? null,
     noOffer: saved?.data?.input.referenceOffer === 'none',
     selectedOffer: !!setup?.offer,
+    ownerMessage,
     selected: offer,
     eligible: eligibleOffers,
     shipping: store.facts.freeShipping,
@@ -868,6 +887,8 @@ export function clientDesignTools(
       planningAt,
       referenceSubject,
       omitPrices,
+      ownerMessage,
+      maxDiscountPercent,
       productPhotos,
       socials
     } = await campaignAndBrand(db, actor, job)
@@ -924,7 +945,13 @@ export function clientDesignTools(
       sendAt: planningAt,
       omitPrices,
       factsOpen: !!step,
-      showProducts: step ? productsToShow(step) : undefined,
+      showProducts: step
+        ? productsToShow(step)
+        : ownerMessage === undefined
+          ? undefined
+          : 'none',
+      ownerMessage,
+      maxDiscountPercent,
       assets: registered,
       socialLinks: socials.map(({ url }) => url),
       requireProductPlacements: job.playbook?.product_placements === 1,
@@ -995,7 +1022,9 @@ export function clientDesignTools(
             sendAt: planningAt,
             referenceSubject,
             omitPrices,
-            factsOpen: !!step
+            factsOpen: !!step,
+            ownerMessage,
+            maxDiscountPercent
           }),
           ...(direction
             ? campaignDirectionIssues(
@@ -1004,7 +1033,8 @@ export function clientDesignTools(
                 receipt.editorial?.objective,
                 usedOffer,
                 store.facts.freeShipping,
-                changedByOwner(await flowEmailChanges(db, actor, campaign))
+                changedByOwner(await flowEmailChanges(db, actor, campaign)),
+                ownerMessage
               )
             : []),
           ...verifyCampaignCopy(receipt.copy, input)
@@ -1404,6 +1434,7 @@ export function clientDesignTools(
           sendAt,
           referenceSubject,
           omitPrices,
+          ownerMessage,
           facts,
           productPhotos,
           socials
@@ -1599,7 +1630,7 @@ export function clientDesignTools(
               }
             : {}),
           ...(flowDesign ? {} : { fonts: fontBrief(families, null, job.id) }),
-          product_count: products.length,
+          product_count: ownerMessage === undefined ? products.length : 0,
           campaign_context: campaignContext,
           editorial_context: editorialContext,
           editorial_plan_required: !!job.playbook?.editorial_stage,
@@ -1627,40 +1658,43 @@ export function clientDesignTools(
           },
           facts,
           approved_claims: store.facts.approvedClaims,
-          products: products.map((p, index) => {
-            const inventory = productPhotos[index]!
-            const photoOptions = optionsByProduct[index]!
-            return {
-              id: p.id,
-              title: p.title,
-              url: p.url,
-              variants: inventory.variants,
-              photo_options: photoOptions.map((photo) => ({
-                ...photo,
-                library_photo_id:
-                  photo.kind === 'cutout' && inventory.cutout?.url === photo.url
-                    ? cutoutBrowseId(p.id, photo.id)
-                    : photo.id,
-                variant_names: inventory.variants
-                  .filter(
-                    ({ id, title }) =>
-                      photo.shopify_variant_ids.includes(id) &&
-                      title !== 'Default Title'
-                  )
-                  .map(({ title }) => title)
-              })),
-              all_photos_have_claims: inventory.all_photos_have_claims,
-              ...(photoOptions.length === 0
-                ? {
-                    photo_issue:
-                      'This product has no verified source photo. Continue with other usable imagery and save for review if needed.'
-                  }
-                : {}),
-              ...(omitPrices
-                ? {}
-                : { price: p.price, compare_at: p.compareAt ?? null })
+          products: (ownerMessage === undefined ? products : []).map(
+            (p, index) => {
+              const inventory = productPhotos[index]!
+              const photoOptions = optionsByProduct[index]!
+              return {
+                id: p.id,
+                title: p.title,
+                url: p.url,
+                variants: inventory.variants,
+                photo_options: photoOptions.map((photo) => ({
+                  ...photo,
+                  library_photo_id:
+                    photo.kind === 'cutout' &&
+                    inventory.cutout?.url === photo.url
+                      ? cutoutBrowseId(p.id, photo.id)
+                      : photo.id,
+                  variant_names: inventory.variants
+                    .filter(
+                      ({ id, title }) =>
+                        photo.shopify_variant_ids.includes(id) &&
+                        title !== 'Default Title'
+                    )
+                    .map(({ title }) => title)
+                })),
+                all_photos_have_claims: inventory.all_photos_have_claims,
+                ...(photoOptions.length === 0
+                  ? {
+                      photo_issue:
+                        'This product has no verified source photo. Continue with other usable imagery and save for review if needed.'
+                    }
+                  : {}),
+                ...(omitPrices
+                  ? {}
+                  : { price: p.price, compare_at: p.compareAt ?? null })
+              }
             }
-          }),
+          ),
           reference: {
             image_url: signed.data.signedUrl,
             html_url: signedHtml.data.signedUrl,
@@ -1839,7 +1873,9 @@ export function clientDesignTools(
           direction,
           planningAt,
           referenceSubject,
-          omitPrices
+          omitPrices,
+          ownerMessage,
+          maxDiscountPercent
         } = context
         const issues = checkCampaignCopy(copy, {
           store,
@@ -1848,7 +1884,9 @@ export function clientDesignTools(
           sendAt: planningAt,
           referenceSubject,
           omitPrices,
-          factsOpen: !!step
+          factsOpen: !!step,
+          ownerMessage,
+          maxDiscountPercent
         })
         if (direction)
           issues.push(
@@ -1858,7 +1896,8 @@ export function clientDesignTools(
               editorial_plan?.objective,
               offer,
               store.facts.freeShipping,
-              changedByOwner(await flowEmailChanges(db, actor, campaign))
+              changedByOwner(await flowEmailChanges(db, actor, campaign)),
+              ownerMessage
             )
           )
         if (job.playbook?.editorial_stage && !editorial_plan)

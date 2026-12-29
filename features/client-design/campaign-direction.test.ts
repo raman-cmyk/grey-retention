@@ -44,6 +44,44 @@ async function choose(overrides: Partial<DirectionEvidence> = {}) {
 }
 
 describe('GROS campaign direction for Claude', () => {
+  it('leads with no product when he chose none, and takes only his own offer (GROS-ASK-005)', async () => {
+    const said = '20% off everything, from Saturday to Sunday.'
+    const direction = await choose({
+      planned: true,
+      ownerGoal: said,
+      ownerBrief: said,
+      ownerMessage: said
+    })
+    expect(direction).toMatchObject({
+      no_product: true,
+      goal: said,
+      offer: { kind: 'none' }
+    })
+    const issues = (subject: string, ownerMessage?: string) =>
+      campaignDirectionIssues(
+        direction,
+        {
+          lead_product_id: direction.lead_product_id,
+          angle: said,
+          subject,
+          preview_text: 'Only this weekend.',
+          blocks: [
+            { id: 'hero', text: 'This weekend' },
+            { id: 'primary_cta', text: 'Visit the store' }
+          ]
+        },
+        undefined,
+        null,
+        null,
+        false,
+        ownerMessage
+      ).length
+    expect(issues('20% off everything', said)).toBe(0)
+    expect(issues('30% off everything', said)).toBe(1)
+    expect(issues('Free shipping on every order', said)).toBe(1)
+    expect(issues('20% off everything')).toBe(1)
+    expect(await choose()).not.toHaveProperty('no_product')
+  })
   it('puts the approved angle before the reference’s, and the owner’s words before both (ANGLE-002)', async () => {
     const approved = {
       id: lead,
