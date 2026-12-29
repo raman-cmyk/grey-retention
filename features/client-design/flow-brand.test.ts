@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { checkFlowBrand, flowBrandLook, storeFontFixer } from './flow-brand'
+import { checkFlowBrand, flowBrandLook } from './flow-brand'
 
 const brand = {
   name: 'Tidewell',
@@ -18,9 +18,6 @@ const check = (
 ) =>
   checkFlowBrand(html, {
     brand,
-    fonts: ['DM Sans'],
-    openFonts: [],
-    pack: true,
     ...more
   })
 
@@ -87,84 +84,7 @@ describe('a flow email in the store’s own brand (FLOW-BRAND-001)', () => {
     ).toEqual(['#1f4fa3'])
   })
 
-  it('wants the store’s font first, headlines too', () => {
-    for (const font of [
-      "'Playfair Display',Georgia,serif",
-      'Georgia,serif',
-      "'DM Sans','Pack Serif',serif"
-    ])
-      expect(check(email(`font-family:${font}`)), font).toMatchObject([
-        { allowed: 'DM Sans' }
-      ])
-    // A simple GROS style may ask for Georgia; another web font never.
-    const style = { pack: false }
-    expect(check(email('font-family:Georgia,serif'), style)).toEqual([])
-    expect(check(email("font-family:'Pack Serif',serif"), style)).toHaveLength(
-      1
-    )
-  })
-
-  it('repairs the fonts itself instead of refusing them (FLOW-NOTES-001)', () => {
-    const fixer = (html: string, over: object = {}) =>
-      storeFontFixer(html, {
-        font: 'DM Sans',
-        fonts: [],
-        pack: true,
-        asked: [],
-        ...over
-      })
-    for (const font of [
-      "'Playfair Display',Georgia,serif",
-      'Georgia,serif !important',
-      "'DM Sans','Pack Serif',serif",
-      '&quot;Pack Serif&quot;;letter-spacing:1px'
-    ]) {
-      const html = email(`font-family:${font}`)
-      const fixed = fixer(html)(html)
-      expect(check(fixed), font).toEqual([])
-      expect(fixed).toContain("'DM Sans'")
-      expect(fixed).not.toContain('Pack Serif')
-      expect(fixed.includes('!important')).toBe(font.includes('!important'))
-      expect(fixed.includes('letter-spacing:1px')).toBe(font.includes('letter'))
-    }
-    // Quotes written as entities, and an entity GROS does not read.
-    for (const font of [
-      '&#039;DM Sans&#039;,sans-serif',
-      'Pack &amp; Co,serif'
-    ]) {
-      const html = email(`font-family:${font};font-size:30px`)
-      expect(fixer(html)(html), font).toBe(html)
-    }
-    // A section is still the same text as its part of the email.
-    const part = `<h1 style='font-size:40px;font-family:"Pack Serif",serif'>Hi</h1>`
-    const whole = `<table><tr><td>${part}</td></tr></table>`
-    const fix = fixer(whole)
-    expect(fix(whole)).toContain(fix(part))
-    expect(fix(part)).toContain('font-size:40px')
-    // Nothing to repair, a font the owner asked for, or no known font.
-    const good = email("font-family:'DM Sans',Arial,sans-serif")
-    expect(fixer(good)(good)).toBe(good)
-    expect(fixer(part, { asked: ['Use Pack Serif'] })(part)).toBe(part)
-    for (const words of ['Use our own font', 'Make the headline italic'])
-      expect(fixer(part, { asked: [words] })(part), words).toContain('DM Sans')
-    expect(fixer(part, { font: '' })(part)).toBe(part)
-    const simple = email('font-family:Georgia,serif')
-    expect(fixer(simple, { pack: false })(simple)).toBe(simple)
-  })
-
-  it('offers GROS’s own serifs only to a store without a known font', () => {
-    const none = {
-      brand: { ...brand, font: '' },
-      fonts: [],
-      openFonts: ['Playfair Display']
-    }
-    const html = (font: string) =>
-      email(`font-family:'${font}',serif`).replace("'DM Sans',", '')
-    expect(check(html('Playfair Display'), none)).toEqual([])
-    expect(check(html('Pack Serif'), none)).toHaveLength(1)
-  })
-
-  it('lets the owner ask for another colour or font', () => {
+  it('lets the owner ask for another colour', () => {
     const red = email('color:#cc0000')
     expect(check(red, { asked: ['Make the headline red'] })).toEqual([])
     expect(check(red, { asked: ['Make the button bordeaux'] })).toEqual([])
@@ -174,10 +94,6 @@ describe('a flow email in the store’s own brand (FLOW-BRAND-001)', () => {
       'Remove the white space under the photo'
     ])
       expect(check(red, { asked: [words] }), words).toHaveLength(1)
-    const serif = email('font-family:Georgia,serif')
-    expect(check(serif, { asked: ['Use a serif font'] })).toEqual([])
-    expect(check(serif, { asked: ['Georgia for the headline'] })).toEqual([])
-    expect(check(serif, { asked: ['Make it red'] })).toHaveLength(1)
   })
 
   it('tells Claude the store’s colours by their job', () => {

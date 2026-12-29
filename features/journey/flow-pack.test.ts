@@ -7,7 +7,7 @@ vi.mock('@/features/design-packs/data', () => ({ designPack: mocks.read }))
 
 import { flowClaudeUrl } from '@/features/client-design/skill'
 import type { ClientDesignDb } from '@/features/client-design/store'
-import { flowPackFor, madeFlowEmails } from './flow-pack'
+import { flowPackFor, keptFonts, madeFlowEmails } from './flow-pack'
 import { flowStepSchema } from './recipes'
 import { flowStepInstructions } from './step'
 
@@ -210,8 +210,31 @@ describe('the look a flow email is designed in (FLOW-DESIGN-001)', () => {
         position: 1,
         minutes: 60,
         subject: 'Hi',
-        preview: 'There'
+        preview: 'There',
+        fonts: []
       }
+    ])
+  })
+
+  it('keeps the creative fonts of the flow’s other emails (FLOW-FONTS-001)', () => {
+    const made = (n: number, position: number, ...fonts: string[]) => ({
+      campaign: id(n),
+      position,
+      minutes: 60,
+      subject: 'Hi',
+      preview: 'There',
+      fonts
+    })
+    const all = [
+      made(7, 3, 'Anton'),
+      made(8, 1, 'Lora', 'Caveat'),
+      made(9, 2, 'Oswald'),
+      made(6, 4, 'Syne')
+    ]
+    // Not this email's own, one taken out of the flow, or the store's font.
+    expect(keptFonts(all, id(9), { removed: [4] }, ['caveat'])).toEqual([
+      'Lora',
+      'Anton'
     ])
   })
 })

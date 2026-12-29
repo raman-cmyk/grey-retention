@@ -129,3 +129,9 @@ Who is who: **came back** is an earlier visit in the same browser (another sessi
 A template whose schema says `"layout": "split"` is drawn by `features/popups/split.ts`: a photo beside one solid colour on a computer, one solid block on a phone, and one thing per page. `popupSteps` (`features/popups/steps.ts`) lists the pages: `hook`, or `game` and `won`, or `ask`; then `signup`, `phone`, `success`. The template brings only its game and its words (`schema.copy`).
 
 The email is saved before the phone page opens. The phone page sends the same submission again with the number; `add_popup_signup_phone` adds it to that sign-up only. Pressing the button is the consent to texts, so the full wording always stands beside it and is kept with the sign-up.
+
+## POP-LIB-050: the library
+
+`features/popups/samples/library.ts` holds the popups kept from the owner's 100 concepts; the migration's seed equals it. A style may ask the runtime for more than a tap (`play`), give its movement time (`playMs`), draw its answers another way (`look`), keep the offer secret until the email is in (`mystery`) and bring its own `questions`. Pictures are masks in `library-icons.ts`, painted in the brand's accent.
+
+A game never says that a pick or a skill changes the reward: every choice gives the store's one offer.

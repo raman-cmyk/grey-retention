@@ -33,6 +33,10 @@ export const popupRuntime = `(function () {
   var showCode = root.getAttribute('data-show-code') === 'on';
   var sms = root.getAttribute('data-sms') === 'on';
   var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var split = root.getAttribute('data-layout') === 'split';
+  var play = root.getAttribute('data-play') || '';
+  var playMs = Number(root.getAttribute('data-play-ms')) || 1100;
+  var cover = null;
   var picked = 0;
   var busy = false;
   var step = '';
@@ -70,25 +74,28 @@ export const popupRuntime = `(function () {
   cards.forEach(function (card, i) {
     card.setAttribute('role', 'button');
     card.setAttribute('tabindex', '0');
-    card.setAttribute('aria-label', 'Card ' + (i + 1) + ' of ' + cards.length + ', face down');
+    card.setAttribute('aria-label', split ? (cards.length > 1 ? 'Choice ' + (i + 1) + ' of ' + cards.length : 'Play') : 'Card ' + (i + 1) + ' of ' + cards.length + ', face down');
     function pick(ev) {
       if (ev) ev.preventDefault();
       if (picked >= picks) return;
-      if (card.classList.contains('gros-picked')) { say('Card ' + (i + 1) + ' is already turned over. Pick another card.'); return; }
+      // A finger rubs or holds; the button and the keyboard simply play.
+      if (play && ev && ev.type === 'click' && ev.detail > 0) return;
+      if (cover) { cover.style.opacity = '0'; cover = null; }
+      if (card.classList.contains('gros-picked')) { say((split ? 'Choice ' : 'Card ') + (i + 1) + (split ? ' is already picked. Pick another.' : ' is already turned over. Pick another card.')); return; }
       var link = card.querySelector('[data-gros-step="' + picked + '"]');
       var target = link ? document.getElementById(link.getAttribute('data-gros-to')) : null;
       if (!target) return;
       target.classList.add('gros-on');
       card.classList.add('gros-picked');
       card.setAttribute('aria-disabled', 'true');
-      card.setAttribute('aria-label', 'Card ' + (i + 1) + ' of ' + cards.length + ', turned over' + (reward ? ': ' + reward : ''));
+      card.setAttribute('aria-label', (split ? (cards.length > 1 ? 'Choice ' + (i + 1) + ' of ' + cards.length : 'Played') : 'Card ' + (i + 1) + ' of ' + cards.length + ', turned over') + (reward ? ': ' + reward : ''));
       picked += 1;
       root.setAttribute('data-picked', String(picked));
       var left = picks - picked;
-      if (left > 0) { say('Card ' + (i + 1) + ' turned over' + (reward ? ': ' + reward : '') + '. Pick ' + left + ' more.'); return; }
+      if (left > 0) { say(split ? 'Pick ' + left + ' more.' : 'Card ' + (i + 1) + ' turned over' + (reward ? ': ' + reward : '') + '. Pick ' + left + ' more.'); return; }
       root.classList.add('gros-revealed');
       cards.forEach(function (c) { c.setAttribute('tabindex', '-1'); });
-      if (split) { say((reward || 'Your reward') + '.'); clearTimeout(timer); timer = setTimeout(toWon, reduce ? 300 : 1100); return; }
+      if (split) { say((reward || 'Your reward') + '.'); clearTimeout(timer); timer = setTimeout(toWon, reduce ? 300 : playMs); return; }
       if (next) { next.disabled = false; next.removeAttribute('aria-hidden'); next.hidden = false; }
       say('All ' + picks + ' cards turned over.' + (reward ? ' ' + reward + '.' : ''));
       clearTimeout(timer);
@@ -97,6 +104,47 @@ export const popupRuntime = `(function () {
     card.addEventListener('click', pick);
     card.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' || ev.key === ' ') pick(ev); });
   });
+  // Scratch: a canvas over the reward, rubbed off with a finger or a mouse.
+  // Hold: a finger kept on it for a moment. Both end in the same pick.
+  function scratchable(card) {
+    var c = document.createElement('canvas');
+    var w = card.clientWidth, h = card.clientHeight, g = c.getContext && c.getContext('2d');
+    if (!g || !w || !h) return;
+    c.className = 'gros-scratch';
+    c.width = w; c.height = h;
+    g.fillStyle = getComputedStyle(root).getPropertyValue('--gp-accent').trim() || '#888';
+    g.fillRect(0, 0, w, h);
+    g.globalAlpha = 0.16; g.strokeStyle = '#fff'; g.lineWidth = 7;
+    for (var x = -h; x < w; x += 24) { g.beginPath(); g.moveTo(x, h); g.lineTo(x + h, 0); g.stroke(); }
+    g.globalAlpha = 1; g.fillStyle = getComputedStyle(root).getPropertyValue('--gp-surface').trim() || '#fff'; g.font = '800 24px ' + getComputedStyle(root).fontFamily; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('Scratch here', w / 2, h / 2);
+    g.globalCompositeOperation = 'destination-out'; g.lineWidth = 42; g.lineCap = 'round';
+    var last = null, moves = 0;
+    function rub(ev) {
+      if (!last || c !== cover) return;
+      var b = c.getBoundingClientRect(), k = b.width ? w / b.width : 1, p = [(ev.clientX - b.left) * k, (ev.clientY - b.top) * k];
+      g.beginPath(); g.moveTo(last[0], last[1]); g.lineTo(p[0] + 0.1, p[1]); g.stroke();
+      last = p; moves += 1;
+      if (moves % 6 === 0) check();
+    }
+    function check() {
+      var d = g.getImageData(0, 0, w, h).data, gone = 0, all = 0;
+      for (var i = 3; i < d.length; i += 160) { all += 1; if (d[i] < 40) gone += 1; }
+      if (gone / all > 0.42) { last = null; card.click(); }
+    }
+    c.addEventListener('pointerdown', function (ev) { ev.preventDefault(); if (c.setPointerCapture) try { c.setPointerCapture(ev.pointerId); } catch (e) {} last = [0, 0]; var b = c.getBoundingClientRect(), k = b.width ? w / b.width : 1; last = [(ev.clientX - b.left) * k, (ev.clientY - b.top) * k]; rub(ev); });
+    c.addEventListener('pointermove', rub);
+    ['pointerup', 'pointercancel'].forEach(function (t) { c.addEventListener(t, function () { if (last) { last = null; check(); } }); });
+    card.appendChild(c);
+    cover = c;
+    root.classList.add('gros-scratching');
+  }
+  function holdable(card) {
+    var held = 0;
+    function stop() { clearTimeout(held); held = 0; root.classList.remove('gros-holding'); }
+    card.addEventListener('pointerdown', function (ev) { ev.preventDefault(); if (picked >= picks || held) return; root.classList.add('gros-holding'); held = setTimeout(function () { held = 0; card.click(); }, 1500); });
+    card.addEventListener('contextmenu', function (ev) { ev.preventDefault(); });
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (t) { card.addEventListener(t, function () { if (held) stop(); }); });
+  }
   function toWon() { show('won'); focusFirst('[data-gros-section="won"] .gros-go'); }
   // Questions (first-party data): one at a time, one tap each, Back allowed.
   var ask = root.querySelector('[data-gros-section="ask"]');
@@ -149,7 +197,6 @@ export const popupRuntime = `(function () {
   var submitLabel = submit ? submit.textContent : '';
   // POP-SPLIT-001: the phone number has a page of its own, opened only once
   // the email is saved; skipping it or closing there loses nothing.
-  var split = root.getAttribute('data-layout') === 'split';
   var phoneStep = root.querySelector('[data-gros-section="phone"]');
   var dial = root.querySelector('#gros-dial');
   var phoneSubmit = root.querySelector('.gros-submit-phone');
@@ -323,7 +370,7 @@ export const popupRuntime = `(function () {
   Array.prototype.forEach.call(root.querySelectorAll('img'), function (img) { if (!img.complete) img.addEventListener('load', fit); });
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(fit, function () {});
   var hook = root.querySelector('[data-gros-section="hook"]');
-  if (picks > 0) show('game'); else if (qs.length) startAsk(); else if (hook) show('hook'); else show('signup');
+  if (picks > 0) { show('game'); if (cards[0] && play === 'scratch') scratchable(cards[0]); if (cards[0] && play === 'hold') holdable(cards[0]); } else if (qs.length) startAsk(); else if (hook) show('hook'); else show('signup');
   if (next && picks > 0 && !split) { next.disabled = true; next.setAttribute('aria-hidden', 'true'); }
   if (!qs.length || picks > 0) focusFirst();
   started = true;
