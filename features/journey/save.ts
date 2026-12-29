@@ -245,7 +245,7 @@ function fixedPictures(html: string) {
       .parts.filter((p) => p.field === 'image' && p.tag === 'img')
       .map((p) => p.attrs.src?.value)
   )
-  const all = emailAddresses(html)?.images
+  const all = emailAddresses(html, true)?.images
   return all ? all.filter((src) => !swapped.has(src)) : null
 }
 

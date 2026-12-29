@@ -131,6 +131,26 @@ describe('the look a flow email is designed in (FLOW-DESIGN-001)', () => {
     )
   })
 
+  it('forgets the look of an email that was taken out (FLOW-121)', async () => {
+    chose({ pack: { key: 'bold' } })
+    mocks.read.mockResolvedValue(warm)
+    const { db } = database([
+      { id: own.id, position: 1 },
+      {
+        id: id(11),
+        position: 3,
+        draft,
+        playbook: { flow_pack: { id: warm.id, email: id(22) } }
+      }
+    ])
+    expect(await flowPackFor(db, tenant, own, step(1))).toMatchObject({
+      id: warm.id
+    })
+    expect(
+      await flowPackFor(db, tenant, own, { ...step(1), removed: [3] })
+    ).toEqual({ style: 'bold' })
+  })
+
   it('keeps the look of the first email when another pack is chosen later', async () => {
     chose({ pack: { key: 'bold' } })
     mocks.read.mockResolvedValue(warm)

@@ -147,8 +147,9 @@ export const sampleEmails: Record<FlowKind, SampleEmail[]> = {
     {
       ground: 'white',
       title: 'It has been a while',
-      body: 'A short note from us. If something was not right last time, we would like to help. If you just got busy, the door is open.',
-      button: 'Visit the store'
+      body: 'If something was not right last time, we would like to help. If you just got busy, here is what people love now.',
+      button: 'Visit the store',
+      products: ['The favorite', 'The everyday pick', 'The little extra']
     },
     {
       ground: 'lime',

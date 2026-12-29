@@ -15,14 +15,20 @@ export const anyOf = (...lists: string[][]) =>
 /** A question about it says nothing: "Not sure about your first order?" */
 export const firstOrder = ['your first (?:order|purchase)\\b(?![^.!?\\n]*\\?)']
 
-/** A code or a gift GROS does not know of; a gift guide is fine. */
+/** A gift GROS does not know of; a gift guide is fine. */
+export const gifts = [
+  'welcome back gift\\b',
+  "(?:claim|open|unwrap|here(?:[’']s| is)) your (?:free )?gift\\b(?! (?:guide|list|card|box|set|wrap|bag|idea|finder)s?\\b)",
+  'your (?:free )?gift (?:is|awaits|inside)\\b'
+]
+
+/** A code or a gift GROS does not know of. */
 export const codes = [
   'your (?:(?:exclusive|special|welcome back|comeback|promo|discount|coupon) )*(?:code|discount|coupon)\\b',
   '(?:a|an) (?:(?:exclusive|special|little|promo|discount|coupon) )*(?:code|discount|coupon) (?:for you|inside)\\b',
   'use (?:the |this |my )?code\\b',
-  'welcome back (?:offer|code|discount|gift)\\b',
-  "(?:claim|open|unwrap|here(?:[’']s| is)) your (?:free )?gift\\b(?! (?:guide|list|card|box|set|wrap|bag|idea|finder)s?\\b)",
-  'your (?:free )?gift (?:is|awaits|inside)\\b'
+  'welcome back (?:offer|code|discount)\\b',
+  ...gifts
 ]
 
 /** A goodbye: the store keeps writing. */

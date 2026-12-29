@@ -44,6 +44,7 @@ export const rejectionWords: Record<string, string> = {
   expired_code: 'a code that has expired',
   code_over_max: 'a code worth more than the maximum discount',
   unsupported_percent: 'a percentage the brand does not offer',
+  percent_offer: 'a percentage the brand does not offer',
   shipping_claim: 'shipping claims the brand facts do not support',
   delivery_promise: 'delivery promises the brand facts do not support',
   returns_claim: 'returns claims the brand facts do not support',

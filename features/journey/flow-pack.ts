@@ -109,7 +109,11 @@ export async function flowPackFor(
   campaign: { id: string; reference_id: string },
   step: FlowStep
 ): Promise<FlowPack | null> {
-  const made = await madeFlowEmails(db, tenant, step.flow)
+  // One taken out of the flow no longer sets its look (FLOW-121).
+  const made = (await madeFlowEmails(db, tenant, step.flow)).filter(
+    (email) =>
+      email.campaign === campaign.id || !step.removed?.includes(email.position)
+  )
   if (made.length) {
     const jobs = await designDb(db)
       .from('client_design_jobs')

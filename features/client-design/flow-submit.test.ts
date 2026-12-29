@@ -58,7 +58,12 @@ const design = {
 }
 const rpc = vi.fn()
 
-async function submit(try_count: number, flow_review?: typeof review) {
+async function submit(
+  try_count: number,
+  flow_review?: Omit<typeof review, 'content_flags'> & {
+    content_flags: string[]
+  }
+) {
   const store = { ...(await sampleStoreSource.read('fixture')), sample: false }
   vi.mocked(ownStoreSource).mockReturnValue({ read: async () => store })
   const rows: Record<string, unknown> = {
@@ -149,6 +154,11 @@ describe('submitting a flow email (FLOW-DESIGN-001)', () => {
     const saved = await submit(0)
     expect(saved.p_qa.passed).toBe(false)
     expect(saved.p_qa.issues[0]!.message).toContain('flow_review')
+  })
+
+  it('is not held by a fact Claude points out (FLOW-OFFER-001)', async () => {
+    const flagged = { ...review, content_flags: ['The help page is a guess'] }
+    expect((await submit(0, flagged)).p_qa.passed).toBe(true)
   })
 
   it('asks once for a better version, then takes it', async () => {

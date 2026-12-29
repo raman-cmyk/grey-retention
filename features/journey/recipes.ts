@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { orderRanges, type SignalKey, type SlotKey } from './map'
 import { packKeys } from './packs'
 import { moreRecipes } from './recipes-more'
-import { anyOf, codes, firstOrder, goodbyes } from './untrue'
+import { anyOf, codes, firstOrder, gifts, goodbyes } from './untrue'
 import { atWords, lasting } from './words'
 
 /**
@@ -56,12 +56,24 @@ type Step = {
   look: { role: string[] }
   /** How many of the store's products it may show; one when not said. */
   products?: number
+  /**
+   * FLOW-OFFER-001: this email carries the store's own discount code when
+   * GROS has one that fits (flow-offer.ts), and this angle with it.
+   */
+  offer?: { pick: 'lowest' | 'highest'; angle: string }
 }
 
 /** For a customer who stayed away: what GROS cannot promise or know. */
-const awayAvoid =
-  'Never mention a code, a discount or a gift. Never name or guess what they bought, or say this was their first order. Never say this is the last email or that they will be taken off the list: the store keeps writing. Never call a product new or back in stock unless an approved fact says so.'
-const awayUntrue = anyOf(firstOrder, codes, goodbyes)
+const awayRules =
+  'Never name or guess what they bought, or say this was their first order. Never say this is the last email or that they will be taken off the list: the store keeps writing. Never call a product new or back in stock unless the store says so.'
+const awayReader = {
+  avoid: `Never mention a code, a discount or a gift. ${awayRules}`,
+  untrue: anyOf(firstOrder, codes, goodbyes),
+  withOffer: {
+    avoid: `Offer only the discount code in campaign_direction: no gift, no other discount and no end date. ${awayRules}`,
+    untrue: anyOf(firstOrder, gifts, goodbyes)
+  }
+}
 
 export type Recipe = {
   slot: SlotKey
@@ -113,6 +125,8 @@ export type Recipe = {
     avoid: string | null
     /** What is never true for this reader, as GROS can check it. */
     untrue: RegExp | null
+    /** The same two for an email that carries the store's discount code. */
+    withOffer?: { avoid: string; untrue: RegExp }
     /** Why no price or amount may be in the email; not set: it may. */
     noPrice?: string
   }
@@ -151,7 +165,7 @@ export const recipes: Record<FlowKind, Recipe> = {
         title: 'Common doubts',
         goal: 'Answer the doubts that stop people from ordering.',
         angle:
-          'Answer the questions that hold a shopper back, such as fit, shipping and returns, using only facts approved for this brand. Then show their product again and offer the way back to it.',
+          'Answer the questions that hold a shopper back, such as fit, shipping and returns, using what this store says about itself. Then show their product again and offer the way back to it.',
         look: { role: ['follow_up', 'final_touch', 'reminder'] }
       }
     ]
@@ -191,7 +205,7 @@ export const recipes: Record<FlowKind, Recipe> = {
         title: 'Questions before paying',
         goal: 'Answer the questions that stop people at the last step.',
         angle:
-          'Answer what holds a shopper back right before paying, such as shipping, returns and how to get help, using only facts approved for this brand. Then offer the way back to finish the order.',
+          'Answer what holds a shopper back right before paying, such as shipping, returns and how to get help, using what this store says about itself. Then offer the way back to finish the order.',
         look: { role: ['follow_up', 'final_touch', 'reminder'] }
       }
     ]
@@ -230,7 +244,7 @@ export const recipes: Record<FlowKind, Recipe> = {
         title: 'Why people choose this store',
         goal: 'Give the reader a good reason to take a second look.',
         angle:
-          'Say what makes this brand worth choosing, using only facts and customer words approved for this brand. Then show the product they looked at again and offer the way back to it.',
+          'Say what makes this brand worth choosing, using what this store and its customers say. Then show the product they looked at again and offer the way back to it.',
         look: { role: ['follow_up', 'final_touch', 'reminder'] }
       }
     ]
@@ -262,7 +276,7 @@ export const recipes: Record<FlowKind, Recipe> = {
         title: 'Hello, and what this store is about',
         goal: 'Greet the reader and make clear what this store is and who it is for.',
         angle:
-          'Say hello, then say in one plain idea what this brand makes and why it exists, using only facts approved for this brand. Offer one way into the store. Warm and short, no discount.',
+          'Say hello, then say in one plain idea what this brand makes and why it exists, using what this store says about itself. Offer one way into the store. Warm and short, no discount.',
         look: { role: ['first_touch', 'single'] }
       },
       {
@@ -270,7 +284,7 @@ export const recipes: Record<FlowKind, Recipe> = {
         title: 'The story behind the brand',
         goal: 'Give the reader a reason to trust and remember this brand.',
         angle:
-          'Tell one true part of the brand’s story, such as who makes it, how or why, using only facts approved for this brand. If the approved facts hold no story, show how the product is made or chosen instead. Do not invent people, places or numbers.',
+          'Tell one true part of the brand’s story, such as who makes it, how or why, using what this store says about itself. If the store tells no story, show how the product is made or chosen instead. Do not invent people, places or numbers.',
         look: { role: ['follow_up', 'single'] }
       },
       {
@@ -278,7 +292,7 @@ export const recipes: Record<FlowKind, Recipe> = {
         title: 'What to try first',
         goal: 'Help the reader choose where to start.',
         angle:
-          'Show the few products given for this email and say plainly who or what each one is for, using approved facts and customer words. Make choosing easy and leave prices out.',
+          'Show the few products given for this email and say plainly who or what each one is for, using the words of the store and its customers. Make choosing easy and leave prices out.',
         look: { role: ['final_touch', 'follow_up', 'single'] },
         products: 3
       }
@@ -327,7 +341,7 @@ export const recipes: Record<FlowKind, Recipe> = {
         title: 'Thank you for the order',
         goal: 'Thank the reader and make them glad they chose this store.',
         angle:
-          'Say thank you in the brand’s own voice, show what they ordered and give one true reason it was a good choice, using only facts approved for this brand. Short and warm. It sells nothing and does not repeat the store’s order confirmation.',
+          'Say thank you in the brand’s own voice, show what they ordered and give one true reason it was a good choice, using what this store says about itself. Short and warm. It sells nothing and does not repeat the store’s order confirmation.',
         look: { role: ['first_touch', 'single'] }
       },
       {
@@ -335,7 +349,7 @@ export const recipes: Record<FlowKind, Recipe> = {
         title: 'How to get the most from it',
         goal: 'Help the reader use and look after what they ordered.',
         angle:
-          'Give a few simple tips for using, storing or looking after what this brand sells. Use only approved facts that are true for every product of the store, because the product can be any of them. When there are too few, say what the brand stands for and how to get help. The order may not have arrived yet, so write for when it does. Do not sell.',
+          'Give a few simple tips for using, storing or looking after what this brand sells. Use only facts that are true for every product of the store, because the product can be any of them. When there are too few, say what the brand stands for and how to get help. The order may not have arrived yet, so write for when it does. Do not sell.',
         look: { role: ['follow_up', 'single'] }
       },
       {
@@ -343,7 +357,7 @@ export const recipes: Record<FlowKind, Recipe> = {
         title: 'How is it going',
         goal: 'Find out whether the reader is happy and keep the door open.',
         angle:
-          'Ask how they like what they ordered and say plainly how to get help if something is not right, using only approved facts. Then offer one easy way back to the store. No discount, no pressure and no promise of a reward for answering.',
+          'Ask how they like what they ordered and say plainly how to get help if something is not right, using what this store says about itself. Then offer one easy way back to the store. No discount, no pressure and no promise of a reward for answering.',
         look: { role: ['final_touch', 'follow_up', 'single'] }
       }
     ]
@@ -364,8 +378,7 @@ export const recipes: Record<FlowKind, Recipe> = {
       did: 'They ordered from this store about three months ago and have not ordered since. GROS does not know here what they bought or how many times they ordered before.',
       link: 'the store',
       say: ['good to see you again', 'since your last order', 'welcome back'],
-      avoid: awayAvoid,
-      untrue: awayUntrue
+      ...awayReader
     },
     steps: [
       {
@@ -373,7 +386,7 @@ export const recipes: Record<FlowKind, Recipe> = {
         title: 'Good to see you again',
         goal: 'Bring back a customer who has not ordered for a while.',
         angle:
-          'Say in one warm line that it has been a while. Then show the few products given for this email and say plainly who or what each one is for, using approved facts and customer words. Make it easy to look around again. No discount, no pressure and no guilt.',
+          'Say in one warm line that it has been a while. Then show the few products given for this email and say plainly who or what each one is for, using the words of the store and its customers. Make it easy to look around again. No discount, no pressure and no guilt.',
         look: { role: ['first_touch', 'single'] },
         products: 3
       },
@@ -382,8 +395,13 @@ export const recipes: Record<FlowKind, Recipe> = {
         title: 'Why people come back',
         goal: 'Remind the reader why they chose this store.',
         angle:
-          'Say what makes this brand worth coming back to, using only facts and customer words approved for this brand. One reason, told well, and one way back to the store. Do not repeat the email before it and offer no discount.',
-        look: { role: ['final_touch', 'follow_up', 'single'] }
+          'Say what makes this brand worth coming back to, using what this store and its customers say. One reason, told well, and one way back to the store. Do not repeat the email before it and offer no discount.',
+        look: { role: ['final_touch', 'follow_up', 'single'] },
+        offer: {
+          pick: 'lowest',
+          angle:
+            'Lead with the store’s discount code as a warm reason to come back. Then say what makes this brand worth coming back to, using what this store and its customers say. One way back to the store, no pressure and no deadline.'
+        }
       }
     ]
   },
@@ -403,8 +421,7 @@ export const recipes: Record<FlowKind, Recipe> = {
       did: 'They ordered from this store about six months ago and have not ordered since. GROS does not know here what they bought, how many times they ordered before or why they stayed away.',
       link: 'the store',
       say: ['it has been a while', 'since your last order', 'welcome back'],
-      avoid: awayAvoid,
-      untrue: awayUntrue
+      ...awayReader
     },
     steps: [
       {
@@ -412,17 +429,28 @@ export const recipes: Record<FlowKind, Recipe> = {
         title: 'It has been a while',
         goal: 'Open the door again for a customer who stayed away for months.',
         angle:
-          'Short and personal, like a note from the store. Say it has been a while, say plainly how to get help if something was not right, using only approved facts, and offer one way back. Do not ask for an answer the store cannot handle, and do not blame the reader.',
-        look: { role: ['first_touch', 'single'] }
+          'Warm and personal. Say it has been a while, then show what makes the product worth coming back to, with the few products given for this email and the words of the store and its customers. Near the end, say plainly how to get help if something was not right. Do not ask for an answer the store cannot handle, and do not blame the reader.',
+        look: { role: ['first_touch', 'single'] },
+        products: 3,
+        offer: {
+          pick: 'highest',
+          angle:
+            'Warm and personal. Say it has been a while and lead with the store’s discount code for their next order: how much it takes off and how to use it. Then show what makes the product worth coming back to, with the few products given for this email and the words of the store and its customers. Near the end, say plainly how to get help if something was not right. No deadline and no blame.'
+        }
       },
       {
         waitHours: 194 * 24,
         title: 'One good reason to come back',
         goal: 'Give the reader one strong reason to look again.',
         angle:
-          'Show the few products given for this email with the strongest approved fact or customer words for each. Make choosing easy and leave prices out. No discount, no deadline and no goodbye.',
+          'Show the few products given for this email with the strongest fact or customer words for each. Make choosing easy and leave prices out. No discount, no deadline and no goodbye.',
         look: { role: ['final_touch', 'follow_up', 'single'] },
-        products: 3
+        products: 3,
+        offer: {
+          pick: 'highest',
+          angle:
+            'Lead with the one strongest reason to look again and the store’s discount code: how much it takes off and how to use it. Do not assume that the reader saw it before. Then show the few products given for this email with the strongest fact or customer words for each, so that choosing is easy. Leave prices out. No deadline and no goodbye.'
+        }
       }
     ]
   },
@@ -474,7 +502,7 @@ export const textPlans: Partial<
           title: 'A good place to start',
           goal: 'Help the reader take a first look around.',
           angle:
-            'One friendly line that invites the reader to look around, with one true reason from the approved facts. No product names and no pressure.'
+            'One friendly line that invites the reader to look around, with one true reason. No product names and no pressure.'
         }
       }
     ]
@@ -596,7 +624,7 @@ export type PlannedMessage = {
   channel: 'email' | 'text'
   waitHours: number
   waitMinutes: number
-  step: TextStep & Partial<Pick<Step, 'products'>>
+  step: TextStep & Partial<Pick<Step, 'products' | 'offer'>>
   /** The email's place in the recipe; null for a text. */
   email: number | null
 }
@@ -702,8 +730,8 @@ function addedStep({
       ? 'Tell the reader about what the store owner asked for.'
       : 'Give the reader one more good reason to come to the store.',
     angle: about
-      ? 'The owner added this message. Make it about owner_wish and nothing else, with approved facts only. No discount and no pressure.'
-      : 'The owner added this message. Pick one true thing about this store that no other message of the flow is about, from the approved facts, and keep to it. No discount and no pressure.'
+      ? 'The owner added this message. Make it about owner_wish and nothing else, using what this store says about itself. No discount and no pressure.'
+      : 'The owner added this message. Pick one true thing about this store that no other message of the flow is about, from what this store says about itself, and keep to it. No discount and no pressure.'
   }
 }
 
