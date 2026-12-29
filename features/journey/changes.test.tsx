@@ -12,8 +12,32 @@ const mocks = vi.hoisted(() => ({
   context: vi.fn(),
   rpc: vi.fn(),
   refresh: vi.fn(),
-  talk: vi.fn()
+  talk: vi.fn(),
+  looks: vi.fn(),
+  pack: vi.fn(),
+  live: vi.fn()
 }))
+vi.mock('@/lib/supabase/service', () => ({
+  createServiceClient: () => ({
+    from: () => ({
+      select: () => ({
+        eq: () => ({
+          in: () =>
+            Promise.resolve({
+              data: [{ reference_id: id(201) }, { reference_id: id(202) }],
+              error: null
+            })
+        })
+      })
+    })
+  })
+}))
+vi.mock('@/features/admin-email-catalog/references', () => ({
+  readCatalogLooks: mocks.looks,
+  catalogOpen: vi.fn()
+}))
+vi.mock('./pack-store', () => ({ chosenPack: mocks.pack }))
+vi.mock('@/features/popups/lists', () => ({ liveKlaviyoClient: mocks.live }))
 vi.mock('@/features/auth/application/request-context', () => ({
   requireRequestContext: mocks.context
 }))
@@ -114,6 +138,16 @@ beforeEach(() => {
   mocks.context.mockResolvedValue({ tenantId: id(7), tenantRole: 'owner' })
   answers({ data: null, error: null })
   mocks.talk.mockReset().mockResolvedValue(null)
+  mocks.pack.mockReset().mockResolvedValue({ pack: null, designs: null })
+  mocks.live.mockReset().mockResolvedValue({ error: 'fake' })
+  mocks.looks.mockReset().mockResolvedValue(
+    [201, 202, 203].map((n) => ({
+      id: id(n),
+      emailType: 'abandoned_cart',
+      role: 'follow_up',
+      quality: 5
+    }))
+  )
 })
 afterEach(cleanup)
 
@@ -294,6 +328,60 @@ describe('the panel', () => {
     expect(
       screen.queryByRole('link', { name: 'Make the change in Claude' })
     ).toBeNull()
+  })
+
+  it('says what was added, with the way to it and Undo (FLOW-120)', () => {
+    const added = timed(1, 4320, {
+      what: 'add',
+      message: 'Text 1',
+      campaign_id: id(3),
+      from_minutes: null
+    })
+    const text = {
+      position: 3,
+      job: id(3),
+      state: 'waiting',
+      waitHours: 72,
+      channel: 'text',
+      added: true
+    } as BuiltEmail
+    const both = flow({ emails: [email(), second as BuiltEmail, text] })
+    const panel = (open: BuiltEmail, emails = both) =>
+      render(
+        <ChangePanel
+          flow={emails}
+          email={open}
+          changes={flowChangesOf([added])}
+          owner
+          gone={false}
+          request={id(50)}
+        />
+      )
+    panel(email())
+    expect(
+      screen.getByText(
+        'Done. Text 1 is new in this flow. It goes out after 3 days, and your Claude makes it.'
+      )
+    ).toBeVisible()
+    expect(screen.getByRole('link', { name: 'Open text 1' })).toHaveAttribute(
+      'href',
+      `/journey/built/${id(9)}?email=3`
+    )
+    expect(screen.getByRole('button', { name: /^Undo/ })).toBeVisible()
+    cleanup()
+    // Not to itself, and not once it was taken out since.
+    panel(text)
+    expect(screen.queryByRole('link', { name: 'Open text 1' })).toBeNull()
+    cleanup()
+    panel(email(), flow())
+    expect(screen.queryByRole('link', { name: 'Open text 1' })).toBeNull()
+  })
+
+  it('offers one more email at a time that works', () => {
+    show()
+    expect(
+      screen.getByRole('button', { name: 'Add an email after 2 days' })
+    ).toBeVisible()
   })
 
   it('keeps the ideas of an email when only another one was moved', () => {
@@ -500,6 +588,57 @@ describe('asking and undoing', () => {
     )
   })
 
+  it('adds a message itself, with a look of its own for an email (FLOW-120)', async () => {
+    const words = 'Add an email after 4 hours about how Anna makes it'
+    expect(await ask(words)).toEqual({
+      message: 'Email 2 goes out after 4 hours.'
+    })
+    expect(mocks.rpc).toHaveBeenLastCalledWith('add_journey_flow_message', {
+      t: id(7),
+      request: id(50),
+      flow: id(9),
+      kind: 'email',
+      words,
+      seen: [
+        [1, 60],
+        [2, 1440]
+      ],
+      at_minutes: 240,
+      about: 'how Anna makes it',
+      // The two emails of the flow have the first two.
+      reference: id(203)
+    })
+    expect(mocks.talk).not.toHaveBeenCalled()
+    expect((await ask('Add a text after 1 day 2 hours')).message).toBe(
+      'Text 1 goes out after 26 hours.'
+    )
+    expect(mocks.rpc).toHaveBeenLastCalledWith(
+      'add_journey_flow_message',
+      expect.objectContaining({ kind: 'text', about: null, reference: null })
+    )
+  })
+
+  it('adds nothing that could not be sent', async () => {
+    const no = async (words: string, why: string, seen?: string) => {
+      mocks.rpc.mockClear()
+      expect((await ask(words, seen)).error).toContain(why)
+      expect(mocks.rpc.mock.calls.map(([name]) => name)).toEqual([
+        'journey_flows_built'
+      ])
+    }
+    await no('Add a text after 1 day', 'Email 2 goes out after 1 day already')
+    await no('Add a text after 3 days', 'first 48 hours')
+    await no('Add an email after 40 days', 'within 30 days')
+    await no('Add an email', 'how long after the start')
+    await no('Add an email after 2 days', 'changed since', '[[1,60]]')
+    mocks.live.mockResolvedValue({
+      client: { get: vi.fn().mockRejectedValue(new Error('no')) }
+    })
+    await no('Add a text after 2 hours', 'Or add an email.')
+    mocks.looks.mockResolvedValue([])
+    await no('Add an email after 2 days', 'no designs for this flow')
+  })
+
   it('never moves or removes from an old page, where "the second" is another', async () => {
     const old = '[[1,60],[2,240],[3,1440]]'
     for (const words of ['Remove the second email', 'Remove the third email'])
@@ -546,6 +685,35 @@ describe('asking and undoing', () => {
     expect((await undo()).message).toContain('will not make this change')
   })
 
+  it('says at once when the flow cannot be saved after an undo (FLOW-120)', async () => {
+    const text = (position: number, wait_hours: number) => ({
+      ...stored.messages[0]!,
+      position,
+      wait_hours,
+      job: id(position),
+      channel: 'text'
+    })
+    const [first, last] = stored.messages
+    mocks.rpc.mockImplementation((name: string) =>
+      Promise.resolve(
+        name === 'journey_flows_built'
+          ? {
+              data: [
+                {
+                  ...stored,
+                  messages: [first, text(3, 2), text(4, 6), last]
+                }
+              ],
+              error: null
+            }
+          : { data: true, error: null }
+      )
+    )
+    expect((await undo()).message).toMatch(
+      /^Taken back\..*cannot be saved like this\..*only one text/
+    )
+  })
+
   it('says why the database refused', async () => {
     const no = (code: string, details?: string) =>
       answers({ data: null, error: { code, details } })
@@ -563,6 +731,10 @@ describe('asking and undoing', () => {
     expect((await undo()).error).toContain('Another message')
     no('PT409', 'last')
     expect((await ask('Remove this email')).error).toContain('one email')
+    no('PT409', 'six')
+    expect((await ask('Add an email after 2 days')).error).toContain(
+      '6 messages at most'
+    )
     no('PT409', 'full')
     expect((await ask()).error).toContain('too many times')
     no('23514')

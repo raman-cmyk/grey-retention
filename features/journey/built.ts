@@ -6,7 +6,13 @@ import { originalPreviewHtml } from '@/features/inbox/original-preview-html'
 import { cleanOrigin } from '@/features/popups/content'
 import type { Database } from '@/lib/supabase/database.types'
 import { fillCartBlock } from './cart-block'
-import { flowKinds, messagesOf, recipes, type FlowKind } from './recipes'
+import {
+  addedTitle,
+  flowKinds,
+  messagesOf,
+  recipes,
+  type FlowKind
+} from './recipes'
 import { fallbackName } from './step'
 
 /**
@@ -29,6 +35,9 @@ const messageRow = z.object({
   channel: z.enum(['email', 'text']).default('email'),
   wait_minutes: z.int().default(0),
   text: z.string().nullish(),
+  // FLOW-120: the owner added it, and what they said it is about.
+  added: z.boolean().default(false),
+  about: z.string().nullish(),
   job: z.uuid(),
   status: z.string(),
   working: z.boolean(),
@@ -72,8 +81,9 @@ export type EmailState = 'waiting' | 'designing' | 'stopped' | 'look' | 'ready'
 /** One message of a flow: an email, or a text (FLOW-115). */
 export type BuiltEmail = {
   /**
-   * Its place in the plan of the flow. A message the owner took out leaves
-   * a gap (FLOW-118), so it is never the same as "the second one".
+   * Its number, which never changes: its place in the plan of the flow. One
+   * the owner took out leaves a gap (FLOW-118) and an added one comes after
+   * the plan (FLOW-120), so it is never the same as "the second one".
    */
   position: number
   /** Not set: an email. */
@@ -84,6 +94,8 @@ export type BuiltEmail = {
   job: string
   state: EmailState
   title: string
+  /** The owner added it by chat, so no plan knows it (FLOW-120). */
+  added?: true
   subject: string | null
   preview: string | null
   problem: string | null
@@ -148,7 +160,8 @@ const rpc = (db: Db) =>
       | 'choose_design_pack'
       | 'ask_journey_flow_change'
       | 'undo_journey_flow_change'
-      | 'time_journey_flow_message',
+      | 'time_journey_flow_message'
+      | 'add_journey_flow_message',
     args: Record<string, unknown>
   ) => Promise<{
     data: unknown
@@ -159,7 +172,8 @@ export const journeyRpc = rpc
 function built(row: z.infer<typeof flowRow>): BuiltFlow {
   const recipe = recipes[row.kind]
   const texts = row.messages.some((m) => m.channel === 'text')
-  const withTexts = texts || row.texts
+  const withTexts =
+    row.texts || row.messages.some((m) => m.channel === 'text' && !m.added)
   const plan = messagesOf(row.kind, withTexts)
   const emails = row.messages.map((m): BuiltEmail => ({
     position: m.position,
@@ -171,9 +185,11 @@ function built(row: z.infer<typeof flowRow>): BuiltFlow {
     waitHours: m.wait_hours,
     job: m.job,
     state: emailState(m),
-    title:
-      plan[m.position - 1]?.step.title ??
-      `${m.channel === 'text' ? 'Text' : 'Email'} ${m.position}`,
+    title: m.added
+      ? addedTitle(m.channel, m.about ?? null)
+      : (plan[m.position - 1]?.step.title ??
+        `${m.channel === 'text' ? 'Text' : 'Email'} ${m.position}`),
+    ...(m.added ? { added: true } : {}),
     subject: m.subject,
     preview: m.preview,
     problem: m.problem,

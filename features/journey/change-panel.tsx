@@ -1,6 +1,7 @@
 import { ActionAnswers, ActionButton } from '@/components/gros/action'
 import { buttonClasses } from '@/components/gros/button'
 import { Mark } from '@/components/gros/mark'
+import { NavigationLink as Link } from '@/components/gros/navigation-link'
 import { cn } from '@/lib/utils'
 import { undoFlowChange } from './actions'
 import type { BuiltEmail, BuiltFlow } from './built'
@@ -9,8 +10,15 @@ import { FlowChat } from './flow-chat'
 import { fromGros, fromOwner } from './bubbles'
 import { FreshOnReturn } from './fresh-on-return'
 import styles from './journey.module.css'
-import { goesOut, lasting, laterTime, messageName, seenOf } from './times'
-import { messageClaudeUrl } from './message-link'
+import {
+  goesOut,
+  lasting,
+  laterTime,
+  messageName,
+  roomFor,
+  seenOf
+} from './times'
+import { builtHref, messageClaudeUrl } from './message-link'
 
 const ideas = ['Shorter words', 'Bigger photo', 'Another subject'] as const
 const textIdeas = [
@@ -19,11 +27,20 @@ const textIdeas = [
   'Say it another way'
 ] as const
 
+/** What GROS did itself, about when a message goes out. */
+const doneWords = ({ message, from, to }: NonNullable<FlowChange['time']>) =>
+  to === null
+    ? `Done. ${message} is out of this flow.`
+    : from === null
+      ? `Done. ${message} is new in this flow. It goes out ${goesOut(to)}, and your Claude makes it.`
+      : `Done. ${message} goes out ${goesOut(to)}. Before: ${goesOut(from)}.`
+
 /**
  * FLOW-107: talk to GROS about the open email. The owner's own Claude makes
  * each change, so GROS never answers as if it was done before it is. When a
  * message goes out, or that it goes out at all, GROS changes at once
- * (FLOW-118); that is about the flow, so it shows beside every message.
+ * (FLOW-118), and so does one more message (FLOW-120); that is about the
+ * flow, so it shows beside every message.
  */
 export function ChangePanel({
   flow,
@@ -50,6 +67,7 @@ export function ChangePanel({
   const open = mine.some((c) => c.state === 'open')
   const it = isText ? 'text' : 'email'
   const later = laterTime(flow.kind, flow.emails, email.position)
+  const room = roomFor(flow.kind, flow.emails, 'email')
   /** The flow stays a flow without it: another email is left. */
   const spare = flow.emails.some(
     (e) => e.position !== email.position && (e.channel ?? 'email') === 'email'
@@ -88,43 +106,63 @@ export function ChangePanel({
               ? `What do you think of this ${it}? Ask me anything about it, or tell me what to change.`
               : 'Your earlier changes could not be read just now.'
           }
-          items={mine.map((change) => ({
-            id: change.id,
-            node: (
-              <>
-                <p className={fromOwner}>{change.words}</p>
-                <div className={fromGros}>
-                  <p>
-                    {change.time && change.state === 'done'
-                      ? change.time.to === null
-                        ? `Done. ${change.time.message} is out of this flow.`
-                        : `Done. ${change.time.message} goes out ${goesOut(change.time.to)}. Before: ${goesOut(change.time.from)}.`
-                      : change.state === 'done'
-                        ? `Done. The new ${isText ? 'words are' : 'design is'} saved.`
-                        : change.state === 'undone'
-                          ? 'Taken back.'
-                          : working
-                            ? 'Your Claude is on it.'
-                            : 'Got it. Your Claude makes this change.'}
-                  </p>
-                  {change.undo &&
-                  owner &&
-                  !inKlaviyo &&
-                  (!working || (!!change.time && change.job !== email.job)) ? (
-                    <div className="-mb-2 -ml-3">
-                      <ActionButton
-                        action={undoFlowChange}
-                        label="Undo"
-                        spokenLabel={change.words}
-                        kind="quiet"
-                        fields={{ flow: flow.id, change: change.id }}
-                      />
-                    </div>
-                  ) : null}
-                </div>
-              </>
-            )
-          }))}
+          items={mine.map((change) => {
+            const undo =
+              change.undo &&
+              owner &&
+              !inKlaviyo &&
+              (!working || (!!change.time && change.job !== email.job))
+            /** The message this added, when it is not the open one. */
+            const added =
+              change.time?.from === null && change.state === 'done'
+                ? flow.emails.find(
+                    (e) => e.job === change.job && e.job !== email.job
+                  )
+                : undefined
+            return {
+              id: change.id,
+              node: (
+                <>
+                  <p className={fromOwner}>{change.words}</p>
+                  <div className={fromGros}>
+                    <p>
+                      {change.time && change.state === 'done'
+                        ? doneWords(change.time)
+                        : change.state === 'done'
+                          ? `Done. The new ${isText ? 'words are' : 'design is'} saved.`
+                          : change.state === 'undone'
+                            ? 'Taken back.'
+                            : working
+                              ? 'Your Claude is on it.'
+                              : 'Got it. Your Claude makes this change.'}
+                    </p>
+                    {added || undo ? (
+                      <div className="-mb-2 -ml-3 flex flex-wrap">
+                        {added ? (
+                          <Link
+                            href={builtHref(flow.id, added.position)}
+                            scroll={false}
+                            className={buttonClasses('quiet')}
+                          >
+                            Open {messageName(added, flow.emails).toLowerCase()}
+                          </Link>
+                        ) : null}
+                        {undo ? (
+                          <ActionButton
+                            action={undoFlowChange}
+                            label="Undo"
+                            spokenLabel={change.words}
+                            kind="quiet"
+                            fields={{ flow: flow.id, change: change.id }}
+                          />
+                        ) : null}
+                      </div>
+                    ) : null}
+                  </div>
+                </>
+              )
+            }
+          })}
           foot={
             waiting ? (
               <a
@@ -144,6 +182,7 @@ export function ChangePanel({
               : [
                   ...(isText ? textIdeas : ideas),
                   ...(later ? [`Send it after ${lasting(later)}`] : []),
+                  ...(room ? [`Add an email after ${lasting(room)}`] : []),
                   ...(isText || spare ? [`Remove this ${it}`] : [])
                 ]
           }

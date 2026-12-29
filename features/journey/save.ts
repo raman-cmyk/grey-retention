@@ -656,7 +656,7 @@ export async function saveFlowToKlaviyo(input: {
       const cannot = textsNotReady(
         await readSmsReadiness(client),
         'Save',
-        'Or delete this flow and build the one with emails only.'
+        'Or take the texts out of this flow in its chat.'
       )
       if (cannot) throw new Pause(cannot)
     }

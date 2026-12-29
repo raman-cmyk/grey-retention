@@ -14,10 +14,12 @@ import { createClient } from '@/lib/supabase/server'
 import { readSmsReadiness } from '@/lib/providers/klaviyo/sms-readiness'
 import { createServiceClient } from '@/lib/supabase/service'
 import { liveKlaviyoClient } from '@/features/popups/lists'
+import { untyped } from '@/features/popups/data'
 import {
   builtFlow,
   builtFlows,
   builtStore,
+  type BuiltFlow,
   journeyBuildOn,
   journeyRpc,
   journeySaveOn,
@@ -32,15 +34,17 @@ import {
   sendingPorts,
   setFlowSending
 } from './sending'
-import { askedFor } from './ask-time'
+import { askedFor, type Asked } from './ask-time'
 import { needsAnswer, talkAboutFlow, talkTurns } from './talk'
 import {
   goesOut,
   messageName,
   minutesOf,
   movedTo,
+  newPosition,
   seenOf,
   timesProblem,
+  withNew,
   without
 } from './times'
 import { goneWords } from './words'
@@ -52,12 +56,55 @@ import {
   flowKinds,
   messagesOf,
   needsOrders,
+  pickAddedLook,
   pickLooks,
   recipes,
-  textPlans
+  textPlans,
+  type FlowKind,
+  type Look
 } from './recipes'
 
 const ownerOnly = 'Only the workspace owner can do this.'
+
+type Db = NonNullable<Awaited<ReturnType<typeof createClient>>>
+type Service = NonNullable<ReturnType<typeof createServiceClient>>
+
+/** The designs an email of this flow can be laid out from. */
+async function looksFor(
+  db: Db,
+  service: Service,
+  tenantId: string,
+  kind: FlowKind
+): Promise<{ looks: Look[] } | { error: string }> {
+  // The store's own design pack comes first, whatever its niche (PACK-001).
+  const choice = await chosenPack(db, tenantId)
+  if (choice.failed)
+    return { error: 'GROS could not read your design pack. Try again.' }
+  if (choice.designs) {
+    const open = await catalogOpen(service, tenantId).catch(() => null)
+    if (!open)
+      return {
+        error:
+          open === null
+            ? 'GROS could not read your brand. Try again.'
+            : 'GROS does not know your brand yet. Set it up in Brand first.'
+      }
+  }
+  const library: Look[] | null =
+    choice.designs?.emails ??
+    (await readCatalogLooks(service, tenantId, recipes[kind].emailTypes).catch(
+      () => null
+    ))
+  if (!library) return { error: 'GROS could not read its designs. Try again.' }
+  return library.length
+    ? { looks: library }
+    : {
+        error: choice.designs
+          ? 'Your design pack has no emails right now. Choose another one in Design pack.'
+          : 'GROS has no designs for this flow in your kind of store yet. We are adding them.'
+      }
+}
+
 const buildForm = z.object({
   kind: z.enum(flowKinds),
   request: z.uuid(),
@@ -157,42 +204,9 @@ export async function buildFlow(
             )
       if (cannot) return { error: cannot }
     }
-    // The store's own design pack comes first, whatever its niche (PACK-001).
-    const choice = await chosenPack(db, context.tenantId)
-    if (choice.failed)
-      return { error: 'GROS could not read your design pack. Try again.' }
-    if (choice.designs) {
-      const open = await catalogOpen(service, context.tenantId).catch(
-        () => null
-      )
-      if (!open)
-        return {
-          error:
-            open === null
-              ? 'GROS could not read your brand. Try again.'
-              : 'GROS does not know your brand yet. Set it up in Brand first.'
-        }
-    }
-    const library =
-      choice.designs?.emails ??
-      (await readCatalogLooks(
-        service,
-        context.tenantId,
-        recipe.emailTypes
-      ).catch(() => null))
-    if (!library)
-      return { error: 'GROS could not read its designs. Try again.' }
-    const looks = pickLooks(kind, library)
-    if (!looks && choice.designs)
-      return {
-        error:
-          'Your design pack has no emails right now. Choose another one in Design pack.'
-      }
-    if (!looks)
-      return {
-        error:
-          'GROS has no designs for this flow in your kind of store yet. We are adding them.'
-      }
+    const found = await looksFor(db, service, context.tenantId, kind)
+    if ('error' in found) return found
+    const looks = pickLooks(kind, found.looks)!
     const made = await journeyRpc(db)('begin_journey_flow', {
       t: context.tenantId,
       request,
@@ -642,6 +656,10 @@ const changeRefused = (
       return flowMoved
     case 'order':
       return 'Another message of this flow goes out at that time, or was moved past it. Move that one first.'
+    case 'six':
+      return 'A flow has 6 messages at most. Take one out first.'
+    case 'many':
+      return 'Too many messages were added to this flow and taken out again. Build the flow again to add more.'
     case 'last':
       return 'A flow keeps at least one email. To stop the whole flow, delete it.'
     case 'first':
@@ -654,7 +672,7 @@ const changeRefused = (
 const askForm = z.object({
   request: z.uuid(),
   flow: z.uuid(),
-  email: z.coerce.number().int().min(1).max(6),
+  email: z.coerce.number().int().min(1).max(30),
   /** Each message and its time, as the page showed them (FLOW-118). */
   seen: z.string().max(200),
   words: z.string().trim().min(1).max(500),
@@ -668,13 +686,95 @@ const turnsOf = (value?: string) => {
     return []
   }
 }
+/**
+ * FLOW-120: one more message in the flow, and its task for the owner's own
+ * Claude. No AI runs here and nothing goes to Klaviyo.
+ */
+async function addMessage(
+  db: Db,
+  tenantId: string,
+  flow: BuiltFlow,
+  asked: Extract<Asked, { do: 'add' }>,
+  form: { request: string; words: string; seen: string }
+): Promise<ActionResult> {
+  const { channel, minutes, about } = asked
+  const taken = flow.emails.find((e) => minutesOf(e) === minutes)
+  if (taken)
+    return {
+      error: `${messageName(taken, flow.emails)} goes out ${goesOut(minutes)} already. Choose another time for the new ${channel}.`
+    }
+  const all = withNew(flow.emails, channel, minutes)
+  const problem = timesProblem(flow.kind, all, newPosition)
+  if (problem) return { error: problem }
+  let reference: string | null = null
+  if (channel === 'text') {
+    // Before Claude writes it: Save would refuse the flow (FLOW-115).
+    if (!flow.texts) {
+      const live = await liveKlaviyoClient(db, tenantId, process.env, 6_000)
+      const cannot =
+        'error' in live
+          ? null
+          : textsNotReady(
+              await readSmsReadiness(live.client),
+              'Send',
+              'Or add an email.'
+            )
+      if (cannot) return { error: cannot }
+    }
+  } else {
+    const service = createServiceClient()
+    if (!service) return { error: 'Please sign in again.' }
+    const [found, has] = await Promise.all([
+      looksFor(db, service, tenantId, flow.kind),
+      // The designs the emails of this flow have already.
+      untyped(service)
+        .from('reference_campaigns')
+        .select('reference_id')
+        .eq('tenant_id', tenantId)
+        .in(
+          'id',
+          flow.emails.filter((e) => e.channel !== 'text').map((e) => e.job)
+        )
+    ])
+    if ('error' in found) return found
+    if (has.error) return { error: 'This flow could not be read. Try again.' }
+    reference = pickAddedLook(
+      flow.kind,
+      found.looks,
+      (has.data ?? []).map((x) => String(x.reference_id))
+    )
+  }
+  const made = await journeyRpc(db)('add_journey_flow_message', {
+    t: tenantId,
+    request: form.request,
+    flow: flow.id,
+    kind: channel,
+    words: form.words,
+    seen: JSON.parse(form.seen),
+    at_minutes: minutes,
+    about,
+    reference
+  })
+  if (made.error)
+    return {
+      error: changeRefused(
+        made.error,
+        'Your message could not be added. Try again.'
+      )
+    }
+  return {
+    message: `${messageName({ position: newPosition, ...(channel === 'text' ? { channel } : {}) }, all)} goes out ${goesOut(minutes)}.`
+  }
+}
+
 /** `reply`: GROS answered and changed nothing. `note`: said after a change. */
 export type FlowAnswer = ActionResult & { reply?: string; note?: string }
 
 /**
  * FLOW-107: the owner asks for a change to one email. GROS keeps the words
  * and opens the email again; their own Claude makes the change. FLOW-118:
- * another time, or a message to take out, GROS does itself at once.
+ * another time, a message to take out, or one more (FLOW-120), GROS does
+ * itself at once.
  * FLOW-119: a question gets an answer, and changes nothing.
  */
 export async function askFlowChange(
@@ -700,6 +800,15 @@ export async function askFlowChange(
     return { error: flowMoved }
   }
   if (asked.do === 'say') return { error: asked.words }
+  if (asked.do === 'add') {
+    const added = await addMessage(db, context.tenantId, now, asked, {
+      request,
+      words,
+      seen
+    })
+    revalidatePath(`/journey/built/${flow}`)
+    return added
+  }
   if (asked.do !== 'claude') {
     const about = now.emails.find((e) => e.position === asked.position)!
     const name = messageName(about, now.emails)
@@ -804,10 +913,18 @@ export async function undoFlowChange(
         'The change could not be taken back. Try again.'
       )
     }
+  // What came back can break a rule of the flow with what was added since
+  // (two texts about a cart). Save refuses it, so the owner hears it now.
+  const now = await builtFlow(db, context.tenantId, flow).catch(() => null)
+  const problem = now ? timesProblem(now.kind, now.emails) : null
   return {
-    message:
+    message: [
       undone.data === true
         ? 'Taken back. It is as it was before.'
-        : 'Taken back. Your Claude will not make this change.'
+        : 'Taken back. Your Claude will not make this change.',
+      problem ? `But this flow cannot be saved like this. ${problem}` : ''
+    ]
+      .join(' ')
+      .trim()
   }
 }

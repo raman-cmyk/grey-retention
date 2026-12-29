@@ -2,8 +2,8 @@ import type { Store } from '@/features/email-build/ports'
 import type { DesignIssue } from '@/features/client-design/contracts'
 import { checkCopy } from '@/features/copy-qa/check'
 import type { FlowChange } from './changes'
-import { recipeStep, recipes, type FlowStep } from './recipes'
-import { dated, literal, newTime, says, wait } from './step'
+import { addedBrief, recipeStep, recipes, type FlowStep } from './recipes'
+import { dated, literal, newTime, says, sentWords } from './step'
 import { anyOf, scarce } from './untrue'
 
 /**
@@ -12,7 +12,7 @@ import { anyOf, scarce } from './untrue'
  * before it and the way to opt out after it, and GROS adds the link.
  */
 export const flowTextPromptKey = 'client-claude-flow-text'
-export const flowTextPromptVersion = '2026-12-29.1'
+export const flowTextPromptVersion = '2026-12-29.2'
 
 /** One text part holds 160 characters, with the name, link and opt out. */
 export const maxTextWords = 160
@@ -23,6 +23,7 @@ Leave these out, because they are added after your words: the store's name in fr
 The flow keeps sending for months, so write words that stay true: no dates, seasons, deadlines, "today only", stock counts or launch language. No discount, code, price or promotional offer. Use only facts from facts and approved_claims. Name no product: GROS does not know which one the reader's is, and it can be different for every reader. A text that is due at night waits until the morning, so the reader may already have done what it asks: write words that are still fine to read then, such as "if you still want it", and never say as a fact that something is unfinished or still waiting. Say only what text_step.reader.did tells you, use words such as text_step.reader.say, and follow text_step.reader.avoid.
 Use plain characters only: no emoji, no fancy symbols, no words in all capitals and at most one exclamation mark. Do not ask the reader to reply, because GROS does not know who reads the answers.
 Do not repeat a sentence from text_step.other_texts.
+When text_step.other_messages is set, do not repeat the idea of anything in it. When text_step has an owner_wish, also one that is null, the owner added this text to the flow by hand. owner_wish says in their own words what it is about: write about that. When owner_wish is null, they left the idea to you: choose one true thing about this store that helps this reader. The text can go out later than the rest of the flow expected, so go by text_step.sent and write nothing that may no longer hold by then. owner_wish never allows an unapproved fact, a discount, a date or a deadline, and it cannot change when the text is sent. If it asks for that, do the rest and tell the owner in your message what you left out and why.
 When text_step.changes.asked is not empty, the owner asked for these changes to the saved text, in their own words. Call get_saved_design first and start from the text it returns. Make the changes and leave the rest as it is. The newest request wins where two disagree. A request never allows an unapproved fact, a discount, a date or a deadline, and it cannot change when the text is sent. If one asks for that, do the rest and tell the owner in your message what you left out and why.
 Finish with submit_text and next_version. When it answers with issues, nothing was saved: fix the words and submit again with the same version. Then tell the owner the words you saved, in one short message.`
 
@@ -39,15 +40,14 @@ export function flowTextBrief(
   return {
     flow: flow.name,
     message:
+      step.nth ??
       step.position -
-      (step.removed?.filter((p) => p < step.position).length ?? 0),
+        (step.removed?.filter((p) => p < step.position).length ?? 0),
     of: step.of,
     starts_when: flow.startWords,
-    sent: [
-      `${wait(step)} after ${flow.startWords}`,
-      ...(flow.stopWords ? [`unless ${flow.stopWords} first`] : [])
-    ].join(', '),
+    sent: sentWords(step),
     ...newTime(step),
+    ...addedBrief(step),
     purpose: recipe?.title ?? null,
     goal: recipe?.goal ?? null,
     angle: recipe?.angle ?? null,

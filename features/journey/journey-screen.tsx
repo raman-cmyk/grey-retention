@@ -8,7 +8,8 @@ import { count } from '@/features/audiences/insights'
 import { cn } from '@/lib/utils'
 import { buildFlow } from './actions'
 import { builtChannels, type BuiltFlow } from './built'
-import { builtHref, builtLine } from './built-screen'
+import { builtLine } from './built-screen'
+import { builtHref } from './message-link'
 import {
   parts,
   type FlowCard,

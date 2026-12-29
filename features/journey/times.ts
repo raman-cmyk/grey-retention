@@ -27,15 +27,22 @@ const longest = 210 * day
 export const goesOut = (minutes: number) =>
   minutes === 0 ? 'right away' : `after ${lasting(minutes)}`
 
-/** "Email 2" or "Text 1": its place among its own kind. */
+/**
+ * "Email 2" or "Text 1": its place among its own kind. `all` is in the
+ * order the messages are sent; `position` is only a number (FLOW-120).
+ */
 export const messageName = (
   m: Pick<Timed, 'position' | 'channel'>,
   all: Pick<Timed, 'position' | 'channel'>[]
 ) =>
   `${m.channel === 'text' ? 'Text' : 'Email'} ${
-    all.filter((o) => o.channel === m.channel && o.position <= m.position)
-      .length
+    all
+      .slice(0, all.findIndex((o) => o.position === m.position) + 1)
+      .filter((o) => o.channel === m.channel).length
   }`
+
+/** Klaviyo and the page both take six messages in one flow. */
+export const mostMessages = 6
 
 /**
  * Why these messages cannot be this flow, in the owner's words; null: they
@@ -51,6 +58,8 @@ export function timesProblem(
   const name = (m: Timed) => messageName(m, messages)
   if (!messages.some((m) => m.channel !== 'text'))
     return 'A flow keeps at least one email. To stop the whole flow, delete it.'
+  if (messages.length > mostMessages)
+    return `A flow has ${mostMessages} messages at most. Take one out first.`
   for (const [i, next] of messages.entries()) {
     const before = messages[i - 1]
     if (!before || minutesOf(next) > minutesOf(before)) continue
@@ -67,8 +76,10 @@ export function timesProblem(
   // Klaviyo looks back 30 days at most for people another flow already has.
   if (recipe.recentStops.signals.length && minutesOf(last) >= 30 * day)
     return `Every message of this flow has to go out within 30 days, and ${name(last)} would go out ${goesOut(minutesOf(last))}.`
-  // US carriers: a text about a cart only within 48 hours.
+  // US carriers: one text about a cart, and only within 48 hours.
   if (recipe.slot === 'cart' || recipe.slot === 'checkout') {
+    if (messages.filter((m) => m.channel === 'text').length > 1)
+      return 'Phone companies in the US allow only one text about a cart. Keep one text in this flow, and use emails for the rest.'
     const late = messages.find(
       (m) => m.channel === 'text' && minutesOf(m) > 2 * day
     )
@@ -116,6 +127,40 @@ export const movedTo = <M extends Timed>(
 export const without = <M extends Timed>(messages: M[], position: number) =>
   messages.filter((m) => m.position !== position)
 
+/** The messages with one more, in the order they are sent (FLOW-120). */
+export const newPosition = 0
+export const withNew = (
+  messages: Timed[],
+  channel: 'email' | 'text',
+  minutes: number
+): Timed[] =>
+  [
+    ...messages,
+    {
+      position: newPosition,
+      ...(channel === 'text' ? { channel } : {}),
+      waitHours: Math.floor(minutes / hour),
+      waitMinutes: minutes % hour
+    }
+  ].sort((a, b) => minutesOf(a) - minutesOf(b))
+
+const usualTimes = [2, 3, 6, 12, 24, 48, 72, 96, 120, 168, 240, 336, 480]
+  .map((h) => h * hour)
+  .concat([30, 60, 90, 100, 120, 200].map((d) => d * day))
+
+/** A time after `from` that one more message can really have; null: none. */
+export const roomFor = (
+  kind: FlowKind,
+  messages: Timed[],
+  channel: 'email' | 'text',
+  from = messages.length ? minutesOf(messages.at(-1)!) : 0
+): number | null =>
+  usualTimes.find(
+    (minutes) =>
+      minutes > from &&
+      timesProblem(kind, withNew(messages, channel, minutes)) === null
+  ) ?? null
+
 /** A later time the open message can really have, as an idea to click. */
 export function laterTime(
   kind: FlowKind,
@@ -125,13 +170,10 @@ export function laterTime(
   const now = messages.find((m) => m.position === position)
   if (!now) return null
   return (
-    [2, 3, 6, 12, 24, 48, 72, 96, 120, 168, 240, 336, 480]
-      .map((h) => h * hour)
-      .concat([30, 60, 90, 100, 120, 200].map((d) => d * day))
-      .find(
-        (minutes) =>
-          minutes > minutesOf(now) &&
-          timesProblem(kind, movedTo(messages, position, minutes)) === null
-      ) ?? null
+    usualTimes.find(
+      (minutes) =>
+        minutes > minutesOf(now) &&
+        timesProblem(kind, movedTo(messages, position, minutes)) === null
+    ) ?? null
   )
 }

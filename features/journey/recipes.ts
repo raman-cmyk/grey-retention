@@ -644,7 +644,8 @@ export const emailAt = (kind: FlowKind, waitHours: number, minutes = 0) => {
 export const flowStepSchema = z.object({
   flow: z.uuid(),
   kind: z.enum(flowKinds),
-  position: z.int().min(1).max(6),
+  /** Its place in the plan; an added message has the next free number. */
+  position: z.int().min(1).max(30),
   of: z.int().min(1).max(6),
   waitHours: z.int().min(0).max(longestWait),
   /** FLOW-115: the flow was built with texts, so its places count them too. */
@@ -652,6 +653,22 @@ export const flowStepSchema = z.object({
   waitMinutes: z.int().min(0).max(59).optional(),
   /** FLOW-118: the places of messages the owner took out of the flow. */
   removed: z.array(z.int()).optional(),
+  /**
+   * FLOW-120: the owner added this message by chat, so it is in no plan;
+   * `about` is what they said it is about.
+   */
+  added: z
+    .object({
+      channel: z.enum(['email', 'text']),
+      about: z.string().nullable()
+    })
+    .optional(),
+  /** Its place as it is sent, in a flow with an added message. */
+  nth: z.int().optional(),
+  /** And its place among the emails, or among the texts. */
+  own: z.object({ nth: z.int(), of: z.int() }).optional(),
+  /** What the other added messages are about. */
+  beside: z.array(z.string()).optional(),
   /** The look the flow was built with (FLOW-105); none for older flows. */
   pack: z.enum(packKeys).nullish().catch(null)
 })
@@ -662,11 +679,42 @@ export function flowStepOf(checkpoint: unknown): FlowStep | null {
   return read.success ? read.data.journeyFlow : null
 }
 
+type Channel = PlannedMessage['channel']
+/** What a message the owner added is called: what they said it is about. */
+export const addedTitle = (channel: Channel, about: string | null) =>
+  about
+    ? about.charAt(0).toUpperCase() + about.slice(1)
+    : channel === 'text'
+      ? 'A text you added'
+      : 'An email you added'
+
+/**
+ * FLOW-120: what Claude is told about a message no plan knows. The owner's
+ * own words go beside it as `owner_wish`.
+ */
+function addedStep({
+  channel,
+  about
+}: NonNullable<FlowStep['added']>): PlannedMessage['step'] {
+  return {
+    title: addedTitle(channel, about),
+    goal: about
+      ? 'Tell the reader about what the store owner asked for.'
+      : 'Give the reader one more good reason to come to the store.',
+    angle: about
+      ? 'The owner added this message. Make it about owner_wish and nothing else, with approved facts only. No discount and no pressure.'
+      : 'The owner added this message. Pick one true thing about this store that no other message of the flow is about, from the approved facts, and keep to it. No discount and no pressure.'
+  }
+}
+
 const plannedMessage = (step: FlowStep) =>
-  messagesOf(step.kind, step.texts)[step.position - 1] ?? null
-/** The owner chose another time than the plan's (FLOW-118). */
+  step.added
+    ? { channel: step.added.channel, step: addedStep(step.added) }
+    : (messagesOf(step.kind, step.texts)[step.position - 1] ?? null)
+/** The owner chose the time, and not the plan (FLOW-118, FLOW-120). */
 export const timeChanged = (step: FlowStep) => {
-  const plan = plannedMessage(step)
+  if (step.added) return true
+  const plan = messagesOf(step.kind, step.texts)[step.position - 1]
   return (
     !!plan &&
     (plan.waitHours !== step.waitHours ||
@@ -674,6 +722,24 @@ export const timeChanged = (step: FlowStep) => {
   )
 }
 export const recipeStep = (step: FlowStep) => plannedMessage(step)?.step ?? null
+/**
+ * FLOW-120: what an added message has to say more, in get_job. What the
+ * other messages are about, so that it is not about the same again.
+ */
+export const addedBrief = (step: FlowStep) =>
+  step.added
+    ? {
+        owner_wish: step.added.about,
+        other_messages: [
+          ...messagesOf(step.kind, step.texts).flatMap((m, i) =>
+            step.removed?.includes(i + 1) ? [] : [m.step.title]
+          ),
+          ...(step.beside ?? [])
+        ]
+      }
+    : step.beside
+      ? { other_messages: step.beside }
+      : {}
 /** Is this design job a text, and not an email? */
 export const isTextStep = (step: FlowStep | null) =>
   !!step && plannedMessage(step)?.channel === 'text'
@@ -685,6 +751,21 @@ export type Look = {
   quality: number
 }
 
+/** The better design first, for this flow and this place in a sequence. */
+function byLook(kind: FlowKind, roles: readonly string[], used: Set<string>) {
+  const rank = (list: readonly string[], value: string) => {
+    const at = list.indexOf(value)
+    return at < 0 ? list.length : at
+  }
+  const { emailTypes } = recipes[kind]
+  return (a: Look, b: Look) =>
+    Number(used.has(a.id)) - Number(used.has(b.id)) ||
+    rank(emailTypes, a.emailType) - rank(emailTypes, b.emailType) ||
+    rank(roles, a.role) - rank(roles, b.role) ||
+    b.quality - a.quality ||
+    a.id.localeCompare(b.id)
+}
+
 /**
  * The library design each email is laid out from: the right kind of email
  * first, then the place in a sequence, then the better design. Two emails
@@ -692,24 +773,27 @@ export type Look = {
  */
 export function pickLooks(kind: FlowKind, looks: Look[]): string[] | null {
   if (!looks.length) return null
-  const recipe = recipes[kind]
-  const rank = (list: readonly string[], value: string) => {
-    const at = list.indexOf(value)
-    return at < 0 ? list.length : at
-  }
   const used = new Set<string>()
-  return recipe.steps.map((step) => {
-    const order = [...looks].sort(
-      (a, b) =>
-        Number(used.has(a.id)) - Number(used.has(b.id)) ||
-        rank(recipe.emailTypes, a.emailType) -
-          rank(recipe.emailTypes, b.emailType) ||
-        rank(step.look.role, a.role) - rank(step.look.role, b.role) ||
-        b.quality - a.quality ||
-        a.id.localeCompare(b.id)
-    )
-    const best = order[0]!
-    used.add(best.id)
-    return best.id
+  return recipes[kind].steps.map((step) => {
+    const [best] = [...looks].sort(byLook(kind, step.look.role, used))
+    used.add(best!.id)
+    return best!.id
   })
 }
+
+/**
+ * The look of an email the owner added (FLOW-120): one that no email of the
+ * flow has, when the library has enough.
+ */
+export const pickAddedLook = (
+  kind: FlowKind,
+  looks: Look[],
+  used: Iterable<string>
+): string | null =>
+  [...looks].sort(
+    byLook(
+      kind,
+      ['follow_up', 'single', 'reminder', 'final_touch'],
+      new Set(used)
+    )
+  )[0]?.id ?? null
