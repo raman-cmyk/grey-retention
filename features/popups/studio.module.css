@@ -459,13 +459,30 @@
 }
 
 /* ---- dialog screens ---- */
+/* POP-BACK-001: over the Popups page, dimmed like behind every window. */
+.window {
+  position: fixed;
+  z-index: 40;
+  inset: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: rgb(15 20 16 / 40%);
+}
+/* Its own layer, so nothing on the page rises above the window. */
+.behind {
+  isolation: isolate;
+}
+/* The page keeps its place and does not scroll under the window. */
+html:has(.window) {
+  overflow: hidden;
+}
 .overlay {
   display: flex;
   align-items: center;
   justify-content: center;
   min-height: 100dvh;
   padding: 24px;
-  background: #b4b9b1;
+  outline: none;
 }
 .dialog {
   display: flex;

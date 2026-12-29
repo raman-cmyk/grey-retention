@@ -13,7 +13,7 @@ import { slimDocument } from './bare-document'
 import { libraryPreview } from './library-preview'
 import { bestFor, popupKind, recommendedStyle } from './autosetup'
 import { cleanPhotos, photoFocus } from './photo-check'
-import { readFormStats } from './form-stats'
+import { keptFormStats, readFormStats } from './form-stats'
 import { liveKlaviyoClient } from './lists'
 import { buildPopup, publishBlockers } from './build'
 import { offerCode, offerLabel, type PopupContent } from './content'
@@ -313,11 +313,13 @@ async function klaviyoNumbers(
   const out = new Map<string, PopupStats>()
   const withForm = popups.filter((p) => p.popup.klaviyo.formId)
   if (withForm.length === 0) return out
-  const live = await liveKlaviyoClient(client, tenantId)
-  if ('error' in live) return out
-  const stats = await readFormStats(
-    live.client,
-    withForm.map((p) => p.popup.klaviyo.formId!)
+  const stats = await keptFormStats(
+    tenantId,
+    withForm.map((p) => p.popup.klaviyo.formId!),
+    async (ids) => {
+      const live = await liveKlaviyoClient(client, tenantId)
+      return 'error' in live ? new Map() : readFormStats(live.client, ids)
+    }
   )
   for (const p of withForm) {
     const s = stats.get(p.popup.klaviyo.formId!)

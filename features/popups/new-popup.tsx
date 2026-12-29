@@ -153,7 +153,9 @@ export function NewPopup({
               <span>Already in your colors, with your products</span>
             </div>
             {ordered.length > 4 ? (
-              <Link href={'/popups/new' as Route}>See all</Link>
+              <Link href={'/popups/new' as Route} scroll={false}>
+                See all
+              </Link>
             ) : null}
           </div>
           <ul className={styles.cards} aria-label="Popup styles">

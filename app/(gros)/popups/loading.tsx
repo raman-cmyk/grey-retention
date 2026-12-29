@@ -1,6 +1,4 @@
-import { LoadingPage } from '@/components/gros/nav'
-
-/** Popups is opening: the bar at once, the cards when read. */
+/** The Popups page is already in the layout: closing a window waits for nothing. */
 export default function PopupsLoading() {
-  return <LoadingPage current="popups" title="Popups" words="Opening Popups" />
+  return null
 }
