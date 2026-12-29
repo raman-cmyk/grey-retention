@@ -8,6 +8,6 @@
 - Changed contracts: a split template's schema may carry `play` (`scratch`, `hold`), `playMs`, `look`, `mystery` and `questions` (`SplitStyleOptions`). A split game may be one thing to play. Every game gives the store's one offer, whatever is picked.
 - Runtime: scratching (a canvas), press and hold, and a wait for the game's own movement; new `runtimeHash`. The button and the keyboard play every game.
 - Popups page: one read for all versions, pictures only for the four styles shown, and the popup script is sent once (`slimDocument`). New popups are named after their style.
-- Migration: `20261231100000_popup_library.sql` (data only). Its styles need this code to play, so both go out together.
+- Migration: `20261231130000_popup_library.sql` (data only). Its styles need this code to play, so both go out together.
 - Tests: `library.test.ts` (each style compiles, equals its seed and can be played to the end), `library-preview.test.ts`. Every page was walked in Chrome at 1280×720 and 390×760 with four brands, one with a long free-shipping offer.
 - Known issues: not tried on a real store or a real phone.
