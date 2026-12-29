@@ -59,7 +59,7 @@ describe('customer reads (AUD-INSIGHTS-001)', () => {
     const now = Date.parse('2026-12-29T12:00:00.500Z')
     const day = 86_400_000
     /** One event a day for 40 days, answered as Klaviyo filters them. */
-    const read = async (endless?: number) => {
+    const read = async (endless?: number, down?: number) => {
       const windows: [number, number][] = []
       const transport: KlaviyoTransport = async ({ url }) => {
         const filter = decodeURIComponent(url)
@@ -71,6 +71,12 @@ describe('customer reads (AUD-INSIGHTS-001)', () => {
             '2027-01-01T00:00:00Z'
         )
         windows.push([since, until])
+        if (
+          down !== undefined &&
+          now - down * day > since &&
+          now - down * day <= until
+        )
+          return { status: 500, headers: {}, body: '' }
         const data = Array.from({ length: 40 }, (_, i) => now - i * day)
           .filter((at) => at > since && at <= until)
           .map((at) => ({
@@ -113,6 +119,19 @@ describe('customer reads (AUD-INSIGHTS-001)', () => {
       expect(found.complete).toBe(false)
       expect(found.records.length).toBeGreaterThanOrEqual(19)
       expect(found.records.length).toBeLessThanOrEqual(21)
+    })
+
+    it('keeps the newer parts when Klaviyo fails on an older one', async () => {
+      const { found } = await read(undefined, 25)
+      expect(found.complete).toBe(false)
+      expect(found.records.length).toBeGreaterThanOrEqual(19)
+      expect(found.records.length).toBeLessThanOrEqual(21)
+    })
+
+    it('fails when the newest part fails', async () => {
+      await expect(read(undefined, 2)).rejects.toMatchObject({
+        kind: 'unavailable'
+      })
     })
   })
 

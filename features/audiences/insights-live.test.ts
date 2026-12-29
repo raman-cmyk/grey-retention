@@ -183,6 +183,31 @@ describe('the customer insights read (AUD-INSIGHTS-001)', () => {
     expect(data.segments).toHaveLength(1)
   })
 
+  it('still reads the clicks after slow events for the Flows page', async () => {
+    let clock = 0
+    const slow: KlaviyoTransport = async (request) => {
+      const url = decodeURIComponent(request.url)
+      if (url.includes('/api/metrics')) {
+        const names = await account(request)
+        const body = JSON.parse(names.body) as { data: unknown[] }
+        body.data.push(metric('JO', 'Subscribed to List', 'Klaviyo'))
+        return json(body)
+      }
+      if (!url.includes('metric_id,"JO"')) return account(request)
+      clock += 10_000
+      return json({ data: [], links: { next: request.url } })
+    }
+    const data = await readCustomerData(
+      klaviyoClient(key, { transport: slow, maxWaits: 0 }),
+      'USD',
+      now,
+      60_000,
+      () => clock
+    )
+    expect(data.journey?.signedUp.complete).toBe(false)
+    expect(data.clicks).toHaveLength(1)
+  })
+
   it('stores the segments alone when the store has no orders', () => {
     expect(
       storedFrom({

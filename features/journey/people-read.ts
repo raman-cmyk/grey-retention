@@ -85,9 +85,8 @@ export async function readJourneyEvents(
             maxJourneyPages,
             more
           )
-      found.events.push(
-        ...read.records.map(({ profile, at }) => ({ profile, at }))
-      )
+      for (const { profile, at } of read.records)
+        found.events.push({ profile, at })
       found.complete = readWhole(read)
     }
     return found

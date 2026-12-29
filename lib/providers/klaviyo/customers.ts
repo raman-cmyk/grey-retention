@@ -103,6 +103,7 @@ export function readCustomerEvents(
  * FLOW-JOURNEY-001: the same events, read in `orderParts` parts of the time
  * at once, so a long history fits in one read. Newest first and without a
  * hole: past a part that was not read to its end, older ones are left out.
+ * An older part that Klaviyo is too busy for only shortens the history.
  */
 export async function readLongHistory(
   client: KlaviyoClient,
@@ -119,6 +120,8 @@ export async function readLongHistory(
     new Date(
       Math.floor((now - ((now - from) * part) / orderParts) / 1000) * 1000
     )
+  /** The newest part that was not finished: older ones have no use now. */
+  let stopped = orderParts
   const parts = await Promise.all(
     Array.from({ length: orderParts }, (_, i) =>
       readCustomerEvents(
@@ -127,8 +130,21 @@ export async function readLongHistory(
         i === orderParts - 1 ? since : edge(i + 1),
         fields,
         maxPages,
-        more,
+        () => i <= stopped && more(),
         i ? edge(i) : undefined
+      ).then(
+        (part) => {
+          if (!part.complete) stopped = Math.min(stopped, i)
+          return part
+        },
+        (error: unknown): PagedRead<CustomerEvent> => {
+          stopped = Math.min(stopped, i ? i : -1)
+          const busy =
+            error instanceof KlaviyoError &&
+            (error.kind === 'unavailable' || error.kind === 'rate_limited')
+          if (!i || !busy) throw error
+          return { records: [], complete: false, skipped: 0 }
+        }
       )
     )
   )

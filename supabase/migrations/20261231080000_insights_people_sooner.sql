@@ -2,7 +2,7 @@
 -- many people are in each part of the customer journey. A stored read that
 -- counted nobody (its time ran out, or it is older than the counting) kept
 -- those numbers away for 12 hours. Such a read is now done again after 1
--- hour; every other rule of the claim (20260914090134) stays the same.
+-- hour (`first` needs the whole order history); every other rule of the claim (20260914090134) stays the same.
 -- The number is chosen at merge time (D24).
 
 create or replace function public.claim_customer_insights_read(t uuid)
@@ -18,7 +18,7 @@ begin
     on conflict (tenant_id) do update set reading_since = now(), claim_token = excluded.claim_token, updated_at = now()
       where (c.reading_since is null or c.reading_since < now() - interval '3 minutes')
         and (c.read_at is null or c.read_at < now() - case
-          when jsonb_path_exists(c.insights, '$.people.* ? (@ != null)') then interval '12 hours'
+          when jsonb_typeof(c.insights #> '{people,first}') = 'number' then interval '12 hours'
           else interval '1 hour' end)
         and (c.failed_at is null or c.failed_at < now() - interval '15 minutes')
     returning c.claim_token into claimed;
