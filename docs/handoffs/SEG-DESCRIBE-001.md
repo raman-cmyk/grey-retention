@@ -28,6 +28,7 @@ in `modal-buttons.spec.ts` covers it.
 
 - Owner request (29 Dec, 17:46 UTC): "lemme make a segment foe that specific group of customers done". Before, the Send an email chat understood the group but only said that no segment matches.
 - When he names a group himself and no segment is that group, the chat makes it in Klaviyo without a press, says what it made with its rules, shows how many people match and goes on. When it fails, the reason shows with Make this segment to try again. A group that is only an idea of GROS, or that he only asked about, waits for that press.
+- The chat holds the making, not the card: typing on or pressing Change never makes it twice, and a group he chose himself meanwhile stays chosen. A segment that matches nobody is asked again.
 - `purchased_between` may have no last day (`to: null`): "bought from the 20th" also takes orders still to come. Klaviyo gets its documented static `after` filter.
 - GROS's answers show `&#39;` as an apostrophe.
 - No migration. Not tried with the real Klaviyo or the live AI.

@@ -741,6 +741,16 @@ describe('Campaigns workspace', () => {
       expect(dialog).toHaveTextContent(
         'I made “Late orders” in Klaviyo: people who placed an order on or after December 20, 2026.'
       )
+      // Change shows the choices; it never makes the segment again.
+      await press('Change: Who gets it?')
+      expect(
+        await within(dialog).findByRole('button', { name: 'Engaged 90 days' })
+      ).toBeVisible()
+      expect(
+        within(dialog).queryByRole('button', { name: 'Make this segment' })
+      ).toBeNull()
+      expect(described).toHaveLength(1)
+      await press('Late orders')
       await press('Use this date')
       expect(dialog).not.toHaveTextContent('Which products')
       expect(dialog).not.toHaveTextContent('Which offer?')
@@ -770,6 +780,120 @@ describe('Campaigns workspace', () => {
       })
       await press('Send')
       expect(mocks.ask.mock.calls).toHaveLength(asked + 1)
+    } finally {
+      fetching.mockRestore()
+    }
+  })
+  it('makes his segment once while he types on, and asks again when it is empty', async () => {
+    mocks.setupCall.mockResolvedValue({
+      options: {
+        timezone: 'UTC',
+        products: [],
+        offers: [],
+        audiences: [{ id: 'Engaged90', label: 'Engaged 90 days' }]
+      }
+    })
+    let turn = 0
+    mocks.ask.mockImplementation(async () => ({
+      chat: 'chat-1',
+      turn: `turn-${++turn}`
+    }))
+    const nothing = {
+      type: 'email',
+      topic: null,
+      title: null,
+      products: [],
+      offer: null,
+      message: null,
+      audience: null,
+      who: null,
+      date: null,
+      time: null
+    }
+    const calls: string[] = []
+    let made = () => {}
+    const waiting = new Promise<void>((resolve) => (made = resolve))
+    const fetching = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation(async (url, init) => {
+        if (String(url).endsWith('/campaign-segments')) {
+          const { op } = JSON.parse(String(init?.body))
+          calls.push(op)
+          if (op === 'create') await waiting
+          return Response.json(
+            op === 'describe'
+              ? {
+                  proposal: {
+                    segment: { name: 'Late orders', include: [], exclude: [] },
+                    who: ['placed an order on or after December 20, 2026'],
+                    not: []
+                  }
+                }
+              : op === 'create'
+                ? { made: { id: 'Late1', label: 'Late orders' } }
+                : { people: 0 }
+          )
+        }
+        const first = String(url).endsWith('turn-1')
+        return Response.json({
+          id: 'turn',
+          chat: 'chat-1',
+          status: 'succeeded',
+          progress: '',
+          canResume: false,
+          body: JSON.stringify({
+            format: 'gros-answer-v1',
+            source: '',
+            blocks: [{ type: 'text', text: first ? 'Got it.' : 'At nine.' }],
+            campaignUi: first
+              ? {
+                  ...nothing,
+                  topic: 'update',
+                  message: 'Your order is late.',
+                  who: 'Ordered on or after December 20, 2026'
+                }
+              : { ...nothing, time: '09:00' }
+          })
+        })
+      })
+    try {
+      render(
+        <CampaignScreen
+          data={data}
+          chat={chat}
+          initial={{ mode: 'single', date: '2026-12-20' }}
+        />
+      )
+      const dialog = screen.getByRole('dialog', { name: 'Send an email' })
+      const say = async (value: string) => {
+        fireEvent.change(within(dialog).getByLabelText('Message to GROS'), {
+          target: { value }
+        })
+        await vi.waitFor(() =>
+          expect(
+            within(dialog).getByRole('button', { name: 'Send' })
+          ).toBeEnabled()
+        )
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Send' }))
+      }
+      await say('sorry to those who bought from the 20th')
+      expect(
+        await within(dialog).findByText('Making it in Klaviyo…')
+      ).toBeVisible()
+      await vi.waitFor(() => expect(calls).toContain('create'))
+      await say('send it at nine')
+      expect(await within(dialog).findByText('At nine.')).toBeVisible()
+      made()
+      expect(
+        await within(dialog).findByText(/I made “Late orders” in Klaviyo/)
+      ).toBeVisible()
+      expect(
+        await within(dialog).findByText(/Nobody matches “Late orders”/)
+      ).toBeVisible()
+      expect(
+        within(dialog).getByRole('button', { name: 'Engaged 90 days' })
+      ).toBeVisible()
+      expect(calls).toEqual(['describe', 'create', 'people'])
     } finally {
       fetching.mockRestore()
     }

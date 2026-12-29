@@ -54,8 +54,9 @@ export function useSegmentPeople(id: string | undefined) {
 
 type Read = { text: string; proposal: SegmentProposal }
 
-/** One press: GROS reads the words and makes the segment in Klaviyo. */
-function useMaking(
+export type SegmentMaking = ReturnType<typeof useMaking>
+/** GROS reads the words and makes the segment in Klaviyo. */
+export function useMaking(
   channel: SegmentChannel,
   onMade: (segment: MadeSegment) => void
 ) {
@@ -74,6 +75,7 @@ function useMaking(
     if (busy || said.length < 3) return
     setBusy('reading')
     setError('')
+    setMade(null)
     try {
       // Kept for a second try, so the same words never make two segments.
       const proposal =
@@ -108,60 +110,30 @@ function useMaking(
 }
 
 /**
- * The people GROS already understood in the chat become a segment without the
- * window to describe them in: by itself when he just asked for them, or with
- * one press when the group was only an idea or the first try failed.
+ * The people GROS already understood in the chat, without the window to
+ * describe them in. The chat holds the making, so it runs once.
  */
 export function MakeHeardSegment({
-  who,
-  auto,
-  onFailed,
-  onMade,
-  onDone
+  making,
+  press
 }: {
-  who: string
-  /** He asked for these people himself: it starts without a press. */
-  auto: boolean
-  onFailed: () => void
-  onMade: (segment: MadeSegment) => void
-  onDone: (segment: MadeSegment, proposal: SegmentProposal) => void
+  making: Pick<SegmentMaking, 'busy' | 'error'>
+  press: () => void
 }) {
-  const { read, busy, error, made, make } = useMaking('email', onMade)
-  // After the chat's list has the new segment, so its answer is known there.
-  const done = useRef(onDone)
-  useEffect(() => {
-    done.current = onDone
-  })
-  useEffect(() => {
-    if (made && read) done.current(made, read.proposal)
-  }, [made, read])
-  const said = who.trim().slice(0, 500)
-  const started = useRef(false)
-  useEffect(() => {
-    if (!auto || started.current) return
-    started.current = true
-    void make(said)
-    // Once, when the card opens.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
-  useEffect(() => {
-    if (error) onFailed()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [error])
   return (
     <>
       <button
         type="button"
         className={styles.heard}
-        disabled={!!busy || !!made}
-        onClick={() => void make(said)}
+        disabled={!!making.busy}
+        onClick={press}
       >
         <Sparkles size={18} aria-hidden="true" />
-        {busy ? 'Making it in Klaviyo…' : 'Make this segment'}
+        {making.busy ? 'Making it in Klaviyo…' : 'Make this segment'}
       </button>
-      {error ? (
+      {making.error ? (
         <p role="alert" className={styles.error}>
-          {error}
+          {making.error}
         </p>
       ) : null}
     </>
