@@ -21,13 +21,16 @@ export function holidaySeed(
     day: 'numeric',
     timeZone: 'UTC'
   })
+  const brief =
+    `Our ${holiday.slice(0, 180)} email for ${day}. Write it for this day, whatever holiday the original design is about.`.slice(
+      0,
+      300
+    )
   return {
     title: `${holiday} email`.slice(0, 120),
-    brief:
-      `Our ${holiday.slice(0, 180)} email for ${day}. Write it for this day, whatever holiday the original design is about.`.slice(
-        0,
-        300
-      ),
+    brief,
+    // GROS wrote it, so it is not the owner's reason to buy (ANGLE-008).
+    prefill: brief,
     // A holiday that is today still goes out today, not tomorrow.
     ...(date === today ? { date, time: '18:00' } : {}),
     ...noOffer
