@@ -10,6 +10,7 @@ import {
   createEmailFromUpload
 } from '@/features/email-build/actions'
 import { toSafePreview } from '@/features/email-generation/to-safe-preview'
+import { CreditNote } from '@/features/credits/note'
 import { startPlan } from '@/features/strategy/actions'
 import type { ChosenEmail, UseEmailView } from './use-view'
 
@@ -91,7 +92,13 @@ function Body({ view, timezone }: { view: UseEmailView; timezone: string }) {
           <EmptyState
             title={view.title}
             action={
-              <ActionButton action={startPlan} label="Plan next 15 days" />
+              <div className="flex flex-col items-start gap-[var(--space-2)]">
+                <ActionButton action={startPlan} label="Plan next 15 days" />
+                <CreditNote
+                  plans={1}
+                  className="type-caption text-[var(--stone)]"
+                />
+              </div>
             }
           />
         </CardRow>
@@ -199,6 +206,7 @@ function Pick({ view }: { view: Extract<UseEmailView, { kind: 'pick' }> }) {
             </fieldset>
           )}
         </ActionButton>
+        <CreditNote emails={1} className="type-caption text-[var(--stone)]" />
       </div>
     </Card>
   )

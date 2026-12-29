@@ -11,6 +11,6 @@
 - Money: engaged people times the middle revenue per recipient of at least three similar past emails with the same offer or no offer. Otherwise no number. Never the repeat rate, and never for the cross-sell group.
 - Delivered on Flows: "You're missing this flow" for welcome, abandoned cart, next order and win back, only when every flow was read and no live flow does the job. After the cross-sell campaign, also the flow for new buyers of that pair.
 - Contract: `SendAnswers` has optional `title`, `who`, `holiday`; `CampaignCard.setupTitle`; `JourneyMap.afterOrder`. The endpoint now answers `NextIdeas`.
-- Migration: `20261231040000_product_restocked.sql` adds `products.restocked_at` and its trigger. Restocks are known only from the first catalog read after it.
+- Migration: `20261231050000_product_restocked.sql` adds `products.restocked_at` and its trigger. Restocks are known only from the first catalog read after it.
 - Tests: `next-ideas.test.ts`, `next-ideas-panel.test.tsx`, `missing.test.ts`, `screen.test.tsx`, `journey.test.tsx`, `product_restocked.test.sql`.
 - Known issues: checked with made-up data, not with a real store. Whether an email is an offer comes from its subject and preview. Audiences still lists its customer groups.

@@ -13,8 +13,9 @@ import {
   setStorePlan
 } from './actions'
 import { dollars } from './ai-screen'
-import type { BillingStatus, Plans } from './data'
+import type { BillingStatus, CreditCosts, Plans } from './data'
 import type { PaymentsSetup } from '@/lib/providers/payments'
+import { creditsUsed, creditWords } from '@/features/credits/summary'
 import { AdminTable, ClosedForm, NotOpened, Two, day } from './ui'
 import { billingName } from './words'
 
@@ -158,11 +159,29 @@ const buyingWords: Record<PaymentsSetup['mode'], string> = {
   off: 'Buying is off until Stripe is set up.'
 }
 
+const workNames: Record<CreditCosts[number]['kind'], string> = {
+  email: 'Emails',
+  plan: '15-day plans',
+  popup: 'Popups',
+  chat: 'Chat answers',
+  other: 'Background AI calls'
+}
+/** An average in dollars; under 10 cents to a tenth of a cent. */
+const cents = (micro: number) =>
+  new Intl.NumberFormat('en', {
+    style: 'currency',
+    currency: 'USD',
+    minimumFractionDigits: 2,
+    maximumFractionDigits: Math.abs(micro) < 100_000 ? 3 : 2
+  }).format(micro / 1_000_000)
+
 function CreditsCard({
   plans,
+  costs,
   payments
 }: {
   plans: Plans
+  costs: CreditCosts | null
   payments: PaymentsSetup['mode']
 }) {
   const { credits } = plans
@@ -174,7 +193,8 @@ function CreditsCard({
           <div className="flex flex-col gap-[var(--space-1)]">
             <h2 className="type-heading">GROS credits</h2>
             <p className="type-body text-[var(--stone)]">
-              $1.00 of real AI uses ${rate} of a store&apos;s credits.{' '}
+              $1.00 of real AI uses ${rate} of a store&apos;s credits (
+              {creditWords(credits.markupPercent * 10_000)}).{' '}
               {buyingWords[payments]}
             </p>
           </div>
@@ -209,6 +229,35 @@ function CreditsCard({
             )}
           />
         </div>
+        {costs ? (
+          <AdminTable
+            label="What work costs, last 30 days"
+            columns={[
+              { label: 'Last 30 days', width: 'minmax(0,1.4fr)' },
+              { label: 'Credits each' },
+              { label: 'Worth' },
+              { label: 'Real AI cost' },
+              { label: 'You keep' }
+            ]}
+            rows={costs
+              .filter((c) => c.jobs > 0)
+              .map((c) => ({
+                key: c.kind,
+                cells: [
+                  <Two
+                    key="w"
+                    main={workNames[c.kind]}
+                    sub={c.jobs.toLocaleString('en-US')}
+                  />,
+                  creditsUsed(c.creditsMicro / c.jobs),
+                  cents(c.creditsMicro / c.jobs),
+                  cents(c.costMicro / c.jobs),
+                  cents((c.creditsMicro - c.costMicro) / c.jobs)
+                ]
+              }))}
+            empty="No AI work in the last 30 days."
+          />
+        ) : null}
       </div>
     </Card>
   )
@@ -217,11 +266,14 @@ function CreditsCard({
 /** The plans, and every store's plan and use this cycle. */
 export function PlansScreen({
   plans,
+  costs = null,
   editing,
   payments,
   now = new Date()
 }: {
   plans: Plans | null
+  /** What work costs GROS beside its credits; null when unread. */
+  costs?: CreditCosts | null
   payments: PaymentsSetup['mode']
   /** The plan asked for with ?edit=, its change form open. */
   editing: string | null
@@ -251,7 +303,7 @@ export function PlansScreen({
           </div>
         </div>
       </Card>
-      <CreditsCard plans={plans} payments={payments} />
+      <CreditsCard plans={plans} costs={costs} payments={payments} />
       <Card label="Plans">
         <div className="flex flex-col gap-[var(--space-6)]">
           <div className="flex flex-wrap items-start justify-between gap-[var(--space-4)]">

@@ -1,5 +1,7 @@
 import 'server-only'
 import { z } from 'zod'
+import { creditRpc } from '@/features/credits/rpc'
+import { creditKinds } from '@/features/credits/summary'
 import { createClient } from '@/lib/supabase/server'
 
 /**
@@ -426,3 +428,18 @@ export type Plans = z.infer<typeof plansSchema>
 
 /** ADM-PLANS: every plan, and every store's plan, billing and usage. */
 export const readPlans = () => call(plansSchema, (db) => db.rpc('admin_plans'))
+
+/** CREDITS-002: what each kind of work cost GROS beside the credits it took. */
+export const creditCostsSchema = z.array(
+  z.object({
+    kind: z.enum(creditKinds),
+    jobs: z.number(),
+    creditsMicro: micro,
+    costMicro: micro
+  })
+)
+export type CreditCosts = z.infer<typeof creditCostsSchema>
+export const readCreditCosts = () =>
+  call(creditCostsSchema, (db) =>
+    creditRpc(db)('admin_credit_costs', { days: 30 })
+  )

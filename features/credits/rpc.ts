@@ -8,6 +8,9 @@ import type { Database, Json } from '@/lib/supabase/database.types'
  */
 type CreditFunctions = {
   credit_summary: { Args: { t: string }; Returns: Json }
+  /** Migration 20261231040000. */
+  credit_usage: { Args: { t: string }; Returns: Json }
+  admin_credit_costs: { Args: { days: number }; Returns: Json }
   start_credit_purchase: {
     Args: {
       t: string

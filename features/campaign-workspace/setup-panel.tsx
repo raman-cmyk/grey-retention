@@ -24,6 +24,7 @@ import type {
 } from './setup-contract'
 import { setupCall } from './setup-client'
 import { localTimeCandidates } from '@/lib/local-time'
+import { CreditNote } from '@/features/credits/note'
 import { DesignFinder } from './design-finder'
 import type { CampaignDesign } from './design-model'
 import { CampaignPreview } from './preview'
@@ -525,6 +526,12 @@ export function CampaignSetupPanel({
             <p key={w}>{w}</p>
           ))}
           <div className="campaign-setup-actions campaign-modal-footer">
+            <CreditNote
+              emails={
+                preview.messages.filter((m) => m.channel === 'email_design')
+                  .length
+              }
+            />
             <button
               type="button"
               className="campaign-text-button"
@@ -843,9 +850,13 @@ export function CampaignSetupPanel({
             </div>
             <div className="campaign-compact-footer campaign-modal-footer">
               <span role="status">
-                {saved && !guided
-                  ? 'Draft saved'
-                  : 'Review your message before creating a draft.'}
+                {saved && !guided ? (
+                  'Draft saved'
+                ) : (
+                  <CreditNote emails={hasEmail ? 1 : 0}>
+                    Review your message before creating a draft.
+                  </CreditNote>
+                )}
               </span>
               <button
                 type={missingProduct ? 'button' : 'submit'}

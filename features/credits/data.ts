@@ -6,7 +6,9 @@ import { creditRpc, type CreditDb } from './rpc'
 import {
   creditStopWords,
   creditSummarySchema,
-  type CreditSummary
+  creditUsageSchema,
+  type CreditSummary,
+  type CreditUsage
 } from './summary'
 
 async function summaryFor(
@@ -28,6 +30,26 @@ export async function readCredits(
   try {
     const db = await createClient()
     return db ? await summaryFor(db, context.tenantId) : null
+  } catch {
+    return null
+  }
+}
+
+/** What used this month's credits (CREDITS-002); null when unread. */
+export async function readCreditUsage(
+  context: ClientRequestContext
+): Promise<CreditUsage | null> {
+  if (context.tenantRole === 'staff' || process.env.AUTH_MODE === 'demo')
+    return null
+  try {
+    const db = await createClient()
+    if (!db) return null
+    const { data, error } = await creditRpc(db)('credit_usage', {
+      t: context.tenantId
+    })
+    if (error) return null
+    const parsed = creditUsageSchema.safeParse(data)
+    return parsed.success ? parsed.data : null
   } catch {
     return null
   }

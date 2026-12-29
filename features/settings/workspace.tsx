@@ -123,7 +123,7 @@ export function SettingsWorkspace({
             })}
         </nav>
       </aside>
-      <div className="min-w-0 rounded-[var(--radius-lg)] bg-[var(--white)] p-6 md:p-8">
+      <div className="min-w-0">
         {panels.map(({ id, content }) => (
           <div
             key={id}
@@ -131,11 +131,21 @@ export function SettingsWorkspace({
             aria-labelledby={`settings-title-${id}`}
             role="region"
             data-settings-section={id}
+            // Credits draws its own cards (CREDITS-002).
+            className={
+              id === 'credits'
+                ? undefined
+                : 'rounded-[var(--radius-lg)] bg-[var(--white)] p-6 md:p-8'
+            }
           >
             <h2
               id={`settings-title-${id}`}
               tabIndex={-1}
-              className="type-heading mb-8 text-[1.65rem] outline-none"
+              className={
+                id === 'credits'
+                  ? 'sr-only'
+                  : 'type-heading mb-8 text-[1.65rem] outline-none'
+              }
             >
               {settingsSections.find((section) => section.id === id)?.label}
             </h2>
