@@ -592,6 +592,10 @@ describe('what each message did (FLOW-123)', () => {
     expect(messageLine(flow, message, results)).toBe(
       'Main version: 264 sent · 12% clicked'
     )
+    // Another version may have been sent.
+    expect(
+      messageLine(flow, { ...message, messageId: 'MNew' }, results)
+    ).toBeNull()
     const old: FlowResults = { ...results, messages: null }
     expect(messageLine(flow, message, old)).toBeNull()
     expect(
@@ -599,10 +603,26 @@ describe('what each message did (FLOW-123)', () => {
     ).toBeNull()
   })
 
+  it('does not ask again on every step while Klaviyo says wait', async () => {
+    store({ report: () => ({ status: 429, headers: {}, body: '' }) })
+    const first = await flowResults(owner(), 'FlwChk', 30)
+    expect(first.state).toBe('none')
+    expect(await flowResults(owner(), 'FlwChk', 30)).toEqual(first)
+    await flowResults(owner(), 'FlwPost', 7)
+    expect(asked).toHaveLength(1)
+    // Another store may ask; so may the owner, with Try again on the list.
+    await flowResults(owner('b'), 'FlwChk', 30)
+    expect(asked).toHaveLength(2)
+    store()
+    expect((await shown()).live.total).not.toBeNull()
+  })
+
   it('says why there are none, and never throws', async () => {
     store({ report: () => ({ status: 429, headers: {}, body: '' }) })
     expect(await flowResults(owner(), 'FlwChk', 30)).toEqual({
       state: 'none',
+      updating: false,
+      at: null,
       note: 'No numbers right now. Klaviyo answers this twice a minute. Try again in a minute.'
     })
     forgetJourneys()

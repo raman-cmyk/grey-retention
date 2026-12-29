@@ -140,6 +140,7 @@ export function FlowScreen({
                     <MessageNumbers
                       flow={flow}
                       message={m}
+                      range={results.range}
                       read={results.read}
                     />
                   )

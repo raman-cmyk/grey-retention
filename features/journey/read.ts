@@ -341,7 +341,10 @@ const memory = new Map<
   }
 >()
 /** For tests. */
-export const forgetJourneys = () => memory.clear()
+export const forgetJourneys = () => {
+  memory.clear()
+  refused.clear()
+}
 
 /**
  * GROS just turned a flow of this store on or off: what was read before is
@@ -646,10 +649,10 @@ export async function liveView(
   // No live flow, no question.
   if (!bare.rows.length) return ready(bare)
   const read = await totalsOf(context, opened, parts.value, range)
-  if (read.state === 'none') return ready(bare, read.note, read.retry)
-  if (read.state !== 'read') return read
+  if (read.state !== 'none' && read.state !== 'read') return read
   updating ||= read.updating
   if (read.at !== null) at = Math.min(at ?? read.at, read.at)
+  if (read.state === 'none') return ready(bare, read.note, read.retry)
   const live = liveFlows(journey, read.totals.flows, read.totals.unknown)
   return ready(
     live,
@@ -659,16 +662,16 @@ export async function liveView(
   )
 }
 
+/** How old it is, and whether a new read follows the page. */
+type Age = { updating: boolean; at: number | null }
 type TotalsRead =
   | ReadProblem
   /** No numbers, and why in plain words. */
-  | { state: 'none'; note: string; retry: boolean }
-  | {
-      state: 'read'
-      totals: FlowTotals
-      updating: boolean
-      at: number | null
-    }
+  | ({ state: 'none'; note: string; retry: boolean } & Age)
+  | ({ state: 'read'; totals: FlowTotals } & Age)
+
+/** Stores that asked too often, and until when: a step click asks no more. */
+const refused = new Map<string, { until: number; error: unknown }>()
 
 /** What every flow and message did; one question for the whole store. */
 async function totalsOf(
@@ -679,13 +682,16 @@ async function totalsOf(
     metrics,
     metricsComplete
   }: Pick<JourneyParts, 'metrics' | 'metricsComplete'>,
-  range: FlowRange
+  range: FlowRange,
+  /** The owner did not ask for the numbers: wait as long as Klaviyo says. */
+  aside = false
 ): Promise<TotalsRead> {
-  const none = (note: string, retry = false): TotalsRead => ({
-    state: 'none',
-    note,
-    retry
-  })
+  const none = (
+    note: string,
+    retry = false,
+    age: Age = { updating: false, at: null }
+  ): TotalsRead => ({ state: 'none', note, retry, ...age })
+  const store = storeKey(context, opened)
   let counting = false
   try {
     const orders = placedOrderOf(metrics)
@@ -703,9 +709,11 @@ async function totalsOf(
     counting = true
     const { value, updating, at } = await recall<FlowTotals>(
       context.tenantId,
-      storeKey(context, opened),
+      store,
       `totals:${orders.id}:${range}`,
       () => {
+        const no = refused.get(store)
+        if (aside && no && Date.now() < no.until) throw no.error
         const last = Date.now() + 10_000
         return patient(
           () => readFlowTotals(opened.client, orders.id, range),
@@ -726,7 +734,10 @@ async function totalsOf(
     )
     return value.complete
       ? { state: 'read', totals: value, updating, at }
-      : none('No numbers right now. Klaviyo did not give all of them.')
+      : none('No numbers right now. Klaviyo did not give all of them.', false, {
+          updating,
+          at
+        })
   } catch (error) {
     const why = problem(error)
     if (why.state !== 'unavailable') return why
@@ -735,6 +746,10 @@ async function totalsOf(
       error instanceof KlaviyoError && error.kind === 'rate_limited'
         ? (error.details.retryAfterSeconds ?? 60)
         : null
+    const known = refused.get(store)
+    // Our own answer from here does not start the wait again.
+    if (wait !== null && counting && known?.error !== error)
+      refused.set(store, { until: Date.now() + wait * 1000, error })
     return none(
       wait === null
         ? `No numbers right now. ${why.reason}`
@@ -750,14 +765,19 @@ async function totalsOf(
 
 /** One flow's numbers, or why there are none. */
 export type FlowResults =
-  | { state: 'none'; note: string }
-  | {
+  | ({ state: 'none'; note: string } & Age)
+  | ({
       state: 'ready'
       total: FlowTotal
       /** By the message's own id; null: not known apart yet. */
       messages: Map<string, FlowTotal> | null
       currency: string | null
-    }
+    } & Age)
+
+const noResults = (
+  note = 'No numbers right now.',
+  age: Age = { updating: false, at: null }
+): FlowResults => ({ state: 'none', note, ...age })
 
 /** FLOW-123: what one flow and each of its messages did. Never throws: the
  * page is already on its way when this answers. */
@@ -770,7 +790,7 @@ export async function flowResults(
     return await readResults(context, flowId, range)
   } catch (error) {
     problem(error)
-    return { state: 'none', note: 'No numbers right now.' }
+    return noResults()
   }
 }
 async function readResults(
@@ -779,8 +799,7 @@ async function readResults(
   range: FlowRange
 ): Promise<FlowResults> {
   const opened = await open(context)
-  if (opened.state !== 'open')
-    return { state: 'none', note: 'No numbers right now.' }
+  if (opened.state !== 'open') return noResults()
   const store = storeKey(context, opened)
   const kept = opened.sample
     ? null
@@ -801,22 +820,19 @@ async function readResults(
       () => ({ metrics: [], metricsComplete: false })
     )
   }
-  const read = await totalsOf(context, opened, names, range)
-  if (read.state !== 'read')
-    return {
-      state: 'none',
-      note:
-        read.state === 'none'
-          ? read.note
-          : 'No numbers right now. Klaviyo did not answer.'
-    }
+  const read = await totalsOf(context, opened, names, range, true)
+  if (read.state !== 'read' && read.state !== 'none')
+    return noResults('No numbers right now. Klaviyo did not answer.')
+  const age = { updating: read.updating, at: read.at }
+  if (read.state === 'none') return noResults(read.note, age)
   const { flows, unknown, messages } = read.totals
   if (unknown.has(flowId))
-    return {
-      state: 'none',
-      note: 'No numbers right now. Klaviyo did not give all of them.'
-    }
+    return noResults(
+      'No numbers right now. Klaviyo did not give all of them.',
+      age
+    )
   return {
+    ...age,
     state: 'ready',
     // Klaviyo leaves out a flow that sent nothing in the range.
     total: flows.get(flowId) ?? { sent: 0, delivered: 0, clicked: 0, sales: 0 },

@@ -6,6 +6,7 @@ import type { FlowRange, FlowTotal } from '@/lib/providers/klaviyo/flow-totals'
 import { RangeLinks } from './flows-browser'
 import styles from './journey.module.css'
 import { clickRate } from './live'
+import { Updating } from './parts'
 import type { FlowResults } from './read'
 import type { Message } from './sequence'
 
@@ -47,10 +48,16 @@ export function ResultsCard({
 async function Totals({ flow, read }: { flow: FlowDefinition; read: Read }) {
   const results = await read
   if (results.state === 'none')
-    return <p className="type-body text-[var(--stone)]">{results.note}</p>
+    return (
+      <div>
+        <Updating view={results} />
+        <p className="type-body text-[var(--stone)]">{results.note}</p>
+      </div>
+    )
   const { total, currency } = results
   return (
     <div>
+      <Updating view={results} />
       <dl className={styles.liveNumbers}>
         {[
           ['Sent', count(total.sent)],
@@ -65,7 +72,7 @@ async function Totals({ flow, read }: { flow: FlowDefinition; read: Read }) {
       </dl>
       {countsMore(flow, results) ? (
         <p className="type-caption mt-1 text-[var(--stone)]">
-          Also counts messages that are not in the flow now
+          Also counts removed messages and other versions in a test
         </p>
       ) : null}
     </div>
@@ -103,25 +110,28 @@ export function messageLine(
 ): string | null {
   if (results.state === 'none' || !results.messages || !message.messageId)
     return null
+  // The other versions of a test have numbers of their own.
+  const tested = message.versions || message.testing
   const did: FlowTotal | undefined = results.messages.get(message.messageId)
   if (!did?.sent)
-    // Klaviyo counted messages, but none that is here: never call that zero.
-    return results.total.sent > 0 && !sentNow(flow, results)
+    // Another version may have been sent, and when Klaviyo counted messages
+    // but none that is here, nobody knows: never call that zero.
+    return tested || (results.total.sent > 0 && !sentNow(flow, results))
       ? null
       : 'Nothing sent'
   const line = [
     `${count(did.sent)} sent`,
     `${percent(clickRate(did)) ?? 'none'} clicked`
   ]
-  // The other versions of a test have numbers of their own.
-  return message.versions || message.testing
+  return tested
     ? `Main version: ${line.join(' · ')}`
     : [...line, money(Math.round(did.sales), results.currency)].join(' · ')
 }
 
 export function MessageNumbers(props: LineProps) {
   return (
-    <Suspense fallback={null}>
+    // A new range shows at once, without the old numbers.
+    <Suspense key={props.range} fallback={null}>
       <Line {...props} />
     </Suspense>
   )
@@ -129,6 +139,7 @@ export function MessageNumbers(props: LineProps) {
 type LineProps = {
   flow: FlowDefinition
   message: Message
+  range: FlowRange
   read: Read
 }
 async function Line({ flow, message, read }: LineProps) {
