@@ -20,6 +20,7 @@ import {
   applyHeard,
   asText,
   confirmed,
+  freshLetter,
   fullLog,
   makingText,
   messageLimit,
@@ -73,6 +74,8 @@ export type SendTalk = {
   chat: string | null
   /** A typed message GROS is answering. */
   ask: { request: string; text: string; turn: string | null } | null
+  /** GROS-ASK-003: what to change in the written email he is reading. */
+  rewrite: { id: string; ask: string } | null
 }
 
 /**
@@ -238,16 +241,18 @@ export function SendChat({
     note?: string
   ) {
     setError('')
-    const next = {
+    const next = freshLetter(answers, {
       ...(patch.topic ? withTopic(answers, patch.topic) : answers),
       ...patch
-    }
+    })
     // Words that did not move to another kind of email are asked again.
     const settled = confirmed(
       next.message === answers.message || patch.message !== undefined
         ? log
         : reopened(log, 'message'),
-      asking
+      asking,
+      // GROS did it himself: no question he was asked.
+      !!note
     )
     const lines: SendLine[] = note
       ? [...settled, { from: 'gros', text: note }]
@@ -357,7 +362,14 @@ export function SendChat({
                   today,
                   !asking
                 )
-              : { answers: now.answers, log: now.log, changed: [] }
+              : {
+                  answers: now.answers,
+                  log: now.log,
+                  changed: [],
+                  restyled: false,
+                  rewrite: null
+                }
+          const moved = heard.changed.length > 0 || heard.restyled
           const lines: SendLine[] = [
             ...heard.log,
             { from: 'gros', text: words }
@@ -376,9 +388,21 @@ export function SendChat({
             ask: null,
             log: lines,
             answers: heard.answers,
-            step: heard.changed.length ? 1 : t.step
+            step: moved ? 1 : t.step,
+            ...(heard.rewrite
+              ? {
+                  // Asked while the last change waits: both are done.
+                  rewrite: {
+                    id: state.id,
+                    ask: [t.rewrite?.ask, heard.rewrite]
+                      .filter(Boolean)
+                      .join('. ')
+                      .slice(-300)
+                  }
+                }
+              : {})
           }))
-          if (!open && (heard.changed.length || now.question))
+          if (!open && (moved || now.question))
             finish.current?.(heard.answers, now.store.products)
           return
         }
@@ -445,7 +469,9 @@ export function SendChat({
             ? questionText(question, answers)
             : step === 2
               ? 'Which design should this email follow? He picks it on the card.'
-              : 'Is everything right? He checks it and starts the build on the card.'
+              : answers.channel === 'email_text'
+                ? 'He is reading the written email on the card, and creates it there. Does he want anything different?'
+                : 'Is everything right? He checks it and starts the build on the card.'
         ),
         campaign: null,
         attachments: [],
@@ -515,6 +541,13 @@ export function SendChat({
         return `${dayLabel(answers.date)}, ${answers.time}`
     }
   }
+  const reopen = (q: SendQuestion) =>
+    change(() => ({ step: 1, answers, log: reopened(log, q) }))
+  const heard = log.flatMap((line) =>
+    'answer' in line && line.heard && line.answer !== question
+      ? [line.answer]
+      : []
+  )
   const lostOffer =
     question === 'offer' && !!given.offer && answers.offer === undefined
   const ask = question ? (
@@ -542,20 +575,14 @@ export function SendChat({
         <ol className="campaign-conversation-messages" aria-label="Messages">
           {log.map((line, index) =>
             'answer' in line ? (
-              line.answer === question ? null : (
+              // What he said himself was no question: it is in the list below.
+              line.answer === question || line.heard ? null : (
                 <Exchange
                   key={line.answer}
                   asked={questionText(line.answer, answers)}
                   said={said(line.answer)}
                   edit={
-                    locked || thinking
-                      ? undefined
-                      : () =>
-                          change(() => ({
-                            step: 1,
-                            answers,
-                            log: reopened(log, line.answer)
-                          }))
+                    locked || thinking ? undefined : () => reopen(line.answer)
                   }
                 />
               )
@@ -579,14 +606,32 @@ export function SendChat({
               </li>
             )
           )}
-          {step === 3 ? (
+          {heard.length && step !== 3 ? (
+            <li className="campaign-send-heard">
+              <dl aria-label="Your email so far">
+                {heard.map((q) => (
+                  <div key={q}>
+                    <dt>{heardLabels[q]}</dt>
+                    <dd>{said(q)}</dd>
+                    {locked || thinking ? null : (
+                      <button
+                        type="button"
+                        className="campaign-text-button"
+                        aria-label={`Change: ${heardLabels[q]}`}
+                        onClick={() => reopen(q)}
+                      >
+                        Change
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </dl>
+            </li>
+          ) : null}
+          {step === 3 && answers.channel !== 'email_text' ? (
             <Exchange
               asked="Pick a design."
-              said={
-                answers.channel === 'email_text'
-                  ? 'No design, a text email'
-                  : (design ?? 'Chosen design')
-              }
+              said={design ?? 'Chosen design'}
               edit={locked || thinking ? undefined : toDesigns}
             />
           ) : null}
@@ -659,7 +704,9 @@ export function SendChat({
                   ? 'Pick a design.'
                   : built
                     ? 'I have everything. Here is what happens now.'
-                    : 'Check it with me before I build it.'}
+                    : answers.channel === 'email_text'
+                      ? 'Here is your email. Tell me what to change, or create it.'
+                      : 'Check it with me before I build it.'}
               </p>
               <div className="campaign-chat-card campaign-send-wide">
                 {step === 2 ? designs : check}
@@ -699,7 +746,9 @@ export function SendChat({
             placeholder={
               question === 'message'
                 ? 'Write it in your own words…'
-                : 'Tell GROS…'
+                : step === 3 && answers.channel === 'email_text'
+                  ? 'Make it shorter, warmer, or add something…'
+                  : 'Tell GROS…'
             }
             rows={1}
             maxLength={typedLimit}
@@ -730,6 +779,14 @@ export function SendChat({
   )
 }
 
+const heardLabels: Record<SendQuestion, string> = {
+  topic: 'Email',
+  products: 'Products',
+  offer: 'Discount',
+  message: 'It says',
+  audience: 'Goes to',
+  date: 'Goes out'
+}
 const dayLabel = (date: string | null) => {
   const day = new Date(`${date}T12:00:00Z`)
   return Number.isNaN(day.getTime())
@@ -916,7 +973,7 @@ function SendCard({
             on={answers.offer === null}
             choose={() => answer({ offer: null })}
           >
-            No code
+            {answers.topic === 'update' ? 'No discount' : 'No code'}
           </Choice>
         </Choices>
         {options?.offersUnread ? (

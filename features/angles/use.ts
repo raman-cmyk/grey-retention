@@ -430,6 +430,23 @@ export async function anglesForEmails(
   return [...made]
 }
 
+/** GROS-ASK-003: the angles these emails would get now; saves nothing. */
+export async function peekAngles(
+  db: Db,
+  uses: readonly EmailUse[]
+): Promise<(EmailAngle | null)[]> {
+  const none = uses.map(() => null)
+  const tenant = uses[0]?.tenantId
+  if (!tenant) return none
+  try {
+    const state = await inTime(readAngleState(db, tenant), angleMs)
+    return state ? uses.map((use) => angleNow(state, use) ?? null) : none
+  } catch (error) {
+    failed(error)
+    return none
+  }
+}
+
 /** The same for one email. */
 export const angleForEmail = async (db: Db, use: EmailUse) =>
   (await anglesForEmails(db, [use]))[0] ?? null

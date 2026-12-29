@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { angleKinds } from '@/features/angles/kinds'
 import { letterKinds } from '@/features/letter/kind-list'
+import { letterSchema } from '@/features/letter/letter'
 import { emailFormats, emailTypes } from './plan'
 import { sendTimeBases, timeStrengths } from './send-times'
 
@@ -103,6 +104,8 @@ export const storedPlan = z.object({
         format: z.enum(emailFormats).optional(),
         // GROS-ASK-001: the owner's message, when it is all the email says.
         ownerMessage: z.string().max(300).optional(),
+        // GROS-ASK-003: the text email he read and approved.
+        ownerLetter: letterSchema.optional(),
         // DST-PIC #24: a text email's kind.
         letterKind: z.enum(letterKinds).optional().catch(undefined),
         // PICK-97: why it has its send time (an odd one is none).

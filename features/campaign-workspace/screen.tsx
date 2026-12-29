@@ -93,6 +93,8 @@ type Send = SendTalk & {
   built: boolean
   /** Saving or building right now: nothing may change under it. */
   building: boolean
+  /** Counts how often Check opened, so it always starts from his answers. */
+  check: number
 }
 const sendDialog = 'campaign-single-dialog campaign-send-dialog'
 const newSend: Send = {
@@ -106,7 +108,9 @@ const newSend: Send = {
   request: null,
   row: null,
   built: false,
-  building: false
+  building: false,
+  rewrite: null,
+  check: 0
 }
 /** A new day: only the date is asked again. */
 const reopenSend = (s: Send): Send => ({
@@ -413,6 +417,7 @@ export function CampaignScreen({
     setSend((s) => ({
       ...s,
       step: 3,
+      check: s.check + 1,
       answers,
       products,
       design: reference,
@@ -489,15 +494,30 @@ export function CampaignScreen({
       mode === 'single' &&
       !chatId &&
       !Object.values(intent).some(Boolean)
-    )
-      setSend((s) =>
-        date > data.today
-          ? {
-              ...reopenSend(s),
-              answers: { ...s.answers, date: null }
-            }
-          : { ...s, step: s.step === 1 ? 1 : 2 }
-      )
+    ) {
+      // A written text email has no design to pick: back to its words.
+      if (send.step > 1 && !send.built && send.answers.channel === 'email_text')
+        checkSend(
+          {
+            ...send.answers,
+            date:
+              date > data.today
+                ? date
+                : (send.answers.date ?? addDays(data.today, 1))
+          },
+          send.products,
+          null
+        )
+      else
+        setSend((s) =>
+          date > data.today
+            ? {
+                ...reopenSend(s),
+                answers: { ...s.answers, date: null }
+              }
+            : { ...s, step: s.step === 1 ? 1 : 2 }
+        )
+    }
     const next = {
       mode,
       ...intent,
@@ -628,7 +648,10 @@ export function CampaignScreen({
     ) : null
   const setupPanel = opening ? (
     <CampaignSetupPanel
-      key={resumeSetup ?? openingQuery(opening)}
+      key={
+        resumeSetup ??
+        `${openingQuery(opening)}${sending ? `:${send.check}` : ''}`
+      }
       opening={opening}
       today={data.today}
       references={setupReferences}
@@ -672,6 +695,11 @@ export function CampaignScreen({
               onSaved: (row) => setSend((s) => ({ ...s, row })),
               onBuilding: (building) => setSend((s) => ({ ...s, building })),
               wait: !!send.ask,
+              rewrite: send.rewrite,
+              onRewrite: (id) =>
+                setSend((s) =>
+                  s.rewrite?.id === id ? { ...s, rewrite: null } : s
+                ),
               // Built after he closed the window: that chat is done.
               onBuilt: (open) =>
                 setSend((s) =>

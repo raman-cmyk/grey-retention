@@ -1,3 +1,4 @@
+import { logger } from '@/lib/logger'
 import { readSmsDrafts, saveSmsDraft, SmsDraftFailure } from './sms-drafts'
 import { exportSmsDraft } from './sms-export'
 import { liveSource } from '@/features/klaviyo-push/live'
@@ -9,13 +10,15 @@ import type { ClientRequestContext } from '@/features/auth/domain/types'
 import type { Json } from '@/lib/supabase/database.types'
 import type { ApprovedAngle } from '@/features/angles/pick'
 import { inTime } from '@/features/angles/in-time'
-import { anglesForEmails, hasApprovedAngle } from '@/features/angles/use'
+import {
+  anglesForEmails,
+  peekAngles,
+  hasApprovedAngle
+} from '@/features/angles/use'
 import { listCatalog } from '@/features/onboarding/catalog/read'
 import { ownersAngle } from '@/features/client-design/campaign-direction'
-import { storedPlan, storedPulse } from '@/features/strategy/stored'
 import {
   setupInputSchema,
-  setupPlanSummary,
   setupResultSchema,
   setupNeedOf,
   setupTargetSchema,
@@ -26,6 +29,9 @@ import {
 } from './setup-contract'
 import { ownSetup, setupRpc, setupTable, type SetupDb } from './setup-store'
 import { prepareSetup, setupOptions } from './setup-prepare'
+import { setupPlan } from './setup-plan'
+import { previewLetter } from './letter-preview'
+import { letterSchema } from '@/features/letter/letter'
 
 export const setupRequestSchema = z.discriminatedUnion('op', [
   z.object({ op: z.literal('options') }).strict(),
@@ -59,6 +65,21 @@ export const setupRequestSchema = z.discriminatedUnion('op', [
         .string()
         .regex(/^[A-Za-z0-9_-]{1,64}$/)
         .nullable()
+    })
+    .strict(),
+  // GROS-ASK-003: the words of a text email, before anything is saved.
+  z
+    .object({
+      op: z.literal('letter'),
+      request: z.uuid(),
+      input: setupInputSchema,
+      change: z
+        .object({
+          ask: z.string().trim().min(2).max(300),
+          previous: letterSchema.optional()
+        })
+        .strict()
+        .optional()
     })
     .strict(),
   z.object({ op: z.literal('list') }).strict(),
@@ -106,78 +127,6 @@ function commandError(error: { code?: string } | null) {
     503
   )
 }
-/** Existing build contracts, including registered prompts, budgets, QA, leases and unknown-outcome handling. */
-export function setupPlan(
-  preview: SetupPreview,
-  brief: string,
-  /** ANGLE-002: the approved angle of each message that has one, by index. */
-  angles: ReadonlyMap<number, ApprovedAngle> = new Map()
-) {
-  const emails = preview.messages
-    .filter((m) => !m.skipped && m.channel !== 'sms' && !m.reference)
-    .sort((a, b) => a.date.localeCompare(b.date) || a.index - b.index)
-  const groups: (typeof emails)[] = []
-  for (const email of emails) {
-    const last = groups.at(-1)
-    if (
-      !last ||
-      last.length >= 10 ||
-      Date.parse(email.date) - Date.parse(last[0]!.date) > 14 * 86400000
-    )
-      groups.push([email])
-    else last.push(email)
-  }
-  return {
-    batches: groups.map((group) => {
-      const start = group[0]!.date,
-        end = group.at(-1)!.date
-      return {
-        plan: storedPlan.parse({
-          start,
-          end,
-          dropped: 0,
-          own: true,
-          sample: false,
-          brief: [],
-          notes: [],
-          source: { brief: 'code', planner: 'code', critic: 'skipped' },
-          slots: group.map((m) => ({
-            date: m.date,
-            time: m.time,
-            emailType: preview.products.length ? 'launch' : 'reminder',
-            angle: [
-              `${m.title}: ${m.goal}${m.goal === brief ? '' : `. ${brief}`}`,
-              angles.get(m.index)?.words
-            ]
-              .filter(Boolean)
-              .join('. Reason to buy: '),
-            approvedAngle: angles.get(m.index),
-            products: preview.products,
-            offer: preview.offer,
-            audience: preview.audience,
-            ...(m.channel === 'email_text' ? { format: 'text' } : {}),
-            ...(m.channel === 'email_text' && !preview.products.length
-              ? { ownerMessage: brief }
-              : {}),
-            why: 'The campaign setup confirmed by the workspace owner.',
-            evidence: []
-          }))
-        }),
-        pulse: storedPulse.parse({
-          start,
-          end,
-          offers: preview.offer ? [{ ...preview.offer, until: null }] : [],
-          leftOut: [],
-          highlights: [],
-          summary: setupPlanSummary,
-          source: 'code',
-          own: true
-        }),
-        indexes: group.map((m) => m.index)
-      }
-    })
-  }
-}
 /** A setup never waits longer than this to learn there is an angle. */
 const setupReadMs = 3_000
 /**
@@ -188,7 +137,9 @@ async function setupAngles(
   db: SetupDb,
   tenantId: string,
   setup: { id: string; input: SetupInput },
-  preview: SetupPreview
+  preview: SetupPreview,
+  /** Only looking (a preview) leaves the order of the angles alone. */
+  pick: typeof anglesForEmails = anglesForEmails
 ) {
   const angles = new Map<number, ApprovedAngle>()
   // GROS-ASK-001: a message without a product sells nothing, so it has no
@@ -212,7 +163,7 @@ async function setupAngles(
     null,
     typedBrief(setup.input, setup.input.brief)
   )
-  const made = await anglesForEmails(
+  const made = await pick(
     db,
     emails.map((m) => ({
       tenantId,
@@ -322,6 +273,56 @@ export async function campaignSetupRequest(
       throw new SetupFailure('The saved setup could not be read.', 503)
     return { setup: await ownSetup(db, t, actor, r.data) }
   }
+  if (x.op === 'letter') {
+    const service = deps.service()
+    if (!service)
+      throw new SetupFailure('GROS cannot write right now. Try again.', 503)
+    if (x.input.mode !== 'single' || x.input.channel !== 'email_text')
+      throw new SetupFailure('Only a text email is written here.')
+    let preview: SetupPreview
+    try {
+      preview = await prepareSetup(
+        db,
+        t,
+        context.timezone,
+        x.input,
+        Date.now(),
+        deps.service
+      )
+    } catch (e) {
+      throw new SetupFailure(
+        e instanceof Error ? e.message : 'Review the current campaign choices.',
+        400,
+        setupNeedOf(e)
+      )
+    }
+    const letter = await previewLetter(service, t, {
+      request: x.request,
+      input: x.input,
+      preview,
+      // The reason to buy the build will use, only looked up here.
+      angles: await setupAngles(
+        service,
+        t,
+        { id: x.request, input: x.input },
+        preview,
+        peekAngles
+      ).catch(() => new Map()),
+      ...(x.change ? { change: x.change } : {})
+    }).catch((e: unknown) => {
+      logger.warn('campaigns.letter_preview_failed', {
+        tenantId: t,
+        error: e instanceof Error ? e.name : 'unknown'
+      })
+      return null
+    })
+    if (!letter)
+      throw new SetupFailure(
+        'GROS could not write it just now. Try again.',
+        503
+      )
+    return { letter }
+  }
   const row = await ownSetup(db, t, actor, x.id)
   if (x.op === 'read') {
     const reference =
@@ -383,7 +384,8 @@ export async function campaignSetupRequest(
     preview,
     row.input.brief,
     // Never holds the setup: without an answer its emails are as before.
-    await setupAngles(service, t, row, preview).catch(() => new Map())
+    await setupAngles(service, t, row, preview).catch(() => new Map()),
+    row.input.mode === 'single' ? row.input.letter : undefined
   )
   const r = await setupRpc(service)('submit_client_design_setup', {
     t,

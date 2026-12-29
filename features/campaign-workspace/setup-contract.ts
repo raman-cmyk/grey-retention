@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { resolveLocalTime } from '@/lib/local-time'
 import { addDays, findPlaybook, touchpointsFor } from './playbooks'
 import { campaignFormats } from './contracts'
+import { letterSchema } from '@/features/letter/letter'
 import type { NeedKey } from '@/features/needs/registry'
 
 const clock = z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/)
@@ -24,6 +25,8 @@ export const setupInputSchema = z
     referenceOffer: z.literal('none').optional(),
     /** GROS-ASK-001: he sends customers his own words (an apology, a thank-you). */
     messageOnly: z.literal(true).optional(),
+    /** GROS-ASK-003: the text email he read: exactly this one is made. */
+    letter: letterSchema.optional(),
     reference: z.uuid().nullable(),
     references: z.record(z.string().regex(/^\d{1,2}$/), z.uuid()),
     skipped: z.array(z.number().int().min(0).max(19)).max(20)
@@ -51,8 +54,8 @@ export const setupInputSchema = z
   })
 export type SetupInput = z.infer<typeof setupInputSchema>
 /**
- * GROS-ASK-001: a text email that is only the owner's message: no product and
- * no offer. He chose that himself; a text email alone never means it.
+ * GROS-ASK-001: a text email that is only the owner's message: no product, and
+ * a discount only when he gives one. A text email alone never means it.
  */
 export const isMessage = (
   input: Pick<SetupInput, 'mode' | 'channel' | 'messageOnly'>

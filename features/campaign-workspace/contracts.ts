@@ -57,6 +57,12 @@ export const heardEmailSchema = z.object({
   audience: z.string().min(1).max(200).nullable(),
   /** GROS-ASK-001: who he described, when no audience in the list fits. */
   who: z.string().max(160).nullish(),
+  /** GROS-ASK-003: GROS decides how it reads best: a letter or a design. */
+  format: z.enum(['text', 'design']).nullish(),
+  /** GROS-ASK-003: his own question, when a discount would help here. */
+  offer_question: z.string().max(200).nullish(),
+  /** GROS-ASK-003: what to change in the written email he is reading. */
+  rewrite: z.string().max(300).nullish(),
   date: z.iso.date().nullable(),
   time: z
     .string()

@@ -8,6 +8,7 @@ import { letterSchema, type Letter } from '@/features/letter/letter'
 import { renderLetter } from '@/features/letter/render'
 import { kindFits, type LetterKind } from '@/features/letter/kinds'
 import {
+  approvedLetter,
   letterFindings,
   plainLetter,
   theTitle,
@@ -114,13 +115,15 @@ const briefOf = (
   store: Store,
   locked: LockedContent,
   kind?: LetterKind,
-  message?: string
+  message?: string,
+  change?: LetterBrief['change']
 ): LetterBrief => ({
   locked: withoutFounder(locked, store.letter?.signer === 'founder'),
   brandName: store.brand.name,
   site: store.brand.site,
   ...(kind ? { kind } : {}),
   ...(message ? { message } : {}),
+  ...(change ? { change } : {}),
   // PIC-23 part 3b: the founder's voice, when their emails show it.
   ...(store.founderVoice ? { voice: store.founderVoice } : {}),
   ...(store.letter ? { choice: store.letter } : {})
@@ -161,6 +164,10 @@ export async function letterCopyStep(
     kind?: LetterKind
     /** GROS-ASK-001: the owner's own message, when it is all it says. */
     message?: string
+    /** GROS-ASK-003: the letter he read and approved: only this one goes. */
+    approved?: Letter
+    /** GROS-ASK-003: what he wants different in the letter he read. */
+    change?: LetterBrief['change']
   },
   ctx: BuildCtx
 ): Promise<
@@ -168,7 +175,7 @@ export async function letterCopyStep(
   | { ok: false; code: 'copy_failed' | 'subject_taken' }
 > {
   const { store, locked } = input
-  const brief = briefOf(store, locked, input.kind, input.message)
+  const brief = briefOf(store, locked, input.kind, input.message, input.change)
   // A planned kind that does not fit is a short letter of no kind, logged
   // (only the Letter writer reads a kind).
   const unfit = input.kind && ctx.agents ? kindFits(input.kind, brief) : null
@@ -203,6 +210,27 @@ export async function letterCopyStep(
           }
         ]
       : []
+  if (input.approved) {
+    const letter = approvedLetter(input.approved, brief)
+    if (letter)
+      return {
+        ok: true,
+        output: { letter, productIds, changes, written: true }
+      }
+    await ctx.fallbacks.record({
+      tenantId: ctx.tenantId,
+      campaignId: ctx.campaignId ?? null,
+      agent: 'email-build',
+      reasonCode: 'copy_failed',
+      reason:
+        'The text you approved no longer passes the checks, because something in your store changed.',
+      fallback: 'No email was built; the owner can create it again.',
+      attempts: 1,
+      detail: { approved: true },
+      dedupeKey: `email-build:${keyPart(ctx.callerKey)}`
+    })
+    return { ok: false, code: 'copy_failed' }
+  }
   let plain: Letter
   if (ctx.agents) {
     const now = ctx.clock ?? Date.now

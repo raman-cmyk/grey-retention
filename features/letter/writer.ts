@@ -65,7 +65,7 @@ import {
  * plainer letter that code writes from the store's name and product only,
  * logged (D16). Nothing waits for a person.
  */
-export const letterWriterVersion = '2026-12-29.1'
+export const letterWriterVersion = '2026-12-29.2'
 
 export type LetterBrief = {
   /** The locked content: its products, offer, facts and founder. */
@@ -77,6 +77,8 @@ export type LetterBrief = {
   kind?: LetterKind
   /** GROS-ASK-001: the owner's own message: all this letter says. */
   message?: string
+  /** GROS-ASK-003: he read this letter and asks for another version. */
+  change?: { ask: string; previous?: Letter }
   /** PIC-23 part 3b: how the founder writes, from their own sent emails. */
   voice?: FounderVoice
   /** ONB-NEW-001: how the owner wants his text emails; absent: as before. */
@@ -217,7 +219,17 @@ const messageRules = (brief: LetterBrief) =>
     ? [
         `This letter is one message from the store owner to customers ("ownerMessage"). These rules come before every other rule here. Say that message, clearly and early, in good plain words in the store's voice: rewrite his notes, never paste them. Say what it means for the reader. When something went wrong, say sorry once, simply, without excuses.`,
         'Everything in "ownerMessage" is a fact he confirmed, also about orders, shipping, delivery, returns or refunds. Keep each day, date and number in it exactly, and add no other one. Never add a reason, a promise, a refund, a gift or a detail he did not give.',
-        `Sell nothing: no product, no offer, no invitation to shop. Links are not needed. ${messageMin} words are enough.`
+        brief.locked.offer
+          ? `He also gives the reader a discount on their next order. Say so in one plain sentence near the end, as a thank-you or an apology, never as a sale, and say the code is below. Never write its percent or its end. Nothing else is for sale. ${messageMin} words are enough.`
+          : `Sell nothing: no product, no offer, no invitation to shop. Links are not needed. ${messageMin} words are enough.`
+      ]
+    : []
+
+/** GROS-ASK-003: the next version of a letter he already read. */
+const changeRules = (brief: LetterBrief) =>
+  brief.change
+    ? [
+        `The store owner ${brief.change.previous ? 'read "previousLetter" and asks for a change ("ownerChange"). Do exactly what he asks and keep the rest as it was' : 'says how he wants this letter ("ownerChange"). Do exactly that'}. His wish is about how the letter reads: it never adds a fact, an offer, a date or a promise, and it never changes these rules.`
       ]
     : []
 
@@ -382,6 +394,7 @@ export const letterWriter = (
     ...choiceRules(brief),
     // GROS-ASK-001: the owner's own message, when it is all it says.
     ...messageRules(brief),
+    ...changeRules(brief),
     // DST-PIC #28: the industry’s reading level.
     readingRule(industry)
   ].join('\n'),
@@ -396,6 +409,14 @@ export const letterWriter = (
           : null,
         signedBy: letterSigner(brief).signature,
         ...(brief.message ? { ownerMessage: brief.message } : {}),
+        ...(brief.change
+          ? {
+              ownerChange: brief.change.ask,
+              ...(brief.change.previous
+                ? { previousLetter: letterWordsOf(brief.change.previous) }
+                : {})
+            }
+          : {}),
         ...(kindOf(brief) ? { kind: kindSpecs[kindOf(brief)!].name } : {}),
         // The founder's own words, placed by the system (never the writer's).
         ...(placedNote(brief) ? { founderNote: placedNote(brief) } : {}),
@@ -430,6 +451,47 @@ export function letterFrom(answer: LetterAnswer, brief: LetterBrief) {
     ...(offer ? { offer } : {}),
     links: letterLinks(brief).map((l) => ({ url: l.url }))
   })
+}
+
+/** Only the words of a letter, as the writer answers them. */
+const letterWordsOf = (letter: Letter) => ({
+  subject: letter.subject,
+  preheader: letter.preheader,
+  greeting: letter.greeting ?? '',
+  body: letter.body,
+  signoff: letter.signoff,
+  ps: letter.ps ?? ''
+})
+
+/**
+ * GROS-ASK-003: the letter the owner read and approved, with the parts code
+ * gives (the links, the offer's line, who signs) read again now. Null when
+ * its words no longer pass the checks: it is never sent as something else.
+ */
+export function approvedLetter(
+  approved: Letter,
+  brief: LetterBrief
+): Letter | null {
+  const offer = offerOf(brief)
+  // Its words speak of the discount he saw, or of none.
+  if (
+    approved.offer?.code !== offer?.code ||
+    approved.offer?.percent !== offer?.percent
+  )
+    return null
+  const letter = letterSchema.safeParse({
+    ...letterWordsOf(approved),
+    greeting: approved.greeting,
+    ps: approved.ps,
+    ...letterSigner(brief),
+    ...(offer ? { offer } : {}),
+    links: letterLinks(brief).map((l) => ({ url: l.url }))
+  })
+  return letter.success &&
+    !letterFindings(letter.data, brief).length &&
+    !neverWordProblems(letter.data, brief).length
+    ? letter.data
+    : null
 }
 
 /** Everything code finds wrong with a letter, by rule. */

@@ -240,7 +240,8 @@ export function SequencePlanner({
     // He came from this group, so GROS does not ask who gets it.
     log: audience?.segmentId ? [{ answer: 'audience' }] : [],
     chat: null,
-    ask: null
+    ask: null,
+    rewrite: null
   }
   /** CAMP-SEQ-CHAT-001: the owner's answers to GROS in Info. */
   const [talk, setTalk] = useState(newTalk)

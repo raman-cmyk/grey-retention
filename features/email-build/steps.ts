@@ -479,7 +479,8 @@ async function runStep(
           locked: locked.data as unknown as LockedContent,
           taken: input.taken,
           ...(planned.letterKind ? { kind: planned.letterKind } : {}),
-          ...(planned.ownerMessage ? { message: planned.ownerMessage } : {})
+          ...(planned.ownerMessage ? { message: planned.ownerMessage } : {}),
+          ...(planned.ownerLetter ? { approved: planned.ownerLetter } : {})
         },
         ctx
       )

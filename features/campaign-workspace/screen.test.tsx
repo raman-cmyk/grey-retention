@@ -621,7 +621,7 @@ describe('Campaigns workspace', () => {
         within(dialog).queryByRole('button', { name: 'Use this product' })
       ).toBeNull()
       expect(
-        within(dialog).getByRole('button', { name: 'Change: What’s on sale?' })
+        within(dialog).getByRole('button', { name: 'Change: Products' })
       ).toBeVisible()
       expect(dialog).toHaveTextContent('Which offer?')
       // GROS can't answer: his words are back in the box.
@@ -634,7 +634,7 @@ describe('Campaigns workspace', () => {
       fetching.mockRestore()
     }
   })
-  it('sets up an apology without asking for a product, an offer or a design', async () => {
+  it('writes an apology: asks about a discount, never for a product, a day or a design', async () => {
     mocks.setupCall.mockResolvedValue({
       options: {
         timezone: 'UTC',
@@ -692,6 +692,8 @@ describe('Campaigns workspace', () => {
               message: 'Your order can take until Friday, January 8.',
               audience: null,
               who: 'Bought between December 20 and 27, 2026',
+              format: 'text',
+              offer_question: 'Give them a discount, to say sorry?',
               date: null,
               time: null
             }
@@ -742,7 +744,7 @@ describe('Campaigns workspace', () => {
         'I made “Late orders” in Klaviyo: people who placed an order on or after December 20, 2026.'
       )
       // Change shows the choices; it never makes the segment again.
-      await press('Change: Who gets it?')
+      await press('Change: Goes to')
       expect(
         await within(dialog).findByRole('button', { name: 'Engaged 90 days' })
       ).toBeVisible()
@@ -751,7 +753,12 @@ describe('Campaigns workspace', () => {
       ).toBeNull()
       expect(described).toHaveLength(1)
       await press('Late orders')
-      await press('Use this date')
+      // What he said himself is a list, not questions he never got.
+      expect(dialog).not.toHaveTextContent('What do you want to send?')
+      expect(dialog).toHaveTextContent('Give them a discount, to say sorry?')
+      await press('10% off · WINTER10')
+      expect(dialog).not.toHaveTextContent('When should it go out?')
+      expect(dialog).not.toHaveTextContent('Pick a design')
       expect(dialog).not.toHaveTextContent('Which products')
       expect(dialog).not.toHaveTextContent('Which offer?')
       expect(mocks.setup.mock.lastCall![0].seed).toMatchObject({
@@ -760,11 +767,11 @@ describe('Campaigns workspace', () => {
         audience: 'Late1',
         channel: 'email_text',
         productIds: [],
-        offerCode: null,
+        offerCode: 'WINTER10',
         reference: null
       })
       // A look at the designs never forces a product on his message.
-      await press('Change: Pick a design.')
+      act(() => mocks.setup.mock.lastCall![0].guided.toDesigns())
       expect(dialog).toHaveTextContent('Which products should it show?')
       await press('Send a text email, without products')
       expect(mocks.setup.mock.lastCall![0].seed).toMatchObject({
@@ -772,14 +779,6 @@ describe('Campaigns workspace', () => {
         productIds: [],
         messageOnly: true
       })
-      // His words go to GROS, so "next Friday" becomes a date.
-      const asked = mocks.ask.mock.calls.length
-      await press('Change: What should it say?')
-      fireEvent.change(within(dialog).getByLabelText('Message to GROS'), {
-        target: { value: 'say sorry, orders come by next Friday' }
-      })
-      await press('Send')
-      expect(mocks.ask.mock.calls).toHaveLength(asked + 1)
     } finally {
       fetching.mockRestore()
     }
