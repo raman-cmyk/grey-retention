@@ -44,6 +44,38 @@ describe('GROS chat model routing', () => {
     expect(chatTier({ question, observations: [] })).toBe('fast')
   })
 
+  it.each([
+    'what should I send next?',
+    'how are sales this week',
+    'who are my best customers',
+    'sales are slow',
+    'which email worked best',
+    'any ideas to sell more jackets?'
+  ])('gives advice about his store to the deep model: %s', (question) => {
+    expect(chatTier({ question, observations: [] })).toBe('deep')
+  })
+
+  it.each([
+    'where do I add a discount code?',
+    'how do I connect Shopify?',
+    'how can I invite my sales manager?',
+    'thanks!'
+  ])('keeps finding a page on the cheap model: %s', (question) => {
+    expect(chatTier({ question, observations: [] })).toBe('fast')
+  })
+
+  it('stays with the deep model for a short follow-up to real numbers', () => {
+    const priorEvidence = [seen('sent_emails')]
+    const tier = (question: string, prior = priorEvidence) =>
+      chatTier({ question, observations: [], priorEvidence: prior })
+    expect(tier('and last month?')).toBe('deep')
+    expect(tier('only the flows')).toBe('deep')
+    expect(tier('and last month?', [])).toBe('fast')
+    expect(tier('and last month?', [seen('calendar')])).toBe('fast')
+    expect(tier('ok thanks')).toBe('fast')
+    expect(tier('make the subject shorter')).toBe('fast')
+  })
+
   it('treats month and sequence planning from Campaigns as hard work', () => {
     expect(
       chatTier({

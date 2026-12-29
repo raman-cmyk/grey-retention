@@ -39,6 +39,16 @@ import {
   toReferences
 } from '@/features/studio/reference-source'
 
+import {
+  readCalendar,
+  readCustomers,
+  readFlowResults,
+  readLearned,
+  readSentEmails,
+  readStoreStatus,
+  type StoreReader
+} from './store-reads'
+
 type Db = SupabaseClient<Database>
 export interface GrosTools {
   execute(tool: ChatTool): Promise<ToolObservation>
@@ -63,7 +73,13 @@ export const toolLabels: Record<ChatTool['name'], string> = {
   klaviyo_read: 'Klaviyo account inspection',
   work_item: 'Saved work',
   file_query: 'Uploaded CSV calculation',
-  shopify: 'Shopify store'
+  shopify: 'Shopify store',
+  calendar: 'Campaign calendar',
+  sent_emails: 'Sent email results',
+  flow_results: 'Flow results',
+  customers: 'Customer groups',
+  store_status: 'What GROS needs',
+  learned: 'What GROS learned'
 }
 
 function providerFailure(error: unknown) {
@@ -127,8 +143,19 @@ export function databaseGrosTools(
     analytics?: (question: string) => Promise<unknown>
     question?: string
     chat?: string
+    /** Whose turn it is and the store's clock, for the saved store reads. */
+    actor?: string
+    timezone?: string
   } = {}
 ): GrosTools {
+  const reader = (): StoreReader => {
+    if (!options.actor) throw new Error('reader_unknown')
+    return {
+      tenant,
+      actor: options.actor,
+      timezone: options.timezone ?? 'UTC'
+    }
+  }
   let keyPromise: Promise<string | null> | undefined
   let mcpPromise: ReturnType<typeof connectedMcp> | undefined
   const key = () =>
@@ -335,6 +362,18 @@ export function databaseGrosTools(
         }
       case 'shopify':
         return askStore(db, tenant, { what: tool.id, words: tool.question })
+      case 'calendar':
+        return readCalendar(db, reader(), tool.question)
+      case 'sent_emails':
+        return readSentEmails(db, reader(), tool.question)
+      case 'flow_results':
+        return readFlowResults(db, reader())
+      case 'customers':
+        return readCustomers(db, reader())
+      case 'store_status':
+        return readStoreStatus(db, reader())
+      case 'learned':
+        return readLearned(db, reader())
       case 'results':
         return {
           items: (await listEmailResults(db, tenant, 30)).map(resultLine),
