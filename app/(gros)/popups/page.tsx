@@ -6,7 +6,7 @@ import {
   PopupsDisconnected,
   PopupsScreen
 } from '@/features/popups/gallery'
-import { popupsPage } from '@/features/popups/page-model'
+import { popupsPage, popupsPageStyles } from '@/features/popups/page-model'
 
 export const metadata: Metadata = { title: 'Popups' }
 
@@ -15,7 +15,7 @@ const connectHref = '/connections'
 /** POP-001, POP-UX-201: make a popup, and the brand's popups. */
 export default async function PopupsPage() {
   const context = await requireRequestContext('client')
-  const view = await popupsPage(context)
+  const view = await popupsPage(context, popupsPageStyles)
   return (
     <AppPage current="popups" title="Popups" surface="white">
       {view.klaviyo === 'connect' ? (

@@ -164,9 +164,14 @@ describe('library cards', () => {
         source: 'site' as const
       }))
     }
-    libraryPreview(library[0]!.template, two, { used })
-    libraryPreview(library[0]!.template, two, { used })
-    expect([...used]).toEqual([
+    const next = () => {
+      libraryPreview(library[0]!.template, two, { used })
+      return [...used].at(-1)
+    }
+    // Then the round starts again, never the same one twice in a row.
+    expect([next(), next(), next(), next()]).toEqual([
+      'https://cdn.example.com/one.jpg',
+      'https://cdn.example.com/two.jpg',
       'https://cdn.example.com/one.jpg',
       'https://cdn.example.com/two.jpg'
     ])
