@@ -24,6 +24,11 @@ test('FLOW-EDIT-001 the owner edits a live flow, checks old and new, and leaves 
   ).toBeVisible()
 
   await page.goto('/journey/FlwChk')
+  if (shots) {
+    await page.goto('/journey/FlwChk?message=C4')
+    await page.locator('iframe').first().waitFor()
+    await page.screenshot({ path: `${shots}/0-flow.png`, fullPage: true })
+  }
   await page.getByRole('link', { name: 'Edit', exact: true }).click()
   await expect(page).toHaveURL(/\/journey\/FlwChk\/edit/)
   const chat = page.getByRole('region', { name: 'Talk to GROS' })
@@ -122,6 +127,21 @@ test('FLOW-EDIT-001 the owner edits a live flow, checks old and new, and leaves 
       .getByRole('heading', { name: subject })
   ).toBeVisible()
 
+  // Send to my phone: his own address is filled in; sample data sends nothing.
+  await page.getByRole('button', { name: 'Send to my phone' }).click()
+  const send = page.getByRole('dialog', { name: 'Send to my phone' })
+  await expect(
+    send.getByText('This is the version that is live now.')
+  ).toBeVisible()
+  await expect(send.getByLabel('Your email')).toHaveValue(/@/)
+  if (shots) await page.screenshot({ path: `${shots}/3-phone.png` })
+  await send.getByRole('button', { name: 'Send test email' }).click()
+  await expect(
+    send.getByText('Connect your own Klaviyo first. This is sample data.')
+  ).toBeVisible()
+  await send.getByRole('button', { name: 'Close' }).click()
+  await expect(send).toBeHidden()
+
   // Every important button is in view on a small laptop too.
   for (const size of [
     { width: 1470, height: 775 },
@@ -131,6 +151,7 @@ test('FLOW-EDIT-001 the owner edits a live flow, checks old and new, and leaves 
     for (const it of [
       page.getByRole('link', { name: 'Close' }),
       page.getByRole('link', { name: 'Review 3 changes' }),
+      page.getByRole('button', { name: 'Send to my phone' }),
       box
     ])
       await expect(it).toBeInViewport({ ratio: 1 })
