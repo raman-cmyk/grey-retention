@@ -5,6 +5,7 @@ import { logger } from '@/lib/logger'
 import { readBrandFooter } from '@/features/brand-footer/data'
 import type { BrandFooter } from '@/features/brand-footer/render'
 import { readEmailCutouts, type EmailCutout } from '@/features/cutouts/store'
+import { isHidden, readHiddenPhotos } from './site/hidden-photos'
 import { photoKey } from './site/photos'
 import { brandFromKit } from '@/features/blocks/brand'
 import { importable } from '@/features/klaviyo-push/html'
@@ -568,6 +569,28 @@ export function ownStoreSource(db: Db): StoreSource {
       ])
       if (profile.error) throw profile.error
       if (kit.error) throw kit.error
+      // UI-BRAND-11: a photo the owner hid is never in an email. When his
+      // choices cannot be read, no site or customer photo is used at all.
+      const hidden = await readHiddenPhotos(db, tenantId).catch(
+        (error: unknown) => {
+          logger.warn('Hidden photos unreadable for the email', {
+            code: String((error as { code?: unknown })?.code ?? 'unknown')
+          })
+          return null
+        }
+      )
+      const shownFindings = findings.filter((f) => {
+        if (f.topic !== 'customer_photo') return true
+        const url = (f.value as { url?: unknown } | null)?.url
+        return !!hidden && typeof url === 'string' && !isHidden(hidden, url)
+      })
+      const shownSitePhotos =
+        sitePhotos && hidden
+          ? {
+              domain: sitePhotos.domain,
+              photos: sitePhotos.photos.filter((p) => !isHidden(hidden, p.url))
+            }
+          : null
       // The logos are optional: without them the email shows the name.
       if (logos.error)
         logger.warn('Brand logos unreadable', { code: logos.error.code })
@@ -587,7 +610,7 @@ export function ownStoreSource(db: Db): StoreSource {
         timezone,
         status: { live, currency },
         catalog,
-        findings,
+        findings: shownFindings,
         corrections,
         // The history of the same account as the catalog (a live store
         // never learns from the sample account's emails).
@@ -612,7 +635,7 @@ export function ownStoreSource(db: Db): StoreSource {
           history && history.live === live && examples
             ? writerExamples(examples, new Set(history.sent.map((e) => e.id)))
             : null,
-        sitePhotos,
+        sitePhotos: shownSitePhotos,
         fonts,
         tokens,
         design,

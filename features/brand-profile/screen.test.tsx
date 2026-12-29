@@ -8,6 +8,9 @@ vi.mock('./actions', () => ({
   redoBrandSection: vi.fn(async () => ({})),
   redoAllBrandSections: vi.fn(async () => ({}))
 }))
+vi.mock('./photo-actions', () => ({
+  setPhotoHidden: vi.fn(async () => ({ message: 'Saved.' }))
+}))
 vi.mock('./product-actions', () => ({
   setProductChoice: vi.fn(async () => ({ message: 'Saved.' }))
 }))
@@ -563,6 +566,38 @@ describe('BrandScreen', () => {
     ).toEqual({ product: 'p2', choice: 'none' })
     await userEvent.click(push)
     expect(setProductChoice).toHaveBeenCalledTimes(1)
+  })
+
+  it('lets the owner hide a lifestyle or customer photo and show it again (UI-BRAND-11)', () => {
+    const images = {
+      ...known.images,
+      lifestyle: [
+        { url: 'https://cedarlane.example/l1.jpg', alt: 'On a trail' },
+        { url: 'https://cedarlane.example/l2.jpg', alt: null, hidden: true }
+      ],
+      customer: [{ url: 'https://cedarlane.example/c1.jpg', alt: 'Jacket' }]
+    }
+    const shown = view({ known: { ...known, images } })
+    render(<BrandScreen part="photos" view={shown} />)
+    expect(
+      formOf(screen.getByRole('button', { name: 'Hide: On a trail' }))
+    ).toEqual({ url: 'https://cedarlane.example/l1.jpg', hide: 'yes' })
+    expect(
+      formOf(screen.getByRole('button', { name: 'Show again: photo' }))
+    ).toEqual({ url: 'https://cedarlane.example/l2.jpg', hide: 'no' })
+    expect(screen.getByRole('button', { name: 'Hide: Jacket' })).toBeVisible()
+    expect(card('Lifestyle photos')).toHaveTextContent('HiddenShow again')
+    // A product's own picture is hidden with its product, on Products.
+    expect(
+      within(card('Product photos')).queryByRole('button', { name: /^Hide/ })
+    ).toBeNull()
+    cleanup()
+    // Anyone else sees what is hidden, and changes nothing.
+    render(<BrandScreen part="photos" view={{ ...shown, owner: false }} />)
+    expect(card('Lifestyle photos')).toHaveTextContent('Hidden')
+    expect(
+      screen.queryByRole('button', { name: /^(Hide|Show again)/ })
+    ).toBeNull()
   })
 
   it('shows the Klaviyo catalog with units sold, winners first, and no form', () => {

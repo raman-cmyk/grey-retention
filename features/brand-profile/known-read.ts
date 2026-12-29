@@ -16,6 +16,10 @@ import {
 import { untyped } from '@/features/popups/data'
 import { brandOfferInventory } from './offers'
 import { photoLibrary } from '@/features/onboarding/photo-library'
+import {
+  isHidden,
+  readHiddenPhotos
+} from '@/features/onboarding/site/hidden-photos'
 import { emailPhotoUrl } from '@/features/onboarding/site/photos'
 import type { SiteFont } from '@/features/onboarding/site/fonts'
 import { hostOf } from '@/features/onboarding/suggested-competitors'
@@ -118,6 +122,10 @@ export async function readKnown(db: Db, tenantId: string): Promise<Known> {
 
   const ownPromise = part('your images', [] as KnownImage[], () =>
     readOwnImages(db, tenantId)
+  )
+  // UI-BRAND-11: the photos the owner hid; they stay on the page, marked.
+  const hiddenPromise = part('hidden photos', new Set<string>(), () =>
+    readHiddenPhotos(db, tenantId)
   )
   const [
     logo,
@@ -286,11 +294,13 @@ export async function readKnown(db: Db, tenantId: string): Promise<Known> {
   ])
 
   const own = await ownPromise
+  const hidden = await hiddenPromise
   const pushedCount = catalog.filter((p) => p.pushedFirst).length
   const library = photoLibrary(catalog, sitePhotos)
   const image = (p: { url: string; alt: string | null }): KnownImage => ({
     url: p.url,
-    alt: p.alt
+    alt: p.alt,
+    ...(isHidden(hidden, p.url) ? { hidden: true } : {})
   })
   const productPhotos = new Map(
     library
@@ -324,10 +334,12 @@ export async function readKnown(db: Db, tenantId: string): Promise<Known> {
     const url = typeof value?.url === 'string' ? value.url : ''
     if (!emailPhotoUrl(url) || seen.has(url)) continue
     seen.add(url)
-    customer.push({
-      url,
-      alt: typeof value?.product === 'string' ? value.product : null
-    })
+    customer.push(
+      image({
+        url,
+        alt: typeof value?.product === 'string' ? value.product : null
+      })
+    )
   }
 
   return {
