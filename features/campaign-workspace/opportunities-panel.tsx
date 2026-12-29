@@ -1,9 +1,32 @@
 'use client'
-import { useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Route } from 'next'
-import { Sparkles } from 'lucide-react'
 import { NavigationLink as Link } from '@/components/gros/navigation-link'
 import type { CampaignOpportunities } from './opportunities'
+
+/** How often a read under way is looked at, and when to stop looking. */
+const pollMs = 5_000
+const maxPolls = 40
+
+const count = (n: number) => n.toLocaleString('en-US')
+const dayWords = (iso: string, timeZone?: string) =>
+  new Date(iso).toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    timeZone
+  })
+
+/** The orders behind the numbers, said once for the whole section. */
+function sourceWords({ source, readAt }: CampaignOpportunities) {
+  if (!source || !readAt) return null
+  return `From your ${source.complete ? '' : 'newest '}${count(source.orders)} orders since ${dayWords(source.from, 'UTC')} · Updated ${dayWords(readAt)}`
+}
+
+/**
+ * Groups of customers worth an email now (CAMP-OPP-001). The last saved read
+ * shows with the page; numbers over a day old are read again by themselves.
+ */
 export function CampaignOpportunitiesPanel({
   owner,
   calendarHref
@@ -12,244 +35,212 @@ export function CampaignOpportunitiesPanel({
   calendarHref: Route
 }) {
   const [data, setData] = useState<CampaignOpportunities | null>(null)
-  const [busy, setBusy] = useState(false),
-    [error, setError] = useState(''),
-    [refreshing, setRefreshing] = useState(false)
-  const [visible, setVisible] = useState(false)
-  const [category, setCategory] = useState('All')
-  const [expanded, setExpanded] = useState(false)
-  const [details, setDetails] = useState<string | null>(null)
-  const request = useRef(false)
+  const [error, setError] = useState('')
+  const [chosen, setChosen] = useState<string | null>(null)
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const gone = useRef(false)
 
-  async function read(refresh = false) {
-    if (request.current) return
-    request.current = true
-    setBusy(true)
-    setError('')
+  const read = useCallback(async function read(
+    refresh: boolean,
+    polls = 0
+  ): Promise<CampaignOpportunities | null> {
+    clearTimeout(timer.current)
     try {
-      const r = await fetch('/api/v1/campaign-opportunities', {
+      const response = await fetch('/api/v1/campaign-opportunities', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ refresh }),
         cache: 'no-store'
       })
-      const body = await r.json()
-      if (!r.ok || !body || !Array.isArray(body.opportunities))
-        throw new Error(body?.error ?? 'Opportunities could not be read.')
-      const findings = body as CampaignOpportunities & { refreshing?: boolean }
-      setData(findings)
-      setCategory((current) =>
-        current === 'All' ||
-        findings.opportunities.some((item) => item.category === current)
-          ? current
-          : 'All'
-      )
-      setDetails((current) =>
-        findings.opportunities.some((item) => item.key === current)
-          ? current
-          : null
-      )
-      setVisible(true)
-      setRefreshing(body.refreshing === true)
+      const body = await response.json()
+      if (!response.ok || !Array.isArray(body?.opportunities))
+        throw new Error(body?.error)
+      if (gone.current) return null
+      const latest = body as CampaignOpportunities
+      const waiting = latest.refreshing && polls < maxPolls
+      setError('')
+      setData({ ...latest, refreshing: waiting })
+      if (waiting)
+        timer.current = setTimeout(() => void read(false, polls + 1), pollMs)
+      return latest
     } catch (e) {
-      setError(
-        e instanceof Error ? e.message : 'Opportunities could not be read.'
-      )
-    } finally {
-      request.current = false
-      setBusy(false)
+      if (!gone.current) {
+        setData((shown) => shown && { ...shown, refreshing: false })
+        setError(
+          (e instanceof Error && e.message) ||
+            'Your customers could not be read just now.'
+        )
+      }
+      return null
     }
-  }
-  const groups = data
-    ? [...new Set(data.opportunities.map((o) => o.category))]
-    : []
-  const findings = (data?.opportunities ?? []).filter(
-    (o) => category === 'All' || o.category === category
-  )
-  return (
-    <section
-      className="campaign-opportunities"
-      aria-label="Customer opportunities"
+  }, [])
+
+  useEffect(() => {
+    gone.current = false
+    void read(false).then((first) => {
+      // Reading Klaviyo is free and read only; the database allows one at a time.
+      if (
+        owner &&
+        first &&
+        !gone.current &&
+        (first.state === 'reading' ||
+          ((first.stale || first.retry) && !first.refreshing))
+      )
+        void read(true)
+    })
+    return () => {
+      gone.current = true
+      clearTimeout(timer.current)
+    }
+  }, [owner, read])
+
+  const found = data?.opportunities ?? []
+  const shown = found.find((o) => o.key === chosen) ?? found[0]
+  const updating = data?.refreshing === true
+  const problem = error || data?.problem
+  // A failed Klaviyo read is tried again when the page opens, 15 minutes later
+  // at the soonest, so a button here could only pretend to do it now.
+  const next = error ? (
+    <button
+      type="button"
+      className="opportunities-action"
+      onClick={() => {
+        setError('')
+        void read(false)
+      }}
     >
-      {!visible ? (
-        <div className="campaign-opportunities-intro">
-          <div>
-            <span className="campaign-opportunities-label">
-              <Sparkles size={16} aria-hidden="true" /> GROS opportunity finder
-            </span>
-            <h2>Find money in your customer list</h2>
-            <p>
-              GROS looks at what your customers bought and when, and finds
-              groups that are ready to buy again.
-            </p>
-            <div className="campaign-opportunities-examples">
-              {[
-                'Due for a refill',
-                'Open emails, never buy',
-                'Ready for a 2nd product'
-              ].map((label) => (
-                <span key={label}>
-                  {label}
-                  <small>? people</small>
-                </span>
+      Try again
+    </button>
+  ) : (
+    <Link href="/settings#klaviyo" className="opportunities-action">
+      Check Klaviyo
+    </Link>
+  )
+  const blocked = Boolean(data?.stale || data?.problem)
+
+  return (
+    <section className="campaign-shelf" aria-label="Opportunities">
+      <header>
+        <h2>Who to email next</h2>
+        {data && found.length ? (
+          <p className="opportunities-source" role="status">
+            {updating ? 'Updating your numbers…' : sourceWords(data)}
+          </p>
+        ) : null}
+      </header>
+      {shown ? (
+        <>
+          {problem ? (
+            <div className="opportunities-note">
+              <p role="alert">{problem}</p>
+              {next}
+            </div>
+          ) : null}
+          <div className="opportunities">
+            <div
+              className="opportunities-list"
+              role="group"
+              aria-label="Customer groups"
+            >
+              {found.map((o) => (
+                <button
+                  key={o.key}
+                  type="button"
+                  aria-pressed={o.key === shown.key}
+                  onClick={() => setChosen(o.key)}
+                >
+                  <span>{o.name}</span>
+                  <span>{count(o.people)}</span>
+                </button>
               ))}
             </div>
-          </div>
-          <button
-            className="campaign-opportunities-start"
-            type="button"
-            disabled={busy}
-            onClick={() => {
-              if (data) setVisible(true)
-              else void read(owner)
-            }}
-          >
-            <Sparkles size={22} aria-hidden="true" />{' '}
-            {data ? 'Show findings' : 'Find opportunities'}
-          </button>
-        </div>
-      ) : null}
-      {busy ? <p role="status">Reading customer findings…</p> : null}
-      {error ? <p role="alert">{error}</p> : null}
-      {visible && data?.warning ? <p>{data.warning}</p> : null}
-      {visible && refreshing ? (
-        <p role="status">
-          A refresh was requested. Check findings again in a moment.
-        </p>
-      ) : null}
-      {visible && data ? (
-        <>
-          <header className="campaign-opportunities-heading">
-            <div>
-              <h2>GROS found {data.opportunities.length} opportunities</h2>
-              {data.readAt ? (
-                <p>
-                  Customer data read{' '}
-                  {new Date(data.readAt).toLocaleDateString()}
-                </p>
-              ) : null}
-            </div>
-            <div>
-              {owner ? (
-                <button
-                  type="button"
-                  className="campaign-shelf-link"
-                  disabled={busy}
-                  onClick={() => void read(true)}
-                >
-                  Look again
-                </button>
-              ) : null}
-              <button
-                type="button"
-                className="campaign-shelf-link"
-                onClick={() => setVisible(false)}
-              >
-                Hide
-              </button>
-            </div>
-          </header>
-          {refreshing ? (
-            <button
-              type="button"
-              className="campaign-text-button"
-              disabled={busy}
-              onClick={() => void read()}
+            <div
+              className="opportunities-detail"
+              role="region"
+              aria-label={shown.name}
             >
-              Check findings
-            </button>
-          ) : null}
-          {data.opportunities.length ? (
-            <div className="campaign-opportunities-results">
-              <div
-                className="campaign-filters"
-                role="group"
-                aria-label="Opportunity category"
-              >
-                {['All', ...groups].map((group) => (
+              <div className="opportunities-top">
+                <div>
+                  <p className="opportunities-people">
+                    {count(shown.people)} <small>people</small>
+                  </p>
+                  <h3>{shown.name}</h3>
+                </div>
+                {blocked ? (
                   <button
                     type="button"
-                    key={group}
-                    className={category === group ? 'active' : ''}
-                    aria-pressed={category === group}
-                    onClick={() => {
-                      setCategory(group)
-                      setExpanded(false)
-                      setDetails(null)
-                    }}
+                    className="opportunities-action"
+                    disabled
                   >
-                    {group}
+                    {updating ? 'Updating…' : 'Create email'}
                   </button>
-                ))}
+                ) : (
+                  <Link
+                    className="opportunities-action"
+                    href={
+                      `${calendarHref}&${shown.href.split('?')[1]}` as Route
+                    }
+                  >
+                    Create email
+                  </Link>
+                )}
               </div>
-              <div className="campaign-table-scroll">
-                <table className="campaign-opportunities-table">
-                  <thead>
-                    <tr>
-                      <th>Who</th>
-                      <th>What GROS noticed</th>
-                      <th>GROS idea</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {findings.slice(0, expanded ? undefined : 8).map((o) => (
-                      <tr key={o.key}>
-                        <td>
-                          <strong>{o.name}</strong>
-                          <span>
-                            {o.people.toLocaleString()} people · {o.category}
-                          </span>
-                        </td>
-                        <td>
-                          {o.why}
-                          {details === o.key ? <p>{o.rule}</p> : null}
-                        </td>
-                        <td>
-                          <button
-                            type="button"
-                            className="campaign-text-button"
-                            aria-expanded={details === o.key}
-                            onClick={() =>
-                              setDetails((key) =>
-                                key === o.key ? null : o.key
-                              )
-                            }
-                          >
-                            See who
-                          </button>
-                          {o.canBuild ? (
-                            <Link
-                              href={
-                                `${calendarHref}&${o.href.split('?')[1]}` as Route
-                              }
-                            >
-                              Build this
-                            </Link>
-                          ) : (
-                            <span>Refresh to review</span>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-              {findings.length > 8 ? (
-                <button
-                  type="button"
-                  className="campaign-text-button"
-                  aria-expanded={expanded}
-                  onClick={() => setExpanded((showing) => !showing)}
-                >
-                  {expanded ? 'Show fewer' : `Show ${findings.length - 8} more`}
-                </button>
+              <p className="opportunities-why">{shown.why}</p>
+              {data?.stale && !updating && !problem ? (
+                <p>
+                  {owner
+                    ? 'These numbers are over a day old. Reload the page to update them.'
+                    : 'These numbers are over a day old. They update when the owner opens this page.'}
+                </p>
               ) : null}
+              <dl className="opportunities-facts">
+                <div>
+                  <dt>What to send</dt>
+                  <dd>{shown.send}</dd>
+                </div>
+                <div>
+                  <dt>Who is in it</dt>
+                  <dd>{shown.rule}</dd>
+                </div>
+                {shown.money ? (
+                  <div>
+                    <dt>Money</dt>
+                    <dd>{shown.money}</dd>
+                  </div>
+                ) : null}
+              </dl>
             </div>
-          ) : data.state === 'ready' ? (
-            <p>No supported opportunities were found in this read.</p>
-          ) : null}
+          </div>
         </>
-      ) : null}
+      ) : problem ? (
+        <div className="opportunities-note">
+          <p role="alert">{problem}</p>
+          {next}
+        </div>
+      ) : data?.state === 'connect' || data?.state === 'reconnect' ? (
+        <div className="opportunities-note">
+          <p>
+            {data.state === 'connect'
+              ? 'Connect Klaviyo and GROS finds the customers who are ready to buy again.'
+              : 'Your Klaviyo key stopped working. Reconnect it to see who to email next.'}
+          </p>
+          <Link href="/settings#klaviyo" className="opportunities-action">
+            {data.state === 'connect' ? 'Connect Klaviyo' : 'Reconnect Klaviyo'}
+          </Link>
+        </div>
+      ) : (
+        <div className="opportunities-note">
+          <p role="status">
+            {!data
+              ? 'Loading your customers…'
+              : data.state === 'reading'
+                ? updating
+                  ? 'GROS is reading your orders in Klaviyo. This takes about a minute.'
+                  : 'GROS is still reading your orders. Come back in a few minutes.'
+                : 'No group stands out yet. GROS needs more orders to find one.'}
+          </p>
+        </div>
+      )}
     </section>
   )
 }
