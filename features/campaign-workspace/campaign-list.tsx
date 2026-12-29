@@ -152,7 +152,10 @@ export function CampaignList({
           <ul>
             {rows.map((card) => {
               const Icon = campaignIcon[card.channel]
-              const holiday = holidays.find((entry) => entry.date === card.date)
+              const holiday = holidays
+                .filter((entry) => entry.date === card.date)
+                .map((entry) => entry.name)
+                .join(', ')
               const stage = campaignStage(card)
               return (
                 <li key={card.id} className="campaign-list-entry">
@@ -165,6 +168,9 @@ export function CampaignList({
                       {card.date
                         ? dayLabel(card.date).replace(',', '')
                         : 'Unscheduled'}
+                      {holiday ? (
+                        <span className="campaign-list-holiday">{holiday}</span>
+                      ) : null}
                     </span>
                     <span className="campaign-list-campaign">
                       <Icon size={16} aria-hidden="true" />
@@ -173,11 +179,6 @@ export function CampaignList({
                       </span>
                       <span>
                         <strong>{card.title}</strong>
-                        {holiday ? (
-                          <span className="campaign-list-holiday">
-                            {holiday.name}
-                          </span>
-                        ) : null}
                       </span>
                     </span>
                     <CampaignPipeline active={stage.index} />

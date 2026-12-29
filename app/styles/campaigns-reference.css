@@ -248,6 +248,7 @@
 }
 .campaign-day-top {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 6px;
@@ -273,18 +274,31 @@
   height: 28px;
   font-weight: 600;
 }
-.campaign-page .campaign-holiday,
-.campaign-list-holiday {
-  padding: 0;
-  background: transparent;
-  color: #bf4320;
+.campaign-page .campaign-holiday {
+  max-width: 100%;
+  margin-left: auto;
+  padding: 5px 8px;
+  border-radius: 14px;
+  overflow-wrap: anywhere;
+  background: var(--lime-tile);
+  color: var(--forest);
   text-align: right;
-  font-size: 14px;
-  font-weight: 500;
-  line-height: 1.15;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.2;
 }
+.campaign-page .is-today .campaign-holiday:not(:disabled),
+.campaign-page .campaign-holiday:hover:not(:disabled) {
+  background: var(--lime);
+}
+/* A past holiday cannot be clicked, so it reads as plain text. */
 .campaign-page .campaign-holiday:disabled {
-  opacity: 0.6;
+  padding: 0 4px 0 0;
+  background: transparent;
+  color: var(--stone);
+  font-weight: 500;
+  opacity: 1;
+  cursor: default;
 }
 .campaign-page .campaign-calendar-event {
   width: 100%;
@@ -484,9 +498,14 @@
   font-size: 15px;
   font-weight: 600;
 }
-.campaign-list-campaign .campaign-list-holiday {
+.campaign-list-holiday {
+  display: block;
+  margin-top: 2px;
+  color: var(--forest);
   font-size: 12px;
-  text-align: left;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+  line-height: 1.2;
 }
 .campaign-pipeline,
 .campaign-pipeline-step,
