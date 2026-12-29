@@ -144,7 +144,8 @@ const linking = new Set<ToolObservation['tool']['name']>([
   'flow_results',
   'customers',
   'store_status',
-  'learned'
+  'learned',
+  'earlier_chats'
 ])
 
 /** The links of saved items a tool returned: `{open: '/plan/…', title}`. */

@@ -35,7 +35,9 @@ export const toolNames = [
   'flow_results',
   'customers',
   'store_status',
-  'learned'
+  'learned',
+  // GROS-SMART-003: what was said in other chats, or earlier in this one.
+  'earlier_chats'
 ] as const
 export const toolSchema = z.object({
   name: z.enum(toolNames),

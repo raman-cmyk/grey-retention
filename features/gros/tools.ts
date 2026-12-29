@@ -48,6 +48,7 @@ import {
   readStoreStatus,
   type StoreReader
 } from './store-reads'
+import { readEarlierChats } from './earlier-chats'
 
 type Db = SupabaseClient<Database>
 export interface GrosTools {
@@ -79,7 +80,8 @@ export const toolLabels: Record<ChatTool['name'], string> = {
   flow_results: 'Flow results',
   customers: 'Customer groups',
   store_status: 'What GROS needs',
-  learned: 'What GROS learned'
+  learned: 'What GROS learned',
+  earlier_chats: 'Earlier chats'
 }
 
 function providerFailure(error: unknown) {
@@ -375,6 +377,8 @@ export function databaseGrosTools(
         return readStoreStatus(db, reader())
       case 'learned':
         return readLearned(db, reader())
+      case 'earlier_chats':
+        return readEarlierChats(db, reader(), tool)
       case 'results':
         return {
           items: (await listEmailResults(db, tenant, 30)).map(resultLine),

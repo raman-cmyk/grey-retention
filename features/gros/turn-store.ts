@@ -102,7 +102,10 @@ export const turnStatusSchema = z.object({
  * a private chat can be shared later, so these results are never saved. A turn
  * that continues in another run, and a follow-up, read them again.
  */
-const neverSaved = new Set<ToolObservation['tool']['name']>(['calendar'])
+const neverSaved = new Set<ToolObservation['tool']['name']>([
+  'calendar',
+  'earlier_chats'
+])
 export async function saveTurn(
   db: SupabaseClient<Database>,
   turn: ClaimedTurn,
