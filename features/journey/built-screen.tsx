@@ -229,7 +229,9 @@ export function BuiltFlowScreen({
     flow.emails.find((e) => String(e.position) === asked) ??
     nextEmail(flow) ??
     flow.emails[0]!
-  const next = nextEmail(flow)
+  // The one that is open, when Claude has to go on with it.
+  const next =
+    open.state === 'look' || open.state === 'stopped' ? open : nextEmail(flow)
   const done = flow.ready === flow.emails.length
   /** Saved, being saved or maybe made there: not deleted from GROS alone. */
   const inKlaviyo = flow.save?.held ?? false
