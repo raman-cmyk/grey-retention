@@ -141,6 +141,7 @@ import {
 } from './image-tool-policy'
 import { flowOffer } from '@/features/journey/flow-offer'
 import { storeFamilies, withFlowFonts, withoutFlowFonts } from './flow-fonts'
+import { weightProblem } from '@/features/email-build/hard-checks'
 import { fontBrief, settleFonts } from './email-fonts'
 import { checkFlowBrand, flowBrandLook } from './flow-brand'
 import { readFlowChanges } from '@/features/journey/changes'
@@ -815,18 +816,28 @@ export function clientDesignTools(
     ])
     const own = storeFamilies(faces, store?.brand.font)
     const pack = job.playbook?.flow_pack
-    const { fix, creative, changed } =
-      store && !row.error && changes && made
-        ? settleFonts(design.html, {
-            font: store.brand.font,
-            fonts: own,
-            kept: step ? keptFonts(made, job.campaign_id, step, own) : [],
-            system: !!pack && 'style' in pack,
-            asked: changes
-              .filter(({ state }) => state !== 'undone')
-              .map(({ words }) => words)
-          })
-        : { fix: (same: string) => same, creative: [], changed: [] }
+    const same = {
+      fix: (part: string) => part,
+      creative: [] as string[],
+      changed: [] as string[]
+    }
+    const settle = () => {
+      if (!store || row.error || !changes || !made) return same
+      try {
+        return settleFonts(design.html, {
+          font: store.brand.font,
+          fonts: own,
+          kept: step ? keptFonts(made, job.campaign_id, step, own) : [],
+          system: !!pack && 'style' in pack,
+          asked: changes
+            .filter(({ state }) => state !== 'undone')
+            .map(({ words }) => words)
+        })
+      } catch {
+        return same
+      }
+    }
+    const { fix, creative, changed } = settle()
     return {
       input: {
         ...design,
@@ -925,6 +936,14 @@ export function clientDesignTools(
         .map((asset) => asset.id)
     })
     issues.push(...uploadIssues)
+    // Sending weighs the email as it is saved, with GROS's footer and fonts.
+    if (!issues.some(({ check }) => check === 'weight'))
+      issues.push(
+        ...weightProblem(draft.html).map(({ check, problem }) => ({
+          check,
+          message: problem
+        }))
+      )
     if (step) {
       const lead = products[0]!
       issues.push(

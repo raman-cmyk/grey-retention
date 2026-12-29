@@ -51,7 +51,8 @@ export const asksForFont = (words: readonly string[], named: string[] = []) =>
 
 const styleOf = (el: T.Element) =>
   el.attrs.find((a) => a.name === 'style')?.value ?? ''
-/** The family a style sets, as written; undefined when it sets none. */
+/** The family a style sets, as written; undefined when it sets none or
+ * takes over the one around it. */
 function familyOf(css: string) {
   const long = [...css.matchAll(familyRule)].at(-1)
   const short = [...css.matchAll(/(?:^|;)\s*font\s*:([^;]*)/gi)].at(-1)
@@ -59,7 +60,11 @@ function familyOf(css: string) {
     long && (!short || long.index > short.index)
       ? long[2]
       : short?.[1]?.match(/\d[\w.%]*(?:\s*\/\s*[\w.%]+)?\s+(.+)$/)?.[1]
-  return value?.trim() || undefined
+  const first = names(value ?? '')[0]
+  return first &&
+    !/^(?:inherit|initial|unset|revert|revert-layer)$/i.test(first)
+    ? value!.trim()
+    : undefined
 }
 function sizeOf(css: string, inherited: number) {
   const found = [
@@ -251,13 +256,27 @@ export function settleFonts(html: string, rule: Rule) {
     )
       target.set(el, fontStack(isStore(first) ? first : store[0]))
   }
+  const switched = new Set<T.Element>()
   for (const { parent, from, size, link, block } of texts) {
     if (!from || !inCreative.has(from) || size >= large) continue
     if (!link && wordsIn(block).replace(/\s+/g, ' ').trim().length <= accent)
       continue
-    target.set(parent, storeStack)
+    switched.add(parent)
     changed.add('Reading text and buttons are in the store’s font')
   }
+  // A headline inside such a text keeps the letters it had.
+  for (const { parent, from } of texts) {
+    if (!from || !inCreative.has(from) || switched.has(parent)) continue
+    for (let at: T.ParentNode | null = parent; at && 'tagName' in at;) {
+      if (switched.has(at)) {
+        target.set(parent, target.get(from)!)
+        break
+      }
+      if (at === from) break
+      at = at.parentNode
+    }
+  }
+  for (const el of switched) target.set(el, storeStack)
 
   const edits = new Map<number, { end: number; text: string }>()
   for (const [el, stack] of target) {

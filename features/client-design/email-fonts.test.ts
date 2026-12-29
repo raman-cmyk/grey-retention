@@ -103,6 +103,29 @@ describe('which font stands where (FLOW-FONTS-001)', () => {
     expect(fix('<p>not in it</p>')).toBe('<p>not in it</p>')
   })
 
+  it('takes over the letters around it, and reads an empty name', () => {
+    const inherits = `<h1 style="font-family:Anton;font-size:48px">Made <a href="#" style="font-family:inherit;color:#111">slowly</a></h1>`
+    const { html, changed } = settle(inherits)
+    expect(html).toContain('style="font-family:inherit;color:#111"')
+    expect(changed).toEqual([])
+    for (const empty of ["''", '&quot;&quot;', ',', '!important', ''])
+      expect(settle(`<p style="font-family:${empty}">Hi</p>`).creative).toEqual(
+        []
+      )
+  })
+
+  it('keeps a headline that stands inside a reading text', () => {
+    const { html, creative } = settle(
+      `<td style="font-family:Lora;font-size:16px">${long}<span style="font-size:48px"><b>Big</b></span></td>`.replace(
+        /^(.*)$/,
+        '<table><tr>$1</tr></table>'
+      )
+    )
+    expect(creative).toEqual(['Lora'])
+    expect(html).toMatch(/<td style="[^"]*'DM Sans'/)
+    expect(html).toMatch(/<b style="[^"]*Lora[^"]*">Big/)
+  })
+
   it('leaves the letters alone when the owner asked for a font', () => {
     const html = el('h1', "'Pack Serif'", 40, 'Hi')
     for (const asked of ['Use Pack Serif', 'Another font please'])

@@ -12,5 +12,6 @@
   - Both playbooks ask for bigger size steps, tight lines, mixed weights and italic words, with sizes that still fit in the backup font.
 - Changed contracts: `finish` returns `{ input, fonts }`. `get_job` gives `fonts` (campaigns) or `flow_step.fonts` (flows): `brand`, `creative`, `most_creative_fonts`, `already_in_this_flow`, `rule`; `headline_serifs` is gone. `FlowEmail` has `fonts`. Campaign checks accept the GROS font style element. `checkFlowBrand` checks colours only.
 - When the owner asked for a font in a change request, GROS leaves the letters as they are.
+- The weight check of a design now weighs the email as it is saved, with GROS's footer and fonts (`weightProblem`).
 - Migrations: none.
-- Known limits: Gmail and Outlook load no web fonts, so they show the backup. Not tried with a real Claude. Emails already saved do not change until they are designed again.
+- Known limits: Gmail and Outlook load no web fonts, so they show the backup. Not tried with a real Claude. Emails already saved do not change until they are designed again. When two emails of one new flow are designed at the same moment, the second to save can be asked to preview once more, because the flow's fonts were just set by the other.
