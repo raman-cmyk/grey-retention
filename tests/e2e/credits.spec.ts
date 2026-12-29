@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { createClient } from '@supabase/supabase-js'
 import { expect, test } from '@playwright/test'
 import { login } from './accounts'
@@ -22,10 +23,8 @@ test('GROS-CREDITS-001 an owner without credits buys more, and they arrive', asy
     .click()
   const credits = page.getByRole('region', { name: 'Credits' })
   // A new store has its free $30 before any work starts.
-  await expect(credits.getByText('$30.00 left')).toBeVisible()
-  await expect(
-    credits.getByText('$30.00 of your $30.00 free credits.')
-  ).toBeVisible()
+  await expect(credits.getByText('300 credits left')).toBeVisible()
+  await expect(credits.getByText('300 of 300')).toBeVisible()
   const bar = page.getByRole('region', { name: 'GROS credits' })
   await expect(bar).toHaveCount(0)
 
@@ -56,26 +55,104 @@ test('GROS-CREDITS-001 an owner without credits buys more, and they arrive', asy
   await expect(bar).toContainText('You are out of GROS credits.')
   await bar.getByRole('link', { name: 'Buy credits' }).click()
   await expect(page).toHaveURL(/section=credits/)
-  await expect(credits.getByText('$0.00 left')).toBeVisible()
+  await expect(credits.getByText('0 credits left')).toBeVisible()
   if (process.env.CREDITS_SHOTS)
     await page.screenshot({ path: `${process.env.CREDITS_SHOTS}/empty.png` })
 
   // Local payments are samples: the payment page pays at once.
-  await expect(
-    credits.getByText('Test payment. No money is taken.')
-  ).toBeVisible()
-  await credits.getByRole('radio', { name: '$50' }).check()
   await credits.getByRole('button', { name: 'Buy credits' }).click()
+  const buy = page.getByRole('dialog', { name: 'Buy credits' })
+  await expect(buy.getByText('Test payment. No money is taken.')).toBeVisible()
+  await buy.getByRole('radio', { name: /^1,000 credits/ }).check()
+  await buy.getByRole('radio', { name: /^500 credits/ }).check()
+  if (process.env.CREDITS_SHOTS)
+    await page.screenshot({ path: `${process.env.CREDITS_SHOTS}/buy.png` })
+  await buy.getByRole('button', { name: 'Pay $50' }).click()
   await expect(credits.getByRole('status')).toContainText('Payment received')
-  await expect(credits.getByText('$50.00 left')).toBeVisible()
-  await expect(credits.getByText(/^\$50\.00 of extra credits\./)).toBeVisible()
+  await expect(credits.getByText('500 credits left')).toBeVisible()
+  await expect(credits.getByText('500 of 500')).toBeVisible()
   await expect(bar).toHaveCount(0)
   if (process.env.CREDITS_SHOTS)
     await page.screenshot({ path: `${process.env.CREDITS_SHOTS}/bought.png` })
   // Coming back again adds nothing.
   await page.reload()
-  await expect(credits.getByText('$50.00 left')).toBeVisible()
+  await expect(credits.getByText('500 credits left')).toBeVisible()
   await expect(credits.getByRole('listitem')).toHaveCount(1)
+})
+
+test('CREDITS-002 the page lists what each job really used', async ({
+  page
+}) => {
+  const db = await newOwner(page, { prefix: 'used', name: 'Used studio' })
+  const admin = service()
+  const { data: tenant } = await db.from('tenants').select('id').single()
+  const t = tenant!.id
+  const actor = (await db.auth.getUser()).data.user!.id
+  const use = async (name: string, micro: number) => {
+    const { data: hold, error } = await admin.rpc('reserve_ai_usage', {
+      t,
+      operation: `ai:copy:${name}:${randomUUID()}`,
+      feature: 'copy',
+      estimate: micro
+    })
+    expect(error).toBeNull()
+    expect(
+      (
+        await admin.rpc('settle_ai_usage', {
+          t,
+          reservation: hold,
+          actual: micro
+        })
+      ).error
+    ).toBeNull()
+  }
+  await use('historian:past-emails', 62_000)
+  for (const [subject, micro] of [
+    ['Gifts under $50', 880_000],
+    ['Order by Friday', 1_010_000],
+    ['The slow morning edit', 950_000]
+  ] as const) {
+    const id = randomUUID()
+    expect(
+      (
+        await admin.from('reference_campaigns').insert({
+          id,
+          tenant_id: t,
+          actor_id: actor,
+          request_key: randomUUID(),
+          reference_id: randomUUID(),
+          timezone: 'Asia/Kathmandu',
+          state: 'ready',
+          draft: { subject, preview: 'Preview', html: '<p>Email</p>' }
+        })
+      ).error
+    ).toBeNull()
+    await use(`reference-email-replicator:replica:${id}:1:0`, micro - 100_000)
+    await use(`visual-inspector:inspect:${id}:1:0`, 100_000)
+  }
+  await page.goto('/settings?section=credits')
+  const used = page.getByRole('region', { name: 'Used this month' })
+  await expect(used.getByRole('listitem')).toHaveCount(4)
+  await expect(used.getByRole('listitem').first()).toContainText(
+    /The slow morning edit.*19$/
+  )
+  await expect(used.getByRole('listitem').last()).toContainText(
+    /Background work.*1\.2$/
+  )
+  await expect(
+    page.getByRole('region', { name: 'What work usually uses' })
+  ).toContainText('About 19')
+  if (process.env.CREDITS_SHOTS)
+    await page.screenshot({
+      path: `${process.env.CREDITS_SHOTS}/used.png`,
+      fullPage: true
+    })
+  // The same numbers stand beside the button that starts an email.
+  const read = await page.request.get('/api/v1/credit-use')
+  expect(await read.json()).toEqual({
+    leftMicro: 30_000_000 - 5_804_000,
+    usual: { email: 1_900_000 }
+  })
 })
 
 test('GROS-CREDITS-001 staff do not see the store’s credits', async ({
@@ -98,6 +175,19 @@ test('GROS-CREDITS-001 staff do not see the store’s credits', async ({
   ).toHaveCount(0)
 })
 
+test('CREDITS-002 staff get no numbers beside the buttons either', async ({
+  page
+}) => {
+  const mate = await ownerWithTeammate(page, {
+    prefix: 'use-staff',
+    name: 'Staff use studio'
+  })
+  await page.context().clearCookies()
+  await login(page, 'staff', mate)
+  const read = await page.request.get('/api/v1/credit-use')
+  expect(await read.json()).toEqual({ leftMicro: null, usual: {} })
+})
+
 test('GROS-CREDITS-001 a super admin adds credits to a store', async ({
   page
 }, info) => {
@@ -109,9 +199,12 @@ test('GROS-CREDITS-001 a super admin adds credits to a store', async ({
   await page.goto('/admin/plans')
   const rate = page.getByRole('region', { name: 'GROS credits' })
   await expect(rate).toContainText(
-    "$1.00 of real AI uses $2.00 of a store's credits."
+    "$1.00 of real AI uses $2.00 of a store's credits (20 credits)."
   )
   await expect(rate).toContainText('Sample payments: no card is charged.')
+  await expect(
+    rate.getByRole('table', { name: 'What work costs, last 30 days' })
+  ).toContainText('You keep')
   if (process.env.CREDITS_SHOTS)
     await page.screenshot({
       path: `${process.env.CREDITS_SHOTS}/admin.png`,

@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import { requireRequestContext } from '@/features/auth/application/request-context'
 import { buyingFor } from '@/features/credits/buying'
-import { readCredits } from '@/features/credits/data'
+import { readCredits, readCreditUsage } from '@/features/credits/data'
 import { flowSendingView } from '@/features/journey/sending'
 import { settingsPageModel } from '@/features/settings/page-model'
 import { SettingsScreen } from '@/features/settings/screen'
@@ -30,12 +30,13 @@ export default async function SettingsPage({
   const notice = params.credits
   // FLOW-104: the Smart Sending switch shows once GROS saves flows in
   // Klaviyo (the owner's switch); before that the page is as it was.
-  const [view, credits, buying, flows] = await Promise.all([
+  const [view, credits, usage, buying, flows] = await Promise.all([
     settingsPageModel(context, new Date(), {
       allSupport: support === 'all',
       allRequests: requests === 'all'
     }),
     readCredits(context),
+    readCreditUsage(context),
     buyingFor(context),
     flowSendingView(context.tenantId, context.tenantRole === 'owner')
   ])
@@ -60,6 +61,7 @@ export default async function SettingsPage({
           ? undefined
           : {
               credits,
+              usage,
               buying,
               timezone: context.timezone,
               notice: typeof notice === 'string' ? notice : undefined,
