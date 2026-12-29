@@ -1,5 +1,11 @@
 import type { Route } from 'next'
-import { Bell, Mail, MessageSquare, type LucideIcon } from 'lucide-react'
+import {
+  ArrowRight,
+  Bell,
+  Mail,
+  MessageSquare,
+  type LucideIcon
+} from 'lucide-react'
 import { buttonClasses } from '@/components/gros/button'
 import { NavigationLink as Link } from '@/components/gros/navigation-link'
 import { EmptyState, ErrorState } from '@/components/gros/states'
@@ -176,6 +182,15 @@ export function RowStatus({ status }: { status: FlowDefinition['status'] }) {
     <span className={cn(styles.status, 'type-label')} data-live={live}>
       {statusWord(status)}
     </span>
+  )
+}
+
+/** Opens a flow from its row: an arrow, with the flow's name for screen readers. */
+export function FlowArrow({ href, name }: { href: Route; name: string }) {
+  return (
+    <Link href={href} aria-label={`See flow ${name}`} className={styles.arrow}>
+      <ArrowRight aria-hidden size={20} strokeWidth={2} />
+    </Link>
   )
 }
 

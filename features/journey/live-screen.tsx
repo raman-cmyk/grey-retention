@@ -7,7 +7,7 @@ import type { FlowRange } from '@/lib/providers/klaviyo/flow-totals'
 import { cn } from '@/lib/utils'
 import styles from './journey.module.css'
 import { clickRate, ranges, type LiveFlows, type LiveRow } from './live'
-import { FlowIcon, flowHref, journeyHref, liveHref } from './parts'
+import { FlowArrow, FlowIcon, flowHref, journeyHref, liveHref } from './parts'
 import { ownFlowIcon, slotIcons } from './slot-icons'
 
 const count = (n: number) => new Intl.NumberFormat('en-US').format(n)
@@ -172,13 +172,7 @@ function Row({ row, currency }: { row: LiveRow; currency: string | null }) {
           ))}
         </dl>
       ) : null}
-      <ButtonLink
-        href={flowHref(row.id)}
-        label="See flow"
-        spoken={`See flow ${row.name}`}
-        kind="outline"
-        size="row"
-      />
+      <FlowArrow href={flowHref(row.id)} name={row.name} />
     </li>
   )
 }

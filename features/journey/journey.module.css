@@ -72,9 +72,24 @@
   background: var(--mist);
 }
 /* Buttons of one width, whatever they say. */
-.row .rowEnd > *,
+.row .rowEnd > :not(.arrow),
 .row .rowEnd button {
   width: 100%;
+}
+.arrow {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-pill);
+  background: var(--white);
+  color: var(--forest);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.arrow:hover {
+  background: var(--forest);
+  color: var(--white);
 }
 .icon {
   width: 48px;
@@ -162,7 +177,7 @@
 /* FLOW-106: one live flow with its numbers. */
 .liveRow {
   display: grid;
-  grid-template-columns: 48px minmax(0, 1fr) auto 130px;
+  grid-template-columns: 48px minmax(0, 1fr) auto 44px;
   align-items: center;
   gap: var(--space-3) var(--space-5);
   min-height: 76px;

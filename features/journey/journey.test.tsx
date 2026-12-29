@@ -687,7 +687,9 @@ describe('the screens', () => {
     )
     expect(screen.getByText('Checkout reminder (Jan)')).toBeVisible()
     expect(
-      screen.getAllByRole('link', { name: 'See flow' })[0]
+      screen.getAllByRole('link', {
+        name: 'See flow Checkout reminder (Jan)'
+      })[0]
     ).toHaveAttribute('href', '/journey/FlwChk')
     // Back in stock never reached Klaviyo; Added to cart did.
     expect(screen.getByRole('link', { name: 'Connect' })).toHaveAttribute(

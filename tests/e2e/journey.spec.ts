@@ -239,7 +239,7 @@ test('FLOW-102 the owner builds Left a cart, sees each email, and deletes it', a
     page.getByText('GROS is building this: 1 of 2 emails ready')
   ).toBeVisible()
   await expect(build).toHaveCount(0)
-  await page.getByRole('link', { name: 'Open', exact: true }).click()
+  await page.getByRole('link', { name: 'See flow Left a cart' }).click()
   await expect(
     page.getByRole('heading', { name: 'Left a cart', level: 1 })
   ).toBeVisible()
