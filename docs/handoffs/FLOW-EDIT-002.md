@@ -3,7 +3,7 @@
 Date: 2026-12-30
 
 - Status: review
-- Branch: `claude/project-thread-qrbz73`, from `main` at `9ac4aec`
+- Branch: `claude/flow-edit-002-179857751825948`, from `main` at `9ac4aec`
 - Owned paths: `features/journey/live-edit/phone.ts`, `features/journey/live-edit/phone-send.tsx`, `lib/providers/klaviyo/preview-send.ts`, `features/journey/email-frame.tsx`
 - Owner request: "the designs looking too huge, may be find a way to make it reasonably moderate, also need a send to my phone feature here".
 - Delivered: emails on the flow page, the edit page and the page of a flow GROS built are drawn at most at 65%, in the middle of the pane. "Send to my phone" on the edit page and on the check screen sends one real test email of the version shown to the owner's own address (filled in, can be changed).
