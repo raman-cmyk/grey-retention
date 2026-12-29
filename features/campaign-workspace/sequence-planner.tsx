@@ -566,7 +566,7 @@ export function SequencePlanner({
                 <textarea
                   className="campaign-input"
                   rows={4}
-                  maxLength={1250}
+                  maxLength={onSetup ? 300 : 1250}
                   value={launchBrief}
                   onChange={(e) => setLaunchBrief(e.target.value)}
                   placeholder="Price, offer, audience or story…"

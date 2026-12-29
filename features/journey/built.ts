@@ -130,7 +130,8 @@ export type BuiltFlow = {
 
 function emailState(m: z.infer<typeof messageRow>): EmailState {
   if (m.status === 'awaiting_approval') return 'ready'
-  if (m.status === 'needs_you') return 'look'
+  // A saved draft that failed a check: Claude may be gone while its hour runs.
+  if (m.status === 'needs_you' || m.status === 'qa_failed') return 'look'
   if (m.status === 'queued') return 'waiting'
   return m.working ? 'designing' : 'stopped'
 }
