@@ -3,6 +3,8 @@ import { ActionButton } from '@/components/gros/action'
 import { buttonClasses } from '@/components/gros/button'
 import { NavigationLink as Link } from '@/components/gros/navigation-link'
 import { SelectField } from '@/features/admin/fields'
+import type { FlowDefinition } from '@/lib/providers/klaviyo/flow-definitions'
+import type { FlowRange } from '@/lib/providers/klaviyo/flow-totals'
 import { cn } from '@/lib/utils'
 import {
   deleteBuiltFlow,
@@ -21,11 +23,13 @@ import { cartMarker } from './cart-block'
 import { ChangePanel } from './change-panel'
 import type { FlowChange } from './changes'
 import { EmailFrame } from './email-frame'
+import { BuiltNumbers, ResultsCard } from './flow-results'
 import { BackLink } from './back-to-list'
 import styles from './journey.module.css'
 import { builtHref, messageClaudeUrl } from './message-link'
 import { ChannelIcon, FlowStatus, journeyHref, messageWords } from './parts'
 import { emailAt, recipes, sendsWhen } from './recipes'
+import type { FlowResults } from './read'
 import type { StartLists } from './start-lists'
 import type { FlowNow } from './sending'
 import { goneWords } from './words'
@@ -198,6 +202,7 @@ export function BuiltFlowScreen({
   klaviyo,
   changes,
   reported = {},
+  results = null,
   request
 }: {
   flow: BuiltFlow
@@ -217,6 +222,12 @@ export function BuiltFlowScreen({
   changes: FlowChange[] | null
   /** What Claude asks the owner to decide on, by job (FLOW-NOTES-001). */
   reported?: Record<string, string>
+  /** What it did in Klaviyo; it may come after the page (FLOW-124). */
+  results?: {
+    range: FlowRange
+    read: Promise<FlowResults>
+    flow: Promise<FlowDefinition | null>
+  } | null
   /** A fresh key for this page's Ask click. */
   request: string
 }) {
@@ -402,6 +413,13 @@ export function BuiltFlowScreen({
           ) : null}
         </div>
       </section>
+      {results ? (
+        <ResultsCard
+          path={`/journey/built/${flow.id}`}
+          built={flow.emails}
+          {...results}
+        />
+      ) : null}
       <div className={styles.workspace}>
         <section aria-label="Steps" className={cn(styles.pane, styles.path)}>
           <p className={styles.pathStart}>
@@ -413,10 +431,16 @@ export function BuiltFlowScreen({
             </span>
           </p>
           <ol aria-label="Sequence">
-            {flow.emails.map((e) => (
+            {flow.emails.map((e, place) => (
               <li key={e.position} className={styles.pathStep}>
                 <Link
-                  href={builtHref(flow.id, e.position)}
+                  href={builtHref(
+                    flow.id,
+                    e.position,
+                    undefined,
+                    results?.range
+                  )}
+                  aria-describedby={results ? `did-${e.position}` : undefined}
                   scroll={false}
                   aria-current={e === open ? 'true' : undefined}
                   aria-label={`${e.channel === 'text' ? 'Text' : 'Email'}, ${emailAt(flow.kind, e.waitHours, e.waitMinutes)}: ${lineOf(e)}, ${wordsFor(e, reported[e.job])}`}
@@ -443,23 +467,37 @@ export function BuiltFlowScreen({
                     <span className="type-label line-clamp-2 break-words">
                       {lineOf(e)}
                     </span>
-                    <span
-                      className={cn(
-                        'type-caption mt-1 flex items-center gap-1',
-                        e.state === 'ready'
-                          ? 'text-[var(--forest)]'
-                          : 'text-[var(--stone)]'
-                      )}
-                    >
-                      {e.state === 'ready' ? (
-                        <Check aria-hidden size={14} strokeWidth={2.5} />
-                      ) : null}
-                      {e.channel === 'text' && e.state === 'designing'
-                        ? 'Writing'
-                        : e.state === 'look' && !reported[e.job]
-                          ? notFinished
-                          : shortState[e.state]}
-                    </span>
+                    {results ? (
+                      // It is on: what it did, in place of "Ready".
+                      <span
+                        id={`did-${e.position}`}
+                        className="type-caption mt-1 block min-h-[1lh]"
+                      >
+                        <BuiltNumbers
+                          {...results}
+                          built={flow.emails}
+                          place={place}
+                        />
+                      </span>
+                    ) : (
+                      <span
+                        className={cn(
+                          'type-caption mt-1 flex items-center gap-1',
+                          e.state === 'ready'
+                            ? 'text-[var(--forest)]'
+                            : 'text-[var(--stone)]'
+                        )}
+                      >
+                        {e.state === 'ready' ? (
+                          <Check aria-hidden size={14} strokeWidth={2.5} />
+                        ) : null}
+                        {e.channel === 'text' && e.state === 'designing'
+                          ? 'Writing'
+                          : e.state === 'look' && !reported[e.job]
+                            ? notFinished
+                            : shortState[e.state]}
+                      </span>
+                    )}
                   </span>
                 </Link>
               </li>
@@ -502,6 +540,7 @@ export function BuiltFlowScreen({
               email={open}
               reported={reported[open.job]}
               plain={version === 'plain'}
+              range={results?.range}
               owner={owner}
               store={store}
             />
@@ -660,6 +699,7 @@ function OpenEmail({
   email,
   reported,
   plain,
+  range,
   owner,
   store
 }: {
@@ -667,6 +707,7 @@ function OpenEmail({
   email: BuiltEmail
   reported?: string
   plain: boolean
+  range?: FlowRange
   owner: boolean
   store: { name: string | null; site: string | null }
 }) {
@@ -694,7 +735,7 @@ function OpenEmail({
               ).map(([label, v]) => (
                 <Link
                   key={label}
-                  href={builtHref(flow.id, email.position, v)}
+                  href={builtHref(flow.id, email.position, v, range)}
                   scroll={false}
                   aria-current={plain === !!v ? 'true' : undefined}
                   className={cn(styles.way, styles.pick)}

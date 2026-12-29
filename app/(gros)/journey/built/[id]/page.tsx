@@ -10,8 +10,15 @@ import {
   journeyTurnOnOn,
   reportedProblems
 } from '@/features/journey/built'
-import { BuiltFlowScreen, nextEmail } from '@/features/journey/built-screen'
+import {
+  BuiltFlowScreen,
+  nextEmail,
+  savedNow
+} from '@/features/journey/built-screen'
 import { readFlowChanges } from '@/features/journey/changes'
+import { rangeOf } from '@/features/journey/live'
+import { builtHref } from '@/features/journey/message-link'
+import { flowResults, klaviyoFlow } from '@/features/journey/read'
 import { savedFlowNow } from '@/features/journey/sending'
 import { startLists } from '@/features/journey/start-lists'
 import { createClient } from '@/lib/supabase/server'
@@ -35,7 +42,7 @@ export default async function BuiltFlowPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>
 }) {
   const context = await requireRequestContext('client')
-  const [{ id }, { email, version }, db] = await Promise.all([
+  const [{ id }, { email, version, days }, db] = await Promise.all([
     params,
     searchParams,
     createClient()
@@ -49,11 +56,12 @@ export default async function BuiltFlowPage({
       : null
   ])
   if (!flow) notFound()
+  const range = rangeOf(days)
   // The address names the open email, so the page stays on it when a change
   // is asked for, made or taken back.
   const first = nextEmail(flow) ?? flow.emails[0]
   if (email === undefined && first)
-    redirect(`/journey/built/${flow.id}?email=${first.position}`)
+    redirect(builtHref(flow.id, first.position, undefined, range))
   // A saved flow shows what Klaviyo says about it now (FLOW-104): one short
   // read. Null when Klaviyo cannot say; the page then says so.
   const owner = context.tenantRole === 'owner'
@@ -62,6 +70,10 @@ export default async function BuiltFlowPage({
     owner && journeySaveOn() ? startLists(db, context.tenantId, flow) : null,
     reportedProblems(createServiceClient(), context.tenantId, flow)
   ])
+  // A flow that is off sends nothing: no question to Klaviyo.
+  const now = savedNow(flow, klaviyo)
+  const saved =
+    now === 'live' || now === 'manual' ? flow.save?.klaviyoFlow : null
   return (
     <PageFrame
       className="gros-flows"
@@ -79,6 +91,15 @@ export default async function BuiltFlowPage({
         klaviyo={klaviyo}
         changes={changes}
         reported={reported}
+        results={
+          saved
+            ? {
+                range,
+                read: flowResults(context, saved, range),
+                flow: klaviyoFlow(context, saved)
+              }
+            : null
+        }
         request={crypto.randomUUID()}
       />
     </PageFrame>

@@ -907,6 +907,19 @@ export async function flowView(
   }
 }
 
+/** FLOW-124: a flow as Klaviyo has it, or null. Never throws, as above. */
+export const klaviyoFlow = (
+  context: ClientRequestContext,
+  flowId: string
+): Promise<FlowDefinition | null> =>
+  flowView(context, flowId).then(
+    (view) => (view.state === 'ready' ? view.flow : null),
+    (error) => {
+      problem(error)
+      return null
+    }
+  )
+
 /** Home reads the flows of a store that has no copy yet, after the page. */
 export async function keepFlowsReady(context: ClientRequestContext) {
   const opened = await open(context).catch(() => null)
