@@ -29,7 +29,7 @@ vi.mock('./actions', () => ({
 vi.mock('./change-panel', () => ({ ChangePanel: () => null }))
 
 import type { BuiltEmail, BuiltFlow } from './built'
-import { BuiltFlowScreen } from './built-screen'
+import { BuiltFlowScreen, flowWithResults } from './built-screen'
 import { sameMessages } from './flow-results'
 import { builtHref } from './message-link'
 import type { FlowResults } from './read'
@@ -217,6 +217,12 @@ describe('what the messages of a flow GROS built did (FLOW-124)', () => {
       (s: Step[]) => {
         step(s, 'gros-email-2').data.message!.name = 'Summer sale'
       }
+    ],
+    [
+      'one has no name',
+      (s: Step[]) => {
+        delete step(s, 'gros-email-2').data.message!.name
+      }
     ]
   ])('never gives a number to the wrong message: %s', async (_why, change) => {
     const flow = await inKlaviyo(change)
@@ -227,7 +233,7 @@ describe('what the messages of a flow GROS built did (FLOW-124)', () => {
     expect(card().getByText('600')).toBeVisible()
     expect(
       card().getByRole('link', { name: 'See each message' })
-    ).toHaveAttribute('href', '/journey/FlwNew')
+    ).toHaveAttribute('href', '/journey/FlwNew?days=7')
   })
 
   it('shows the flow’s numbers and each message’s, and keeps the days', async () => {
@@ -244,6 +250,24 @@ describe('what the messages of a flow GROS built did (FLOW-124)', () => {
       'href',
       `/journey/built/${flowId}?email=2&days=90`
     )
+  })
+
+  it('asks only for a flow that is on, or set to manual', () => {
+    const of = (status: 'live' | 'manual' | 'draft' | 'other') =>
+      flowWithResults(built, { status, archived: false })
+    expect([of('live'), of('manual')]).toEqual(['FlwNew', 'FlwNew'])
+    expect([of('draft'), of('other')]).toEqual([null, null])
+    expect(
+      flowWithResults(built, { status: 'live', archived: true })
+    ).toBeNull()
+    expect(flowWithResults(built, 'gone')).toBeNull()
+    expect(flowWithResults(built, null)).toBeNull()
+    expect(
+      flowWithResults(
+        { ...built, save: null },
+        { status: 'live', archived: false }
+      )
+    ).toBeNull()
   })
 
   it('says why there are none, and shows no line without the flow', async () => {

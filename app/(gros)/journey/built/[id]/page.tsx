@@ -12,8 +12,8 @@ import {
 } from '@/features/journey/built'
 import {
   BuiltFlowScreen,
-  nextEmail,
-  savedNow
+  flowWithResults,
+  nextEmail
 } from '@/features/journey/built-screen'
 import { readFlowChanges } from '@/features/journey/changes'
 import { rangeOf } from '@/features/journey/live'
@@ -70,10 +70,7 @@ export default async function BuiltFlowPage({
     owner && journeySaveOn() ? startLists(db, context.tenantId, flow) : null,
     reportedProblems(createServiceClient(), context.tenantId, flow)
   ])
-  // A flow that is off sends nothing: no question to Klaviyo.
-  const now = savedNow(flow, klaviyo)
-  const saved =
-    now === 'live' || now === 'manual' ? flow.save?.klaviyoFlow : null
+  const saved = flowWithResults(flow, klaviyo)
   return (
     <PageFrame
       className="gros-flows"

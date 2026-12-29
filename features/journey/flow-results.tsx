@@ -1,4 +1,5 @@
-import { Suspense } from 'react'
+import type { Route } from 'next'
+import { Suspense, type ReactNode } from 'react'
 import { Card } from '@/components/gros/card'
 import { NavigationLink as Link } from '@/components/gros/navigation-link'
 import { money, percent } from '@/features/results/results-screen'
@@ -50,23 +51,19 @@ export function ResultsCard({
             </p>
           }
         >
-          <Totals flow={flow} built={built} read={read} />
+          <Totals read={read}>
+            <Suspense fallback={null}>
+              <Remark flow={flow} built={built} range={range} read={read} />
+            </Suspense>
+          </Totals>
         </Suspense>
       </div>
     </Card>
   )
 }
 
-async function Totals({
-  flow,
-  built,
-  read
-}: {
-  flow: Flow
-  built?: BuiltEmail[]
-  read: Read
-}) {
-  const [results, now] = await Promise.all([read, flow])
+async function Totals({ read, children }: { read: Read; children: ReactNode }) {
+  const results = await read
   if (results.state === 'none')
     return (
       <div>
@@ -90,19 +87,43 @@ async function Totals({
           </div>
         ))}
       </dl>
-      {built && now && !sameMessages(now, built) ? (
-        <p className="type-caption mt-1 text-[var(--stone)]">
+      {children}
+    </div>
+  )
+}
+
+/** What the totals hold, once the flow itself is read: it may take longer. */
+async function Remark({
+  flow,
+  built,
+  range,
+  read
+}: {
+  flow: Flow
+  built?: BuiltEmail[]
+  range: FlowRange
+  read: Read
+}) {
+  const [results, now] = await Promise.all([read, flow])
+  if (results.state === 'none' || !now) return null
+  const changed = built && !sameMessages(now, built)
+  if (!changed && !countsMore(now, results)) return null
+  return (
+    <p className="type-caption mt-1 text-[var(--stone)]">
+      {changed ? (
+        <>
           This flow was changed in Klaviyo.{' '}
-          <Link href={flowHref(now.id)} className="underline">
+          <Link
+            href={`${flowHref(now.id)}?days=${range}` as Route}
+            className="underline"
+          >
             See each message
           </Link>
-        </p>
-      ) : now && countsMore(now, results) ? (
-        <p className="type-caption mt-1 text-[var(--stone)]">
-          Also counts removed messages and other versions in a test
-        </p>
-      ) : null}
-    </div>
+        </>
+      ) : (
+        'Also counts removed messages and other versions in a test'
+      )}
+    </p>
   )
 }
 
@@ -193,7 +214,8 @@ export function sameMessages(
       const mine = built[i]!
       return (
         m.channel !== (mine.channel ?? 'email') ||
-        (m.name !== null && m.name !== messageName(mine, built))
+        // Also one without a name: GROS always gives one.
+        m.name !== messageName(mine, built)
       )
     })
     ? null

@@ -120,6 +120,20 @@ export function savedNow(
 }
 
 /**
+ * FLOW-124: the flow in Klaviyo whose numbers the page shows. Null while it
+ * is off, archived, gone or not to be checked: then there is nothing to ask.
+ */
+export function flowWithResults(
+  flow: BuiltFlow,
+  klaviyo?: FlowNow | 'gone' | null
+): string | null {
+  const now = savedNow(flow, klaviyo)
+  return now === 'live' || now === 'manual'
+    ? (flow.save?.klaviyoFlow ?? null)
+    : null
+}
+
+/**
  * FLOW-111: days until the first email of a flow that waits a week or more.
  * The owner has to know that turning it on shows nothing for that long.
  */
@@ -443,7 +457,7 @@ export function BuiltFlowScreen({
                   aria-describedby={results ? `did-${e.position}` : undefined}
                   scroll={false}
                   aria-current={e === open ? 'true' : undefined}
-                  aria-label={`${e.channel === 'text' ? 'Text' : 'Email'}, ${emailAt(flow.kind, e.waitHours, e.waitMinutes)}: ${lineOf(e)}, ${wordsFor(e, reported[e.job])}`}
+                  aria-label={`${e.channel === 'text' ? 'Text' : 'Email'}, ${emailAt(flow.kind, e.waitHours, e.waitMinutes)}: ${lineOf(e)}${results ? '' : `, ${wordsFor(e, reported[e.job])}`}`}
                   className={styles.pathLink}
                 >
                   <span aria-hidden className={styles.pathPicture}>
