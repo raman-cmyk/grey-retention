@@ -233,7 +233,9 @@ describe('Steal check and build', () => {
       toDesigns: vi.fn(),
       onInput: vi.fn(),
       onSaved: vi.fn(),
-      onBuilt: vi.fn()
+      onBuilt: vi.fn(),
+      onBuilding: vi.fn(),
+      wait: false
     }
     const design = '33333333-3333-4333-8333-333333333333'
     render(
@@ -273,6 +275,9 @@ describe('Steal check and build', () => {
     fireEvent.click(keep)
     await vi.waitFor(() => expect(guided.onBuilt).toHaveBeenCalledOnce())
     expect(guided.onBuilt).toHaveBeenCalledWith(true)
+    await vi.waitFor(() =>
+      expect(guided.onBuilding.mock.calls).toEqual([[true], [false]])
+    )
     expect(guided.onSaved).toHaveBeenCalledOnce()
     expect(saves()).toHaveLength(1)
     expect(saves()[0]![0]).toMatchObject({

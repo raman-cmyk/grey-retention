@@ -255,6 +255,18 @@ export function sendContext(
   ].join('\n')
 }
 
+const nothing = /^(no|nope|none|nothing|nothing special|no thanks)[.!]?$/i
+const request =
+  /\?$|^(change|make|move|switch|set|use|go back|can|could|should|what|which|who|when|how|why)\b/i
+/**
+ * Typed under the question about the words: usually the words themselves.
+ * Null: he asks GROS something or wants another part changed.
+ */
+export function typedMessage(words: string, required: boolean) {
+  if (request.test(words)) return null
+  return !required && nothing.test(words) ? '' : words
+}
+
 /** Drops an answer the store can no longer offer, so it is asked again. */
 export function usableAnswers(
   answers: SendAnswers,

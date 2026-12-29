@@ -8,7 +8,6 @@ import { askAssistant } from '@/features/gros/agent-action'
 import type { TurnStatus } from '@/features/gros/agent-contract'
 import { readAnswer } from '@/features/gros/answer'
 import { MarkdownText } from '@/features/gros/answer-body'
-import { questionLimit } from '@/features/gros/message-context'
 import {
   applyHeard,
   confirmed,
@@ -20,6 +19,7 @@ import {
   reopened,
   sendContext,
   sendTopics,
+  typedMessage,
   usableAnswers,
   type SendAnswers,
   type SendLine,
@@ -37,6 +37,8 @@ type Options = {
   offersUnread?: boolean
 }
 const productsShown = 6
+/** Leaves room for the store's lists GROS needs with every message. */
+const typedLimit = 1000
 
 /** The part of "Send an email" the chat reads and changes. */
 export type SendTalk = {
@@ -68,6 +70,7 @@ export function SendChat({
   toDesigns,
   check,
   built,
+  building,
   restart
 }: {
   talk: SendTalk
@@ -86,6 +89,8 @@ export function SendChat({
   check: ReactNode
   /** The build has started: his answers can no longer change. */
   built: boolean
+  /** It is being saved or built right now. */
+  building: boolean
   /** Forgets every answer. */
   restart: () => void
 }) {
@@ -153,12 +158,18 @@ export function SendChat({
         (a, b) => (b.unitsSold90d ?? 0) - (a.unitsSold90d ?? 0)
       )
     : talk.products
-  const offers = (options?.offers ?? []).filter(
-    ({ expiresAt }) =>
-      !expiresAt || !given.date || expiresAt.slice(0, 10) >= given.date
-  )
+  const offersOn = (date: string | null) =>
+    (options?.offers ?? []).filter(
+      ({ expiresAt }) => !expiresAt || !date || expiresAt.slice(0, 10) >= date
+    )
+  const offers = offersOn(given.date)
   const store = { products, audiences: options?.audiences ?? [], offers }
-  const answers = options ? usableAnswers(given, store) : given
+  /** A code that ends before a new date is asked again. */
+  const usable = (next: SendAnswers) =>
+    options
+      ? usableAnswers(next, { ...store, offers: offersOn(next.date) })
+      : next
+  const answers = usable(given)
   const log = talk.step > 1 ? fullLog(talk.log) : talk.log
   // An answer the store lost is asked again, also while he picks a design.
   const question =
@@ -166,6 +177,7 @@ export function SendChat({
       ? undefined
       : nextQuestion(log, answers)
   const step = question ? 1 : talk.step
+  const locked = built || building
   const thinking = talk.ask
 
   function answer(asking: SendQuestion, patch: Partial<SendAnswers>) {
@@ -173,15 +185,17 @@ export function SendChat({
     const next = { ...answers, ...patch }
     const lines = confirmed(log, asking)
     change(() => ({ step: 1, answers: next, log: lines }))
-    if (!nextQuestion(lines, next)) ready(next, products)
+    if (!nextQuestion(lines, usable(next))) ready(next, products)
   }
 
   // Follows a typed message until GROS answered it, also after a reopen.
-  const latest = useRef({ answers, log, store, question })
+  const latest = useRef({ answers, log, store, question, usable })
   useEffect(() => {
-    latest.current = { answers, log, store, question }
+    latest.current = { answers, log, store, question, usable }
   })
   const turn = thinking?.turn ?? null
+  // A question to GROS is never his answer to the card.
+  const asking = !!thinking?.text.endsWith('?')
   const finish = useRef(ready)
   useEffect(() => {
     finish.current = ready
@@ -214,16 +228,16 @@ export function SendChat({
                   now.answers,
                   now.log,
                   reply.campaignUi,
-                  now.store,
+                  { ...now.store, offers: options!.offers },
                   today,
-                  now.question
+                  asking ? undefined : now.question
                 )
               : { answers: now.answers, log: now.log, changed: [] }
           const lines: SendLine[] = [
             ...heard.log,
             { from: 'gros', text: words }
           ]
-          const open = nextQuestion(lines, heard.answers)
+          const open = nextQuestion(lines, now.usable(heard.answers))
           setProgress('')
           change((t) => ({
             ask: null,
@@ -249,20 +263,23 @@ export function SendChat({
     }
     // `change` only sets state, so a new one never restarts the reading.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [turn, !options, today])
+  }, [turn, !options, today, asking])
 
   async function say() {
     const words = text.trim()
-    if (!words || thinking || !options) return
+    if (!words || thinking || locked || !options) return
     setError('')
-    // Words for the email are the answer itself; a question goes to GROS.
-    if (question === 'message' && !words.endsWith('?')) {
-      if (words.length > messageLimit) {
+    const own =
+      question === 'message'
+        ? typedMessage(words, messageQuestion(answers).required)
+        : null
+    if (own !== null) {
+      if (own.length > messageLimit) {
         setError(`Keep it under ${messageLimit} characters.`)
         return
       }
       setText('')
-      answer('message', { message: words })
+      answer('message', { message: own })
       return
     }
     const request = crypto.randomUUID()
@@ -376,7 +393,7 @@ export function SendChat({
                   asked={questionText(line.answer, answers)}
                   said={said(line.answer)}
                   edit={
-                    built || thinking
+                    locked || thinking
                       ? undefined
                       : () =>
                           change(() => ({
@@ -415,12 +432,17 @@ export function SendChat({
                   ? 'No design, a text email'
                   : (design ?? 'Chosen design')
               }
-              edit={built || thinking ? undefined : toDesigns}
+              edit={locked || thinking ? undefined : toDesigns}
             />
           ) : null}
         </ol>
         <div ref={end} className="campaign-send-now">
-          {thinking && step === 1 ? (
+          {building && talk.step !== 3 ? (
+            // He closed the window during the build and opened it again.
+            <p role="status" className="campaign-conversation-bubble">
+              Your last email is still being set up…
+            </p>
+          ) : thinking && step === 1 ? (
             <>
               <p role="status" className="campaign-conversation-bubble">
                 {progress || 'Reading your message'}…
@@ -501,7 +523,7 @@ export function SendChat({
             void say()
           }}
         >
-          {log.length && !thinking ? (
+          {log.length && !thinking && !locked ? (
             <button
               type="button"
               className="campaign-text-button"
@@ -521,7 +543,7 @@ export function SendChat({
                 : 'Tell GROS…'
             }
             rows={1}
-            maxLength={questionLimit}
+            maxLength={typedLimit}
             value={text}
             onChange={(event) => setText(event.target.value)}
             onKeyDown={(event) => {
@@ -539,7 +561,7 @@ export function SendChat({
             type="submit"
             className="campaign-send-submit"
             aria-label="Send"
-            disabled={!text.trim() || !!thinking || !options}
+            disabled={!text.trim() || !!thinking || locked || !options}
           >
             <ArrowUp size={22} aria-hidden="true" />
           </button>

@@ -86,6 +86,8 @@ type Send = SendTalk & {
   row: SetupRow | null
   /** The build started: closing the window ends this chat. */
   built: boolean
+  /** Saving or building right now: nothing may change under it. */
+  building: boolean
 }
 const sendDialog = 'campaign-single-dialog campaign-send-dialog'
 const newSend: Send = {
@@ -98,7 +100,8 @@ const newSend: Send = {
   design: null,
   request: null,
   row: null,
-  built: false
+  built: false,
+  building: false
 }
 /** A new day: only the date is asked again. */
 const reopenSend = (s: Send): Send => ({
@@ -651,14 +654,11 @@ export function CampaignScreen({
                   answers: answersFrom(s.answers, input)
                 })),
               onSaved: (row) => setSend((s) => ({ ...s, row })),
-              // Closed meanwhile: what he answers now is the
-              // next email, so only the campaign is let go.
+              onBuilding: (building) => setSend((s) => ({ ...s, building })),
+              wait: !!send.ask,
+              // Built after he closed the window: that chat is done.
               onBuilt: (open) =>
-                setSend((s) =>
-                  open
-                    ? { ...s, built: true }
-                    : { ...s, request: null, row: null }
-                )
+                setSend((s) => (open ? { ...s, built: true } : newSend))
             }
           : undefined
       }
@@ -816,7 +816,14 @@ export function CampaignScreen({
                             type="button"
                             className="campaign-day-heading"
                             aria-label={`Plan a campaign for ${labelDate(day.date, { month: 'long', day: 'numeric', year: 'numeric' })}`}
-                            onClick={() => open('single', day.date)}
+                            onClick={() => {
+                              // The day he clicked is the day, also today.
+                              setSend((s) => ({
+                                ...reopenSend(s),
+                                answers: { ...s.answers, date: null }
+                              }))
+                              open('single', day.date)
+                            }}
                             disabled={day.date < data.today}
                             aria-current={
                               day.date === data.today ? 'date' : undefined
@@ -1265,6 +1272,7 @@ export function CampaignScreen({
                   }
                   toDesigns={toDesigns}
                   built={send.built}
+                  building={send.building}
                   restart={() => {
                     setChosenDesign(null)
                     setSend(newSend)

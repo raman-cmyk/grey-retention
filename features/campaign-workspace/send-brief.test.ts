@@ -10,6 +10,7 @@ import {
   nextQuestion,
   noAnswers,
   sendContext,
+  typedMessage,
   sendSeed,
   usableAnswers,
   type SendAnswers
@@ -104,6 +105,13 @@ describe('the brief of one email', () => {
     )
     expect(later.changed).toEqual(['offer', 'message'])
     expect(nextQuestion(later.log, later.answers)).toBe('offer')
+  })
+  it('takes typed words as the message, but not a wish or a question', () => {
+    expect(typedMessage('Ends Sunday.', false)).toBe('Ends Sunday.')
+    expect(typedMessage('no', false)).toBe('')
+    expect(typedMessage('no', true)).toBe('no')
+    expect(typedMessage('Change the date to Friday', false)).toBeNull()
+    expect(typedMessage('is that a good day?', false)).toBeNull()
   })
   it('gives GROS his answers and the store’s own names within one message', () => {
     const many = Array.from({ length: 200 }, (_, i) => ({

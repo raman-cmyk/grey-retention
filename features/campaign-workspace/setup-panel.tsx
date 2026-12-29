@@ -57,6 +57,10 @@ export type GuidedCheck = {
   /** Kept by the window, so closing it never loses them. */
   onInput: (input: SetupInput) => void
   onSaved: (row: SetupRow) => void
+  /** While it saves or builds, no answer around it may change. */
+  onBuilding: (building: boolean) => void
+  /** GROS is still answering him: build waits for it. */
+  wait: boolean
   /** `open`: this panel is still on screen. */
   onBuilt: (open: boolean) => void
 }
@@ -226,6 +230,7 @@ export function CampaignSetupPanel({
       if (claude) claude.opener = null
       inFlight.current = true
       setBusy(true)
+      guided?.onBuilding(true)
       setError('')
       try {
         request.current ??= crypto.randomUUID()
@@ -288,6 +293,7 @@ export function CampaignSetupPanel({
       } finally {
         inFlight.current = false
         setBusy(false)
+        guided?.onBuilding(false)
       }
     },
     [busy, row, input, resume, onClaudeOpening, guided, options]
@@ -333,6 +339,7 @@ export function CampaignSetupPanel({
     if (!row || busy || inFlight.current) return
     inFlight.current = true
     setBusy(true)
+    guided?.onBuilding(true)
     setError('')
     try {
       const answer = await setupCall<{ result: SetupResult }>({
@@ -354,8 +361,10 @@ export function CampaignSetupPanel({
     } finally {
       inFlight.current = false
       setBusy(false)
+      guided?.onBuilding(false)
     }
   }
+  const held = busy || !!guided?.wait
   const products = setupProducts(options?.products ?? [])
   const visibleProducts = products.filter(
     (p) =>
@@ -520,7 +529,7 @@ export function CampaignSetupPanel({
             <button
               type="button"
               className="campaign-button"
-              disabled={busy}
+              disabled={held}
               onClick={() => void build()}
             >
               Create drafts
@@ -538,7 +547,7 @@ export function CampaignSetupPanel({
           steps={!guided}
           onBack={guided ? guided.toDesigns : onBack}
           chat={guided ? undefined : editChat?.(input)}
-          disabled={busy}
+          disabled={held}
           occurrence={!!ambiguous}
           missingProduct={missingProduct}
           build={(intent) => void save(true, intent)}
@@ -562,7 +571,7 @@ export function CampaignSetupPanel({
               </button>
             </div>
           ) : null}
-          <fieldset disabled={busy}>
+          <fieldset disabled={held}>
             <div className="campaign-compact-setup-content">
               <div className="campaign-compact-fields">
                 <label className="campaign-compact-row">

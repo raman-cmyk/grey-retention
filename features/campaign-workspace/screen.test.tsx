@@ -507,6 +507,23 @@ describe('Campaigns workspace', () => {
     const again = mocks.setup.mock.lastCall![0]
     expect(again.guided.row).toBe(row)
     expect(again.guided.request).toBe(check.guided.request)
+    // Nothing can change under a running build.
+    act(() => again.guided.onBuilding(true))
+    expect(within(dialog).queryByRole('button', { name: /^Change/ })).toBeNull()
+    expect(
+      within(dialog).queryByRole('button', { name: 'Start over' })
+    ).toBeNull()
+    act(() => again.guided.onBuilding(false))
+    // A later day than the code: GROS asks for the offer again.
+    act(() => again.guided.onInput({ ...again.seed, offerCode: 'WINTER10' }))
+    await press('Change: When should it go out?')
+    fireEvent.change(within(dialog).getByLabelText('Date'), {
+      target: { value: '2027-02-10' }
+    })
+    await press('Use this date')
+    expect(dialog).toHaveTextContent('WINTER10 can’t be used on that day.')
+    await press('No code')
+    expect(step()).toHaveTextContent('Check')
     // Built: the next email starts empty.
     act(() => again.guided.onBuilt(true))
     act(() => again.onDone())
