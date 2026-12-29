@@ -182,6 +182,9 @@ test('every step of the campaign windows shows its main button without scrolling
       dialog.getByRole('button', { name: 'Close campaign planner' })
     ).toBeVisible()
     await seesButton(page, dialog, button)
+    // An empty chat is a small window, not a tall one with a gap.
+    if (option === 'Send an email')
+      expect((await dialog.boundingBox())!.height).toBeLessThan(520)
   }
 
   await page.goto('/plan')
