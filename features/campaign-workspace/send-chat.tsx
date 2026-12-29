@@ -664,8 +664,6 @@ function SendCard({
   const [picked, setPicked] = useState(answers.productIds)
   const [search, setSearch] = useState('')
   const [day, setDay] = useState({ date: answers.date, time: answers.time })
-  /** The segment he just described: he still confirms it. */
-  const [made, setMade] = useState<MadeSegment | null>(null)
   if (question === 'topic')
     return (
       <Choices label="What do you want to send?">
@@ -795,7 +793,7 @@ function SendCard({
           {options?.audiences.map(({ id, label }) => (
             <Choice
               key={id}
-              on={(made?.id ?? answers.audience) === id}
+              on={answers.audience === id}
               choose={() => answer({ audience: id })}
             >
               {label}
@@ -804,22 +802,10 @@ function SendCard({
           <SegmentMaker
             label="Describe a segment"
             start={asked ?? answers.who ?? ''}
-            onMade={(segment) => {
-              onMade(segment)
-              setMade(segment)
-            }}
+            onMade={onMade}
+            onDone={(segment) => answer({ audience: segment.id })}
           />
         </Choices>
-        {made ? (
-          <button
-            ref={bringIntoView}
-            type="button"
-            className="campaign-button"
-            onClick={() => answer({ audience: made.id })}
-          >
-            Use this segment
-          </button>
-        ) : null}
         {options && !options.audiences.length ? (
           <span>
             No engaged audience yet.{' '}
@@ -883,10 +869,6 @@ function Confirm({
     </div>
   )
 }
-
-/** The new button may sit below what the chat shows. */
-const bringIntoView = (el: HTMLElement | null) =>
-  el?.scrollIntoView?.({ block: 'nearest' })
 
 function Choices({ label, children }: { label: string; children: ReactNode }) {
   const id = useId()

@@ -221,16 +221,10 @@ test('every step of the campaign windows shows its main button without scrolling
   if (process.env.MODAL_SHOTS)
     await page.screenshot({ path: `${process.env.MODAL_SHOTS}/chat-who.png` })
   await describeSegment(page, dialog)
+  // Done answers the question: nothing more to press.
+  await expect(dialog.getByText(segments.name).first()).toBeAttached()
   if (process.env.MODAL_SHOTS)
     await page.screenshot({ path: `${process.env.MODAL_SHOTS}/chat-made.png` })
-  await expect(
-    dialog.getByRole('button', { name: segments.name })
-  ).toBeInViewport({ ratio: 1 })
-  await inView(
-    dialog.getByRole('button', { name: 'Use this segment' }),
-    'Use this segment after it is made'
-  )
-  await press('Use this segment')
   await seesCard('Use this date')
   await press('Use this date')
   await expect(dialog.getByRole('article').first()).toBeAttached()

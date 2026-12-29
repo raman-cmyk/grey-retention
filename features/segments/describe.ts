@@ -199,8 +199,6 @@ export type SegmentProposal = {
   /** Each rule in plain words, also the one GROS added. */
   who: string[]
   not: string[]
-  /** What no rule can say. */
-  leftOut: string | null
 }
 
 const cannot =
@@ -216,9 +214,9 @@ export function proposeSegment(
   const heard = heardSegment.safeParse(raw)
   if (!heard.success) return { error: cannot }
   const { name, include, exclude, left_out } = heard.data
-  const leftOut = left_out || null
-  if (!include.length && !exclude.length)
-    return { error: leftOut ? `${leftOut} Describe them another way.` : cannot }
+  // One press makes it, so a segment that misses a part he asked for never is.
+  if (left_out) return { error: `${left_out} Describe them another way.` }
+  if (!include.length && !exclude.length) return { error: cannot }
   const titles = new Map(products.map((p) => [plain(p), p]))
   const rules = (list: HeardSegment['include']) =>
     list.map((r) => toRule(r, titles))
@@ -257,7 +255,6 @@ export function proposeSegment(
   return {
     segment,
     who: segment.include.map((r) => ruleWords(r, currency)),
-    not: segment.exclude.map((r) => ruleWords(r, currency)),
-    leftOut
+    not: segment.exclude.map((r) => ruleWords(r, currency))
   }
 }

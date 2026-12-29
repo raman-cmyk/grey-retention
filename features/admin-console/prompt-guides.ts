@@ -82,14 +82,14 @@ export const promptGuides: Record<string, PromptGuide> = {
     'features/journey/actions.ts'
   ),
   'segment-describe': guide(
-    'When the workspace owner presses the AI icon beside “Who” in a campaign window, describes the people and asks GROS to read it.',
+    'When the workspace owner presses the AI icon beside “Who” in a campaign window, describes the people and presses Make segment.',
     [
       'The owner’s description, up to 500 characters',
       'Today’s date in the store’s time zone and the store’s currency',
       'Up to 200 product names, best sellers first'
     ],
     'A name, up to four rules for who is in, up to four for who is left out, and the part no rule can express.',
-    'Code checks every rule, drops product names the store does not have, and adds “opened or clicked in the last 90 days” (180 for people who went quiet) to an email segment of people who are not described as buyers. Buyers always get his emails. The owner reads the rules in plain words and presses Make segment before anything is written to Klaviyo. No AI answer means no segment.',
+    'Code checks every rule, drops product names the store does not have, and adds “opened or clicked in the last 90 days” (180 for people who went quiet) to an email segment of people who are not described as buyers. Buyers always get his emails. One press of Make segment reads the words and makes the segment in Klaviyo; its rules are shown right after. When a part cannot be expressed, nothing is made. No AI answer means no segment.',
     'features/segments/describe.ts',
     'features/segments/service.ts',
     'features/segments/rules.ts'

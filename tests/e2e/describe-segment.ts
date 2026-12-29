@@ -25,8 +25,7 @@ export async function mockSegments(page: Page) {
             who: [
               'placed an order from December 20, 2026 to December 27, 2026'
             ],
-            not: ['live in Canada'],
-            leftOut: null
+            not: ['live in Canada']
           }
         }
       })
@@ -63,18 +62,16 @@ export async function describeSegment(
         ).toBeInViewport({ ratio: 1 })
     }
   }
-  await seen(box, 'Show the rules')
+  await seen(box, 'Make segment')
   await shot('describe')
   await box
     .getByLabel('Describe the people')
     .fill('Everyone who bought during Christmas, but not in Canada')
-  await box.getByRole('button', { name: 'Show the rules' }).click()
-  await expect(box.getByText('live in Canada')).toBeVisible()
-  await seen(box, 'Make segment')
-  await shot('rules')
+  await shot('typed')
   await box.getByRole('button', { name: 'Make segment' }).click()
   const ready = page.getByRole('dialog', { name: 'Segment ready' })
   await expect(ready.getByText(/1,240 people/)).toBeVisible()
+  await expect(ready.getByText('live in Canada')).toBeVisible()
   await seen(ready, 'Done')
   await shot('ready')
   await ready.getByRole('button', { name: 'Done' }).click()

@@ -113,13 +113,17 @@ describe('a described segment (SEG-DESCRIBE-001)', () => {
     ).toHaveProperty('error')
   })
 
-  it('says what no rule can express, and stops when that is all', () => {
+  it('says what no rule can express, and never makes the rest of it', () => {
     expect(
-      read({
-        include: [rule('purchased')],
-        left_out: 'Birthdays are not known.'
-      }).leftOut
-    ).toBe('Birthdays are not known.')
+      proposeSegment(
+        heard({
+          include: [rule('purchased')],
+          left_out: 'Birthdays are not known.'
+        }),
+        'email',
+        []
+      )
+    ).toEqual({ error: expect.stringContaining('Birthdays are not known.') })
     expect(
       proposeSegment(
         heard({ left_out: 'Birthdays are not known.' }),

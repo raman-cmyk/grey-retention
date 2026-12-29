@@ -37,15 +37,16 @@ export function useMadeSegments<T extends MadeSegment>(listed: readonly T[]) {
 
 /**
  * SEG-DESCRIBE-001: the small AI icon beside "Who". He describes the
- * people, reads the rules GROS heard, and the segment is made in Klaviyo
- * and chosen in the window he came from.
+ * people, and one press makes the segment in Klaviyo and chooses it in the
+ * window he came from. Its rules are shown when it is made.
  */
 export function SegmentMaker({
   channel = 'email',
   start = '',
   label,
   disabled,
-  onMade
+  onMade,
+  onDone
 }: {
   channel?: SegmentChannel
   /** What is already known about the people, to begin with. */
@@ -54,6 +55,8 @@ export function SegmentMaker({
   label?: string
   disabled?: boolean
   onMade: (segment: MadeSegment) => void
+  /** After he read the result; not called when nobody matches. */
+  onDone?: (segment: MadeSegment) => void
 }) {
   const [open, setOpen] = useState(false)
   return (
@@ -74,6 +77,7 @@ export function SegmentMaker({
           channel={channel}
           start={start}
           onMade={onMade}
+          onDone={onDone}
           close={() => setOpen(false)}
         />
       ) : null}
@@ -85,11 +89,13 @@ function MakerDialog({
   channel,
   start,
   onMade,
+  onDone,
   close
 }: {
   channel: SegmentChannel
   start: string
   onMade: (segment: MadeSegment) => void
+  onDone?: (segment: MadeSegment) => void
   close: () => void
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
@@ -137,30 +143,27 @@ function MakerDialog({
   }, [id])
 
   const said = text.trim()
-  // Rules he read belong to the words they were read from.
-  const proposal = read?.text === said ? read.proposal : null
-  async function describe() {
+  /** One press: GROS reads his words and makes the segment. */
+  async function make() {
     if (busy || said.length < 3) return
     setBusy('reading')
     setError('')
     try {
-      const answer = await call<{ proposal: SegmentProposal }>({
-        op: 'describe',
-        channel,
-        words: said
-      })
-      setRead({ text: said, proposal: answer.proposal })
-    } catch (e) {
-      setError(words(e))
-    } finally {
-      setBusy(null)
-    }
-  }
-  async function make() {
-    if (busy || !proposal) return
-    setBusy('making')
-    setError('')
-    try {
+      // Kept for a second try, so the same words never make two segments.
+      const proposal =
+        read?.text === said
+          ? read.proposal
+          : (
+              await call<{ proposal: SegmentProposal }>({
+                op: 'describe',
+                channel,
+                words: said
+              })
+            ).proposal
+      // He closed the window while GROS was reading: nothing is made.
+      if (!dialog.current) return
+      setRead({ text: said, proposal })
+      setBusy('making')
       const answer = await call<{ made: MadeSegment }>({
         op: 'create',
         channel,
@@ -175,6 +178,11 @@ function MakerDialog({
       setBusy(null)
     }
   }
+  function leave() {
+    if (busy === 'making') return
+    close()
+    if (made && people !== 0) onDone?.(made)
+  }
   return (
     <dialog
       ref={dialog}
@@ -184,7 +192,7 @@ function MakerDialog({
         // Only this window: the one under it stays open.
         event.stopPropagation()
         event.preventDefault()
-        if (busy !== 'making') close()
+        leave()
       }}
     >
       <header className={styles.header}>
@@ -194,7 +202,7 @@ function MakerDialog({
           className={styles.close}
           aria-label="Close segment"
           disabled={busy === 'making'}
-          onClick={close}
+          onClick={leave}
         >
           <X size={22} aria-hidden="true" />
         </button>
@@ -205,6 +213,7 @@ function MakerDialog({
             <Check size={20} aria-hidden="true" />
             <strong>{made.label}</strong>
           </p>
+          {read ? <Rules proposal={read.proposal} /> : null}
           <p>
             {people === undefined
               ? 'It is in Klaviyo and chosen here. Counting the people…'
@@ -225,7 +234,7 @@ function MakerDialog({
             rows={3}
             maxLength={500}
             value={text}
-            disabled={busy === 'making'}
+            disabled={!!busy}
             onChange={(event) => {
               setText(event.target.value)
               setError('')
@@ -237,15 +246,10 @@ function MakerDialog({
                 !event.nativeEvent.isComposing
               ) {
                 event.preventDefault()
-                if (!proposal) void describe()
+                void make()
               }
             }}
           />
-          {proposal ? (
-            <Rules proposal={proposal} />
-          ) : busy === 'reading' ? (
-            <p role="status">Reading it…</p>
-          ) : null}
           {error ? (
             <p role="alert" className={styles.error}>
               {error}
@@ -255,26 +259,17 @@ function MakerDialog({
       )}
       <footer className={styles.footer}>
         {made ? (
-          <button type="button" className={styles.main} onClick={close}>
+          <button type="button" className={styles.main} onClick={leave}>
             {people === 0 ? 'Close' : 'Done'}
-          </button>
-        ) : proposal ? (
-          <button
-            type="button"
-            className={styles.main}
-            disabled={!!busy}
-            onClick={() => void make()}
-          >
-            {busy ? 'Making it in Klaviyo…' : 'Make segment'}
           </button>
         ) : (
           <button
             type="button"
             className={styles.main}
             disabled={!!busy || said.length < 3}
-            onClick={() => void describe()}
+            onClick={() => void make()}
           >
-            {busy ? 'Reading…' : 'Show the rules'}
+            {busy ? 'Making it in Klaviyo…' : 'Make segment'}
           </button>
         )}
       </footer>
@@ -284,8 +279,7 @@ function MakerDialog({
 
 function Rules({ proposal }: { proposal: SegmentProposal }) {
   return (
-    <div className={styles.rules} role="status">
-      <strong>{proposal.segment.name}</strong>
+    <div className={styles.rules}>
       <p>People who</p>
       <ul>
         {proposal.who.map((rule) => (
@@ -301,9 +295,6 @@ function Rules({ proposal }: { proposal: SegmentProposal }) {
             ))}
           </ul>
         </>
-      ) : null}
-      {proposal.leftOut ? (
-        <p className={styles.error}>Not included: {proposal.leftOut}</p>
       ) : null}
     </div>
   )

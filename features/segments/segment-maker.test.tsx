@@ -13,8 +13,7 @@ const proposal = {
     exclude: []
   },
   who: ['have ever placed at least 2 orders'],
-  not: [],
-  leftOut: null
+  not: []
 }
 const made = { id: 'New', label: proposal.segment.name }
 function Who() {
@@ -58,7 +57,7 @@ const type = (value: string) =>
 const press = (name: string) =>
   fireEvent.click(screen.getByRole('button', { name }))
 
-it('describes, shows the rules, makes the segment and chooses it', async () => {
+it('makes the segment in one press, chooses it and shows its rules', async () => {
   answers = [
     { ok: true, body: { proposal } },
     { ok: true, body: { made } },
@@ -67,13 +66,9 @@ it('describes, shows the rules, makes the segment and chooses it', async () => {
   render(<Who />)
   press('Describe a segment')
   type('people who bought twice')
-  press('Show the rules')
-  await screen.findByText('have ever placed at least 2 orders')
-  // Nothing but the rules: no box to tick.
-  expect(screen.queryByRole('checkbox')).toBeNull()
-  expect(ask).toHaveBeenCalledTimes(1)
   press('Make segment')
   await screen.findByText(/1,240 people/)
+  expect(screen.getByText('have ever placed at least 2 orders')).toBeTruthy()
   expect(ask.mock.calls[1]![0]).toMatchObject({
     op: 'create',
     segment: proposal.segment
@@ -82,16 +77,37 @@ it('describes, shows the rules, makes the segment and chooses it', async () => {
   expect((screen.getByLabelText('Who') as HTMLSelectElement).value).toBe('New')
 })
 
-it('asks for the rules again when his words change', async () => {
+it('tries again with the same rules, so it never makes two', async () => {
+  answers = [
+    { ok: true, body: { proposal } },
+    { ok: false, body: { error: 'Klaviyo did not answer.' } },
+    { ok: true, body: { made } },
+    { ok: true, body: { people: 3 } }
+  ]
+  render(<Who />)
+  press('Describe a segment')
+  type('people who bought twice')
+  press('Make segment')
+  await screen.findByRole('alert')
+  press('Make segment')
+  await screen.findByText(/3 people/)
+  expect(ask.mock.calls.map(([{ op }]) => op)).toEqual([
+    'describe',
+    'create',
+    'create',
+    'people'
+  ])
+})
+
+it('makes nothing when he closes the window while GROS reads', async () => {
   answers = [{ ok: true, body: { proposal } }]
   render(<Who />)
   press('Describe a segment')
   type('people who bought twice')
-  press('Show the rules')
-  await screen.findByRole('button', { name: 'Make segment' })
-  type('people who bought three times')
-  expect(screen.queryByRole('button', { name: 'Make segment' })).toBeNull()
-  expect(screen.getByRole('button', { name: 'Show the rules' })).toBeTruthy()
+  press('Make segment')
+  press('Close segment')
+  await new Promise((done) => setTimeout(done, 20))
+  expect(ask).toHaveBeenCalledTimes(1)
 })
 
 it('keeps his words and says what went wrong', async () => {
@@ -99,7 +115,7 @@ it('keeps his words and says what went wrong', async () => {
   render(<Who />)
   press('Describe a segment')
   type('birthday people')
-  press('Show the rules')
+  press('Make segment')
   expect((await screen.findByRole('alert')).textContent).toBe(
     'Birthdays are not known.'
   )
