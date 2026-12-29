@@ -1126,23 +1126,7 @@
   font-size: 16px;
   font-weight: 500;
 }
-/* CAMP-SEQ-PRODUCT-001: what the sequence is about, from the store's own products. */
-.campaign-page .sequence-products {
-  display: grid;
-  gap: 10px;
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-.sequence-products legend {
-  margin-bottom: 10px;
-  font-size: 16px;
-  font-weight: 500;
-}
-.campaign-page .sequence-products input {
-  background: var(--mist);
-}
+/* CAMP-SEQ-PRODUCT-001: the store's own products, with photos. */
 .sequence-product-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1194,12 +1178,6 @@
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 10px;
-}
-.sequence-info-bubble {
-  padding: 12px 16px;
-  border-radius: 18px 18px 18px 6px;
-  background: var(--mist);
-  font-size: 16px;
 }
 .campaign-page .sequence-summary {
   align-self: stretch;
