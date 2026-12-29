@@ -5,7 +5,7 @@ import {
   Problem,
   SampleNote,
   setupHref,
-  Tabs,
+  BackToFlows,
   Updating
 } from '@/features/journey/parts'
 import { journeyView } from '@/features/journey/read'
@@ -28,7 +28,7 @@ export default async function JourneySetupPage({
   return (
     <AppPage current="flows" title="Flow setup">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <Tabs current="setup" />
+        <BackToFlows />
         <SampleNote sample={view.state === 'ready' && view.sample} />
         <Updating view={view} />
       </div>

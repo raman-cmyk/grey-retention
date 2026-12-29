@@ -1,25 +1,19 @@
 'use client'
 
 import type { Route } from 'next'
-import { useEffect, useSyncExternalStore, type ComponentProps } from 'react'
+import { useSyncExternalStore, type ComponentProps } from 'react'
 import { NavigationLink as Link } from '@/components/gros/navigation-link'
 
 /**
- * FLOW-BACK-001: Back on a flow returns to the list it was opened from. Live
- * flows writes down its address here; every other tab of Flows wipes it, and
- * then Back opens Journey, which finds its own part again (last-stage.tsx).
+ * FLOW-BACK-001: Back on a flow returns to Flows as it was left: the days, the
+ * group, Live or Draft and the search. Flows writes down its address here.
  */
 const cookie = 'gros-flows-list'
-const live = '/journey/live'
+const flows = '/journey'
 
-/** `list`: the address of Live flows as it is open; null: another tab. */
+/** `list`: the address of Flows as it is open; null: forget it. */
 export function rememberList(list: string | null) {
   document.cookie = `${cookie}=${encodeURIComponent(list ?? '')}; path=/journey; samesite=lax`
-}
-
-export function ForgetList() {
-  useEffect(() => rememberList(null), [])
-  return null
 }
 
 const read = () => {
@@ -39,6 +33,6 @@ const never = () => () => {}
 export function BackLink({ href, ...props }: ComponentProps<typeof Link>) {
   const list = useSyncExternalStore(never, read, () => '')
   // Only ever this one page, whatever the cookie says.
-  const known = list === live || list.startsWith(`${live}?`)
+  const known = list === flows || list.startsWith(`${flows}?`)
   return <Link {...props} href={known ? (list as Route) : href} />
 }

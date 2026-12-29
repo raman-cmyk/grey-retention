@@ -2,15 +2,19 @@ import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('server-only', () => ({}))
+vi.mock('next/navigation', async (original) => ({
+  ...(await original<typeof import('next/navigation')>()),
+  useSearchParams: () => new URLSearchParams(window.location.search)
+}))
 import {
   klaviyoClient,
   type KlaviyoTransport
 } from '@/lib/providers/klaviyo/client'
 import { recordedFlowsTransport } from '@/lib/providers/klaviyo/recorded-flows'
-import { JourneyScreen } from './journey-screen'
 import { readJourney } from './read'
 import { parsePopup, readKlaviyoPopups, type SitePopups } from './site-popups'
 import { combine } from './site-popups-read'
+import { goTo, showFlows } from './testing'
 import { popupsCaption, Visitors } from './visitors'
 
 afterEach(cleanup)
@@ -144,14 +148,12 @@ describe('putting the sources together', () => {
 describe('the Visitors stage', () => {
   it('shows the live popup on the journey', async () => {
     const popups = combine(await read(), [], null)
-    render(
-      <JourneyScreen
-        journey={await readJourney(clientOf(recorded))}
-        stage="visitors"
-        popups={popups}
-      />
-    )
-    expect(screen.getByRole('link', { name: /^Visitors/ })).toHaveTextContent(
+    goTo('?stage=visitors')
+    showFlows(await readJourney(clientOf(recorded)), { popups })
+    expect(
+      screen.getByRole('link', { name: 'Popup, live, 287 sign-ups' })
+    ).toHaveAttribute('href', '/popups')
+    expect(screen.getByRole('button', { name: /^Visitors/ })).toHaveTextContent(
       '1 popup live'
     )
     expect(screen.getByText('Get 10% off your first mat')).toBeVisible()
