@@ -6,7 +6,6 @@ import { segmentSize } from '@/features/audiences/bill-check'
 import { insightsDb } from '@/features/audiences/insights-db'
 import { storedInsights } from '@/features/audiences/stored'
 import { klaviyoMode, revisionOk } from '@/features/connections/live-klaviyo'
-import { getServerEnvironment } from '@/lib/env/server'
 import { logger } from '@/lib/logger'
 import { KlaviyoError, klaviyoClient } from '@/lib/providers/klaviyo/client'
 import { segmentCheckPath } from '@/lib/providers/klaviyo/savings'
@@ -38,11 +37,7 @@ export async function suppressUnengaged(
     return refused('Only the workspace owner can suppress profiles.')
   const parsed = confirmed.safeParse(input)
   if (!parsed.success) return refused('Nothing was suppressed. Try again.')
-  if (
-    getServerEnvironment().ADAPTER_MODE !== 'real' ||
-    klaviyoMode() !== 'live' ||
-    !revisionOk()
-  )
+  if (klaviyoMode() !== 'live' || !revisionOk())
     return refused('Live Klaviyo is not switched on here. Nothing changed.')
 
   try {

@@ -10,7 +10,7 @@ vi.mock('server-only', () => ({}))
 const auth = vi.hoisted(() => ({ requireRequestContext: vi.fn() }))
 const member = vi.hoisted(() => ({ createClient: vi.fn() }))
 const service = vi.hoisted(() => ({ createServiceClient: vi.fn() }))
-const env = vi.hoisted(() => ({ adapter: 'real', klaviyo: 'live' }))
+const env = vi.hoisted(() => ({ klaviyo: 'live' }))
 const klaviyo = vi.hoisted(() => ({
   get: vi.fn(),
   suppressSavingsSegment: vi.fn(),
@@ -19,10 +19,6 @@ const klaviyo = vi.hoisted(() => ({
 vi.mock('@/features/auth/application/request-context', () => auth)
 vi.mock('@/lib/supabase/server', () => member)
 vi.mock('@/lib/supabase/service', () => service)
-vi.mock('@/lib/env/server', async (original) => ({
-  ...(await original<typeof import('@/lib/env/server')>()),
-  getServerEnvironment: () => ({ ADAPTER_MODE: env.adapter })
-}))
 vi.mock('@/features/connections/live-klaviyo', () => ({
   klaviyoMode: () => env.klaviyo,
   revisionOk: () => true
@@ -85,7 +81,6 @@ beforeEach(() => {
   vi.clearAllMocks()
   asked.length = 0
   klaviyo.made.length = 0
-  env.adapter = 'real'
   env.klaviyo = 'live'
   auth.requireRequestContext.mockResolvedValue({
     tenantId: tenant,
@@ -129,6 +124,15 @@ describe('suppressing the never-engages segment (AUD-HOME-002)', () => {
     // Every read is scoped to the signed-in workspace.
     for (const query of asked)
       expect(query.eq).toContainEqual(['tenant_id', tenant])
+  })
+
+  it('works for a live store with ADAPTER_MODE=fake (KLV-LIVE-003)', async () => {
+    vi.stubEnv('ADAPTER_MODE', 'fake')
+    try {
+      expect((await suppressUnengaged({ people: 3120 })).ok).toBe(true)
+    } finally {
+      vi.unstubAllEnvs()
+    }
   })
 
   it('refuses staff (and admins on a support visit) before reading anything', async () => {
