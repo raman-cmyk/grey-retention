@@ -13,7 +13,7 @@ The write lock used to be one switch for the whole server. Open, GROS could writ
 - **Admin → Operations → Go-live switches** says it in plain words: locked, open for one key, or open for every store. Look there before you start.
 - Also for the test account, only flows and their emails are open. Campaigns, popups, lists and segments stay locked.
 
-If "Klaviyo writing" already says "Open for every connected store", tell Claude first. The new value would then lock the other stores.
+If "Klaviyo writing" already says "Open for every connected store", tell Claude first. The new value would then lock the other stores. Shoppers who sign up in their live popups would then get no welcome email.
 
 ## What you need
 

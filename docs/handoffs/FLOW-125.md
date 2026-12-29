@@ -13,3 +13,4 @@ Date: 2026-12-29
 - Migrations, prompts, dependencies: none.
 - Tests: `write-lock.test.ts` (own key, other keys, the header in `fetchTransport`, values it cannot read), one test each for Save, Turn on, Push to live and Send to my phone, and the switches page.
 - Known limit: the name of a key is 9 of its characters, not the whole key. Klaviyo makes the keys, so nobody can choose one that matches.
+- Follow-up, not part of this task (it was there before): while the lock is not open for every store, popup screens still say that new emails land in Klaviyo (`features/popups/ready-screen.tsx`, `editor.tsx`), but GROS keeps them. A popup whose welcome email went live while the lock was open for all gives neither code nor email once the lock closes again (`emailOn` in `features/popups/actions.ts`, `ready-model.ts`, `checkWelcomeFlow`).
