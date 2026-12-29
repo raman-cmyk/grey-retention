@@ -1,5 +1,6 @@
+import type { Route } from 'next'
 import { ActionAnswers, ActionButton } from '@/components/gros/action'
-import { buttonClasses } from '@/components/gros/button'
+import { ButtonLink, buttonClasses } from '@/components/gros/button'
 import { Mark } from '@/components/gros/mark'
 import { NavigationLink as Link } from '@/components/gros/navigation-link'
 import { cn } from '@/lib/utils'
@@ -48,6 +49,7 @@ export function ChangePanel({
   changes,
   owner,
   gone,
+  archived = false,
   request
 }: {
   flow: Pick<BuiltFlow, 'id' | 'kind' | 'emails' | 'save'>
@@ -57,6 +59,8 @@ export function ChangePanel({
   owner: boolean
   /** Klaviyo no longer has the flow GROS saved. */
   gone: boolean
+  /** The store archived it in Klaviyo: it takes no changes there. */
+  archived?: boolean
   /** A fresh key for this page's Ask click. */
   request: string
 }) {
@@ -81,13 +85,22 @@ export function ChangePanel({
     : inKlaviyo
       ? gone
         ? 'This flow is gone from Klaviyo, so it cannot be changed here. Remove it and build it again.'
-        : save.state === 'saved'
-          ? 'This flow is in Klaviyo. GROS cannot change it from here yet: change it in Klaviyo.'
-          : 'This flow is being saved in Klaviyo. Finish that first.'
+        : archived
+          ? 'This flow is archived in Klaviyo. Restore it there first, then you can edit it.'
+          : save.state === 'saved'
+            ? 'Press Edit this flow and tell me what you want. This page keeps showing it as it was saved.'
+            : save.state === 'saving'
+              ? 'This flow is being saved in Klaviyo. Finish that first.'
+              : 'Saving this flow in Klaviyo stopped halfway. Finish that first.'
       : unseen
         ? `Claude is working on this ${it}. We can talk about it here when there is something to see.`
         : null
   const waiting = owner && open && !working && !inKlaviyo
+  /** Where the owner changes a flow that is in Klaviyo (FLOW-EDIT-001). */
+  const edit =
+    owner && !gone && !archived && save?.state === 'saved' && save.klaviyoFlow
+      ? (`/journey/${save.klaviyoFlow}/edit` as Route)
+      : null
   return (
     <section
       aria-label="Talk to GROS"
@@ -110,11 +123,16 @@ export function ChangePanel({
           // Another message is another conversation.
           key={email.position}
           intro={
-            working
-              ? `Claude is still working on this ${it}. Ask me anything about what you see. You can ask for changes once it is saved.`
-              : changes
-                ? `What do you think of this ${it}? Ask me anything about it, or tell me what to change.`
-                : 'Your earlier changes could not be read just now.'
+            // Never "tell me what to change" where nothing can be asked.
+            inKlaviyo && changes
+              ? gone || archived || save.state !== 'saved'
+                ? 'There is nothing to change here now.'
+                : 'This flow is in Klaviyo now. It is changed on its own edit page.'
+              : working && !inKlaviyo
+                ? `Claude is still working on this ${it}. Ask me anything about what you see. You can ask for changes once it is saved.`
+                : changes
+                  ? `What do you think of this ${it}? Ask me anything about it, or tell me what to change.`
+                  : 'Your earlier changes could not be read just now.'
           }
           items={mine.map((change) => {
             const undo =
@@ -187,6 +205,10 @@ export function ChangePanel({
                   ? 'Continue in Claude'
                   : 'Make the change in Claude'}
               </a>
+            ) : edit ? (
+              <p className="mt-3">
+                <ButtonLink href={edit} label="Edit this flow" size="row" />
+              </p>
             ) : null
           }
           stop={stop}
