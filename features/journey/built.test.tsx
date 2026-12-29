@@ -1533,6 +1533,33 @@ describe('a flow with texts on its page (FLOW-115)', () => {
     ).toBeVisible()
   })
 
+  it('reads a message the owner added, which no plan knows (FLOW-121)', async () => {
+    const [first, last] = row(done).messages
+    const text = {
+      ...first,
+      position: 3,
+      wait_hours: 4,
+      channel: 'text',
+      added: true,
+      about: 'how Anna makes it',
+      status: 'queued'
+    }
+    const [flow] = await builtFlows(
+      db([
+        { ...row(done), texts: false, messages: [first, text, last] }
+      ]) as never,
+      tenant
+    )
+    // It has a text now, and was built with emails only.
+    expect(flow).toMatchObject({ texts: true, withTexts: false, ready: 1 })
+    expect(flow!.emails.map((e) => e.title)).toEqual([
+      'Their product and a link back',
+      'How Anna makes it',
+      'Common doubts'
+    ])
+    expect(messageName(flow!.emails[2]!, flow!.emails)).toBe('Email 2')
+  })
+
   it('reads the channel, the words and the title of a text', async () => {
     const flow = await read({ status: 'awaiting_approval', text: words })
     expect(flow).toMatchObject({ texts: true, ready: 2 })
