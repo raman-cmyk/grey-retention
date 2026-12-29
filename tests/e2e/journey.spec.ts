@@ -672,6 +672,31 @@ test('FLOW-115 a flow with texts shows each text as a phone does', async ({
   await expect(
     steps.getByRole('link', { name: /^Text, Day 6: A good place to start/ })
   ).toBeVisible()
+
+  // FLOW-121: one more message, where its time puts it, and out again.
+  await box.fill('Add a text after 4 days about how we started')
+  await ask.click()
+  await expect(steps.getByRole('link')).toHaveCount(5)
+  await expect(steps.getByRole('link').nth(3)).toHaveAccessibleName(
+    /^Text, Day 4: How we started, Waiting for your Claude/
+  )
+  await expect(
+    log.getByText(
+      'Done. Text 2 is new in this flow. It goes out after 4 days, and your Claude makes it.'
+    )
+  ).toBeVisible()
+  await log.getByRole('link', { name: 'Open text 2' }).click()
+  await expect(page).toHaveURL(/email=5$/)
+  await expect(page.getByText('About text 2')).toBeVisible()
+  await expect(
+    page.getByRole('link', { name: 'Open this text in Claude' })
+  ).toBeVisible()
+  await page
+    .getByRole('button', {
+      name: 'Undo: Add a text after 4 days about how we started'
+    })
+    .click()
+  await expect(steps.getByRole('link')).toHaveCount(4)
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)
   ).toBe(false)

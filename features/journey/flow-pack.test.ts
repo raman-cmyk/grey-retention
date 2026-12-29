@@ -115,6 +115,42 @@ describe('the look a flow email is designed in (FLOW-DESIGN-001)', () => {
     })
   })
 
+  it('gives an email the owner added a look no planned one uses first (FLOW-121)', async () => {
+    const more = {
+      ...warm,
+      emails: [...warm.emails, { ...warm.emails[1]!, id: id(23), quality: 0 }]
+    }
+    chose({ designs: more })
+    const added = {
+      ...step(3),
+      waitHours: 72,
+      added: { channel: 'email' as const, about: 'returns' }
+    }
+    expect(await flowPackFor(database(waiting).db, tenant, own, added)).toEqual(
+      { id: warm.id, email: id(23) }
+    )
+  })
+
+  it('forgets the look of an email that was taken out (FLOW-121)', async () => {
+    chose({ pack: { key: 'bold' } })
+    mocks.read.mockResolvedValue(warm)
+    const { db } = database([
+      { id: own.id, position: 1 },
+      {
+        id: id(11),
+        position: 3,
+        draft,
+        playbook: { flow_pack: { id: warm.id, email: id(22) } }
+      }
+    ])
+    expect(await flowPackFor(db, tenant, own, step(1))).toMatchObject({
+      id: warm.id
+    })
+    expect(
+      await flowPackFor(db, tenant, own, { ...step(1), removed: [3] })
+    ).toEqual({ style: 'bold' })
+  })
+
   it('keeps the look of the first email when another pack is chosen later', async () => {
     chose({ pack: { key: 'bold' } })
     mocks.read.mockResolvedValue(warm)
@@ -169,7 +205,13 @@ describe('the look a flow email is designed in (FLOW-DESIGN-001)', () => {
       { id: id(11), position: 2, draft: { text: 'Hi' } }
     ])
     expect(await madeFlowEmails(db, tenant, flow)).toEqual([
-      { campaign: own.id, position: 1, subject: 'Hi', preview: 'There' }
+      {
+        campaign: own.id,
+        position: 1,
+        minutes: 60,
+        subject: 'Hi',
+        preview: 'There'
+      }
     ])
   })
 })
@@ -182,6 +224,6 @@ it('opens Claude with the flow way of working, not the clone skill', () => {
   expect(prompt).not.toContain('steal')
   // Words before design, in the playbook itself.
   expect(flowStepInstructions.indexOf('WRITE THE WORDS')).toBeLessThan(
-    flowStepInstructions.indexOf('DESIGN IT IN THE OWNER')
+    flowStepInstructions.indexOf('DESIGN IT FOR THIS STORE')
   )
 })

@@ -52,7 +52,9 @@ const hidden = new RegExp(hiddenChars.source)
 /** What is wrong with a letter, in plain words (empty: nothing). */
 export function letterProblems(
   letter: Letter,
-  own: readonly string[] = []
+  own: readonly string[] = [],
+  /** The fewest words: an owner's short message may be shorter. */
+  min: number = letterWords.min
 ): LetterProblem[] {
   const problems: LetterProblem[] = []
   const add = (rule: string, reason: string) => problems.push({ rule, reason })
@@ -62,10 +64,10 @@ export function letterProblems(
     .sort((a, b) => b.length - a.length)
   const read = letterText(letter)
   const words = read.reduce((n, t) => n + wordCount(t), 0)
-  if (words < letterWords.min || words > letterWords.max)
+  if (words < min || words > letterWords.max)
     add(
-      words < letterWords.min ? 'letter_too_short' : 'letter_too_long',
-      `The letter is ${count(words, 'word')}; write ${letterWords.min} to ${letterWords.max}, about one idea.`
+      words < min ? 'letter_too_short' : 'letter_too_long',
+      `The letter is ${count(words, 'word')}; write ${min} to ${letterWords.max}, about one idea.`
     )
   const uses = read.flatMap(linksIn)
   if (uses.length > maxLetterLinks)

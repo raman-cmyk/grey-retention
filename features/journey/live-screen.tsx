@@ -4,7 +4,7 @@ import { Card } from '@/components/gros/card'
 import { money, percent } from '@/features/results/results-screen'
 import type { FlowRange } from '@/lib/providers/klaviyo/flow-totals'
 import { builtChannels, type BuiltFlow } from './built'
-import { builtHref, builtLine } from './built-screen'
+import { builtLine } from './built-screen'
 import { FlowsBrowser, RangeLinks, type FoundFlow } from './flows-browser'
 import { cn } from '@/lib/utils'
 import styles from './journey.module.css'
@@ -14,6 +14,7 @@ import {
   type LiveFlows,
   type LiveRow
 } from './live'
+import { builtHref } from './message-link'
 import {
   FlowArrow,
   FlowIcon,

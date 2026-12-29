@@ -1,12 +1,20 @@
 import type { SignalKey } from './map'
 import { recipes, type FlowKind } from './recipes'
-import { goesOut, messageName, minutesOf, type Timed } from './times'
+import {
+  goesOut,
+  lasting,
+  messageName,
+  minutesOf,
+  roomFor,
+  type Timed
+} from './times'
 
 /**
- * FLOW-118: what the owner asks for in the chat of a message. A time, or a
- * message to take out, GROS does at once; everything else is for their own
- * Claude. Only a sentence GROS understands from its first word to its last
- * is a request about time: "say that delivery takes 2 days" never is.
+ * FLOW-118: what the owner asks for in the chat of a message. A time, a
+ * message to take out, or one more message (FLOW-121), GROS does at once;
+ * everything else is for their own Claude. Only a sentence GROS understands from its first
+ * word to its last is a request about time: "say that delivery takes 2 days"
+ * never is.
  */
 export type Asked =
   /** About the words or the look: for the owner's Claude. */
@@ -15,6 +23,14 @@ export type Asked =
   | { do: 'say'; words: string }
   | { do: 'time'; position: number; minutes: number }
   | { do: 'remove'; position: number }
+  | {
+      do: 'add'
+      channel: 'email' | 'text'
+      /** After the start of the flow. */
+      minutes: number
+      /** What it is about, in the owner's words; null: they did not say. */
+      about: string | null
+    }
 
 const claude: Asked = { do: 'claude' }
 const say = (words: string): Asked => ({ do: 'say', words })
@@ -120,6 +136,9 @@ const halves = new RegExp(
   'g'
 )
 
+const politeStart =
+  /^(?:please|can you|could you|can we|can i|i want to|i want you to|i would like to|i'd like to|let's|gros|hi|hey|ok|okay|just)[ ,]+/i
+
 function tidy(words: string) {
   let text = words
     .normalize('NFKC')
@@ -145,10 +164,7 @@ function tidy(words: string) {
   for (let was = ''; was !== text;) {
     was = text
     text = text
-      .replace(
-        /^(?:please|can you|could you|can we|can i|i want to|i want you to|i would like to|i'd like to|let's|gros|hi|hey|ok|okay|just)[ ,]+/,
-        ''
-      )
+      .replace(politeStart, '')
       .replace(/(?:[ ,]+(?:please|thanks|thank you|instead))$/, '')
       .replace(/[\s.!?]+$/, '')
   }
@@ -327,6 +343,261 @@ function understood(
   return verb === 'move' ? say(unsure(example)) : at(minutes)
 }
 
+/** What an added message is about starts with one of these. */
+const aboutWord =
+  '(?:about|that (?!about\\b)|which|saying|telling|explaining|showing|asking|reminding|with|to (?:say|tell|show|explain|ask|remind|thank|help|share|invite)\\b)'
+const aboutStart = new RegExp(
+  `(?:[.,:;] *| [-\u2013\u2014] | )(?=${aboutWord})|: *| [-\u2013\u2014] `,
+  'gi'
+)
+// "Free delivery in 3 days" is about the delivery.
+const timeStart = / (?=(?:after|on day|right away|immediately)\b)/gi
+const addVerb = '(?:add|create|insert|include)'
+/**
+ * "Send second email after 3 days" moves that email; "send a second email
+ * after 3 days" is a new one. So only "add" can stand without "a".
+ */
+const adding = new RegExp(
+  `^(?:(${addVerb})(?: (an?|another|one(?: more)?|two|three|four|[2-6]|some|more))?|(?:send(?: (?:them|people|customers|shoppers|everyone))?|make|build|write|put in|set up|give me|i want|i need|we need|i would like) (an?|another|one more)) ((?:(?!(?:the|to|in|of|on|at|my|your|our|this|that|and|or|with|for|from|into|under|above|below|before|after)\\b)[a-z'-]+ ){0,3}?)((?:e-?)?mails?|text messages?|texts?|sms(?: messages?)?|messages?|(?:reminder|follow[ -]?up|one)(?! (?:(?:e-?)?mail|text|sms|message)))(?: (?:to|in(?:to)?) (?:this|the|my|our) flow)?(?:[ ,:]+(.*))?$`,
+  'is'
+)
+/** "After 3 days, add a text about returns". */
+const timeFirst = new RegExp(
+  `^((?:after|in|on day) .+?|${lengthOf} (?:after|before) .+?),? ((?:${addVerb}(?: (?:an?|another|one more))?|send (?:an?|another|one more)) .+)$`,
+  'is'
+)
+/** "I want add an email", in front of the request itself. */
+const wanting = new RegExp(
+  `^(?:i|we) (?:want|need|would like)(?: to)? (?=(?:${addVerb}|send) )`,
+  'i'
+)
+const plainAdjectives =
+  /\b(?:new|short|quick|little|small|simple|nice|extra|further|additional|more|last|final|first|second|third|fourth|fifth|sixth|automatic)\b/gi
+/** A second time in one request: "… and after 10 days about returns". */
+const secondTime = new RegExp(
+  `(?:\\b(?:and|then|also|plus|but)|[,;.]) (?:then )?(?:(?:an?|another|one|one more|the) )?(?:(?:e-?mail|text|sms|message) )?(?:(?:after|in) ${lengthOf}|on day \\d)`,
+  'i'
+)
+const longestAbout = 300
+
+/** When a new message goes out. Null: these words are no such time. */
+function newTimeIn(
+  words: string,
+  kind: FlowKind,
+  messages: Message[],
+  open: Message
+): number | string | null {
+  const when = tidy(words)
+    .replace(/[ ,]+$/, '')
+    .replace(/ (?:to|in|into|of|for) (?:this|the|my|our) flow$/, '')
+    .replace(
+      /^(?:(?:that |which |to )?(?:go(?:es)? out|going out|be sent|is sent|sent|send)(?: out)? )/,
+      ''
+    )
+    .replace(
+      /^(?:to|for) (?:(?:my|our|the|all) )?(?:customers|people|them|everyone|shoppers|subscribers) /,
+      ''
+    )
+  const onDay = when.match(dayOf)
+  if (onDay) return Number(onDay[1]) * 24 * 60
+  if (atOnce.test(when)) return 0
+  const [, said, length, way, than] =
+    when.match(
+      new RegExp(`^(after |in |at )?(${lengthOf})(?: (after|before) (.+))?$`)
+    ) ?? []
+  if (!length || (!said && !way)) return null
+  const minutes = minutesIn(length)
+  if (!way || !than) return minutes
+  if (way === 'after' && isStart(than, kind)) return minutes
+  // "The last one" is a message of any kind.
+  const it = than.replace(/^(the [a-z]+) one$/, '$1 message')
+  if (!whole(target).test(it)) return null
+  const other = meant(it, messages, open)
+  if (!other || typeof other === 'string') return other
+  const at = minutesOf(other) + (way === 'after' ? minutes : -minutes)
+  return at < 0
+    ? `${messageName(other, messages)} goes out ${goesOut(minutesOf(other))}, so nothing can go out that long before it.`
+    : at
+}
+
+/**
+ * FLOW-121: "add a text after 3 days about how we make it", with the topic
+ * exactly as the owner wrote it. Null: this asks for no new message. The
+ * words can also be about the open email ("add a text under the photo"), so
+ * a new one always needs its time, and words GROS does not follow are never
+ * taken as the topic.
+ */
+function newMessage(
+  text: string,
+  kind: FlowKind,
+  messages: Message[],
+  open: Message
+): Asked | null {
+  const asked = text.replace(wanting, '')
+  const turned = asked.match(timeFirst)
+  const found = (turned ? turned[2]! : asked).match(adding)
+  if (!found) return null
+  const [, verb, counted, article, adjectives = '', noun = '', after = ''] =
+    found
+  // A test is for the owner, not one more message for customers.
+  if (/\btest\b/i.test(adjectives)) return null
+  const count = counted?.toLowerCase()
+  const rest = after.trim()
+  const channel = /^(?:e|mail)/i.test(noun)
+    ? 'email'
+    : /^(?:text|sms)/i.test(noun)
+      ? 'text'
+      : null
+  const example = (from?: number) => {
+    const room =
+      roomFor(kind, messages, channel ?? 'email', from) ??
+      roomFor(kind, messages, channel ?? 'email', 0) ??
+      3 * 24 * 60
+    return `add ${channel === 'text' ? 'a text' : 'an email'} after ${lasting(room)}`
+  }
+  const ask = (from?: number) =>
+    say(
+      `Say how long after the start of the flow it goes out. For example: “${example(from)}”.`
+    )
+  const oneOnly = () =>
+    say(`GROS adds one message at a time. For example: “${example()}”.`)
+
+  const time = (words: string) => newTimeIn(words, kind, messages, open)
+  const cuts = (where: RegExp) =>
+    [...rest.matchAll(where)].map(
+      (m) =>
+        [rest.slice(0, m.index), rest.slice(m.index + m[0].length)] as const
+    )
+  const topicFirst = new RegExp(`^(?=about |to )${aboutWord}`, 'i').test(rest)
+  const readings: (readonly [when: string, topic: string])[] = turned
+    ? !rest || new RegExp(`^${aboutWord}`, 'i').test(rest)
+      ? [[turned[1]!, rest]]
+      : []
+    : [
+        ...cuts(aboutStart),
+        [rest, ''],
+        ...(topicFirst
+          ? cuts(timeStart).map(([topic, when]) => [when, topic] as const)
+          : [])
+      ]
+  let minutes: number | null = null
+  let topic = ''
+  let problem: string | null = null
+  for (const [when, words] of readings) {
+    const at = time(when)
+    if (typeof at === 'string') problem ??= at
+    if (typeof at !== 'number') continue
+    minutes = at
+    topic = words
+    break
+  }
+  // "A text about free returns after 30 days": sent then, or its words?
+  if (minutes !== null && channel === 'text' && !turned && topicFirst && topic)
+    return verb && /^about /i.test(rest)
+      ? say(
+          `For a new text in this flow, say first when it goes out: “${example()} about …”. To change this message, say what it has to say.`
+        )
+      : null
+  if (minutes === null) {
+    if (problem) return say(problem)
+    const low = rest.toLowerCase()
+    const starts = low.match(new RegExp(`^(after |in |at )?(${lengthOf})\\b`))
+    // "Write a text for the button" is nothing new for the flow.
+    if (!verb && !starts) return null
+    if (secondTime.test(rest)) return oneOnly()
+    if (!rest)
+      return channel === 'email' || (count && !adjectives) ? ask() : null
+    const beside = rest
+      .toLowerCase()
+      .match(
+        new RegExp(
+          `^(after|before|between) (${target})(?: and (?:${target}))?$`
+        )
+      )
+    if (beside) {
+      const other = meant(beside[2]!, messages, open)
+      if (!other) return null
+      if (typeof other === 'string') return say(other)
+      return ask(
+        beside[1] === 'before'
+          ? minutesOf(messages[messages.indexOf(other) - 1] ?? messages[0]!)
+          : minutesOf(other)
+      )
+    }
+    if (
+      soonWords.test(low) &&
+      (/^(?:on|at|in|next|the next|every|tomorrow)\b/.test(low) ||
+        new RegExp(`^(?:after |in )?${lengthOf} (?:on|at|in) `).test(low))
+    )
+      return say(howToSay(example()))
+    // "Add an sms" is never about the words of an email.
+    const surely = channel === 'email' || /^sms/i.test(noun)
+    // The time is clear and the rest is not.
+    const known =
+      starts &&
+      !/^ (?:later|earlier|sooner|after|before)\b/.test(
+        low.slice(starts[0].length)
+      )
+        ? minutesIn(starts[2]!)
+        : surely
+          ? cuts(timeStart)
+              .map(([, when]) => time(when))
+              .find((at) => typeof at === 'number')
+          : undefined
+    if (known !== undefined)
+      return say(
+        `Say it like this: “add ${channel === 'text' ? 'a text' : 'an email'} ${goesOut(known)} about …”. GROS did not understand the rest.`
+      )
+    return starts ||
+      (surely &&
+        (new RegExp(`\\b${lengthOf}\\b`).test(low) ||
+          /^(?:about |at the end\b)/.test(low)))
+      ? ask()
+      : null
+  }
+  if (/^(?:two|three|four|[2-6]|some|more)$/.test(count ?? '')) return oneOnly()
+  if (secondTime.test(topic)) return oneOnly()
+  if (!channel)
+    return say(
+      `An email or a text? Say for example “add an email after ${lasting(minutes)}”.`
+    )
+  const sort = adjectives
+    .replace(plainAdjectives, '')
+    .replace(/ +/g, ' ')
+    .trim()
+  const about = [
+    sort && !article?.includes(sort) ? `${sort} ${channel}` : '',
+    topic
+      .replace(/^(?:about|that|which|to|and) /i, '')
+      .replace(/(?:,? please|, (?:thanks|thank you))?[\s.!?,]*$/i, '')
+      .replace(/ (?:to|in|into) (?:this|the|my|our) flow$/i, '')
+      .trim()
+  ]
+    .filter(Boolean)
+    .join(', ')
+  if (about.length > longestAbout)
+    return say(
+      `Say in at most ${longestAbout} letters what it is about. You can tell your Claude more when it makes the ${channel}.`
+    )
+  return { do: 'add', channel, minutes, about: about || null }
+}
+
+/** The owner's words with their own capitals, without the polite start. */
+function asWritten(words: string) {
+  let text = words
+    .normalize('NFKC')
+    .replace(/[\u2018\u2019]/g, "'")
+    .replace(/[\u201c\u201d]/g, '"')
+    .replace(/^\s*"([^"]*)"\s*$/, '$1')
+    .replace(/[ \t]+/g, ' ')
+    .trim()
+  for (let was = ''; was !== text;) {
+    was = text
+    text = text.replace(politeStart, '').replace(/[\s.!?]+$/, '')
+  }
+  return text
+}
+
 /** `open` is the place of the message the owner looks at. */
 export function askedFor(
   words: string,
@@ -338,24 +609,44 @@ export function askedFor(
   if (!here) return claude
   const text = tidy(words)
   const question = /\?\s*$/.test(words)
+  // "Can I add an email after 5 days?" asks; nothing is added for it.
+  const asks =
+    question && /^\W*(?:can|could|may|should) (?:i|we)\b/i.test(words)
+  const add = (part: string) =>
+    asks ? null : newMessage(part, kind, messages, here)
   const read = (part: string) =>
-    understood(part, kind, messages, here, question)
-  const one = /\n/.test(text) ? null : read(text)
-  if (one) return one
+    add(asWritten(part)) ??
+    understood(tidy(part), kind, messages, here, question)
   // A time hidden in a longer request would be lost: Claude cannot set it.
-  const parts = text
-    .split(/\s*(?:[;\n]|[.,](?!\d)|\b(?:and|then|but|also)\b)\s*/)
-    .filter(Boolean)
-  const timed =
-    parts.length > 1 &&
-    parts.some((part) => {
-      if (/^after /.test(part)) return false
-      const asked = read(tidy(part))
-      return asked?.do === 'time' || asked?.do === 'remove'
-    })
-  if (timed)
+  const hidden = (all: string) => {
+    const parts = all
+      .split(/\s*(?:[;\n]|[.,](?!\d)|\b(?:and|then|but|also)\b)\s*/)
+      .filter(Boolean)
+    return parts.length > 1 || all !== text
+      ? parts.flatMap((part) => {
+          if (/^after /.test(part)) return []
+          const asked = read(part)
+          return asked && asked.do !== 'say' ? [asked.do] : []
+        })
+      : []
+  }
+  const one = read(words)
+  const more = hidden(
+    // What a new message is about may not hold another request.
+    one?.do === 'add' ? (one.about ?? '') : text
+  )
+  const lines = words.split('\n').filter((line) => line.trim())
+  const adds =
+    one?.do === 'add' ||
+    more.includes('add') ||
+    (lines.length > 1 && lines.some((l) => add(asWritten(l))?.do === 'add'))
+  if (one && !adds) return one
+  if (one?.do === 'add' && !more.length && lines.length === 1) return one
+  if (more.length || adds)
     return say(
-      'GROS changes when a message goes out, and your Claude changes what it says. Ask for them one at a time.'
+      adds
+        ? 'GROS adds one message at a time, and makes other changes apart from that. Ask for them one at a time.'
+        : 'GROS changes when a message goes out, and your Claude changes what it says. Ask for them one at a time.'
     )
   return aboutTime.test(text) && !aboutWords.test(text)
     ? say(
