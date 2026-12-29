@@ -3,21 +3,26 @@ import type { FlowCard, JourneyMap, SlotKey } from './map'
 
 /** FLOW-106: the flows that are on, and what they did. Pure. */
 
+export type ListedFlow = FlowCard & {
+  /** Where on the journey it is, in the owner's words. */
+  place: string
+  /** Its place's key; null for a flow without one. */
+  slot: SlotKey | null
+}
+
 export const ranges: readonly FlowRange[] = [7, 30, 90]
 export const defaultRange: FlowRange = 30
 export const rangeOf = (value: unknown): FlowRange =>
   ranges.find((r) => String(r) === value) ?? defaultRange
 
-export type LiveRow = FlowCard & {
-  /** Where on the journey it is, in the owner's words. */
-  place: string
-  /** Its place's key; null for a flow without one. */
-  slot: SlotKey | null
+export type LiveRow = ListedFlow & {
   /** Null: the numbers could not be read. */
   total: FlowTotal | null
 }
 export type LiveFlows = {
   rows: LiveRow[]
+  /** FLOW-FIND-001: the flows in Klaviyo that are not on, by name. */
+  drafts: ListedFlow[]
   /** All live flows together; null when one's numbers are not known. */
   total: FlowTotal | null
 }
@@ -42,7 +47,7 @@ export function liveFlows(
       }))
     )
   )
-  const rows = [
+  const all: ListedFlow[] = [
     ...placed,
     ...journey.other.map((flow) => ({
       ...flow,
@@ -56,6 +61,7 @@ export function liveFlows(
       slot: null
     }))
   ]
+  const rows = all
     .filter((flow) => flow.status === 'live')
     // Klaviyo leaves out a flow that sent nothing in the range.
     .map((flow) => ({
@@ -71,6 +77,9 @@ export function liveFlows(
     )
   return {
     rows,
+    drafts: all
+      .filter((flow) => flow.status !== 'live')
+      .sort((a, b) => a.name.localeCompare(b.name)),
     total: rows.every((row) => row.total)
       ? rows.reduce(
           (sum, { total }) => ({
