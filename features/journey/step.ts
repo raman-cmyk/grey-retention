@@ -106,7 +106,12 @@ export function flowStepBrief(
     email: step.position,
     of: step.of,
     starts_when: flow.startWords,
-    sent: `${wait(step)} after ${flow.startWords}, unless ${flow.stopWords} first`,
+    sent: [
+      flow.restock
+        ? `When the product is back in stock, after ${flow.startWords}`
+        : `${wait(step)} after ${flow.startWords}`,
+      ...(flow.stopWords ? [`unless ${flow.stopWords} first`] : [])
+    ].join(', '),
     purpose: recipe?.title ?? null,
     goal: recipe?.goal ?? null,
     reader: {

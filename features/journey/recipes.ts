@@ -1,6 +1,9 @@
 import { z } from 'zod'
-import type { SignalKey, SlotKey } from './map'
+import { orderRanges, type SignalKey, type SlotKey } from './map'
 import { packKeys } from './packs'
+import { moreRecipes } from './recipes-more'
+import { anyOf, codes, firstOrder, goodbyes } from './untrue'
+import { atWords } from './words'
 
 /**
  * FLOW-102: the flows GROS can build, as plain data. A recipe says when the
@@ -11,7 +14,8 @@ import { packKeys } from './packs'
  * starts from a list knows no product, so its emails are about the brand.
  * FLOW-110: one that starts with an order shows what the reader bought.
  * FLOW-111: Win back and Last try start with an order too, and write only
- * when no other order came: about the brand, months later.
+ * when no other order came: about the brand, months later. FLOW-114: every
+ * other place on the journey (recipes-more.ts).
  */
 /** A wait GROS may use, in hours: 210 days. */
 export const longestWait = 5040
@@ -22,7 +26,22 @@ export const flowKinds = [
   'welcome',
   'order',
   'winback',
-  'lasttry'
+  'lasttry',
+  'visit',
+  'restock',
+  'firstproduct',
+  'shipped',
+  'delivered',
+  'checkin',
+  'again',
+  'second',
+  'best',
+  'substart',
+  'subcheckin',
+  'subupcoming',
+  'subskipped',
+  'subfailed',
+  'subcancelled'
 ] as const
 export type FlowKind = (typeof flowKinds)[number]
 
@@ -41,87 +60,65 @@ type Step = {
 /** For a customer who stayed away: what GROS cannot promise or know. */
 const awayAvoid =
   'Never mention a code, a discount or a gift. Never name or guess what they bought, or say this was their first order. Never say this is the last email or that they will be taken off the list: the store keeps writing. Never call a product new or back in stock unless an approved fact says so.'
-const awayUntrue = new RegExp(
-  [
-    // A question about it says nothing: "Not sure about your first order?"
-    'your first (?:order|purchase)\\b(?![^.!?\\n]*\\?)',
-    // A code or a gift GROS does not know of; a gift guide is fine.
-    'your (?:(?:exclusive|special|welcome back|comeback|promo|discount|coupon) )*(?:code|discount|coupon)\\b',
-    '(?:a|an) (?:(?:exclusive|special|little|promo|discount|coupon) )*(?:code|discount|coupon) (?:for you|inside)\\b',
-    'use (?:the |this |my )?code\\b',
-    'welcome back (?:offer|code|discount|gift)\\b',
-    "(?:claim|open|unwrap|here(?:[’']s| is)) your (?:free )?gift\\b(?! (?:guide|list|card|box|set|wrap|bag|idea|finder)s?\\b)",
-    'your (?:free )?gift (?:is|awaits|inside)\\b',
-    // A goodbye: the store keeps writing.
-    "(?:(?:this|it) (?:is|will be)|(?:it|here|this)[’']s|this[’']ll be) the (?:very )?(?:last|final) (?:e-?mail|message|note)\\b(?! (?:bag|book|board|card|pad)s?\\b)",
-    '(?:our|my|one) (?:very )?(?:last|final) (?:e-?mail|message)\\b(?! (?:bag|book|board|card|pad)s?\\b)',
-    'good-?bye\\b(?! to\\b)',
-    '(?:remove|removing|take|taking|drop|dropping) (?:you|your (?:name|address|e-?mail)) (?:from|off) (?:our|the|this|my) (?:(?:e-?mail|mailing) )?(?:list|e-?mails)\\b',
-    '(?:be|being|been|get) (?:removed|taken|dropped) (?:from|off) (?:our|the|this|my) (?:(?:e-?mail|mailing) )?(?:list|e-?mails)\\b',
-    'stop (?:e-?mailing|writing to|sending) you\\b',
-    'stop sending e-?mails\\b',
-    "(?:we|i)(?: will|[’']ll) (?:stop (?:e-?mailing|writing)|(?:no longer|not|never) (?:e-?mail|write to) you)\\b",
-    'no longer hear from us\\b',
-    "(?:won[’']t|will not|will never) (?:e-?mail|write to|hear from) (?:you|us) (?:again|any ?more)\\b"
-  ]
-    .map((words) => `\\b(?:${words})`)
-    .join('|'),
-  'i'
-)
+const awayUntrue = anyOf(firstOrder, codes, goodbyes)
 
-export const recipes: Record<
-  FlowKind,
-  {
-    slot: SlotKey
-    name: string
-    /** The store's event that starts it; null: joining the list the owner picks. */
-    starts: SignalKey | null
-    startWords: string
-    /** What takes a person out once they do it after coming in. */
-    stops: SignalKey[]
-    /** More events that take a person out, which no place on the journey has. */
-    stopEvents?: { names: RegExp; missing: string }[]
-    /**
-     * Stops that also count when they came shortly before: the person is in
-     * the next flow along then, and nobody gets both. An order is not one of
-     * them, but most orders come with a checkout, so someone who just bought
-     * is left alone for these days too. Only Welcome counts an order itself,
-     * because people also join the list while they order. The days reach past
-     * this flow's last email.
-     */
-    recentStops: { signals: SignalKey[]; days: number }
-    stopWords: string
-    /**
-     * Every start counts, also right after the one before. Only for a flow
-     * that stops on the event that starts it: a second order takes the
-     * reader out, so it has to begin the wait again. Not set: after 30 days.
-     */
-    everyTime?: true
-    /**
-     * Not for people with a running subscription: their next box can be three
-     * months or more away, and they never left (FLOW-113).
-     */
-    noSubscribers?: true
-    /** Library email types whose layout suits this flow, best first. */
-    emailTypes: string[]
-    /** What Claude is told about the reader of this flow's emails. */
-    reader: {
-      /** "the product the reader ..."; null: the flow knows no product. */
-      product: string | null
-      did: string
-      /** Where the marked links lead once the email is sent. */
-      link: string
-      /** Words for the product that are true for every reader. */
-      say: string[]
-      avoid: string | null
-      /** What is never true for this reader, as GROS can check it. */
-      untrue: RegExp | null
-      /** Why no price or amount may be in the email; not set: it may. */
-      noPrice?: string
-    }
-    steps: Step[]
+export type Recipe = {
+  slot: SlotKey
+  name: string
+  /** The store's event that starts it; null: joining the list the owner picks. */
+  starts: SignalKey | null
+  startWords: string
+  /** What takes a person out once they do it after coming in. */
+  stops: SignalKey[]
+  /** More events that take a person out, which no place on the journey has. */
+  stopEvents?: { names: RegExp; missing: string }[]
+  /**
+   * Stops that also count when they came shortly before: the person is in
+   * the next flow along then, and nobody gets both. An order is not one of
+   * them, but most orders come with a checkout, so someone who just bought
+   * is left alone for these days too. Only Welcome counts an order itself,
+   * because people also join the list while they order. The days reach past
+   * this flow's last email.
+   */
+  recentStops: { signals: SignalKey[]; days: number }
+  /** Null: nothing takes a person out. */
+  stopWords: string | null
+  /**
+   * A person comes in again only after this many days; null: never. 0: every
+   * start counts, also right after the one before, which a flow that stops on
+   * the event that starts it needs: a second order takes the reader out, so
+   * it has to begin the wait again. Not set: 30, or never from a list.
+   */
+  reentryDays?: number | null
+  /** The first email waits until the product is back in stock. */
+  restock?: true
+  /**
+   * Not for people with a running subscription: their next box can be three
+   * months or more away, and they never left (FLOW-113). Nor for a flow
+   * the subscription ones already do the job of (FLOW-114).
+   */
+  noSubscribers?: true
+  /** Library email types whose layout suits this flow, best first. */
+  emailTypes: string[]
+  /** What Claude is told about the reader of this flow's emails. */
+  reader: {
+    /** "the product the reader ..."; null: the flow knows no product. */
+    product: string | null
+    did: string
+    /** Where the marked links lead once the email is sent. */
+    link: string
+    /** Words for the product that are true for every reader. */
+    say: string[]
+    avoid: string | null
+    /** What is never true for this reader, as GROS can check it. */
+    untrue: RegExp | null
+    /** Why no price or amount may be in the email; not set: it may. */
+    noPrice?: string
   }
-> = {
+  steps: Step[]
+}
+
+export const recipes: Record<FlowKind, Recipe> = {
   cart: {
     slot: 'cart',
     name: 'Left a cart',
@@ -290,7 +287,8 @@ export const recipes: Record<
     slot: 'order',
     name: 'Thank you',
     starts: 'order',
-    startWords: 'someone places an order',
+    // Second and later orders have their own flows (FLOW-114).
+    startWords: 'someone places their first order',
     stops: [],
     stopEvents: [
       {
@@ -305,7 +303,10 @@ export const recipes: Record<
       }
     ],
     recentStops: { signals: [], days: 1 },
-    stopWords: 'they cancel the order or get a refund',
+    // Its count of one order ends it at the second (FLOW-114).
+    stopWords: 'they order again, cancel the order or get a refund',
+    // Subscription welcome and How is it going are their thank you.
+    noSubscribers: true,
     emailTypes: ['post_purchase', 'education', 'review_request', 'story'],
     reader: {
       product: 'ordered',
@@ -354,7 +355,7 @@ export const recipes: Record<
     stops: ['order'],
     recentStops: { signals: [], days: 1 },
     stopWords: 'they order again',
-    everyTime: true,
+    reentryDays: 0,
     noSubscribers: true,
     emailTypes: ['winback', 'story', 'social_proof', 'education'],
     reader: {
@@ -393,7 +394,7 @@ export const recipes: Record<
     stops: ['order'],
     recentStops: { signals: [], days: 1 },
     stopWords: 'they order again',
-    everyTime: true,
+    reentryDays: 0,
     noSubscribers: true,
     emailTypes: ['winback', 'story', 'social_proof', 'education'],
     reader: {
@@ -423,8 +424,28 @@ export const recipes: Record<
         products: 3
       }
     ]
-  }
+  },
+  ...moreRecipes
 }
+
+/** Which orders of a customer the flow is for; null: any. */
+export const ordersFor = (kind: FlowKind) =>
+  orderRanges[recipes[kind].slot] ?? null
+/** Without orders in Klaviyo it would go on writing to people who bought. */
+export const needsOrders = (kind: FlowKind) =>
+  recipes[kind].stops.includes('order') || ordersFor(kind)?.most === 0
+
+/** What has to happen before the first email goes out. */
+export const sendsWhen = (kind: FlowKind) =>
+  recipes[kind].restock
+    ? 'the product they asked for is back in stock'
+    : recipes[kind].startWords
+
+/** When an email is sent, in a few words. */
+export const emailAt = (kind: FlowKind, waitHours: number) =>
+  recipes[kind].restock && waitHours === 0
+    ? 'Back in stock'
+    : atWords(waitHours)
 
 /** What an email's saved row says about the flow it belongs to. */
 export const flowStepSchema = z.object({

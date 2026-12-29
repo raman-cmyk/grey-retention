@@ -101,6 +101,13 @@ export type JourneyFlowInput = {
    */
   recentStops?: { metricIds: string[]; days: number }
   /**
+   * Only people with this many orders ever, by these events, at the start
+   * and before each email (FLOW-114); `most` null: no limit.
+   */
+  orders?: { metricIds: string[]; least: number; most: number | null }
+  /** The first email waits until the product is back in stock (FLOW-114). */
+  restock?: boolean
+  /**
    * Events of a subscription (FLOW-113): an email leaves out who started one
    * and never cancelled any, and whose next box was announced in the last
    * weeks. Klaviyo cannot ask whether a start or a cancellation came last.
@@ -198,6 +205,25 @@ export function onlyWhoAgreed(flow: FlowDefinition) {
   )
 }
 
+/** Klaviyo counts the order that starts the flow too. */
+const orderCount = (
+  metricId: string,
+  { least, most }: { least: number; most: number | null }
+) => ({
+  conditions: [
+    {
+      type: 'profile-metric',
+      metric_id: metricId,
+      measurement: 'count',
+      measurement_filter:
+        most === null
+          ? { type: 'numeric', operator: 'greater-than', value: least - 1 }
+          : { type: 'numeric', operator: 'equals', value: least },
+      timeframe_filter: { type: 'date', operator: 'alltime' }
+    }
+  ]
+})
+
 /** A wait in whole days when it is one, in hours otherwise. */
 const delay = (hours: number) =>
   hours % 24 === 0
@@ -215,6 +241,7 @@ export function journeyFlowBody(input: JourneyFlowInput) {
     upcoming: []
   }
   const subscription = [...started, ...cancelled, ...upcoming]
+  const { orders } = input
   if (
     !/^GROS · [^{}<>\r\n]{1,60} \([a-f0-9]{8}\)$/i.test(input.name) ||
     (input.start.type !== 'metric' && input.start.type !== 'list') ||
@@ -226,6 +253,18 @@ export function journeyFlowBody(input: JourneyFlowInput) {
     new Set(subscription).size !== subscription.length ||
     new Set(stops).size !== stops.length ||
     recent.metricIds.includes(input.start.id) ||
+    (orders !== undefined &&
+      (orders.metricIds.length < 1 ||
+        orders.metricIds.length > 5 ||
+        !orders.metricIds.every((id) => kid.test(id)) ||
+        new Set(orders.metricIds).size !== orders.metricIds.length ||
+        !Number.isInteger(orders.least) ||
+        orders.least < 0 ||
+        orders.least > 100 ||
+        (orders.most === null
+          ? orders.least < 1
+          : orders.most !== orders.least))) ||
+    (input.restock === true && input.start.type !== 'metric') ||
     // FLOW-111: an order may start the flow and the next one stop it. Then
     // every order has to count, or a second one ends the first wait and
     // starts no other, and the first email has to come later.
@@ -281,7 +320,15 @@ export function journeyFlowBody(input: JourneyFlowInput) {
       agreed
     ]
   }
-  const actions: Record<string, unknown>[] = []
+  const actions: Record<string, unknown>[] = input.restock
+    ? [
+        {
+          temporary_id: 'gros-back',
+          type: 'back-in-stock-delay',
+          links: { next: waits[0]! > 0 ? 'gros-wait-1' : 'gros-email-1' }
+        }
+      ]
+    : []
   input.emails.forEach((e, i) => {
     const n = i + 1
     const wait = e.afterHours - (waits[i - 1] ?? 0)
@@ -326,8 +373,9 @@ export function journeyFlowBody(input: JourneyFlowInput) {
         name: input.name,
         definition: {
           triggers: [{ type: input.start.type, id: input.start.id }],
-          // Klaviyo joins the groups with "and": none of the stop events.
-          ...(stops.length
+          // Klaviyo joins the groups with "and": none of the stop events, and
+          // the number of orders the flow is for.
+          ...(stops.length || orders
             ? {
                 profile_filter: {
                   condition_groups: [
@@ -340,6 +388,9 @@ export function journeyFlowBody(input: JourneyFlowInput) {
                         quantity: recent.days,
                         unit: 'day'
                       })
+                    ),
+                    ...(orders?.metricIds ?? []).map((id) =>
+                      orderCount(id, orders!)
                     )
                   ]
                 }

@@ -1,5 +1,5 @@
 import { isEventKey, type CartField, type CartTags } from './cart-block'
-import type { FlowKind } from './recipes'
+import { recipes, type FlowKind } from './recipes'
 
 /**
  * FLOW-103: which fields of the store's own event carry the product a reader
@@ -147,7 +147,9 @@ export function cartEventFields(
     if (key) fields[part] = key
     else if (part === 'price') put('priceText', keys)
   }
-  if (kind !== 'checkout' && kind !== 'order') {
+  // FLOW-114: a shipped and a delivered order carry the same list.
+  const ordered = recipes[kind].reader.product === 'ordered'
+  if (kind !== 'checkout' && !ordered) {
     for (const part of Object.keys(product) as CartField[])
       put(part, product[part])
     return fields
@@ -161,7 +163,7 @@ export function cartEventFields(
   if (items) {
     put('name', inside(items.list, items.name))
     put('image', inside(items.list, items.image))
-    if (kind === 'order') put('link', inside(items.list, orderLinks))
+    if (ordered) put('link', inside(items.list, orderLinks))
   }
   return fields
 }

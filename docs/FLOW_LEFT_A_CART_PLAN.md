@@ -81,8 +81,10 @@ These come from Klaviyo's documentation or are assumptions; none has been tried 
 5. The list of flows an event starts includes draft flows, gives each flow's status, and has pages. If drafts are missing, every Turn on is refused ("no longer starts when…").
 6. Setting the flow's status to live sets every email in it live; reading the flow right after the change gives the new status; a refused change leaves the flow as it was.
 7. Klaviyo checks an email's own filter right before it is sent (FLOW-113): a test profile that never agreed gets nothing, one that agrees between two emails gets the second, and one that joins the list and agrees at once gets the first Welcome email.
+8. A count of orders in a flow's filter includes the order that starts the flow (FLOW-114): a test profile's first order starts Thank you and not Second order, its second order the other way around.
+9. The back in stock wait can be made through the API, and the email after it goes out when the product is back, not before (FLOW-114).
 
-Prove 5, 6 and 7 in step 5, by turning one flow on and off in a test account. Prove 3 and 4 with reads in step 1. Prove 1 and 2 with one draft flow in a test account at the start of step 3, before building the rest of it.
+Prove 5 to 9 in step 5, by turning one flow on and off in a test account. Prove 3 and 4 with reads in step 1. Prove 1 and 2 with one draft flow in a test account at the start of step 3, before building the rest of it.
 
 ## Owner approvals needed
 

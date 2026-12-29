@@ -36,7 +36,7 @@ import { signalKeys, signals } from './map'
 import { chosenPack } from './pack-store'
 import { packKeys, packOf } from './packs'
 import { checkJourney, forgetFlows, journeyView } from './read'
-import { flowKinds, pickLooks, recipes } from './recipes'
+import { flowKinds, needsOrders, pickLooks, recipes } from './recipes'
 
 const ownerOnly = 'Only the workspace owner can do this.'
 const buildForm = z.object({ kind: z.enum(flowKinds), request: z.uuid() })
@@ -81,20 +81,25 @@ export async function buildFlow(
       return {
         error: 'GROS has not read all of your flows yet. Try again in a minute.'
       }
-    if (slot?.flows.length)
+    if (!slot)
+      return {
+        error:
+          'Your store sends no subscriptions to Klaviyo, so nothing would start this flow.'
+      }
+    if (slot.flows.length)
       return { error: 'You already have this flow in Klaviyo.' }
-    if (slot?.beside[0])
+    if (slot.beside[0])
       return {
         error: `Your flow “${slot.beside[0].name}” starts the same way, so some people would get both.`
       }
-    if (slot?.state === 'missing')
+    if (slot.state === 'missing')
       return {
         error:
           'Your store does not send this signal to Klaviyo yet. Connect it first.'
       }
     // Before Claude designs anything: Save would refuse it (FLOW-110).
     if (
-      recipe.stops.includes('order') &&
+      needsOrders(kind) &&
       view.journey.signals.find((s) => s.key === 'order')?.state === 'missing'
     )
       return {

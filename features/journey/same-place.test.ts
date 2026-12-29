@@ -64,7 +64,7 @@ describe('reading the other flows an order starts (FLOW-110)', () => {
   it('keeps to Klaviyo’s three a second, however many flows there are', async () => {
     const k = klaviyo()
     expect(
-      await inTheWay(k.client, 'order', flows(10), () => {}, k.pause)
+      await inTheWay(k.client, 'order', flows(10), 'MtrOrd', () => {}, k.pause)
     ).toEqual({ same: null, unread: null })
     // Nothing was refused, so nothing was asked twice.
     expect(k.calls()).toBe(10)
@@ -74,11 +74,18 @@ describe('reading the other flows an order starts (FLOW-110)', () => {
   it('waits out a short “too many at once”, and gives up on a long one', async () => {
     const short = klaviyo((call) => (call === 2 ? busy(1) : null))
     expect(
-      await inTheWay(short.client, 'order', flows(3), () => {}, short.pause)
+      await inTheWay(
+        short.client,
+        'order',
+        flows(3),
+        'MtrOrd',
+        () => {},
+        short.pause
+      )
     ).toEqual({ same: null, unread: null })
     const long = klaviyo(() => busy(40))
     await expect(
-      inTheWay(long.client, 'order', flows(1), () => {}, long.pause)
+      inTheWay(long.client, 'order', flows(1), 'MtrOrd', () => {}, long.pause)
     ).rejects.toMatchObject({ kind: 'rate_limited' })
     expect(long.took()).toBe(0)
   })
@@ -90,7 +97,7 @@ describe('reading the other flows an order starts (FLOW-110)', () => {
       if (!left--) throw new Error('no time')
     }
     await expect(
-      inTheWay(k.client, 'order', flows(6), fits, k.pause)
+      inTheWay(k.client, 'order', flows(6), 'MtrOrd', fits, k.pause)
     ).rejects.toThrow('no time')
     expect(k.calls()).toBe(3)
   })

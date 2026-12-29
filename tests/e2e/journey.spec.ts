@@ -98,21 +98,21 @@ test('FLOW-105 the owner browses templates and chooses a design pack', async ({
 }) => {
   const owner = await newOwner(page, { prefix: 'packs', name: 'Pack studio' })
   await page.goto('/journey/templates')
-  await expect(page.getByRole('heading', { level: 2 })).toHaveCount(13)
-  // Without Klaviyo there is nothing to build into: the seven flows GROS can
+  await expect(page.getByRole('heading', { level: 2 })).toHaveCount(28)
+  // Without Klaviyo there is nothing to build into: the 22 flows GROS can
   // make ask for it.
   await expect(page.getByRole('link', { name: 'Connect Klaviyo' })).toHaveCount(
-    7
+    22
   )
   await page
     .getByRole('navigation', { name: 'Kind of flow' })
     .getByRole('link', { name: 'Welcome' })
     .click()
   await expect(page).toHaveURL(/kind=welcome/)
-  await expect(page.getByRole('heading', { level: 2 })).toHaveCount(2)
+  await expect(page.getByRole('heading', { level: 2 })).toHaveCount(3)
   await expect(page.getByText('Not ready yet')).toHaveCount(1)
   await expect(page.getByRole('link', { name: 'Connect Klaviyo' })).toHaveCount(
-    1
+    2
   )
 
   await page.getByRole('link', { name: 'Design pack', exact: true }).click()
@@ -428,9 +428,11 @@ test('FLOW-110 a Thank you flow starts with an order and has three emails', asyn
   await expect(
     page.getByRole('heading', { name: 'Thank you', level: 1 })
   ).toBeVisible()
-  await expect(page.getByText('Someone places an order')).toBeVisible()
+  await expect(page.getByText('Someone places their first order')).toBeVisible()
   await expect(
-    page.getByText('Stops when they cancel the order or get a refund')
+    page.getByText(
+      'Stops when they order again, cancel the order or get a refund'
+    )
   ).toBeVisible()
   await expect(
     page.getByRole('link', { name: /Now: Thank you for the order/ }).first()
@@ -475,6 +477,58 @@ test('FLOW-111 Last try waits half a year and says so', async ({ page }) => {
   ).toBeVisible()
   await expect(
     page.getByRole('link', { name: /Day 194: One good reason/ }).first()
+  ).toBeVisible()
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)
+  ).toBe(false)
+})
+
+test('FLOW-114 a back in stock flow and a best customer flow say when they send', async ({
+  page
+}) => {
+  const owner = await newOwner(page, {
+    prefix: 'flow-places',
+    name: 'Places studio'
+  })
+  const tenant = (await owner.from('tenants').select('id').single()).data!
+  const build = async (kind: string) => {
+    const made = await owner.rpc(
+      'begin_journey_flow' as never,
+      {
+        t: tenant.id,
+        request: randomUUID(),
+        flow_kind: kind,
+        steps: [{ reference: randomUUID(), waitHours: 0 }]
+      } as never
+    )
+    expect(made.error).toBeNull()
+    await page.goto(`/journey/built/${made.data as unknown as string}`)
+  }
+  await build('restock')
+  await expect(
+    page.getByRole('heading', { name: 'Back in stock', level: 1 })
+  ).toBeVisible()
+  await expect(
+    page.getByText('Someone asks for a sold-out product')
+  ).toBeVisible()
+  await expect(
+    page.getByRole('link', { name: /Back in stock: It is back/ }).first()
+  ).toBeVisible()
+  // Nothing takes a person out of it, so nothing is said about that.
+  await expect(page.getByText(/^Stops when/)).toHaveCount(0)
+  await expect(
+    page.getByText('Only for people who agreed to marketing emails')
+  ).toBeVisible()
+
+  await build('best')
+  await expect(
+    page.getByRole('heading', { name: 'Best customer thank you', level: 1 })
+  ).toBeVisible()
+  await expect(
+    page.getByText('Someone places a third order or a later one')
+  ).toBeVisible()
+  await expect(
+    page.getByRole('link', { name: /Now: A real thank you/ }).first()
   ).toBeVisible()
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)
