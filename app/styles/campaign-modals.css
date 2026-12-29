@@ -1,0 +1,109 @@
+/* UI-MODAL-001: in every Campaigns window the title and the main button stay
+   in view; only what is between them scrolls. A row of buttons takes part by
+   having the class campaign-modal-footer. */
+.campaign-page .campaign-dialog {
+  --modal-space: 28px;
+  padding: 0 var(--modal-space) var(--modal-space);
+}
+.campaign-page .campaign-dialog:has(.campaign-modal-footer) {
+  padding-bottom: 0;
+}
+.campaign-page
+  .campaign-dialog:is(:has(.campaign-setup-done), :has(.sequence-planner)) {
+  padding-top: var(--modal-space);
+}
+.campaign-page .campaign-dialog .campaign-dialog-header {
+  position: sticky;
+  top: 0;
+  z-index: 6;
+  flex: none;
+  padding-top: var(--modal-space);
+  background: var(--white);
+}
+.campaign-page .campaign-dialog .campaign-modal-footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  flex: none;
+  margin-bottom: 0;
+  padding-top: 14px;
+  padding-bottom: var(--modal-space);
+  background: var(--white);
+}
+/* The composer sits in the chat's own bottom row once a chat has started. */
+.campaign-page .campaign-dialog .campaign-modal-footer .campaign-modal-footer {
+  position: static;
+  padding-block: 0;
+}
+
+/* The window scrolls, not a second box inside it. */
+.campaign-page .campaign-dialog .campaign-setup-body {
+  max-height: none;
+  padding: 0;
+  overflow: visible;
+}
+.campaign-page .campaign-dialog .campaign-setup-body > .campaign-design-finder {
+  margin-bottom: var(--modal-space);
+}
+.campaign-page
+  .campaign-dialog
+  .campaign-setup-body:has(.campaign-steal-check) {
+  flex: 0 1 auto;
+  overflow: hidden;
+}
+
+/* The chat fills the window, so its box to write in is at the bottom. */
+.campaign-page .campaign-dialog[open] > .gros-chat {
+  overflow: visible;
+}
+.campaign-page .campaign-single-dialog:has(> .campaign-conversation) {
+  height: min(860px, calc(100dvh - 48px));
+}
+.campaign-page .campaign-dialog > .campaign-conversation {
+  flex: 1 0 auto;
+  min-height: 0;
+}
+
+/* The sequence steps share one size, so Next never moves between them. */
+@media (min-width: 941px) {
+  .campaign-page .campaign-sequence-dialog:has(.sequence-planner) {
+    height: min(800px, calc(100dvh - 48px));
+    overflow: hidden;
+  }
+  .campaign-sequence-dialog:has(.sequence-planner) .campaign-sequence-stage,
+  .campaign-page .campaign-sequence-dialog .sequence-planner {
+    flex: 1;
+    min-height: 0;
+  }
+  .campaign-page .campaign-sequence-dialog .sequence-planner {
+    gap: 18px;
+  }
+  .campaign-page .campaign-sequence-dialog .sequence-body {
+    flex: 1;
+    min-height: 0;
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .campaign-sequence-dialog :is(.sequence-main, .sequence-summary) {
+    min-height: 0;
+    overflow-y: auto;
+  }
+  .campaign-sequence-dialog .sequence-main > * {
+    flex: none;
+  }
+  .campaign-sequence-dialog .sequence-main > .sequence-picker {
+    display: flex;
+    flex: 1 0 auto;
+    flex-direction: column;
+    height: 0;
+    min-height: 290px;
+  }
+  .campaign-page .campaign-sequence-dialog .sequence-footer {
+    padding-top: 0;
+  }
+}
+.sequence-main .sequence-picker-controls .sequence-title {
+  margin-right: auto;
+}
+.campaign-page .campaign-dialog .campaign-chat-card .campaign-modal-footer {
+  padding-bottom: 16px;
+}

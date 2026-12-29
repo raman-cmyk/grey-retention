@@ -217,7 +217,7 @@ export function DesignFinder({
           </div>
         ) : null}
         {gallery ? (
-          <footer>
+          <footer className="campaign-modal-footer">
             <button
               type="button"
               className="campaign-button"

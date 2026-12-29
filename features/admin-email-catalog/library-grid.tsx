@@ -217,7 +217,7 @@ export function LibraryGrid({
                     ))}
                   </dl>
                 ) : null}
-                <div className="mt-auto flex flex-wrap items-center gap-2">
+                <div className="sticky bottom-0 z-10 mt-auto flex flex-wrap items-center gap-2 bg-[var(--white)] py-3">
                   {canDelete ? (
                     <button
                       type="button"
