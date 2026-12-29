@@ -68,7 +68,11 @@ test('FLOW-101 Flows asks for Klaviyo, then shows the journey and both sides of 
     await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)
   ).toBe(false)
 
+  // Back opens the group the flow was opened from.
   await page.getByRole('link', { name: 'Back', exact: true }).click()
+  await expect(
+    page.getByRole('heading', { name: 'Flows for first-time buyers' })
+  ).toBeVisible()
   // FLOW-106: the live flows and their numbers, for the days asked.
   await page.getByRole('link', { name: 'Live flows', exact: true }).click()
   await expect(page.getByText('$8,821')).toBeVisible()
