@@ -3,7 +3,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { createClient } from '@supabase/supabase-js'
 import { newOwner } from './new-owner'
 
-test('a red holiday opens Holiday designs, asks about an offer and keeps the day', async ({
+test('a holiday opens Holiday designs, asks about an offer and keeps the day', async ({
   page
 }) => {
   const owner = await newOwner(page, {

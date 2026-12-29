@@ -1,64 +1,98 @@
 import type { AudiencesView } from '@/features/audiences/read-model'
 import { audienceCampaignHref } from '@/features/audiences/campaign-intent'
-export function campaignOpportunities(view: AudiencesView, now = Date.now()) {
-  if (view.state !== 'ready')
-    return {
-      state: view.state,
-      opportunities: [],
-      readAt: null,
-      warning:
-        'reason' in view
-          ? view.reason
-          : 'Read your customer data from Audiences to find opportunities.'
-    }
-  if (view.sample)
-    return {
-      state: 'unavailable',
-      opportunities: [],
-      readAt: null,
-      warning:
-        'Connect live Klaviyo data to find opportunities for your customers.'
-    }
+import { campaignSuggestions } from '@/features/audiences/suggestions'
+
+const dayMs = 24 * 3600000
+
+export type CampaignOpportunity = {
+  key: string
+  name: string
+  /** Who is in it, in plain words. */
+  rule: string
+  people: number
+  /** Why now, with the store's own numbers. */
+  why: string
+  /** What kind of email fits these people. */
+  send: string
+  href: string
+  /**
+   * The read's own words about money ("They have spent $900 with you").
+   * Never added up: the groups overlap.
+   */
+  money: string | null
+}
+
+export type CampaignOpportunities = {
+  /** `connect`: no live store. `reconnect`: the saved key stopped working. */
+  state: 'ready' | 'reading' | 'connect' | 'reconnect' | 'unavailable'
+  opportunities: CampaignOpportunity[]
+  /** The orders the numbers come from; null when there were none. */
+  source: { orders: number; from: string; complete: boolean } | null
+  readAt: string | null
+  /** The numbers are over a day old: update them before acting on them. */
+  stale: boolean
+  /** What went wrong, in the owner's words. */
+  problem: string | null
+  retry: boolean
+  /** A newer read is under way. */
+  refreshing: boolean
+}
+
+export function campaignOpportunities(
+  view: AudiencesView,
+  now = Date.now()
+): CampaignOpportunities {
+  const none: CampaignOpportunities = {
+    state: 'unavailable',
+    opportunities: [],
+    source: null,
+    readAt: null,
+    stale: false,
+    problem: null,
+    retry: false,
+    refreshing: false
+  }
+  if (view.state === 'reading')
+    return { ...none, state: 'reading', refreshing: true }
+  if (view.state === 'reconnect') return { ...none, state: 'reconnect' }
+  if (view.state === 'unavailable')
+    return { ...none, problem: view.reason, retry: view.retry }
+  // Made-up numbers are never shown as this store's customers.
+  if (view.state === 'not_connected' || view.sample)
+    return { ...none, state: 'connect' }
   const i = view.insights
-  if ('empty' in i)
-    return {
-      state: 'ready',
-      opportunities: [],
-      readAt: i.readAt,
-      warning: 'No order history was available in the last read.'
-    }
-  const stale =
-    !Number.isFinite(Date.parse(i.readAt)) ||
-    now - Date.parse(i.readAt) > 24 * 3600000
-  return {
-    state: 'ready',
+  const age = now - Date.parse(i.readAt)
+  const read = {
+    ...none,
+    state: 'ready' as const,
     readAt: i.readAt,
-    warning:
-      view.stale ??
-      (stale
-        ? 'These findings are over a day old. Refresh before acting on them.'
-        : !i.window.complete
-          ? 'This read is incomplete. Counts describe the available history.'
-          : null),
+    stale: !(age <= dayMs),
+    problem: view.stale ?? null,
+    retry: Boolean(view.stale),
+    refreshing: view.refreshing
+  }
+  if ('empty' in i) return read
+  return {
+    ...read,
+    // A big store's older orders do not all fit in one read, so a partial
+    // read is said beside the numbers and to GROS (`audienceContext`), and
+    // never blocks the work: these counts are not a recipient list.
+    source: {
+      orders: i.window.orders,
+      from: i.window.from,
+      complete: i.window.complete
+    },
     opportunities: i.tryIdeas.map((idea) => ({
       key: idea.key,
       name: idea.name,
       rule: idea.rule,
       people: idea.people,
       why: idea.why,
+      send:
+        campaignSuggestions[idea.key]?.label ??
+        'Create a campaign for this audience',
       href: audienceCampaignHref(`idea:${idea.key}`),
-      // Historical spend is deliberately not presented as forecast revenue or added across overlapping groups.
-      historicalValue: idea.value,
-      currency: i.currency,
-      category: ['overdue', 'due_second'].includes(idea.key)
-        ? 'Win back'
-        : idea.key === 'clicked_not_bought'
-          ? 'First order'
-          : idea.key === 'next_product'
-            ? 'Cross-sell'
-            : 'Loyalty',
-      canBuild: !view.stale && !stale && i.window.complete
+      money: idea.value?.words ?? null
     }))
   }
 }
-export type CampaignOpportunities = ReturnType<typeof campaignOpportunities>

@@ -169,6 +169,22 @@ beforeEach(() => {
 })
 afterEach(cleanup)
 describe('Campaigns workspace', () => {
+  it('asks the owner to approve his angles only while none is approved (ANGLE-002)', () => {
+    const { rerender } = render(
+      <CampaignScreen data={data} chat={chat} initial={null} approveAngles />
+    )
+    expect(
+      screen.getByRole('link', { name: 'Approve your angles' })
+    ).toHaveAttribute('href', '/brand/angles')
+    expect(
+      screen.getByRole('link', { name: 'Review scheduled campaigns' })
+    ).toBeVisible()
+    rerender(<CampaignScreen data={data} chat={chat} initial={null} />)
+    expect(
+      screen.queryByRole('link', { name: 'Approve your angles' })
+    ).not.toBeInTheDocument()
+  })
+
   it('offers deletion for eligible rows, requires confirmation and keeps sent campaigns visible', async () => {
     const eligible = { ...data.cards[0]!, removal: { kind: 'build' as const } }
     const sent = {
@@ -845,7 +861,7 @@ describe('Campaigns workspace', () => {
       { scroll: false }
     )
   })
-  it('opens Holiday designs from the red holiday and keeps the day, the offer and the way back', async () => {
+  it('opens Holiday designs from the holiday and keeps the day, the offer and the way back', async () => {
     const id = '10000000-0000-4000-8000-000000000001'
     mocks.holiday.mockResolvedValue({
       items: [
@@ -913,6 +929,38 @@ describe('Campaigns workspace', () => {
       referenceOffer: 'none',
       date: '2026-12-25'
     })
+  })
+  it('names every holiday under the date in the list, not with the campaign', () => {
+    const card = {
+      ...data.cards[0]!,
+      id: 'christmas',
+      title: 'Christmas letter',
+      date: '2026-12-25'
+    }
+    const { container } = render(
+      <CampaignScreen
+        data={{
+          ...data,
+          cards: [card],
+          holidays: {
+            ...data.holidays!,
+            dates: [
+              data.holidays!.dates[0]!,
+              { ...data.holidays!.dates[0]!, name: 'Store birthday' }
+            ]
+          }
+        }}
+        chat={chat}
+        initial={null}
+        initialView="list"
+      />
+    )
+    expect(container.querySelector('.campaign-list-date')).toHaveTextContent(
+      'Fri Dec 25Christmas Day, Store birthday'
+    )
+    expect(
+      container.querySelector('.campaign-list-campaign')
+    ).not.toHaveTextContent('Christmas Day')
   })
   it('takes the code chosen for the holiday into the campaign', async () => {
     mocks.setupCall.mockResolvedValue({

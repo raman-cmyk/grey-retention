@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { angleKinds } from '@/features/angles/kinds'
 import { letterKinds } from '@/features/letter/kind-list'
 import { emailFormats, emailTypes } from './plan'
 import { sendTimeBases, timeStrengths } from './send-times'
@@ -68,6 +69,20 @@ export const storedPlan = z.object({
         time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
         emailType: z.enum(emailTypes),
         angle: words,
+        // ANGLE-002: the owner's approved angle (an odd one is none).
+        approvedAngle: z
+          .object({
+            id: z.uuid(),
+            words,
+            kind: z.enum(angleKinds),
+            role: z.enum(['main', 'supporting', 'test']),
+            only_for: words.nullable(),
+            proof: words,
+            layout: words.nullable(),
+            how_to_show_it: words.nullable()
+          })
+          .optional()
+          .catch(undefined),
         products: z
           .array(
             z.object({ id: z.string().max(120), title: z.string().max(200) })

@@ -6,7 +6,17 @@ const m = vi.hoisted(() => ({
   rpc: vi.fn(),
   prepare: vi.fn(),
   options: vi.fn(),
-  reference: vi.fn()
+  reference: vi.fn(),
+  hasAngle: vi.fn(),
+  angles: vi.fn(),
+  catalog: vi.fn()
+}))
+vi.mock('@/features/angles/use', () => ({
+  hasApprovedAngle: m.hasAngle,
+  anglesForEmails: m.angles
+}))
+vi.mock('@/features/onboarding/catalog/read', () => ({
+  listCatalog: m.catalog
 }))
 vi.mock('./setup-store', () => ({ ownSetup: m.own, setupRpc: () => m.rpc }))
 vi.mock('./reference-layout', () => ({
@@ -22,6 +32,7 @@ import { playbooks } from './playbooks'
 import { setupFixture as input } from '@/tests/fixtures/campaign-setup'
 import type { ClientRequestContext } from '@/features/auth/domain/types'
 import type { SetupDb } from './setup-store'
+import type { EmailUse } from '@/features/angles/use'
 const id = '00000000-0000-4000-8000-000000000001',
   foreign = '00000000-0000-4000-8000-000000000002'
 const ctx: ClientRequestContext = {
@@ -62,6 +73,7 @@ beforeEach(() => {
   m.own.mockResolvedValue(row)
   m.rpc.mockResolvedValue({ data: result, error: null })
   m.prepare.mockResolvedValue(preview)
+  m.hasAngle.mockResolvedValue(false)
   deps.service.mockReturnValue(db)
 })
 describe('durable campaign setup service', () => {
@@ -166,6 +178,84 @@ describe('durable campaign setup service', () => {
       })
     )
     expect(deps.kick).toHaveBeenCalledWith(result.jobs)
+  })
+  it('gives each email of a sequence its approved angle in date order, and none without one (ANGLE-002)', async () => {
+    const sequence = {
+      ...input,
+      mode: 'sequence' as const,
+      playbook: playbooks[0]!.id,
+      intensity: 'aggressive' as const,
+      brief: 'Product: Our product'
+    }
+    const messages = setupMessages(sequence, 'UTC', Date.parse('2026-12-15'))
+    m.own.mockResolvedValue({ ...row, input: sequence })
+    m.prepare.mockResolvedValue({ ...preview, messages })
+    const build = () =>
+      campaignSetupRequest(
+        { op: 'build', id, revision: 2, confirmed: true },
+        ctx,
+        db,
+        deps
+      )
+    const slots = () =>
+      (
+        m.rpc.mock.lastCall![1].prepared.plan as ReturnType<typeof setupPlan>
+      ).batches.flatMap((b) => b.plan.slots)
+    await build()
+    expect(m.angles).not.toHaveBeenCalled()
+    const plain = slots()
+    expect(plain.some((s) => s.angle.includes('Reason to buy'))).toBe(false)
+
+    m.hasAngle.mockResolvedValue(true)
+    // The whole store, not only what this campaign is about.
+    m.catalog.mockResolvedValue([
+      { title: 'Our product' },
+      { title: 'Another product' }
+    ])
+    m.angles.mockImplementation(async (_db, uses: { key: string }[]) =>
+      uses.map((use, i) =>
+        i
+          ? null
+          : {
+              words: `Reason for ${use.key}`,
+              approved: {
+                id: foreign,
+                words: `Reason for ${use.key}`,
+                kind: 'other',
+                role: 'main',
+                only_for: null,
+                proof: 'Used in 3 emails',
+                layout: null,
+                how_to_show_it: null
+              }
+            }
+      )
+    )
+    await build()
+    expect(m.angles).toHaveBeenCalledTimes(1)
+    const uses = m.angles.mock.lastCall![1] as EmailUse[]
+    expect(uses[0]!.catalog).toEqual(['Our product', 'Another product'])
+    expect(uses).toHaveLength(plain.length)
+    expect(uses.map((u) => u.sendAt)).toEqual(uses.map((u) => u.sendAt).sort())
+    // "Product: …" is what GROS put there, not the owner's own idea.
+    expect(uses.every((u) => u.ownerWords === null)).toBe(true)
+    expect(slots()[0]).toMatchObject({
+      angle: `${plain[0]!.angle}. Reason to buy: Reason for ${uses[0]!.key}`,
+      approvedAngle: { id: foreign }
+    })
+    expect(slots().slice(1)).toEqual(plain.slice(1))
+
+    m.own.mockResolvedValue({
+      ...row,
+      input: { ...sequence, brief: 'Product: Our product\nTell our story' }
+    })
+    await build()
+    expect(m.angles.mock.lastCall![1][0].ownerWords).toBe('Tell our story')
+
+    // A store that cannot be read never holds the setup.
+    m.catalog.mockRejectedValue(new Error('offline'))
+    await build()
+    expect(slots().some((s) => s.angle.includes('Reason to buy'))).toBe(false)
   })
   it('returns an accepted batch on a lost-response retry, even after its dates passed', async () => {
     m.own.mockResolvedValue({ ...row, state: 'submitted', result })

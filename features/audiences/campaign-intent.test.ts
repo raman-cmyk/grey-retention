@@ -65,6 +65,12 @@ describe('audience campaign intent', () => {
     )
   })
   it('requires sample protection and real recipient verification, without inventing counts', () => {
+    const partial = resolveAudienceIntent(
+      { ...insights, window: { ...insights.window, complete: false } },
+      false,
+      'idea:due_second'
+    )!
+    expect(audienceContext(partial)).toContain('may have bought before')
     const audience = resolveAudienceIntent(insights, true, 'idea:due_second')!
     expect(audienceContext(audience)).toContain(
       'sample data: do not create a live recipient selection'
