@@ -1,0 +1,296 @@
+/* SEQ-CARDS: the sequence cards, on Campaigns, in "Pick a sequence" and in
+   the admin editor. --card-unit scales the whole card. */
+.sequence-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 270px), 1fr));
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sequence-card {
+  --card-unit: 1px;
+  --card-ground: #e3e6de;
+  --card-ink: var(--ink);
+  --card-arrow: var(--white);
+  --card-arrow-ink: var(--ink);
+  position: relative;
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  height: calc(420 * var(--card-unit));
+  overflow: hidden;
+  border: 0;
+  border-radius: 28px;
+  background: var(--card-ground);
+  color: var(--card-ink);
+  text-align: left;
+  cursor: pointer;
+}
+.sequence-card[data-theme='forest'] {
+  --card-ground: var(--forest);
+  --card-ink: var(--white);
+  --card-arrow: var(--lime);
+  --card-arrow-ink: var(--forest);
+}
+.sequence-card[data-theme='lime'] {
+  --card-ground: var(--lime);
+  --card-ink: var(--forest);
+  --card-arrow: var(--forest);
+  --card-arrow-ink: var(--white);
+}
+.sequence-card[data-theme='soft'] {
+  --card-ground: var(--lime-soft);
+  --card-ink: var(--forest);
+  --card-arrow-ink: var(--forest);
+}
+.sequence-card:focus-visible,
+.sequence-card[aria-pressed='true'] {
+  outline: 3px solid var(--forest);
+  outline-offset: 3px;
+}
+.sequence-card-top {
+  position: absolute;
+  inset: calc(24 * var(--card-unit)) calc(24 * var(--card-unit)) auto;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.sequence-card-words {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.3;
+}
+.sequence-card-words strong {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: calc(24 * var(--card-unit));
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+.sequence-card-arrow {
+  display: flex;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  align-items: center;
+  justify-content: center;
+  margin: -6px -6px 0 0;
+  border-radius: 999px;
+  background: var(--card-arrow);
+  color: var(--card-arrow-ink);
+}
+.sequence-mail {
+  position: absolute;
+  overflow: hidden;
+  container-type: inline-size;
+}
+.sequence-mail.is-back {
+  left: calc(24 * var(--card-unit));
+  top: calc(158 * var(--card-unit));
+  width: calc(132 * var(--card-unit));
+  height: calc(262 * var(--card-unit));
+  border-radius: 12px 12px 0 0;
+}
+.sequence-mail.is-front {
+  right: calc(24 * var(--card-unit));
+  top: calc(112 * var(--card-unit));
+  width: calc(168 * var(--card-unit));
+  height: calc(320 * var(--card-unit));
+  border-radius: 14px 14px 0 0;
+  box-shadow: 0 10px 30px rgb(15 20 16 / 22%);
+}
+.sequence-card-text {
+  position: absolute;
+  left: calc(16 * var(--card-unit));
+  top: calc(250 * var(--card-unit));
+  box-sizing: border-box;
+  width: calc(148 * var(--card-unit));
+  padding: 10px 13px;
+  border-radius: 18px 18px 18px 5px;
+  background: var(--white);
+  color: var(--ink);
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  box-shadow: 0 8px 24px rgb(15 20 16 / 18%);
+}
+
+/* One small email. Sizes follow its own width (cqw). */
+.sequence-mail-page {
+  position: relative;
+  display: flex;
+  box-sizing: border-box;
+  height: 100%;
+  flex-direction: column;
+  background: color-mix(in srgb, var(--mail-color) 8%, #fff);
+  color: #1f2420;
+  line-height: 1.4;
+  text-align: center;
+}
+.sequence-mail-store {
+  position: relative;
+  overflow: hidden;
+  flex: none;
+  padding: 5cqw 7cqw;
+  font-size: 6cqw;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sequence-mail-photo {
+  display: block;
+  min-height: 0;
+  flex: 1 1 0;
+  background-color: color-mix(in srgb, var(--mail-color) 16%, #fff);
+  background-position: center;
+  background-size: cover;
+}
+.sequence-mail-words {
+  position: relative;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  gap: 4cqw;
+  padding: 8cqw 7cqw 9cqw;
+}
+.sequence-mail-headline {
+  overflow-wrap: anywhere;
+  font-size: 11.5cqw;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.08;
+  text-wrap: balance;
+}
+.sequence-mail-body {
+  font-size: 5.6cqw;
+  white-space: pre-line;
+}
+.sequence-mail-button {
+  flex: none;
+  align-self: center;
+  padding: 3cqw 7cqw;
+  border-radius: 99cqw;
+  background: var(--mail-color);
+  color: var(--mail-on-color);
+  font-size: 5.4cqw;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.sequence-mail[data-layout='bold'] .sequence-mail-page,
+.sequence-mail[data-layout='cover'] .sequence-mail-page {
+  background: var(--mail-color);
+  color: var(--mail-on-color);
+}
+.sequence-mail[data-layout='bold'] .sequence-mail-headline {
+  font-size: 16cqw;
+}
+.sequence-mail[data-layout='bold'] .sequence-mail-button,
+.sequence-mail[data-layout='cover'] .sequence-mail-button {
+  background: var(--mail-on-color);
+  color: var(--mail-color);
+}
+/* The store's color over the photo keeps the words readable on any photo. */
+.sequence-mail[data-layout='cover'] .sequence-mail-photo {
+  position: absolute;
+  inset: 0;
+}
+.sequence-mail[data-layout='cover'] .sequence-mail-photo::after {
+  position: absolute;
+  inset: 0;
+  background: var(--mail-color);
+  opacity: 0.72;
+  content: '';
+}
+.sequence-mail[data-layout='cover'] .sequence-mail-words {
+  flex: 1;
+}
+.sequence-mail[data-layout='cover'] .sequence-mail-headline {
+  margin-top: 8cqw;
+  font-size: 14cqw;
+}
+.sequence-mail[data-layout='grid'] .sequence-mail-page {
+  gap: 5cqw;
+  padding: 0 6cqw 9cqw;
+}
+.sequence-mail-photos {
+  display: grid;
+  min-height: 0;
+  flex: 1;
+  grid-template: repeat(2, minmax(0, 1fr)) / repeat(2, minmax(0, 1fr));
+  gap: 3cqw;
+}
+.sequence-mail-photos .sequence-mail-photo {
+  border-radius: 3cqw;
+}
+.sequence-mail[data-layout='letter'] .sequence-mail-page {
+  background: #fff;
+  text-align: left;
+}
+.sequence-mail[data-layout='letter'] .sequence-mail-words {
+  align-items: stretch;
+  gap: 5cqw;
+  padding: 9cqw 8cqw;
+}
+.sequence-mail[data-layout='letter'] .sequence-mail-headline {
+  font-size: 9.5cqw;
+}
+.sequence-mail[data-layout='letter'] .sequence-mail-body {
+  font-size: 6.4cqw;
+  line-height: 1.5;
+}
+.sequence-card.is-still {
+  cursor: default;
+}
+
+/* In "Pick a sequence" the cards scroll by themselves, so the product and
+   Next stay in view however many there are. */
+.sequence-main .sequence-picker {
+  gap: 14px;
+  margin: 0;
+}
+.sequence-main .sequence-picker .campaign-shelf-link {
+  margin-left: auto;
+}
+.campaign-page .sequence-main .sequence-search {
+  background: var(--mist);
+}
+@media (min-width: 941px) {
+  .sequence-main .sequence-cards {
+    grid-template-columns: repeat(auto-fill, minmax(228px, 1fr));
+    gap: 14px;
+    max-height: max(330px, calc(100dvh - 520px));
+    margin: 0 -8px;
+    padding: 8px;
+    overflow-y: auto;
+  }
+  .sequence-main .sequence-card {
+    --card-unit: 0.75px;
+  }
+  .sequence-main .sequence-card-words {
+    gap: 2px;
+    font-size: 14px;
+  }
+  .sequence-main .sequence-card-text {
+    width: 128px;
+    font-size: 13px;
+  }
+  /* All eight kinds fit on one line. */
+  .sequence-main .sequence-tabs {
+    gap: 2px;
+  }
+  .sequence-main .sequence-tabs button {
+    padding: 0 10px;
+    font-size: 14px;
+  }
+}

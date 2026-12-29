@@ -194,6 +194,48 @@ export const canAcceptClientDraft = (
   (row.state === 'failed' || row.state === 'generating')
 export const campaignIsActive = (state: ReferenceCampaign['state']) =>
   !['ready', 'scheduled', 'failed', 'unknown'].includes(state)
+/** How far the push to Klaviyo is, from what each step really saved:
+ * 1 the email and its pictures, 2 the campaign with its audience, 3 the send
+ * time asked for, 4 read back from Klaviyo. Null when nothing was pushed. */
+export function deliveryProgress(
+  row: Pick<ReferenceCampaign, 'state' | 'checkpoint' | 'available_at'>,
+  now = Date.now()
+): { done: number; waiting: boolean } | null {
+  const saved = z
+    .object({
+      state: z.string().optional(),
+      templates: z.array(z.unknown()).optional()
+    })
+    .safeParse(row.checkpoint.delivery).data
+  if (row.state === 'unknown' && !saved) return null
+  if (
+    !['pushing', 'scheduling', 'scheduled', 'pulling_back', 'unknown'].includes(
+      row.state
+    )
+  )
+    return null
+  const drafted = saved?.state === 'drafted'
+  const done =
+    row.state === 'scheduled'
+      ? 4
+      : row.checkpoint.scheduleStarted === true
+        ? 3
+        : row.state === 'pushing'
+          ? // A campaign pulled back to draft starts its push again.
+            !drafted && saved?.templates?.length
+            ? 1
+            : 0
+          : drafted
+            ? 2
+            : saved?.templates?.length
+              ? 1
+              : 0
+  return {
+    done,
+    // The push stopped for a moment, and its next try is saved for later.
+    waiting: row.state === 'pushing' && Date.parse(row.available_at) > now
+  }
+}
 export function sendInstant(
   edits: CampaignEdits,
   timezone: string,

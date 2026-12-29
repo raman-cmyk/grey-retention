@@ -26,6 +26,7 @@ describe('the admin sidebar (UI-ADM-2)', () => {
       ['Design packs', '/admin/design-packs'],
       ['Templates', '/admin/templates'],
       ['Popups', '/admin/popups'],
+      ['Sequence cards', '/admin/sequences'],
       ['Prompt library', '/admin/prompts'],
       ['Operations', '/admin/operations'],
       ['AI cost', '/admin/ai'],

@@ -64,6 +64,12 @@ vi.mock('./setup-panel', () => ({
 import { CampaignScreen } from './screen'
 import { CampaignChatUi } from './chat-ui'
 import type { CampaignPageData } from './data'
+import {
+  originalCards,
+  sampleBrand,
+  sequenceCards,
+  sequenceShelf
+} from './sequence-cards'
 import type { AskView } from '@/features/gros/read-model'
 
 const data: CampaignPageData = {
@@ -477,14 +483,82 @@ describe('Campaigns workspace', () => {
       within(shelf).getByRole('button', { name: 'Product drop' })
     ).toBeVisible()
   })
-  it('keeps the full searchable library behind the sequence artboard’s See all button', () => {
-    render(<CampaignScreen data={data} chat={chat} initial={null} />)
-    const section = screen.getByRole('region', { name: 'Launch a sequence' })
-    fireEvent.click(within(section).getByRole('button', { name: 'See all' }))
+  it('shows the cards the admin set, in the store’s own name, and opens the planner on the one picked', () => {
+    const cards = sequenceCards([
+      {
+        id: 'restock',
+        revision: 1,
+        card: { ...originalCards.restock, name: 'Back in stock' }
+      },
+      {
+        id: 'sale-event',
+        revision: 1,
+        card: { ...originalCards['sale-event'], hidden: true }
+      }
+    ])
+    render(
+      <CampaignScreen
+        data={data}
+        chat={chat}
+        initial={null}
+        sequences={sequenceShelf(cards)}
+        cardBrand={{ ...sampleBrand, name: 'Fixture studio' }}
+      />
+    )
+    const shelf = screen.getByRole('region', { name: 'Launch a sequence' })
+    expect(within(shelf).queryByRole('button', { name: 'Sale' })).toBeNull()
+    expect(
+      within(shelf).getByRole('button', { name: 'See all 33' })
+    ).toBeVisible()
+    const restock = within(shelf).getByRole('button', { name: 'Back in stock' })
+    expect(restock).toHaveAccessibleDescription('5 messages in 5 days')
+    expect(restock).toHaveTextContent('Fixture studio')
+    fireEvent.click(restock)
     const dialog = screen.getByRole('dialog', {
       name: 'Launch a campaign sequence'
     })
-    fireEvent.click(within(dialog).getByRole('button', { name: 'See all' }))
+    expect(
+      within(dialog).getByRole('button', { name: 'Back in stock' })
+    ).toHaveAttribute('aria-pressed', 'true')
+    expect(
+      within(dialog).getAllByRole('button', { description: /messages? in/ })
+    ).toHaveLength(4)
+  })
+  it('never picks a hidden sequence for the owner', () => {
+    const cards = sequenceCards([
+      {
+        id: 'product-drop',
+        revision: 1,
+        card: { ...originalCards['product-drop'], hidden: true }
+      }
+    ])
+    render(
+      <CampaignScreen
+        data={data}
+        chat={chat}
+        initial={null}
+        sequences={sequenceShelf(cards)}
+      />
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'See all 33' }))
+    const dialog = screen.getByRole('dialog', {
+      name: 'Launch a campaign sequence'
+    })
+    expect(
+      within(dialog).getByRole('button', { name: 'Restock' })
+    ).toHaveAttribute('aria-pressed', 'true')
+    expect(within(dialog).queryByText('Product drop')).toBeNull()
+  })
+  it('See all opens every sequence card, with search and types', () => {
+    render(<CampaignScreen data={data} chat={chat} initial={null} />)
+    const section = screen.getByRole('region', { name: 'Launch a sequence' })
+    fireEvent.click(within(section).getByRole('button', { name: 'See all 34' }))
+    const dialog = screen.getByRole('dialog', {
+      name: 'Launch a campaign sequence'
+    })
+    expect(
+      within(dialog).getAllByRole('button', { description: /messages? in/ })
+    ).toHaveLength(34)
     fireEvent.change(
       within(dialog).getByRole('searchbox', { name: 'Search sequences' }),
       { target: { value: 'valentine' } }
