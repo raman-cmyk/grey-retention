@@ -435,7 +435,14 @@ describe('reading Klaviyo', () => {
     // One flow was not read, so an empty place may not be empty.
     render(<JourneyScreen journey={journey} stage="left" />)
     expect(screen.queryByText('No flow yet')).toBeNull()
-    expect(screen.getByText('Not checked yet')).toBeVisible()
+    expect(
+      screen.getByText(
+        'GROS has not read all of your flows yet, so some may be missing here'
+      )
+    ).toBeVisible()
+    // Flows without a place are on Live flows only, never listed here.
+    expect(screen.queryByText('Other flows in Klaviyo')).toBeNull()
+    expect(screen.queryByText('VIP by country')).toBeNull()
     // The arch does not say "0 of 5 live" either: that one may be live.
     expect(
       screen.getByRole('link', { name: /Abandoners\s*0 live found/ })
@@ -619,9 +626,7 @@ describe('the screens', () => {
   it('shows a live flow with the store’s own name, and what is missing', async () => {
     const journey = await readJourney(client, now)
     render(<JourneyScreen journey={journey} stage="left" />)
-    expect(
-      screen.getByText('Yours in Klaviyo: “Checkout reminder (Jan)”')
-    ).toBeVisible()
+    expect(screen.getByText('Checkout reminder (Jan)')).toBeVisible()
     expect(
       screen.getAllByRole('link', { name: 'See flow' })[0]
     ).toHaveAttribute('href', '/journey/FlwChk')
