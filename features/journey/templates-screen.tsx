@@ -52,9 +52,15 @@ export function templateNext(
     request: string | null
   }
 ): TemplateNext {
-  if (!template.kind) return { do: 'later' }
   const built = flows.find((f) => f.kind === template.kind)
-  if (built) return { do: 'open', label: 'Open', href: builtHref(built.id) }
+  // A store has one flow of a kind: with texts or without (FLOW-115).
+  if (built)
+    return !!built.texts === template.texts
+      ? { do: 'open', label: 'Open', href: builtHref(built.id) }
+      : {
+          do: 'wait',
+          why: built.texts ? 'Built with texts' : 'Built with emails only'
+        }
   if (view.state === 'not_connected')
     return { do: 'open', label: 'Connect Klaviyo', href: connectHref }
   // The page itself says what is wrong and what to do.
@@ -188,7 +194,11 @@ function Next({
           label="Build"
           size="row"
           spokenLabel={template.name}
-          fields={{ kind: template.kind!, request: next.request }}
+          fields={{
+            kind: template.kind,
+            request: next.request,
+            ...(template.texts ? { texts: 'on' } : {})
+          }}
         />
       )
     case 'open':

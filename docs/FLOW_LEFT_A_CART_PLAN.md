@@ -17,7 +17,7 @@ The owner clicks **Build** on "Left a cart". The client's own Claude designs the
 | Coming back in | At most once every 30 days for one person (proposed; Klaviyo support to be proved) |
 | Discount       | None in the first version                                                          |
 | Smart Sending  | From brand settings, on by default                                                 |
-| Not included   | Texts, chat changes, flow results, other flows                                     |
+| Not included   | Texts (added later in FLOW-115), chat changes, flow results, other flows           |
 
 ## What exists and what is missing
 
@@ -83,8 +83,10 @@ These come from Klaviyo's documentation or are assumptions; none has been tried 
 7. Klaviyo checks an email's own filter right before it is sent (FLOW-113): a test profile that never agreed gets nothing, one that agrees between two emails gets the second, and one that joins the list and agrees at once gets the first Welcome email.
 8. A count of orders in a flow's filter includes the order that starts the flow (FLOW-114): a test profile's first order starts Thank you and not Second order, its second order the other way around.
 9. The back in stock wait can be made through the API, and the email after it goes out when the product is back, not before (FLOW-114).
+10. A flow with a text can be made in one request, its consent filter for texts works like the one for emails, a wait of minutes or of hours and minutes is kept, and the link from the store's event works inside a shortened link (FLOW-115): a test profile that agreed to emails only gets no text.
+11. What quiet hours do to a flow with a text (FLOW-115). Klaviyo's help pages seem to say that a text due at night waits until the morning, that the person's next messages wait with it, and that the flow's filters are not looked at again. Try both in a test account: someone who orders while their text waits, and someone who never agreed to texts. GROS writes cart and checkout texts so that they are still fine to read after an order, but until this is proved, do not turn on a flow with texts for a real store. Also see whether Klaviyo adds its own information link to the text, which GROS leaves at Klaviyo's default.
 
-Prove 5 to 9 in step 5, by turning one flow on and off in a test account. Prove 3 and 4 with reads in step 1. Prove 1 and 2 with one draft flow in a test account at the start of step 3, before building the rest of it.
+Prove 5 to 11 in step 5, by turning one flow on and off in a test account. Prove 3 and 4 with reads in step 1. Prove 1 and 2 with one draft flow in a test account at the start of step 3, before building the rest of it.
 
 ## Owner approvals needed
 

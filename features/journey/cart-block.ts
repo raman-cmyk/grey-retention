@@ -220,6 +220,18 @@ const field = (key: string) =>
 /** A price as the design writes it: "$48.00", "48,00 €", "USD 48". */
 const priceShape = /^([^\d{}<>%]{0,6}?)\d[\d.,\u00a0 ]*?\d?([^\d{}<>%]{0,6})$/u
 
+/**
+ * FLOW-115: the link of a text: the reader's own page from the store's
+ * event, or the store's site when the event has none. Null when it could not
+ * be written safely.
+ */
+export const textLinkTag = (fields: CartTags, site: string): string | null =>
+  !tagLink(site) || (fields.link && !isEventKey(fields.link))
+    ? null
+    : fields.link
+      ? `{{ ${field(fields.link)}|default:'${site}' }}`
+      : site
+
 const footerTag = /^\{\{\s*organization\.(?:name|full_address)\s*\}\}$/
 
 type Edit = Span & { text: string; rank: 0 | 1 | 2 }
