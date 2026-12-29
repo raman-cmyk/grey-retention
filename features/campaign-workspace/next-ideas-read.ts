@@ -50,7 +50,8 @@ export async function readNextIdeas(
     const [page, options, saved, customers, angles, dated, empty, drafts] =
       await Promise.all([
         campaignPageData(context, undefined),
-        setupOptions(db, t),
+        // A store still being read has no products yet: that is not a failure.
+        setupOptions(db, t).catch((error: unknown) => ({ error })),
         readKlaviyoHistory(db, t),
         // Sizes and pairs only: without them the ideas say no number.
         audiencesReadModel(context).catch(() => null),
@@ -78,7 +79,9 @@ export async function readNextIdeas(
           .limit(1000),
         readMirrorCampaigns(db, t, ['draft', 'sending'])
       ])
+    if ('error' in options && setupNeedOf(options.error)) throw options.error
     if (!saved?.live) return { ...none, state: 'reading' }
+    if ('error' in options) throw options.error
     // An email that could not be read could be the idea sent yesterday.
     if (page.error) throw new Error(page.error)
     // Unknown stock could be none: nothing is suggested on a guess.
