@@ -11,7 +11,7 @@
 - Never twice: a segment of the same name and the same rules is found in Klaviyo and used again (days and lists are compared by meaning). How Klaviyo writes back the new rule kinds was not tried live: at worst a retry makes a second one named "2".
 - New segments are kept in `described_segments` and joined to the saved Klaviyo history until the weekly read has them.
 - Changed contracts: `SegmentRule` has `bought_product`, `purchased_between` and `viewed`; `KlaviyoClient.createDescribedSegment`; `readKlaviyoHistory` adds the made segments for live stores.
-- Migration: `20261231110000_described_segments.sql` (one table, one server-only command).
+- Migration: `20261231140000_described_segments.sql` (one table, one server-only command).
 - Prompt library: `segment-describe`.
 - Tests: `features/segments/*.test.ts(x)`, `described-segment.test.ts`, the route test, `described_segments.test.sql`, `campaign-reuse.spec.ts`, `modal-buttons.spec.ts`.
 - Known issues: not run against a real Klaviyo account or the live AI. The country and product filters follow Klaviyo's documentation and were not tried live. A group of old buyers can hold many people who never open; the box does not warn about it.

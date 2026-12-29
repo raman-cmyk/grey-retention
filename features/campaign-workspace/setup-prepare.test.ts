@@ -81,6 +81,27 @@ describe('setup preparation uses current tenant sources', () => {
     expect(result.products).toEqual([])
     expect(result.messages).toMatchObject([{ channel: 'sms', skipped: false }])
   })
+  it('sends his message to a segment he described, with no product', async () => {
+    m.audiences.mockResolvedValueOnce([
+      { id: 'Made', label: 'Christmas buyers' }
+    ])
+    expect(
+      await prepareSetup(
+        db,
+        'tenant',
+        'America/New_York',
+        {
+          ...input,
+          channel: 'email_text',
+          messageOnly: true,
+          productIds: [],
+          reference: null,
+          audience: 'Made'
+        },
+        now
+      )
+    ).toMatchObject({ products: [], audience: { id: 'Made' } })
+  })
   it('lets only his own message go without a product, never another email', async () => {
     const prepare = (
       channel: 'email_text' | 'email_design',
