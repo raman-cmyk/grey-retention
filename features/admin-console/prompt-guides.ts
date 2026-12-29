@@ -766,7 +766,7 @@ export const promptGuides: Record<string, PromptGuide> = {
       'Locked brief and approved links',
       'Confirmed offer',
       'Email kind and founder voice when available',
-      'The owner’s own message, when the email is only that (an apology, a late order): its days and dates are checked word for word, and no plain letter replaces it',
+      'What the owner told GROS this email must say, whatever it is about (news, an event, a survey, a sale, an apology): its days, dates, prices and numbers are checked, his own web address becomes a link, and no plain letter replaces it',
       'How the owner wants text emails: a note, an update or a story, and with a P.S. or not',
       'When the owner reads the email in “Send an email” and asks for a change: the letter he read and his words'
     ],
@@ -876,7 +876,7 @@ export const promptGuides: Record<string, PromptGuide> = {
       'Available attachments, active campaign choices and local time. In “Send an email” and “Launch a sequence”: the question on screen, his answers and the store’s products, codes and audiences'
     ],
     'A reply, structured proposal or authorized tool requests.',
-    'Answer the current question, use verified context, and preserve choices during edits. In “Send an email” it also decides text or designed, asks once about a discount when one could help (an apology), and passes on a change to the written email. Hard steps (“Send an email”, “Launch a sequence”, account analysis, audits, strategy, segments, flows, month or sequence plans, uploaded tables, reading account evidence) run on Claude Sonnet when the Anthropic key is set and fall back to the copy model on failure; GROS_DEEP_CHAT=off keeps every step on the copy model. The worker supplies evidence and the runtime adds relevant memory. Tool allowlists, tenant access and confirmations are enforced separately.',
+    'Answer the current question, use verified context, and preserve choices during edits. In “Send an email” it takes any email the owner describes, never one from a list: it decides text or designed for that email, makes its own short list of questions for it (a detail only this email needs, or products, a discount, who gets it, the day), gives words to find fitting designs, and passes on a change to the written email. Hard steps (“Send an email”, “Launch a sequence”, account analysis, audits, strategy, segments, flows, month or sequence plans, uploaded tables, reading account evidence) run on Claude Sonnet when the Anthropic key is set and fall back to the copy model on failure; GROS_DEEP_CHAT=off keeps every step on the copy model. The worker supplies evidence and the runtime adds relevant memory. Tool allowlists, tenant access and confirmations are enforced separately.',
     'features/gros/agent.ts',
     'features/gros/worker.ts',
     'features/gros/model-route.ts'

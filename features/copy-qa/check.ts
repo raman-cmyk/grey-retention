@@ -228,6 +228,38 @@ function saidByOwner(text: string, at: number, message: string | undefined) {
   return stated.length > 0 && stated.every((time) => his.has(time))
 }
 
+const moneyOff =
+  /(?:\b(save|saving|savings|extra|take|get)\s+)?([$€£]\s?\d+(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?\s?(?:USD|EUR|GBP|AUD|CAD|NPR))(\s+off\b)?/gi
+const digits = (text: string) =>
+  Number(/\d+(?:[.,]\d+)?/.exec(text)![0].replace(',', '.'))
+/**
+ * GROS-ASK-004: what the owner wrote in his own message. `discounts` and
+ * `moneyOff`: only what he words as money off himself ("20% off everything").
+ * `percents`: any percent ("10% goes to the shelter"). His max still holds.
+ */
+export function ownNumbers(message = '') {
+  const discounts = new Set<number>()
+  const percents = new Set<number>()
+  for (const m of message.matchAll(/\d+(?:[.,]\d+)?\s*(?:%|per\s?cent\b)/gi)) {
+    percents.add(digits(m[0]))
+    const after = m.index + m[0].length
+    if (
+      discountBefore.test(message.slice(Math.max(0, m.index - 12), m.index)) ||
+      discountAfter.test(message.slice(after, after + 14))
+    )
+      discounts.add(digits(m[0]))
+  }
+  return {
+    discounts,
+    percents,
+    moneyOff: new Set(
+      [...message.matchAll(moneyOff)]
+        .filter((m) => m[1] || m[3])
+        .map((m) => digits(m[2]!))
+    )
+  }
+}
+
 /** A refund or return he offers in his own message, with his own days. */
 function refundByOwner(
   claim: string,
@@ -297,6 +329,10 @@ export function checkCopy(input: {
       (b) => [`block:${b.id}`, b.text] as [string, string]
     )
   ]
+  const his = ownNumbers(input.ownerMessage)
+  /** He says it in these very words ("the first 50 customers"). */
+  const inHisWords = (words: string) =>
+    !!input.ownerMessage?.toLowerCase().includes(words.trim().toLowerCase())
   const fail = (
     rule: QaRule,
     field: string,
@@ -348,7 +384,11 @@ export function checkCopy(input: {
           m[0].length,
           `It offers ${m[0]} off, but the most this brand allows is ${max}%.`
         )
-      else if (isDiscount && !usablePercents.has(value))
+      else if (
+        isDiscount &&
+        !usablePercents.has(value) &&
+        !his.discounts.has(value)
+      )
         fail(
           'discount_no_code',
           field,
@@ -359,7 +399,7 @@ export function checkCopy(input: {
             ? `It offers ${m[0]} off, but no usable code gives that. Use exactly: ${usable.map((c) => `${c.code} (${c.percent}%)`).join(', ')}.`
             : `It offers ${m[0]} off, but the brand has no usable discount code. Remove the discount.`
         )
-      else if (!isDiscount)
+      else if (!isDiscount && !his.percents.has(value))
         fail(
           !usablePercents.has(value) && offerPercent(value, before, after)
             ? 'percent_offer'
@@ -373,10 +413,8 @@ export function checkCopy(input: {
     }
 
     // Rule 6: money. Prices are fine; money off is not (codes are % only).
-    for (const m of scan.matchAll(
-      /(?:\b(save|saving|savings|extra|take|get)\s+)?([$€£]\s?\d+(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?\s?(?:USD|EUR|GBP|AUD|CAD|NPR))(\s+off\b)?/gi
-    ))
-      if (m[1] || m[3])
+    for (const m of scan.matchAll(moneyOff))
+      if ((m[1] || m[3]) && !his.moneyOff.has(digits(m[2]!)))
         fail(
           'money_off',
           field,
@@ -554,6 +592,7 @@ export function checkCopy(input: {
     )) {
       const days = m[1] ? Number(m[1]) : m[3] ? Number(m[3]) : null
       const g = facts.guaranteeDays
+      if (inHisWords(m[0])) continue
       if (g === null || g === 0 || (days !== null && days !== g))
         fail(
           'guarantee_claim',
@@ -616,7 +655,7 @@ export function checkCopy(input: {
       const proof = scan.match(
         /\b(?:loved|trusted|used|chosen|adored|backed)\s+by\s+(?:over\s+|more than\s+)?[\d,.]+k?\+?|\b[\d,.]+k?\+?\s+(?:happy\s+|satisfied\s+|loyal\s+)?(?:customers|fans|users|women|men|people)\b/i
       )
-      if (proof)
+      if (proof && !inHisWords(proof[0]))
         fail(
           'unverified_review',
           field,

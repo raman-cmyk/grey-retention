@@ -40,16 +40,32 @@ export const anyHolidayTerms = [
   'festive'
 ]
 
-/** CAMP-SEND-001: the words of each kind of email "Send an email" makes. */
+/** CAMP-SEND-001: the subject words of an idea GROS suggests. */
 export const topicTerms: Record<SendTopic, string[]> = {
   sale: ['sale', 'off', 'discount', 'save', 'deal', 'deals'],
   new: ['new', 'introducing', 'just dropped', 'just landed', 'launch'],
   stock: ['back in stock', 'restock', 'restocked', 'is back', 'are back'],
-  gift: ['gift card', 'gift cards', 'egift', 'gift', 'gifts'],
   holiday: anyHolidayTerms,
-  update: ['thank you', 'thanks', 'update', 'sorry', 'a note'],
   other: []
 }
+/** GROS-ASK-004: GROS's own words, safe to search with ("early access, vip"). */
+export const likeTerms = (words: string) =>
+  [
+    ...new Set(
+      words
+        .toLowerCase()
+        .split(',')
+        .map((term) =>
+          term
+            .replace(/['‘’.]/g, '')
+            .replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ')
+            .trim()
+            .slice(0, 40)
+            .trim()
+        )
+        .filter((term) => term.length >= 2)
+    )
+  ].slice(0, 12)
 /** Common subject words, for when a kind has too few emails of its own. */
 export const anyEmailTerms = [
   ...['your', 'you', 'the', 'our', 'new', 'now', 'for', 'this', 'free'],

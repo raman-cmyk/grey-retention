@@ -166,7 +166,7 @@ export async function prepareSetup(
     throw new Error(
       'Choose an unambiguous send time for this email. Its draft builder cannot retain a repeated clock hour.'
     )
-  const products = (message ? [] : input.productIds).map((id) => {
+  const products = input.productIds.map((id) => {
     const product = options.products.find((p) => p.id === id)
     if (!product)
       throw new SetupNeed(

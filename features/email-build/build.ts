@@ -95,7 +95,7 @@ export const plannedEmail = z.object({
     'reminder',
     'education'
   ]),
-  angle: z.string().min(1).max(600),
+  angle: z.string().min(1).max(1000),
   products: z.array(z.object({ id: z.string(), title: z.string() })).max(6),
   offer: z
     .object({ id: z.string(), code: z.string(), percent: z.number() })
@@ -107,7 +107,7 @@ export const plannedEmail = z.object({
    */
   format: z.enum(emailFormats).optional(),
   /** GROS-ASK-001: the owner's own message: all a text email then says. */
-  ownerMessage: z.string().max(300).optional(),
+  ownerMessage: z.string().max(600).optional(),
   /** GROS-ASK-003: the text email he read and approved, word for word. */
   ownerLetter: letterSchema.optional(),
   /** DST-PIC #24: a text email's kind (missing: a short note of no kind). */
@@ -157,7 +157,7 @@ export const builtEmail = z.object({
    */
   text: z.string().min(1).max(100_000).optional(),
   /** GROS-ASK-001: the owner's message it was written from, for the checks. */
-  ownerMessage: z.string().max(300).optional(),
+  ownerMessage: z.string().max(600).optional(),
   /** D26: missing on emails built before it, and on designed ones. */
   format: z.enum(emailFormats).optional(),
   approach: z.enum(['A', 'B']),

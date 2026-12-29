@@ -18,6 +18,8 @@ import {
 import { listCatalog } from '@/features/onboarding/catalog/read'
 import { ownersAngle } from '@/features/client-design/campaign-direction'
 import {
+  isMessage,
+  SetupNeed,
   setupInputSchema,
   setupResultSchema,
   setupNeedOf,
@@ -310,6 +312,7 @@ export async function campaignSetupRequest(
       ).catch(() => new Map()),
       ...(x.change ? { change: x.change } : {})
     }).catch((e: unknown) => {
+      if (e instanceof SetupNeed) throw new SetupFailure(e.message, 400, e.need)
       logger.warn('campaigns.letter_preview_failed', {
         tenantId: t,
         error: e instanceof Error ? e.name : 'unknown'
@@ -385,7 +388,8 @@ export async function campaignSetupRequest(
     row.input.brief,
     // Never holds the setup: without an answer its emails are as before.
     await setupAngles(service, t, row, preview).catch(() => new Map()),
-    row.input.mode === 'single' ? row.input.letter : undefined
+    row.input.mode === 'single' ? row.input.letter : undefined,
+    isMessage(row.input)
   )
   const r = await setupRpc(service)('submit_client_design_setup', {
     t,

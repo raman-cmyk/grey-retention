@@ -3,8 +3,8 @@ import { z } from 'zod'
 export const setupReferenceSchema = z.object({
   id: z.uuid(),
   title: z.string().max(120),
-  brief: z.string().max(300),
-  goal: z.string().max(300),
+  brief: z.string().max(600),
+  goal: z.string().max(600),
   date: z.iso.date(),
   time: z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/),
   occurrence: z.enum(['earlier', 'later']).optional(),

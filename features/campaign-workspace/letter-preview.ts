@@ -12,11 +12,17 @@ import { agentEnv, buildAgentsFor } from '@/features/email-build/agents'
 import { letterCopyStep } from '@/features/email-build/letter-steps'
 import type { StoreSource } from '@/features/email-build/ports'
 import { memoryFallbackLog } from '@/features/fallback/log'
+import { ownNumbers } from '@/features/copy-qa/check'
 import type { Letter } from '@/features/letter/letter'
 import { SupabaseOfferSource } from '@/features/offers/source'
 import type { OfferSource } from '@/features/offers/source'
 import { ownStoreSource } from '@/features/onboarding/store-source'
-import type { SetupInput, SetupPreview } from './setup-contract'
+import {
+  isMessage,
+  SetupNeed,
+  type SetupInput,
+  type SetupPreview
+} from './setup-contract'
 import { setupPlan } from './setup-plan'
 import type { SetupDb } from './setup-store'
 
@@ -57,8 +63,13 @@ export async function previewLetter(
             })
         }
       : built
-  const slot = setupPlan(x.preview, x.input.brief, x.angles).batches[0]?.plan
-    .slots[0]
+  const slot = setupPlan(
+    x.preview,
+    x.input.brief,
+    x.angles,
+    undefined,
+    isMessage(x.input)
+  ).batches[0]?.plan.slots[0]
   if (!slot || slot.format !== 'text') return null
   const planned = plannedEmail.parse(slot)
   const store = {
@@ -78,6 +89,18 @@ export async function previewLetter(
   const offers = deps.offers ?? new SupabaseOfferSource(db)
   const sections = await sectionsStep({ planned, store, offers }, ctx)
   if (!sections.ok) return null
+  // GROS-ASK-004: no letter could say it and pass, so he hears why.
+  const max = sections.output.rules.maxDiscountPercent ?? 0
+  const over = [...ownNumbers(planned.ownerMessage).discounts].find(
+    (percent) => percent > max
+  )
+  if (over !== undefined)
+    throw new SetupNeed(
+      max > 0
+        ? `Your email says ${over}% off, but the most you allow is ${max}%. Tell me another percent, or change your max discount.`
+        : `Your email says ${over}% off, but you allow no discounts yet. Tell me to leave it out, or set your max discount.`,
+      'codes'
+    )
   const locked = await contentStep(
     { planned, store, sections: sections.output },
     ctx

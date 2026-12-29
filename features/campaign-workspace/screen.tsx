@@ -41,6 +41,7 @@ import type { CampaignPageData } from './data'
 import { useMadeSegments } from '@/features/segments/segment-maker'
 import { ReferenceCampaignModal } from '@/features/email-replica/campaign-modal'
 import { DesignFinder } from './design-finder'
+import { topicTerms } from './holiday-match'
 import { HolidayOffer, holidaySeed, type OfferChoice } from './holiday-offer'
 import { StealHandoff, StealSteps } from './steal-flow'
 import { KlaviyoAutoSync } from '@/features/klaviyo-mirror/auto-sync'
@@ -389,6 +390,10 @@ export function CampaignScreen({
           : opening.date
         : null)
   }
+  /** Opens Pick a design on emails like this one. */
+  const designsLike = (
+    sendAnswers.topic ? topicTerms[sendAnswers.topic] : sendAnswers.designWords
+  ).join(', ')
   const changeSend = (update: (talk: SendTalk) => Partial<SendTalk>) => {
     setSend((s) => {
       const patch = update(s)
@@ -538,7 +543,8 @@ export function CampaignScreen({
     setSend({
       ...newSend,
       step: 2,
-      answers: idea.answers,
+      // A saved idea can be older than a new part of the answers.
+      answers: { ...noAnswers, ...idea.answers },
       products: idea.products
     })
   }
@@ -1353,10 +1359,10 @@ export function CampaignScreen({
                   designs={
                     <>
                       <DesignFinder
-                        key={sendAnswers.holiday?.name ?? sendAnswers.topic}
+                        key={sendAnswers.holiday?.name ?? designsLike}
                         gallery
                         autoBrowse
-                        topic={sendAnswers.topic ?? undefined}
+                        like={designsLike}
                         holiday={sendAnswers.holiday?.name}
                         holidayDate={sendAnswers.holiday?.date}
                         action="Use this design"

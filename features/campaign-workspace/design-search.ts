@@ -16,11 +16,10 @@ import {
   readCompetitorSuggestions,
   readWorkspaceNiche
 } from '@/features/onboarding/suggested-competitors'
-import { sendTopics } from './send-brief'
 import {
   anyEmailTerms,
   anyHolidayTerms,
-  topicTerms,
+  likeTerms,
   holidayRank,
   holidayTerms,
   termFilter
@@ -187,14 +186,18 @@ export async function searchHolidayDesigns(
   )
 }
 
-/** CAMP-SEND-001: the same places, for the kind of email he is sending. */
-export async function searchTopicDesigns(
+/**
+ * CAMP-SEND-001: the same places, for the email he is sending. GROS-ASK-004:
+ * by the words GROS gives for it, so any email finds designs, not only a kind
+ * on a list.
+ */
+export async function searchLikeDesigns(
   input: unknown
 ): Promise<DesignSearchResult> {
-  const topic = z.enum(sendTopics.map(({ id }) => id)).safeParse(input)
-  if (!topic.success)
-    return { items: [], error: 'Choose what your email is for.' }
-  const found = await findDesigns(topicTerms[topic.data], anyEmailTerms)
+  const like = z.string().max(500).safeParse(input)
+  if (!like.success)
+    return { items: [], error: 'Say what your email is about.' }
+  const found = await findDesigns(likeTerms(like.data), anyEmailTerms)
   if (found.error || found.items.length >= holidayEnough) return found
   // Never an empty step while a brand he follows has emails to choose from.
   const latest = await searchCampaignDesigns('')

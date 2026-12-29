@@ -21,7 +21,11 @@ import {
   type QaRule
 } from '@/features/copy-qa/check'
 import type { LockedContent } from '@/features/email-build/content'
-import { rewriteRounds, strayPrices } from '@/features/email-build/inspect'
+import {
+  moneyIn,
+  rewriteRounds,
+  strayPrices
+} from '@/features/email-build/inspect'
 import { previewRepeat } from '@/features/email-build/preview-pair'
 import {
   letterReading,
@@ -46,6 +50,7 @@ import {
 import {
   letterSchema,
   letterText,
+  linksIn,
   letterWords,
   offerLine,
   seenText,
@@ -65,7 +70,7 @@ import {
  * plainer letter that code writes from the store's name and product only,
  * logged (D16). Nothing waits for a person.
  */
-export const letterWriterVersion = '2026-12-29.2'
+export const letterWriterVersion = '2026-12-29.3'
 
 export type LetterBrief = {
   /** The locked content: its products, offer, facts and founder. */
@@ -211,17 +216,22 @@ const choiceRules = (brief: LetterBrief) =>
 /** An owner's message may be a few lines: never padded. */
 const messageMin = 40
 /**
- * GROS-ASK-001: the letter carries the owner's message (a late order, a
- * thank-you) and nothing else.
+ * GROS-ASK-001: the letter carries the owner's message (news, an
+ * event, a question, a sale, an apology) and nothing else.
+ * GROS-ASK-004: whatever it is about, never only the kinds listed here.
  */
 const messageRules = (brief: LetterBrief) =>
   brief.message
     ? [
         `This letter is one message from the store owner to customers ("ownerMessage"). These rules come before every other rule here. Say that message, clearly and early, in good plain words in the store's voice: rewrite his notes, never paste them. Say what it means for the reader. When something went wrong, say sorry once, simply, without excuses.`,
-        'Everything in "ownerMessage" is a fact he confirmed, also about orders, shipping, delivery, returns or refunds. Keep each day, date and number in it exactly, and add no other one. Never add a reason, a promise, a refund, a gift or a detail he did not give.',
+        'Work out from it what this email is for, and write the letter a good shop owner would send for exactly that: an invitation makes clear what, when and where; a request says what to do and why it helps; a change says what changes and from when; a sale says what is on offer; a thank-you only thanks; a story tells it. The reader must know what to do next, if anything. Match the tone to the news: never cheerful about something bad.',
+        'Everything in "ownerMessage" is a fact he confirmed, also about orders, shipping, delivery, returns, refunds, prices and percents. Keep each day, date, time, price, percent and number in it exactly, and add no other one. Never add a reason, a promise, a refund, a gift or a detail he did not give.',
+        ownLinks(brief).length
+          ? 'His message has a web or email address. It is in "links" as his own link: put it on a few clear words where the reader needs it, and never write the address itself.'
+          : 'Links are not needed. Link to the store only when the message is about something to see or buy there.',
         brief.locked.offer
-          ? `He also gives the reader a discount on their next order. Say so in one plain sentence near the end, as a thank-you or an apology, never as a sale, and say the code is below. Never write its percent or its end. Nothing else is for sale. ${messageMin} words are enough.`
-          : `Sell nothing: no product, no offer, no invitation to shop. Links are not needed. ${messageMin} words are enough.`
+          ? `He also gives the reader a discount code. Say so in one plain sentence where it fits the message (near the end, as a thank-you or an apology, when the email is about something else), and say the code is below. Never write the code, its percent or its end, unless his message says that percent. ${messageMin} words are enough.`
+          : `There is no discount code: never mention one. Name a product, a price or an offer, or invite the reader to shop, only when his message is about that. ${messageMin} words are enough.`
       ]
     : []
 
@@ -236,8 +246,9 @@ const changeRules = (brief: LetterBrief) =>
 /** Days, dates and numbers must be exactly the owner's. */
 function messageProblems(letter: Letter, brief: LetterBrief): LetterProblem[] {
   if (!brief.message) return []
-  const his = statedTimes(brief.message)
-  const own = ownTimes(brief.message)
+  const message = brief.message.replace(webAddress, ' ')
+  const his = statedTimes(message)
+  const own = ownTimes(message)
   const written = statedTimes(
     [
       letter.subject,
@@ -250,7 +261,7 @@ function messageProblems(letter: Letter, brief: LetterBrief): LetterProblem[] {
       .join('\n')
   )
   // "1/8" may be written out as "January 8", and a year may be left out.
-  const short = /\d\s?[/.]\s?\d/.test(brief.message)
+  const short = /\d\s?[/.]\s?\d/.test(message)
   const added = [...written].filter((time) => !own.has(time))
   const lost = [...his].filter(
     (time) =>
@@ -258,6 +269,16 @@ function messageProblems(letter: Letter, brief: LetterBrief): LetterProblem[] {
       !/^20\d\d$/.test(time) &&
       !(short && /^\d+$/.test(time))
   )
+  // The survey, the sign-up page: a reader can't do it without the link.
+  const links = letterLinks(brief)
+  const used = new Set(
+    letterText(letter)
+      .flatMap(linksIn)
+      .map(({ n }) => n)
+  )
+  const unlinked = ownLinks(brief)
+    .map((url) => links.findIndex((l) => l.url === url) + 1)
+    .find((n) => n > 0 && !used.has(n))
   return [
     ...(added.length
       ? [
@@ -274,6 +295,14 @@ function messageProblems(letter: Letter, brief: LetterBrief): LetterProblem[] {
             reason: `The owner's message says “${lost.slice(0, 3).join('”, “')}”: the letter must say it too.`
           }
         ]
+      : []),
+    ...(unlinked
+      ? [
+          {
+            rule: 'message_changed',
+            reason: `The owner's message has a web address: put link ${unlinked} on a few words.`
+          }
+        ]
       : [])
   ]
 }
@@ -285,9 +314,35 @@ export const theTitle = (title: string) =>
   /^the\s/i.test(title) ? title : `the ${title}`
 
 /**
+ * An email address, or a web address: written out, with a page, or only the
+ * name of a site with a usual ending ("mysurvey.com").
+ */
+const webAddress =
+  /\b[\w.+-]+@(?:[a-z0-9-]+\.)+[a-z]{2,}\b|\b(?:https?:\/\/|www\.)[^\s<>"'()[\]{}]+|\b(?:[a-z0-9-]+\.)+[a-z]{2,}\/[^\s<>"'()[\]{}]+|\b(?:[a-z0-9-]+\.)+(?:com|net|org|co|io|shop|store|me|app|link|page|site|us|uk|eu|ca|au|de|fr|in)\b/gi
+/** GROS-ASK-004: the pages the owner names in his message (a survey, a map). */
+function ownLinks(brief: LetterBrief) {
+  return [
+    ...new Set(
+      (brief.message?.match(webAddress) ?? []).flatMap((found) => {
+        if (!/^https?:/i.test(found) && /^[^/]+@/.test(found))
+          return [`mailto:${found}`]
+        try {
+          const url = new URL(
+            `https://${found.replace(/^https?:\/\//i, '').replace(/[.,;:!?]+$/, '')}`
+          )
+          return url.username || url.password ? [] : [url.href]
+        } catch {
+          return []
+        }
+      })
+    )
+  ].slice(0, 2)
+}
+
+/**
  * The letter's links, numbered from 1: the lead product's page, then the
  * store's home page (a valid site, else none: `storeLink`, as the designed
- * email's), each once.
+ * email's), then the owner's own (`ownLinks`), each once.
  */
 export function letterLinks(brief: LetterBrief) {
   const input = brief.locked.input
@@ -299,7 +354,15 @@ export function letterLinks(brief: LetterBrief) {
       : []),
     ...(home && home !== lead?.url
       ? [{ url: home, about: 'the store’s home page' }]
-      : [])
+      : []),
+    ...ownLinks(brief)
+      .filter((url) => url !== home && url !== lead?.url)
+      .map((url) => ({
+        url,
+        about: url.startsWith('mailto:')
+          ? 'an email to the address in the owner’s message'
+          : `the owner’s own link (${new URL(url).hostname}), from his message`
+      }))
   ]
 }
 
@@ -541,6 +604,8 @@ export function letterFindings(
     input.products
       .map((p) => amount(p.price))
       .filter((n): n is number => n !== null)
+      // GROS-ASK-004: a price he wrote himself is his fact.
+      .concat(moneyIn(brief.message ?? ''))
   )
   const stray = [
     ...new Set(
