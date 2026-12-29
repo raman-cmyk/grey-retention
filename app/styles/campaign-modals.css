@@ -275,3 +275,31 @@
 .campaign-page .campaign-dialog .campaign-chat-card .campaign-modal-footer {
   padding-bottom: 16px;
 }
+
+/* CAMP-REUSE-001: Use again asks for a day and a segment, nothing else. */
+.campaign-page .campaign-reuse-dialog {
+  width: min(620px, calc(100vw - 48px));
+}
+.campaign-reuse-form,
+.campaign-reuse-dialog .campaign-compact-setup {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 16px;
+}
+.campaign-reuse-form > p {
+  color: var(--stone);
+}
+.campaign-reuse-result {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.campaign-reuse-result .campaign-setup-check {
+  margin-bottom: 10px;
+}
+.campaign-reuse-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}

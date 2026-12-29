@@ -14,6 +14,7 @@ import {
 } from '@/features/email-replica/capture'
 import { setupReference } from '@/features/campaign-workspace/setup-reference'
 import { referenceBrief } from '@/features/campaign-workspace/setup-defaults'
+import { typedBrief } from '@/features/campaign-workspace/setup-contract'
 import { setupTable } from '@/features/campaign-workspace/setup-store'
 import { readReferenceOriginal } from '@/features/campaign-workspace/reference-layout'
 import { catalogBucket } from '@/features/admin-email-catalog/contracts'
@@ -24,6 +25,7 @@ import { SupabaseOfferSource } from '@/features/offers/source'
 import { SupabaseMemoryStore } from '@/features/agents/supabase-stores'
 import { resolvePrompt } from '@/features/prompts/resolve'
 import { originalPreviewHtml } from '@/features/inbox/original-preview-html'
+import { angleForEmail } from '@/features/angles/use'
 import { previewFooterTags } from '@/features/blocks/klaviyo-tags'
 import {
   clientDesignInstructions,
@@ -80,7 +82,9 @@ import { readCampaignContext } from './campaign-context'
 import {
   campaignDirectionIssues,
   chooseCampaignDirection,
-  currentDirectionOffer
+  currentDirectionOffer,
+  leadProduct,
+  ownersAngle
 } from './campaign-direction'
 import { readReferenceDirection } from './reference-direction'
 import { editorialPlanSchema } from './editorial-contract'
@@ -587,11 +591,36 @@ async function prepareCampaignDirection(
               : []
         )
       : []
+  const goal = ownerGoal && !isDefault(ownerGoal) ? ownerGoal : null
+  const brief = ownerBrief && !isDefault(ownerBrief) ? ownerBrief : null
+  const typedIn = saved?.data?.input ?? null
+  const mode = typedIn?.mode
+  const lead = leadProduct({
+    planned,
+    products,
+    rankedProducts: evidence?.winning_products
+  })
+  // ANGLE-002: null when the brand approved none; then all is as before.
+  const approved = await angleForEmail(db, {
+    tenantId: actor.tenant_id,
+    key: `design:${job.id}`,
+    sendAt: campaign.send_at ?? job.send_at,
+    plannedAt: campaign.created_at,
+    audience: setup?.audience.label ?? null,
+    product: lead.title,
+    catalog: store.products.map(({ title }) => title),
+    // The goals of a sequence come from the library, not from the owner.
+    ownerWords: ownersAngle(
+      mode === 'sequence' ? null : goal && typedBrief(typedIn, goal),
+      brief && typedBrief(typedIn, brief)
+    )
+  })
   return chooseCampaignDirection({
     ref: readReferenceDirection(reference),
     planned,
-    ownerGoal: ownerGoal && !isDefault(ownerGoal) ? ownerGoal : null,
-    ownerBrief: ownerBrief && !isDefault(ownerBrief) ? ownerBrief : null,
+    ownerGoal: goal,
+    ownerBrief: brief,
+    approved,
     audience: setup?.audience.label ?? null,
     noOffer: saved?.data?.input.referenceOffer === 'none',
     selectedOffer: !!setup?.offer,

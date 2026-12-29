@@ -3,6 +3,7 @@ import { resolveAudienceIntent } from '@/features/audiences/campaign-intent'
 import type { Metadata } from 'next'
 import { z } from 'zod'
 import { requireRequestContext } from '@/features/auth/application/request-context'
+import { needsAngles } from '@/features/angles/page-model'
 import { campaignPageData } from '@/features/campaign-workspace/data'
 import { CampaignScreen } from '@/features/campaign-workspace/screen'
 import { campaignOpeningReference } from '@/features/campaign-workspace/reference-layout'
@@ -35,23 +36,25 @@ export default async function CampaignPage({
   const reference = z.uuid().safeParse(params.reference)
   const setup = z.uuid().safeParse(params.setup)
   const day = z.iso.date().safeParse(params.day)
-  const [data, chat, initialReference, sequences] = await Promise.all([
-    campaignPageData(context, params.month, canOpen),
-    canOpen
-      ? askReadModel(context, {
-          chat: params.chat,
-          before: validMessageCursor(params.before)
-        })
-      : null,
-    mode.data === 'single' &&
-    context.tenantRole === 'owner' &&
-    reference.success
-      ? campaignOpeningReference(context.tenantId, reference.data).catch(
-          () => null
-        )
-      : null,
-    sequenceShelfData(context)
-  ])
+  const [data, chat, initialReference, sequences, approveAngles] =
+    await Promise.all([
+      campaignPageData(context, params.month, canOpen),
+      canOpen
+        ? askReadModel(context, {
+            chat: params.chat,
+            before: validMessageCursor(params.before)
+          })
+        : null,
+      mode.data === 'single' &&
+      context.tenantRole === 'owner' &&
+      reference.success
+        ? campaignOpeningReference(context.tenantId, reference.data).catch(
+            () => null
+          )
+        : null,
+      sequenceShelfData(context),
+      needsAngles(context)
+    ])
   const audienceKey = z.string().max(160).safeParse(params.audience)
   const audienceView =
     canOpen && audienceKey.success ? await audiencesReadModel(context) : null
@@ -74,6 +77,7 @@ export default async function CampaignPage({
       initialDay={
         day.success && day.data.startsWith(data.month + '-') ? day.data : null
       }
+      approveAngles={approveAngles}
       initialReference={initialReference}
       audienceProblem={
         params.audience !== undefined && !audience

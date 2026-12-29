@@ -7,6 +7,7 @@ import {
   type KlaviyoClient
 } from '@/lib/providers/klaviyo/client'
 import { askKlaviyoAnalytics } from '@/lib/providers/klaviyo/analytics'
+import { anglesForChat } from '@/features/angles/use'
 import { SupabaseOfferSource } from '@/features/offers/source'
 import { askStore } from '@/features/shopify/chat'
 import { storeConnected } from '@/features/shopify/connection'
@@ -294,7 +295,8 @@ export function databaseGrosTools(
           voice: clipText(profile.data.voice, 1200),
           prohibitions: clipText(profile.data.prohibitions, 800)
         }
-        return {
+        const approvedAngles = await anglesForChat(db, tenant)
+        const read = {
           brand,
           campaigns: campaigns.data.map((c) => ({
             ...c,
@@ -305,6 +307,11 @@ export function databaseGrosTools(
           connection: connection.data,
           ...(shopify ? { shopify: 'connected' } : {})
         }
+        // ANGLE-002: only what still fits the tool limit is added.
+        const withAngles = { ...read, approved_angles: approvedAngles }
+        return approvedAngles && JSON.stringify(withAngles).length < 10_000
+          ? withAngles
+          : read
       }
       case 'analytics': {
         if (!tool.question)

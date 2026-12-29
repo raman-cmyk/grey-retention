@@ -80,6 +80,39 @@ describe('saved campaign setup journey', () => {
     expect(screen.queryByText('Engaged 90 days is unavailable.')).toBeNull()
     expect(screen.queryByRole('link', { name: /connect/i })).toBeNull()
   })
+  it('never swaps a chosen group for the engaged audience', async () => {
+    call.mockResolvedValueOnce({
+      options: {
+        timezone: 'UTC',
+        products: [],
+        audiences: [{ id: 'E90', label: 'Engaged 90 days' }],
+        offers: []
+      }
+    })
+    render(
+      <CampaignSetupPanel
+        opening={{
+          mode: 'single',
+          date: '2027-02-01',
+          audience: {
+            key: 'idea:full_price',
+            name: 'Full-price fans',
+            rule: 'Never with a discount code',
+            people: 296,
+            segmentId: null,
+            sample: false
+          }
+        }}
+        today="2026-12-15"
+        references={[]}
+        onDone={vi.fn()}
+      />
+    )
+    expect(
+      await screen.findByText(/Full-price fans is not a segment in Klaviyo yet/)
+    ).toBeInTheDocument()
+    expect(screen.getByLabelText(/^Who/)).toHaveValue('')
+  })
   it('restores choices, saves a revision before preview, and requires a separate build click', async () => {
     render(
       <CampaignSetupPanel

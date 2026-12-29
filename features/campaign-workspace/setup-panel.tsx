@@ -191,7 +191,11 @@ export function CampaignSetupPanel({
               ?.subject ?? 'Our products'
           setInput((i) => ({
             ...i,
-            audience: i.audience || defaultAudience(loaded.audiences),
+            // A chosen group that is not a Klaviyo segment yet is never
+            // swapped for another audience without a word.
+            audience:
+              i.audience ||
+              (opening.audience ? '' : defaultAudience(loaded.audiences)),
             ...(i.mode === 'steal'
               ? {
                   title:
@@ -635,6 +639,15 @@ export function CampaignSetupPanel({
                     />
                   </div>
                 </div>
+                {hasEmail &&
+                opening.audience &&
+                !opening.audience.segmentId &&
+                !input.audience ? (
+                  <p>
+                    {opening.audience.name} is not a segment in Klaviyo yet.
+                    Choose who gets this email.
+                  </p>
+                ) : null}
                 {hasEmail && !options.audiences.length ? (
                   <p role="alert">
                     No verified engaged audience is available yet.{' '}

@@ -155,6 +155,7 @@ describe('real campaign workspace reads', () => {
     const history = {
       live: false,
       history: {
+        parts: {},
         scheduled: [
           {
             id: 'external-message',
@@ -200,6 +201,7 @@ describe('real campaign workspace reads', () => {
       readAt: '2027-01-02T13:00:00Z',
       history: {
         currency: 'USD',
+        parts: {},
         audiences: [],
         sent: [
           sent,

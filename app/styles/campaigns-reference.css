@@ -248,6 +248,7 @@
 }
 .campaign-day-top {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 6px;
@@ -273,18 +274,31 @@
   height: 28px;
   font-weight: 600;
 }
-.campaign-page .campaign-holiday,
-.campaign-list-holiday {
-  padding: 0;
-  background: transparent;
-  color: #bf4320;
+.campaign-page .campaign-holiday {
+  max-width: 100%;
+  margin-left: auto;
+  padding: 5px 8px;
+  border-radius: 14px;
+  overflow-wrap: anywhere;
+  background: var(--lime-tile);
+  color: var(--forest);
   text-align: right;
-  font-size: 14px;
-  font-weight: 500;
-  line-height: 1.15;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.2;
 }
+.campaign-page .is-today .campaign-holiday:not(:disabled),
+.campaign-page .campaign-holiday:hover:not(:disabled) {
+  background: var(--lime);
+}
+/* A past holiday cannot be clicked, so it reads as plain text. */
 .campaign-page .campaign-holiday:disabled {
-  opacity: 0.6;
+  padding: 0 4px 0 0;
+  background: transparent;
+  color: var(--stone);
+  font-weight: 500;
+  opacity: 1;
+  cursor: default;
 }
 .campaign-page .campaign-calendar-event {
   width: 100%;
@@ -484,9 +498,14 @@
   font-size: 15px;
   font-weight: 600;
 }
-.campaign-list-campaign .campaign-list-holiday {
+.campaign-list-holiday {
+  display: block;
+  margin-top: 2px;
+  color: var(--forest);
   font-size: 12px;
-  text-align: left;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+  line-height: 1.2;
 }
 .campaign-pipeline,
 .campaign-pipeline-step,
@@ -545,15 +564,13 @@
   background: var(--signal-soft);
   color: var(--signal-ink);
 }
-.campaign-shelf,
-.campaign-page .campaign-opportunities {
+.campaign-shelf {
   display: flex;
   flex-direction: column;
   gap: 12px;
   margin-top: 16px;
 }
-.campaign-shelf > header,
-.campaign-opportunities-heading {
+.campaign-shelf > header {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -561,8 +578,7 @@
   flex-wrap: wrap;
   padding: 0 4px;
 }
-.campaign-shelf h2,
-.campaign-opportunities-heading h2 {
+.campaign-shelf h2 {
   font-size: 24px;
   font-weight: 600;
   letter-spacing: -0.02em;
@@ -617,104 +633,144 @@
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
   gap: 12px;
 }
-.campaign-page .campaign-opportunities {
-  padding: 0;
-  border: 0;
-  background: transparent;
+.opportunities-source {
+  color: var(--stone);
+  font-size: 15px;
 }
-.campaign-opportunities-intro {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 28px;
-  padding: 26px 28px;
+.opportunities {
+  display: grid;
+  grid-template-columns: minmax(300px, 5fr) 8fr;
+  gap: 12px;
+  padding: 12px;
   border-radius: 28px;
-  background: var(--forest);
-  color: var(--white);
+  background: var(--white);
 }
-.campaign-opportunities-intro > div {
+.opportunities-list {
   display: flex;
-  flex: 1 1 460px;
-  min-width: 0;
   flex-direction: column;
-  gap: 10px;
+  gap: 4px;
 }
-.campaign-opportunities-label {
-  display: inline-flex;
-  align-self: flex-start;
+.opportunities-list button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  gap: 6px;
-  padding: 4px 10px;
-  border-radius: 999px;
-  background: var(--lime);
-  color: var(--forest);
-  font-size: 13px;
-  font-weight: 600;
-  line-height: normal;
+  gap: 16px;
+  width: 100%;
+  min-height: 60px;
+  padding: 10px 20px;
+  border-radius: 16px;
+  color: var(--ink-soft);
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 1.3;
+  text-align: left;
+  cursor: pointer;
 }
-.campaign-opportunities-intro h2 {
-  font-size: 26px;
+.opportunities-list button:hover {
+  color: var(--ink);
+}
+.opportunities-list button[aria-pressed='true'] {
+  background: var(--mist);
+  color: var(--ink);
   font-weight: 600;
-  line-height: 1.15;
+}
+.opportunities-list button > span:last-child {
+  font-variant-numeric: tabular-nums;
+}
+.opportunities-list button:focus-visible,
+.opportunities-action:focus-visible {
+  outline: 2px solid var(--forest);
+  outline-offset: 2px;
+}
+.opportunities-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  min-width: 0;
+  padding: 28px;
+  border-radius: 16px;
+  background: var(--mist);
+}
+.opportunities-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 24px;
+}
+.opportunities-people {
+  color: var(--forest);
+  font-size: 48px;
+  font-weight: 600;
+  line-height: 1;
   letter-spacing: -0.02em;
 }
-.campaign-page .campaign-opportunities-intro p {
-  margin: 0;
-  color: #dcebd6;
-  font-size: 16px;
-  line-height: 1.45;
+.opportunities-people small {
+  font-size: 20px;
+  letter-spacing: 0;
 }
-.campaign-opportunities-examples {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 4px;
-}
-.campaign-opportunities-examples > span {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 36px;
-  padding: 0 14px;
-  border: 1px solid rgb(255 255 255 / 28%);
-  border-radius: 999px;
-  font-size: 14px;
-  font-weight: 500;
-}
-.campaign-opportunities-examples small {
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: rgb(255 255 255 / 14%);
-  color: #dcebd6;
-  font-size: 13px;
+.opportunities-detail h3 {
+  margin-top: 10px;
+  font-size: 20px;
   font-weight: 600;
+  line-height: 1.3;
 }
-.campaign-opportunities-start {
-  display: flex;
-  flex-shrink: 0;
+.opportunities-why {
+  max-width: 68ch;
+  color: var(--ink-soft);
+  font-size: 16px;
+  line-height: 1.5;
+}
+.opportunities-facts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 24px;
+  margin-top: auto;
+}
+.opportunities-facts dt {
+  color: var(--stone);
+  font-size: 14px;
+}
+.opportunities-facts dd {
+  margin-top: 4px;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+.opportunities-action {
+  display: inline-flex;
+  flex: none;
   align-items: center;
-  gap: 8px;
-  min-height: 56px;
-  padding: 0 26px;
+  justify-content: center;
+  min-height: 48px;
+  padding: 0 24px;
   border-radius: 999px;
-  background: var(--lime);
-  color: var(--forest);
-  font-size: 17px;
+  background: var(--forest);
+  color: var(--white);
+  font-size: 16px;
   font-weight: 600;
   cursor: pointer;
 }
-.campaign-opportunities-heading > div:last-child {
+.opportunities-action:disabled {
+  background: var(--line);
+  color: var(--stone);
+  cursor: default;
+}
+.opportunities-note {
   display: flex;
-  gap: 8px;
-}
-.campaign-opportunities-results {
-  padding: 8px 0;
-  border-radius: 24px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  min-height: 96px;
+  padding: 20px 28px;
+  border-radius: 28px;
   background: var(--white);
-  overflow: hidden;
+  color: var(--ink-soft);
+  font-size: 16px;
 }
-.campaign-opportunities-results .campaign-filters {
-  margin: 8px 20px;
+@media (max-width: 900px) {
+  .opportunities {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 .campaign-reference-tiles {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));

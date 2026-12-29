@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { angleKinds, angleSections } from '@/features/angles/kinds'
 import { copiedSection } from './library-copy'
 import { designReasons, ladderPlace } from './reasons'
 import { emailFormats, type EmailFormat } from '@/features/strategy/plan'
@@ -126,7 +127,12 @@ export const plannedEmail = z.object({
     })
     .optional()
     .catch(undefined),
-  ladder: ladderPlace.optional().catch(undefined)
+  ladder: ladderPlace.optional().catch(undefined),
+  /** ANGLE-002: what the approved angle in `angle` rests on (missing: none). */
+  approvedAngle: z
+    .object({ kind: z.enum(angleKinds) })
+    .optional()
+    .catch(undefined)
 })
 export type PlannedEmail = z.infer<typeof plannedEmail>
 
@@ -1231,7 +1237,12 @@ async function chooseReference(
     ? { picks: [{ email: chosen.email, reason: chosen.reason }], reason: '' }
     : rankReferences(
         loaded.emails,
-        { industry: store.industry, emailType: planned.emailType },
+        {
+          industry: store.industry,
+          emailType: planned.emailType,
+          suits:
+            planned.approvedAngle && angleSections[planned.approvedAngle.kind]
+        },
         options
       )
   if (!picks.length) return scratch('reference_none', reason)

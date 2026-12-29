@@ -32,15 +32,17 @@ export const promptGuides: Record<string, PromptGuide> = {
   'client-claude-email-design': guide(
     'When a connected Claude account claims a reference design job.',
     [
-      'GROS campaign direction, owner brief, selected products, current approved offer and supporting campaign evidence',
+      'GROS campaign direction, the owner’s approved angle with its proof, owner brief, selected products, current approved offer and supporting campaign evidence',
       'GREY campaign and copy standards, verified brand proof, prior owner edits, customer language and competitor patterns',
       'One full-height mobile reference, approved facts and an openable library of catalog, site, customer, founder and uploaded brand artwork'
     ],
     'Reviewed campaign brief and copy, email HTML, registered assets and the versioned design skill review bound to the full reference and render.',
-    'GROS records the goal, lead product, angle and offer on the claim. Claude uses those decisions to write original brand copy and uses the reference for the visual layout. GROS checks the assigned objective, offer, copy and full render. The connector supplies the image provider rule even for older claims. GROS checks inspected prior draft artwork and clean catalog photos before Gemini. If an image fails inspection, Claude checks another saved or catalog option using the rejected asset IDs. Higgsfield is an owner-authorized last resort for an essential image when GROS cannot supply one. Every submitted or previewed design is kept as a draft, and the owner can accept it even when a check failed. Style differences never hold a draft. Claude leaves the footer out, and GROS adds the same footer to every preview and draft.',
+    'GROS records the goal, lead product, angle and offer on the claim. The angle is the owner’s own instruction, else one of the angles he approved (never the one of the email before or after), else the reference’s idea. Claude uses those decisions to write original brand copy and uses the reference for the visual layout. GROS checks the assigned objective, offer, copy and full render. The connector supplies the image provider rule even for older claims. GROS checks inspected prior draft artwork and clean catalog photos before Gemini. If an image fails inspection, Claude checks another saved or catalog option using the rejected asset IDs. Higgsfield is an owner-authorized last resort for an essential image when GROS cannot supply one. Every submitted or previewed design is kept as a draft, and the owner can accept it even when a check failed. Style differences never hold a draft. Claude leaves the footer out, and GROS adds the same footer to every preview and draft.',
     'features/client-design/playbook.ts',
     'features/client-design/engine.ts',
     'features/client-design/campaign-direction.ts',
+    'features/angles/pick.ts',
+    'features/angles/use.ts',
     'features/client-design/image-tool-policy.ts'
   ),
   'client-claude-flow-email': guide(
@@ -558,8 +560,9 @@ export const promptGuides: Record<string, PromptGuide> = {
       'The owner’s own email mix and direction from setup, when chosen'
     ],
     'A proposed calendar of campaign ideas.',
-    'Date, offer and audience constraints are supplied per run; scheduling remains code-controlled.',
-    'features/strategy/plan.ts'
+    'Date, offer and audience constraints are supplied per run; scheduling remains code-controlled. After the last check, code puts one of the owner’s approved angles on each email it fits.',
+    'features/strategy/plan.ts',
+    'features/angles/use.ts'
   ),
   'brief-writer': guide(
     'After a calendar idea is chosen for an email.',
@@ -810,7 +813,7 @@ export const promptGuides: Record<string, PromptGuide> = {
     'For each step of an Ask GROS conversation.',
     [
       'Question and conversation history',
-      'A fresh workspace snapshot: brand profile, approved offers and discount limit, recent GROS campaigns and the Klaviyo connection',
+      'A fresh workspace snapshot: brand profile, approved offers and discount limit, approved angles with the order to use them in, recent GROS campaigns and the Klaviyo connection',
       'Authorized tool observations, including live stock and discount codes from the brand’s Shopify store when it is connected',
       'Available attachments, active campaign choices and local time. In “Send an email”: the question on screen, his answers and the store’s products, codes and audiences'
     ],
