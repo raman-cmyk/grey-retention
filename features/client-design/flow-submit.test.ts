@@ -142,6 +142,7 @@ async function submit(
   return rpc.mock.calls[0]![1] as {
     p_qa: { passed: boolean; issues: { message: string }[] }
     p_phone: string | null
+    p_draft: { html: string }
   }
 }
 beforeEach(() => {
@@ -182,6 +183,13 @@ describe('submitting a flow email (FLOW-DESIGN-001)', () => {
         expect.stringContaining('not the store’s')
       ])
     }
+  })
+
+  it('puts the store’s own font in by itself (FLOW-NOTES-001)', async () => {
+    const pack = `${html}<h1 style="font-family:'Pack Serif',serif">Hi</h1>`
+    const saved = await submit(0, review, pack)
+    expect(saved.p_qa).toEqual({ passed: true, issues: [] })
+    expect(saved.p_draft.html).not.toContain('Pack Serif')
   })
 
   it('asks once for a better version, then takes it', async () => {

@@ -145,6 +145,78 @@ export const asksForFont = (words: readonly string[], named: string[] = []) =>
       named.some((family) => said.toLowerCase().includes(family))
   )
 
+const storeFonts = (font: string, others: readonly string[]) => [
+  ...new Set([font, ...others].map((f) => f.trim()).filter(Boolean))
+]
+
+/**
+ * FLOW-NOTES-001: a font of the design pack is not worth holding an email for,
+ * because GROS can repair it. Puts the store's font first in every
+ * `font-family` that `checkFlowBrand` would refuse and takes unknown fonts
+ * out. Only style attributes change, each by itself, so a section stays the
+ * same text as its part of the email.
+ */
+export function storeFontFixer(
+  html: string,
+  context: {
+    font: string
+    fonts: readonly string[]
+    pack: boolean
+    asked: readonly string[]
+  }
+): (html: string) => string {
+  const own = storeFonts(context.font, context.fonts)
+  if (!own.length) return (same) => same
+  const known = new Set(own.map((f) => f.toLowerCase()))
+  const seen = new Set<string>()
+  const rewrite = (part: string) =>
+    part.replace(
+      /(\sstyle\s*=\s*)(?:"([^"]*)"|'([^']*)')/gi,
+      (all, start: string, double?: string, single?: string) => {
+        const css = (double ?? single ?? '')
+          .replace(/&(?:quot|#34|#x22);/gi, '"')
+          .replace(/&(?:apos|#39|#x27);/gi, "'")
+        const fixed = css.replace(
+          /((?:^|;)\s*font-family\s*:)([^;]*)/gi,
+          (rule, name: string, value: string) => {
+            const named = families(value)
+            const wrong = named.filter(
+              (family, i) =>
+                !known.has(family) &&
+                (!generic.has(family) || (context.pack && i === 0))
+            )
+            if (!wrong.length) return rule
+            for (const family of wrong) seen.add(family)
+            const rest = named.filter(
+              (family) => known.has(family) || generic.has(family)
+            )
+            const list = known.has(rest[0] ?? '')
+              ? rest
+              : [
+                  own[0]!.toLowerCase(),
+                  ...rest.filter((f) => f !== own[0]!.toLowerCase())
+                ]
+            if (!list.some((f) => generic.has(f))) list.push('sans-serif')
+            const written = list.map((family) => {
+              const name = own.find((f) => f.toLowerCase() === family) ?? family
+              return /^[a-z-]+$/.test(name)
+                ? name
+                : `'${name.replace(/['"\\<>;]/g, '')}'`
+            })
+            return `${name}${written.join(',')}${/!important/i.test(value) ? ' !important' : ''}`
+          }
+        )
+        return fixed === css
+          ? all
+          : `${start}"${fixed.replace(/"/g, '&quot;')}"`
+      }
+    )
+  rewrite(html)
+  return !seen.size || asksForFont(context.asked, [...seen])
+    ? (same) => same
+    : rewrite
+}
+
 export function checkFlowBrand(
   /** The email without the GROS footer, which is the owner's already. */
   html: string,
@@ -168,13 +240,7 @@ export function checkFlowBrand(
   const used = new Set<string>()
   const strange = new Set<string>()
   const unbranded = new Set<string>()
-  const brandFonts = [
-    ...new Set(
-      [context.brand.font, ...context.fonts]
-        .map((f) => f.trim())
-        .filter(Boolean)
-    )
-  ]
+  const brandFonts = storeFonts(context.brand.font, context.fonts)
   const first = new Set(
     (brandFonts.length ? brandFonts : context.openFonts).map((f) =>
       f.toLowerCase()

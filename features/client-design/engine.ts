@@ -141,7 +141,7 @@ import {
 } from './image-tool-policy'
 import { flowOffer } from '@/features/journey/flow-offer'
 import { flowFontChoices, withFlowFonts, withoutFlowFonts } from './flow-fonts'
-import { checkFlowBrand, flowBrandLook } from './flow-brand'
+import { checkFlowBrand, flowBrandLook, storeFontFixer } from './flow-brand'
 import { readFlowChanges } from '@/features/journey/changes'
 import {
   flowPackFor,
@@ -780,13 +780,43 @@ export function clientDesignTools(
     })
   }
   /** What GROS adds to every design: the footer, and a flow email's fonts. */
-  const finish = async (html: string, job: DesignJob) =>
-    job.playbook?.flow_design
-      ? withFlowFonts(
-          await addFooter(html),
-          await readFlowFonts(db, actor.tenant_id)
-        )
-      : addFooter(html)
+  const finish = async <T extends Pick<DesignSubmission, 'html' | 'sections'>>(
+    design: T,
+    job: DesignJob
+  ): Promise<T> => {
+    if (!job.playbook?.flow_design)
+      return { ...design, html: await addFooter(design.html) }
+    const [faces, store, changes] = await Promise.all([
+      readFlowFonts(db, actor.tenant_id),
+      ownStoreSource(db)
+        .read(actor.tenant_id)
+        .catch(() => null),
+      readFlowChanges(db, actor.tenant_id, { job: job.campaign_id }).catch(
+        () => null
+      )
+    ])
+    const pack = job.playbook.flow_pack
+    // Not readable now: the design stays as it is, and the check decides.
+    const fix =
+      store && changes
+        ? storeFontFixer(design.html, {
+            font: store.brand.font,
+            fonts: flowFontChoices(faces, store.brand.font).brand,
+            pack: !!pack && 'id' in pack,
+            asked: changes
+              .filter(({ state }) => state !== 'undone')
+              .map(({ words }) => words)
+          })
+        : (same: string) => same
+    return {
+      ...design,
+      html: withFlowFonts(await addFooter(fix(design.html)), faces),
+      sections: design.sections.map((section) => ({
+        ...section,
+        html: fix(section.html)
+      }))
+    }
+  }
   const assess = async (draft: DesignSubmission, job: DesignJob) => {
     // Claude answers for its own design only: the owner's logo and links in
     // the footer are not checked as if Claude had placed them.
@@ -2011,7 +2041,8 @@ export function clientDesignTools(
           !!shown &&
           !!saved &&
           shown.subject === saved.subject &&
-          shown.html === (await finish(saved.html, job))
+          shown.html ===
+            (await finish({ html: saved.html, sections: [] }, job)).html
         return {
           draft: result.data,
           ...(shown && !same ? { owner_sees: shown } : {}),
@@ -2054,10 +2085,7 @@ export function clientDesignTools(
       'Render the full email with GROS, which adds the store’s own footer. Leave the footer out of your HTML. Compare this whole screenshot with the whole reference from get_job, or for a flow email with the look of its design pack.',
       async (candidate) => {
         const job = await ownDesignJob(db, actor, candidate.job_id)
-        const input = {
-          ...candidate,
-          html: await finish(candidate.html, job)
-        }
+        const input = await finish(candidate, job)
         checkLease(job, actor, input.lease_token)
         const checked = await assess(input, job).catch(async (error) => {
           await designRpc(db, 'client_design_keep_draft', {
@@ -2173,10 +2201,7 @@ export function clientDesignTools(
       'Save a design. GROS keeps it as a draft even when checks fail. Pass review_note only for a serious problem the owner must decide on, such as a wrong product, claim, price or offer, and in a flow email never for a fact or claim. GROS adds the store’s own footer, so leave it out of your HTML. The owner can accept the draft.',
       async (submitted) => {
         const job = await ownDesignJob(db, actor, submitted.job_id)
-        const input = {
-          ...submitted,
-          html: await finish(submitted.html, job)
-        }
+        const input = await finish(submitted, job)
         const { lease_token: lease, ...design } = submitted
         const digest = createHash('sha256')
           .update(JSON.stringify(design))

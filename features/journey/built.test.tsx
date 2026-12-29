@@ -72,7 +72,8 @@ import {
   builtPreview,
   builtStore,
   journeyBuildOn,
-  messageName
+  messageName,
+  reportedProblems
 } from './built'
 import { BuiltFlowScreen, builtLine, nextEmail, savedNow } from './built-screen'
 import { FlowSendingCard } from './sending-card'
@@ -384,9 +385,46 @@ describe('a flow being built', () => {
       screen.getByTitle('Still thinking it over?').getAttribute('srcdoc')
     ).toContain('your item')
   })
+  it.each(['qa_failed', 'needs_you'])(
+    'never shows the notes for Claude of a %s draft (FLOW-NOTES-001)',
+    async (status) => {
+      const flow = await show([{ ...done, status, problem: 'Use font-family' }])
+      expect(flow.emails[0]!.problem).toBe('Use font-family')
+      expect(screen.queryByText(/font-family/)).toBeNull()
+      expect(screen.getByText('Not finished yet')).toBeVisible()
+      expect(screen.queryByText('Needs your look')).toBeNull()
+      expect(
+        screen.getByRole('link', { name: 'Continue in Claude' })
+      ).toBeVisible()
+    }
+  )
+  it('reads only what Claude asks the owner to decide on', async () => {
+    const flow = (await builtFlow(
+      db([row({ ...done, status: 'needs_you' }, done)]) as never,
+      tenant,
+      flowId
+    ))!
+    const query = {
+      select: () => query,
+      eq: vi.fn(() => query),
+      in: vi.fn(async () => ({
+        data: [{ id: jobs[0], problem: 'No product photo' }]
+      }))
+    }
+    const service = { from: () => query } as never
+    expect(await reportedProblems(service, tenant, flow)).toEqual({
+      [jobs[0]!]: 'No product photo'
+    })
+    expect(query.eq).toHaveBeenCalledWith('tenant_id', tenant)
+    expect(query.in).toHaveBeenCalledWith('id', [jobs[0]])
+    expect(await reportedProblems(null, tenant, flow)).toEqual({})
+    query.in.mockRejectedValue(new Error('down'))
+    expect(await reportedProblems(service, tenant, flow)).toEqual({})
+  })
   it('says why Claude stopped, and lets staff only look', async () => {
-    await show([{ status: 'needs_you', problem: 'No product photo' }], {
-      owner: false
+    await show([{ status: 'needs_you', problem: 'No product photo Fix it' }], {
+      owner: false,
+      reported: { [jobs[0]!]: 'No product photo' }
     })
     expect(screen.getByText('No product photo')).toBeVisible()
     expect(screen.queryByRole('button', { name: 'Delete' })).toBeNull()
