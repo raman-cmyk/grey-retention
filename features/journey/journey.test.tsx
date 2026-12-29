@@ -18,7 +18,7 @@ import {
 import { recordedFlowsTransport } from '@/lib/providers/klaviyo/recorded-flows'
 import { FlowScreen } from './flow-screen'
 import { JourneyScreen } from './journey-screen'
-import { journeyMap, signalOf, signalState, slotOf } from './map'
+import { journeyMap, placeOf, signalOf, signalState, slotOf } from './map'
 import { readJourney } from './read'
 import {
   messageAfter,
@@ -230,7 +230,7 @@ describe('the journey map', () => {
     expect(slots.order).toEqual(['Post purchase v3'])
     expect(slots.winBack).toEqual(['comeback test'])
     expect(journey.other.map((f) => f.name)).toEqual(['VIP by country'])
-    expect(journey.stages.find((s) => s.key === 'bought')?.live).toBe(1)
+    expect(journey.stages.find((s) => s.key === 'first')?.live).toBe(1)
     // A flow that is off is not live.
     expect(journey.stages.find((s) => s.key === 'leaving')?.live).toBe(0)
   })
@@ -262,6 +262,99 @@ describe('the journey map', () => {
         ?.flows.map((f) => f.name)
     expect(names('winBack')).toEqual(['back'])
     expect(names('lost')).toEqual(['last'])
+  })
+
+  it('places flows that start the same way by who gets them and when', () => {
+    const metrics = [
+      { id: 'O', name: 'Placed Order', from: 'Shopify' },
+      { id: 'S', name: 'Fulfilled Order', from: 'Shopify' },
+      { id: 'B', name: 'Subscription started on Recharge', from: 'Recharge' },
+      { id: 'K', name: 'Order skipped on Recharge', from: 'Recharge' }
+    ]
+    const made = (
+      id: string,
+      trigger: string,
+      days: number,
+      filters: unknown[] = []
+    ) => ({
+      id,
+      name: id,
+      status: 'live' as const,
+      triggers: [
+        { type: trigger === 'L' ? 'list' : 'metric', id: trigger, filters: [] }
+      ],
+      filters,
+      entry: '1',
+      actions: new Map([
+        ['1', { id: '1', kind: 'wait' as const, hours: days * 24, next: '2' }],
+        ['2', { id: '2', kind: 'message' as const, next: null }]
+      ])
+    })
+    const orders = (operator: string, value: number, more = {}) => ({
+      type: 'profile-metric',
+      metric_id: 'O',
+      measurement: 'count',
+      measurement_filter: { type: 'numeric', operator, value },
+      timeframe_filter: { type: 'date', operator: 'alltime' },
+      ...more
+    })
+    const place = (...args: Parameters<typeof made>) =>
+      placeOf(made(...args) as never, new Map(metrics.map((m) => [m.id, m])))
+    expect(place('a', 'O', 0, [[orders('equals', 2)]])).toBe('second')
+    expect(place('a', 'O', 0, [[orders('greater-than', 1)]])).toBe('second')
+    expect(place('a', 'O', 0, [[orders('greater-than-or-equal', 3)]])).toBe(
+      'best'
+    )
+    // A first order, this flow's own days, one product, or one of two rules.
+    for (const rules of [
+      [[orders('equals', 1)]],
+      [[orders('less-than', 5)]],
+      [
+        [
+          orders('equals', 2, {
+            timeframe_filter: { type: 'date', operator: 'flow-start' }
+          })
+        ]
+      ],
+      [[orders('equals', 2, { metric_filters: [{ property: 'Items' }] })]],
+      [[orders('equals', 2), { type: 'profile-property' }]]
+    ])
+      expect(place('a', 'O', 0, rules)).toBe('order')
+    expect(place('a', 'O', 90, [[orders('equals', 2)]])).toBe('winBack')
+    expect(place('a', 'L', 2)).toBe('welcome')
+    expect(place('a', 'L', 7)).toBe('firstProduct')
+    expect(place('a', 'S', 1)).toBe('shipped')
+    expect(place('a', 'S', 14)).toBe('checkIn')
+    expect(place('a', 'B', 20)).toBe('subCheckIn')
+    expect(place('a', 'K', 0)).toBe('subSkipped')
+
+    // Its own place, and named where it would double up.
+    const map = journeyMap({
+      flows: [made('Come again', 'O', 0, [[orders('equals', 2)]])] as never,
+      metrics,
+      metricsComplete: true,
+      lastEvents: new Map([['O', now.toISOString()]]),
+      now
+    })
+    const slot = (key: string) =>
+      map.stages.flatMap((s) => s.slots).find((s) => s.key === key)!
+    expect(slot('second').flows.map((f) => f.name)).toEqual(['Come again'])
+    expect(slot('second').beside).toEqual([])
+    expect(slot('order').flows).toEqual([])
+    expect(slot('order').beside.map((f) => f.name)).toEqual(['Come again'])
+  })
+
+  it('knows the subscription apps’ own ways to name an event', () => {
+    for (const [name, key] of [
+      ['Subscription started on Recharge', 'subStarted'],
+      ['Skio: New Subscription Created', 'subStarted'],
+      ['Commerce Subscription Started', 'subStarted'],
+      ['Skio: Subscription Cancelled', 'subCancelled'],
+      ['Skio: Subscription Paused', 'subSkipped'],
+      ['Commerce Contract Order Skipped', 'subSkipped'],
+      ['Subscription reactivated on Recharge', null]
+    ] as const)
+      expect(signalOf({ id: 'x', name, from: 'An app' })).toBe(key)
   })
 
   it('leaves subscribers out for a store without subscriptions', () => {
@@ -563,7 +656,7 @@ describe('the screens', () => {
     expect(screen.getAllByRole('button', { name: /^Check now/ })).toHaveLength(
       1
     )
-    expect(row('Places an order')).toHaveTextContent('Can start 4 flows')
+    expect(row('Places an order')).toHaveTextContent('Can start 6 flows')
     expect(row('Order shipped')).toHaveTextContent('Quiet')
     expect(row('Starts checkout')).toHaveTextContent('Arriving')
   })

@@ -88,7 +88,7 @@ export function MenuBar({
                 )}
                 aria-current={item.key === current ? 'page' : undefined}
                 className={cn(
-                  'inline-flex min-h-11 items-center rounded-xl px-4 text-[15px]',
+                  'inline-flex min-h-11 items-center rounded-xl px-4 text-[16px]',
                   item.key === current
                     ? 'bg-[var(--lime-soft)] font-semibold text-[var(--forest)]'
                     : 'font-medium text-[var(--stone)] hover:bg-[var(--white)] hover:text-[var(--ink)]'
@@ -160,9 +160,12 @@ export function TopBar({
 export function PageFrame({
   bar,
   surface = 'mist',
+  className,
   children
 }: {
   bar: ReactNode
+  /** For the content only, never the bar. */
+  className?: string
   /** `white`: a white page with mist cards on it (Popups). */
   surface?: 'mist' | 'white'
   children: ReactNode
@@ -189,7 +192,10 @@ export function PageFrame({
         <main
           id="main-content"
           tabIndex={-1}
-          className="flex flex-col gap-[var(--space-5)] outline-none"
+          className={cn(
+            'flex flex-col gap-[var(--space-5)] outline-none',
+            className
+          )}
         >
           {children}
         </main>
@@ -248,6 +254,8 @@ export function AppPage({
   return (
     <PageFrame
       surface={surface}
+      // FLOW-112: the Flows pages have their own type sizes (gros.css).
+      className={current === 'flows' ? 'gros-flows' : undefined}
       bar={
         <TopBar
           current={current}

@@ -62,8 +62,9 @@ export function templateNext(
   const slot = view.journey.stages
     .flatMap((s) => s.slots)
     .find((s) => s.key === template.slot)
-  if (slot?.flows[0])
-    return { do: 'open', label: 'See flow', href: flowHref(slot.flows[0].id) }
+  const theirs = slot?.flows[0] ?? slot?.beside[0]
+  if (theirs)
+    return { do: 'open', label: 'See flow', href: flowHref(theirs.id) }
   if (slot?.state === 'missing')
     return {
       do: 'open',
@@ -110,7 +111,7 @@ export function TemplatesScreen({
             scroll={false}
             aria-current={key === group ? 'true' : undefined}
             className={cn(
-              'inline-flex min-h-11 items-center rounded-[var(--radius-pill)] px-[18px] text-[16px] font-semibold text-[var(--ink)]',
+              'gros-tab inline-flex items-center rounded-[var(--radius-pill)] text-[var(--ink)]',
               key === group ? 'bg-[var(--lime)]' : 'bg-[var(--white)]'
             )}
           >

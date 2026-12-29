@@ -10,6 +10,7 @@
  * the page says so; an idea whose data is missing is left out.
  */
 
+import type { JourneyEvents } from '@/features/journey/people'
 import type { BillCheck } from './bill-check'
 
 export type RawOrder = {
@@ -52,6 +53,8 @@ export type CustomerData = {
   lists: RawList[] | null
   /** AUD-HOME-002: the Klaviyo bill check, kept as read (not used here). */
   bill?: BillCheck
+  /** FLOW-112: for the group sizes on the Flows page (not used here). */
+  journey?: JourneyEvents
 }
 
 export type Bar = { label: string; customers: number }

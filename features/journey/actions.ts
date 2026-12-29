@@ -83,6 +83,10 @@ export async function buildFlow(
       }
     if (slot?.flows.length)
       return { error: 'You already have this flow in Klaviyo.' }
+    if (slot?.beside[0])
+      return {
+        error: `Your flow “${slot.beside[0].name}” starts the same way, so some people would get both.`
+      }
     if (slot?.state === 'missing')
       return {
         error:

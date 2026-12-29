@@ -32,7 +32,7 @@ export function buttonClasses(
   size: ButtonSize = 'app'
 ) {
   const base =
-    'inline-flex shrink-0 cursor-pointer items-center justify-center gap-[var(--space-2)] rounded-[var(--radius-pill)] disabled:cursor-not-allowed disabled:opacity-40'
+    'gros-button inline-flex shrink-0 cursor-pointer items-center justify-center gap-[var(--space-2)] rounded-[var(--radius-pill)] disabled:cursor-not-allowed disabled:opacity-40'
   if (kind === 'round')
     return cn(
       base,

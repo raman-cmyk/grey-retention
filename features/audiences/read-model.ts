@@ -11,7 +11,8 @@ import { createClient } from '@/lib/supabase/server'
 import type { BillCheck } from './bill-check'
 import { buildInsights } from './insights'
 import { insightsDb } from './insights-db'
-import { sampleCustomerData } from './insights-sample'
+import { journeyPeople } from '@/features/journey/people'
+import { sampleCustomerData, sampleJourneyEvents } from './insights-sample'
 import { storedInsights, type StoredInsights } from './stored'
 
 /** Why Klaviyo's audiences cannot be shown (Audiences and their pages). */
@@ -136,7 +137,11 @@ export function sampleView(now: Date): AudiencesView {
   return {
     state: 'ready',
     sample: true,
-    insights: { ...buildInsights(data)!, bill: sampleBill(now) },
+    insights: {
+      ...buildInsights(data)!,
+      bill: sampleBill(now),
+      people: journeyPeople(data, sampleJourneyEvents(now.getTime()))
+    },
     refreshing: false
   }
 }

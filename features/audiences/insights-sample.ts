@@ -1,3 +1,4 @@
+import type { JourneyEvents } from '@/features/journey/people'
 import type { CustomerData, RawEvent, RawOrder } from './insights'
 
 /**
@@ -154,5 +155,23 @@ export function sampleCustomerData(now: number): CustomerData {
       { id: 'SAMPLEL2', name: 'Website pop-up', people: 5310 },
       { id: 'SAMPLEL3', name: 'Back in stock', people: 402 }
     ]
+  }
+}
+
+/** FLOW-112: made-up people for the other groups of the Customer journey. */
+export function sampleJourneyEvents(now: number): JourneyEvents {
+  const some = (who: string, count: number, days: number) => ({
+    events: Array.from({ length: count }, (_, i) => ({
+      profile: `sample-${who}-${i}`,
+      at: now - ((i % days) + 1) * dayMs + 1
+    })),
+    complete: true
+  })
+  return {
+    signedUp: some('joined', 2410, 89),
+    left: some('left', 640, 29),
+    subStarted: some('sub', 310, 700),
+    subEnded: { events: [], complete: true },
+    orders: { events: [], complete: true }
   }
 }

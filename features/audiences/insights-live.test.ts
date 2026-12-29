@@ -122,6 +122,30 @@ describe('the customer insights read (AUD-INSIGHTS-001)', () => {
     expect(JSON.stringify(stored)).not.toMatch(/"a"|"b"|"c"/)
   })
 
+  it('keeps the customer numbers when the Flows page numbers cannot be read (FLOW-112)', async () => {
+    let metrics = 0
+    const data = await readCustomerData(
+      klaviyoClient(key, {
+        // The second question about the event names is the Flows page's own.
+        transport: async (request) =>
+          request.url.includes('/api/metrics') && ++metrics > 1
+            ? { status: 500, headers: {}, body: '' }
+            : account(request),
+        maxWaits: 0
+      }),
+      'USD',
+      now
+    )
+    expect(metrics).toBeGreaterThan(1)
+    expect(data.orders).toHaveLength(3)
+    expect(data.journey?.left.complete).toBe(false)
+    expect(storedFrom(data).people).toMatchObject({
+      signedUp: null,
+      left: null
+    })
+    expect(storedFrom(data).people?.first).not.toBeNull()
+  })
+
   it('stops asking Klaviyo once its time is used up, and says what it did not read', async () => {
     let clock = 0
     const asked: string[] = []

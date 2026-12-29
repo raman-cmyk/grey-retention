@@ -60,7 +60,10 @@ export default async function BuiltFlowPage({
     owner && journeySaveOn() ? startLists(db, context.tenantId, flow) : null
   ])
   return (
-    <PageFrame bar={<TopBar current="flows" title="Flow" />}>
+    <PageFrame
+      className="gros-flows"
+      bar={<TopBar current="flows" title="Flow" />}
+    >
       <BuiltFlowScreen
         flow={flow}
         asked={email}
