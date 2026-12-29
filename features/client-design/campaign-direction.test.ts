@@ -80,6 +80,15 @@ describe('GROS campaign direction for Claude', () => {
     expect(issues('30% off everything', said)).toBe(1)
     expect(issues('Free shipping on every order', said)).toBe(1)
     expect(issues('20% off everything')).toBe(1)
+    // However he words it, also in a long brief or next to his address.
+    for (const words of [
+      '20 percent off everything this weekend.',
+      '20% off everything this weekend. Questions: hello@shop.com',
+      `${'We made this small shop with our own hands and we love it. '.repeat(6)}20% off everything this weekend.`
+    ])
+      expect(issues('20% off everything', words)).toBe(0)
+    expect(issues('Our weekend sale', said)).toBe(0)
+    expect(issues('Free shipping today', 'Free shipping today.')).toBe(0)
     expect(await choose()).not.toHaveProperty('no_product')
   })
   it('puts the approved angle before the reference’s, and the owner’s words before both (ANGLE-002)', async () => {

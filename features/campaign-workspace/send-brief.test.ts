@@ -215,6 +215,17 @@ describe('the brief of one email', () => {
       )
     ).toBe('offer')
   })
+  it('asks again when the product he chose is gone, never makes it an email about none', () => {
+    const mine: SendAnswers = {
+      ...sale,
+      topic: null,
+      title: 'Balm news',
+      message: 'Our balm is softer now.',
+      channel: 'email_design'
+    }
+    const now = usableAnswers(mine, { ...store, products: [] })
+    expect(nextQuestion(fullLog([], mine), now)).toBe('products')
+  })
   it('lets GROS decide text or designed, and writes again only what changed', () => {
     const text = applyHeard(
       noAnswers,

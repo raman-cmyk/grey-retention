@@ -1,8 +1,16 @@
 import type { ApprovedAngle } from '@/features/angles/pick'
-import type { BrandFacts, DiscountCode } from '@/features/copy-qa/check'
+import {
+  ownNumbers,
+  type BrandFacts,
+  type DiscountCode
+} from '@/features/copy-qa/check'
+import { moneyIn } from '@/features/email-build/inspect'
 import type { Store } from '@/features/email-build/ports'
 import { angleOf } from '@/features/inbox/facts'
-import { discoverOffers } from '@/features/offers/discovery'
+import {
+  discoverOffers,
+  type DiscoveredOffer
+} from '@/features/offers/discovery'
 import type { CampaignCopy, DesignIssue } from './contracts'
 import type { EditorialPlan } from './editorial-contract'
 
@@ -346,7 +354,18 @@ export function campaignDirectionIssues(
   ownerMessage?: string
 ): DesignIssue[] {
   const issues: DesignIssue[] = []
-  const his = discoverOffers(ownerMessage ?? '')
+  // His brief as short lines: the reader of offers skips a long one.
+  const his = discoverOffers(
+    (ownerMessage ?? '').replace(/([.!?])\s+/g, '$1\n')
+  )
+  const own = ownNumbers(ownerMessage)
+  const saidByHim = ({ kind, label, value }: DiscoveredOffer) =>
+    kind === 'percent'
+      ? own.discounts.has(Number(value.percent))
+      : kind === 'amount'
+        ? moneyIn(label).some((amount) => own.moneyOff.has(amount))
+        : his.some((offer) => offer.kind === kind) ||
+          (kind === 'sale' && own.discounts.size + own.moneyOff.size > 0)
   const add = (message: string) => issues.push({ check: 'brief', message })
   if (objective && objective !== direction.objective)
     add(
@@ -415,17 +434,12 @@ export function campaignDirectionIssues(
   } else if (
     copy.offer_code ||
     discoverOffers(everything).some(
-      ({ kind, value }) =>
-        kind !== 'code' &&
-        !his.some(
-          (own) =>
-            own.kind === kind &&
-            own.value.percent === value.percent &&
-            own.value.amount === value.amount
-        ) &&
+      (found) =>
+        found.kind !== 'code' &&
+        !saidByHim(found) &&
         // A flow email answers doubts: shipping terms are a fact there, and
         // facts need no approval in a flow (FLOW-OFFER-001).
-        !(direction.source === 'journey_flow' && kind === 'shipping')
+        !(direction.source === 'journey_flow' && found.kind === 'shipping')
     )
   ) {
     add('Keep this campaign free of promotional offers as directed by GROS.')

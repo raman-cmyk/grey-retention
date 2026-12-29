@@ -3,7 +3,11 @@ import {
   cloneDesignBudgetPauseSchema,
   cloneBudgetPauseMessage
 } from '@/features/figma-design/clone-budget-schema'
-import { setupReference } from '@/features/campaign-workspace/setup-reference'
+import {
+  ownMessageOf,
+  setupReference
+} from '@/features/campaign-workspace/setup-reference'
+import { ownLinksIn } from '@/features/letter/own-links'
 import { setupTable } from '@/features/campaign-workspace/setup-store'
 import { clientDesignCutover } from '@/features/client-design/config'
 import { figmaTable } from '@/features/figma-design/jobs'
@@ -213,7 +217,8 @@ async function view(db: CampaignDb, tenant: string, actor: string, id: string) {
           row.draft,
           edits,
           site,
-          brand.data?.brand_name ?? null
+          brand.data?.brand_name ?? null,
+          ownLinksIn(ownMessageOf(setup))
         )
       } catch {
         // Invalid/stale saved edits never prevent recovery of the draft.
@@ -379,7 +384,12 @@ export async function downloadReferenceCampaign(input: unknown) {
     for (const edits of [x.edits, row.edits]) {
       if (!edits || !site) continue
       try {
-        content = editedCampaign(row.draft, edits, site)
+        content = editedCampaign(
+          row.draft,
+          edits,
+          site,
+          ownLinksIn(ownMessageOf(setupReference(row.checkpoint)))
+        )
         break
       } catch {
         // Unfinished link edits fall back to the last valid version.

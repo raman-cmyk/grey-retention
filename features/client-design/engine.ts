@@ -437,7 +437,9 @@ async function campaignInputs(
   // A product the owner already chose for this campaign stays in it.
   const store = await ownStoreSource(db).read(actor.tenant_id, {
     keep: row.success
-      ? (setupReference(row.data.checkpoint)?.products.map((p) => p.id) ??
+      ? ((ownMessageOf(setupReference(row.data.checkpoint)) === undefined
+          ? setupReference(row.data.checkpoint)?.products.map((p) => p.id)
+          : [job.playbook?.campaign_direction?.lead_product_id ?? []].flat()) ??
         job.playbook?.campaign_direction?.product_ids)
       : undefined
   })
@@ -488,8 +490,19 @@ async function campaignInputs(
   // FLOW-109: an email about the brand may show a few products as they are.
   // They stay the same for the job, so a change by chat meets the same ones.
   const shown = step ? brandProducts(step) : null
+  // GROS-ASK-005: his own words, when the email is about no product. Its
+  // stand-in only fills a field: the same one all along, with or without photo.
+  const ownerMessage = step ? undefined : ownMessageOf(setup)
+  const standIn =
+    store.products.find(
+      ({ id }) => id === job.playbook?.campaign_direction?.lead_product_id
+    ) ??
+    chosen[0] ??
+    store.products[0]
   const products = !step
-    ? chosen
+    ? ownerMessage === undefined
+      ? chosen
+      : [standIn].flatMap((p) => p ?? [])
     : shown === null
       ? lead
       : [
@@ -529,8 +542,7 @@ async function campaignInputs(
     products,
     offer,
     eligibleOffers,
-    // GROS-ASK-005: his own words, when the email is about no product.
-    ownerMessage: step ? undefined : ownMessageOf(setup),
+    ownerMessage,
     maxDiscountPercent: offers.maxDiscountPercent,
     sendAt,
     planningAt,
@@ -551,7 +563,12 @@ async function campaignAndBrand(
   const { store, products, eligibleOffers } = input
   const [facts, productPhotos, socials] = await Promise.all([
     readDesignFacts(db, actor.tenant_id),
-    readClientProductPhotos(db, actor.tenant_id, products),
+    // An email about no product looks for no photo of its stand-in.
+    readClientProductPhotos(
+      db,
+      actor.tenant_id,
+      input.ownerMessage === undefined ? products : []
+    ),
     readBrandSocials(db, actor.tenant_id)
   ])
   const claims = designClaimEvidence(

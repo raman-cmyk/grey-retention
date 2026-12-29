@@ -455,6 +455,34 @@ test('every step of the campaign windows shows its main button without scrolling
   await press('No, just come')
   await expect(dialog.getByText('Who gets it?')).toBeVisible()
   await shot('chat-open-day-who')
+
+  // GROS-ASK-005: a designed email about no product, straight to the designs.
+  await press('Start over')
+  answer = {
+    text: 'Nice, a weekend sale on the whole shop. I’ll make it a design: something this big should be seen at once.',
+    ui: {
+      title: '20% off this weekend',
+      message:
+        '20% off everything, from Saturday, January 2 to Sunday, January 3.',
+      format: 'design',
+      ask: []
+    }
+  }
+  await tell('20% off everything this weekend, prices are already lower')
+  await expect(dialog.getByText('Who gets it?')).toBeVisible()
+  await shot('chat-no-product')
+  await press('Engaged 90 days')
+  await expect(dialog.getByRole('article').first()).toBeAttached()
+  await expect(dialog.getByText(/which products/i)).toHaveCount(0)
+  await shot('chat-no-product-designs')
+  await dialog.getByRole('article').first().getByRole('button').first().click()
+  await press('Use this design')
+  await expect(dialog.getByLabel('Brief')).toHaveValue(/^20% off everything/)
+  await seesCard('Design it right now')
+  await expect(
+    dialog.getByRole('button', { name: 'Design it right now' })
+  ).toBeEnabled()
+  await shot('chat-no-product-check')
   expect(setupCalls).not.toContain('build')
 
   await page.goto('/plan')

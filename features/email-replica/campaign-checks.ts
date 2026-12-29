@@ -120,12 +120,18 @@ export async function checkCampaignContent(
         ['pushing', 'scheduling'].includes(row.state) ? 60000 : 15 * 60000
       )
     : new Date().toISOString()
-  const content = editedCampaign(row.draft, row.edits, store.brand.site)
+  // GROS-ASK-005: an email about no product says what he wrote himself.
+  const ownerMessage = ownMessageOf(setupReference(row.checkpoint))
+  const ownPages = ownLinksIn(ownerMessage)
+  const content = editedCampaign(
+    row.draft,
+    row.edits,
+    store.brand.site,
+    ownPages
+  )
   const offers = await offersAt(new SupabaseOfferSource(db), row.tenant_id, at)
   const draft = row.draft
   const ownerAccepted = row.checkpoint.ownerAccepted === true
-  // GROS-ASK-005: an email about no product says what he wrote himself.
-  const ownerMessage = ownMessageOf(setupReference(row.checkpoint))
   const claude = row.checkpoint.referenceEngine === 'client_claude'
   // The brand facts a Claude design was checked against are approved here too.
   const approvedClaims = claude
@@ -194,7 +200,7 @@ export async function checkCampaignContent(
     addresses &&
     !ownLinks(addresses.links, store.brand.site, [
       ...(await readBrandSocials(db, row.tenant_id)),
-      ...ownLinksIn(ownerMessage).map((url) => ({ url }))
+      ...ownPages.map((url) => ({ url }))
     ])
   )
     problems.push(
@@ -280,11 +286,10 @@ export async function schedulePreflight(
     )
   }
   const socials = claude ? await readBrandSocials(db, row.tenant_id) : []
-  await checkCampaignLinks(
-    content.html,
-    store.brand.site,
-    socials.map(({ url }) => url)
-  )
+  await checkCampaignLinks(content.html, store.brand.site, [
+    ...socials.map(({ url }) => url),
+    ...ownLinksIn(ownMessageOf(setupReference(row.checkpoint)))
+  ])
   return { ...checked, client }
 }
 
@@ -409,6 +414,7 @@ export async function checkCampaignLinks(
     ports: ['443'],
     allowHost: (h) => h.replace(/^www\./, '') === host
   })
+  // His own pages may be on another site, which is never opened from here.
   // The footer's profile links leave the store on purpose; GROS checked them
   // when the owner saved them.
   const links = emailLinks(withoutFooter(html)).filter(

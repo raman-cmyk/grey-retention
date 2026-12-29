@@ -131,6 +131,47 @@ describe('saved campaign link revalidation', () => {
     ]
     await expect(checkCampaignContent(db, campaign)).rejects.toThrow()
   })
+  it('saves and checks a design with his own page on another site (GROS-ASK-005)', async () => {
+    const page = 'https://tickets.example.com/openday'
+    const make = (brief: string, products: object[] = []) => {
+      const campaign = row()
+      campaign.checkpoint.referenceEngine = 'client_claude'
+      campaign.checkpoint.setup = {
+        id: '00000000-0000-4000-8000-000000000009',
+        title: 'Open day',
+        brief,
+        goal: brief,
+        date: '2027-01-10',
+        time: '10:00',
+        products,
+        offer: null,
+        audience: { id: 'Engaged90', label: 'Engaged 90 days' }
+      }
+      const draft = campaign.draft!
+      draft.html = draft.html.replace(
+        '<h1>',
+        `<a href="${page}">Sign up</a><h1>`
+      )
+      draft.links = [page, product.url]
+      campaign.edits!.links = draft.links.map((url) => ({ from: url, to: url }))
+      return campaign
+    }
+    const said =
+      'Open day on January 16. Sign up at tickets.example.com/openday.'
+    const { content } = await checkCampaignContent(db, make(said))
+    expect(content.html).toContain(page)
+    const accepted = make(said)
+    accepted.checkpoint.ownerAccepted = true
+    registered.mockResolvedValue(new Set([product.image]))
+    await checkCampaignContent(db, accepted)
+    // Not his page, or an email about a product: as before.
+    await expect(
+      checkCampaignContent(db, make('Open day on January 16.'))
+    ).rejects.toThrow('brand website')
+    await expect(
+      checkCampaignContent(db, make(said, [{ id: 'shirt', title: 'Shirt' }]))
+    ).rejects.toThrow('brand website')
+  })
   it('lets the owner edit an accepted draft with known problems, but does not send them', async () => {
     const campaign = row()
     campaign.checkpoint.referenceEngine = 'client_claude'

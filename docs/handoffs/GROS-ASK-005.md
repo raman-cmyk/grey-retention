@@ -21,7 +21,11 @@ products. An open day, brand news or a sale on everything may have none.
   paragraph for it. `lead_product_id` stays a stand-in, only to fill the field.
 - **Checks.** For such an email only: his own prices, his own links on other
   sites, his own counts and his own discount within his max pass; any other
-  promotion is still refused. The same at sending (`campaign-checks.ts`).
+  promotion is still refused. The same when he saves, downloads or schedules it
+  (`campaign-content.ts`, `campaign-checks.ts`). GROS does not open his page on
+  another site to see if it works.
+- **A lost product.** When every product he chose is gone, he is asked again; it
+  never becomes an email about none by itself.
 
 ## Contracts
 

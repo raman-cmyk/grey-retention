@@ -599,17 +599,24 @@ export function usableAnswers(
 ): SendAnswers {
   const lost =
     !!answers.offer && !options.offers.some((o) => o.code === answers.offer)
+  const productIds = answers.productIds.filter((id) =>
+    options.products.some((p) => p.id === id)
+  )
+  // The products he chose are gone: he is asked, it never becomes an email
+  // about none by itself.
+  const asked =
+    answers.productIds.length && !productIds.length
+      ? withAsk(answers, 'products')
+      : answers
   return {
     ...answers,
-    productIds: answers.productIds.filter((id) =>
-      options.products.some((p) => p.id === id)
-    ),
+    productIds,
     audience: options.audiences.some((a) => a.id === answers.audience)
       ? answers.audience
       : '',
     offer: lost ? undefined : answers.offer,
     // A code that is gone is asked about, never dropped.
-    plan: lost ? withAsk(answers, 'offer').plan : answers.plan
+    plan: lost ? withAsk(asked, 'offer').plan : asked.plan
   }
 }
 
