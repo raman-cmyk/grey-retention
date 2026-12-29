@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { createClient } from '@supabase/supabase-js'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { login } from './accounts'
+import { describeSegment, mockSegments } from './describe-segment'
 import { newOwner } from './new-owner'
 
 // UI-MODAL-001: the owner never scrolls to find the main button of a window.
@@ -190,6 +191,15 @@ test('every step of the campaign windows shows its main button without scrolling
         'Use this date'
       ]) {
         await seesCard(answer)
+        if (answer === 'Engaged 90 days') {
+          // SEG-DESCRIBE-001: the sequence knows the segment he just made.
+          const made = await mockSegments(page)
+          await describeSegment(page, dialog)
+          await expect(
+            dialog.getByRole('definition').filter({ hasText: made.name })
+          ).toBeVisible()
+          continue
+        }
         await press(answer)
       }
     }
@@ -231,7 +241,15 @@ test('every step of the campaign windows shows its main button without scrolling
   await expect(dialog.getByText('What is the deal?')).toBeVisible()
   await dialog.getByLabel('Message to GROS').fill('Lower prices all week.')
   await dialog.getByLabel('Message to GROS').press('Enter')
-  await press('Engaged 90 days')
+  // SEG-DESCRIBE-001: a described segment answers who, right in the chat.
+  const segments = await mockSegments(page)
+  if (process.env.MODAL_SHOTS)
+    await page.screenshot({ path: `${process.env.MODAL_SHOTS}/chat-who.png` })
+  await describeSegment(page, dialog)
+  // Done answers the question: nothing more to press.
+  await expect(dialog.getByText(segments.name).first()).toBeAttached()
+  if (process.env.MODAL_SHOTS)
+    await page.screenshot({ path: `${process.env.MODAL_SHOTS}/chat-made.png` })
   await seesCard('Use this date')
   await press('Use this date')
   await expect(dialog.getByRole('article').first()).toBeAttached()

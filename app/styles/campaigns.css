@@ -1341,6 +1341,7 @@
   gap: 20px;
 }
 .campaign-setup-fields label,
+.campaign-setup-fields .campaign-setup-who,
 .campaign-setup-brief {
   display: flex;
   flex-direction: column;
@@ -1484,4 +1485,14 @@
 }
 .campaign-resend summary {
   cursor: pointer;
+}
+/* SEG-DESCRIBE-001 */
+.campaign-sms-segment {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+}
+.campaign-sms-segment > label {
+  flex: 1;
 }

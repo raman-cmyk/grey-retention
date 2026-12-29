@@ -59,6 +59,20 @@ export const segmentRule = z.discriminatedUnion('kind', [
       .refine((v) => Math.round(v * 100) === v * 100, 'whole cents'),
     withinDays: days(730).nullable()
   }),
+  z.object({
+    kind: z.literal('bought_product'),
+    /** Product names as the store's orders carry them; any one counts. */
+    products: z.array(z.string().trim().min(1).max(200)).min(1).max(10),
+    withinDays: days(730).nullable()
+  }),
+  /** Placed an order from one day to another, both included, store time. */
+  z.object({
+    kind: z.literal('purchased_between'),
+    from: z.iso.date(),
+    to: z.iso.date()
+  }),
+  /** Looked at a product page in the store. */
+  z.object({ kind: z.literal('viewed'), withinDays: days(365) }),
   z.object({ kind: z.literal('joined'), withinDays: days(365) }),
   z.object({
     kind: z.literal('country'),
@@ -90,9 +104,22 @@ export const segmentDefinition = z.object({
 })
 export type SegmentDefinition = z.infer<typeof segmentDefinition>
 
+/**
+ * Owner decision, 29 Dec 2026: people who bought get his emails whether or
+ * not they open them. A rule that only a buyer can match.
+ */
+export const isBuyerRule = (rule: SegmentRule) =>
+  rule.kind === 'purchased' ||
+  rule.kind === 'purchased_between' ||
+  rule.kind === 'bought_product' ||
+  rule.kind === 'spent'
+
 /** The Klaviyo data a rule reads, so a store missing it is told first. */
 export type SegmentData =
-  | { metric: 'Opened Email' | 'Clicked Email' | 'Placed Order' }
+  | {
+      metric:
+        'Opened Email' | 'Clicked Email' | 'Placed Order' | 'Viewed Product'
+    }
   | { profile: 'subscribed_at' | 'country' }
 
 const same = (a: SegmentRule, b: SegmentRule) =>
@@ -103,10 +130,14 @@ const ever = (n: number | null) => n ?? Infinity
 /** Rules that cannot both hold for one person. */
 function clash(a: SegmentRule, b: SegmentRule) {
   if (
-    (a.kind === 'purchased' || a.kind === 'spent') &&
+    (a.kind === 'purchased' ||
+      a.kind === 'spent' ||
+      a.kind === 'bought_product') &&
     b.kind === 'not_purchased'
   )
     return ever(a.withinDays) <= ever(b.withinDays)
+  if (a.kind === 'purchased_between' && b.kind === 'not_purchased')
+    return b.withinDays === null
   return false
 }
 
@@ -131,12 +162,31 @@ function emptiedBy(included: SegmentRule, excluded: SegmentRule) {
       excluded.atLeast <= included.atLeast &&
       ever(excluded.withinDays) >= ever(included.withinDays)
     )
-  // Anyone who spent money placed an order.
-  if (included.kind === 'spent' && excluded.kind === 'purchased')
+  // Anyone who spent money or bought a product placed an order.
+  if (
+    (included.kind === 'spent' || included.kind === 'bought_product') &&
+    excluded.kind === 'purchased'
+  )
     return (
       excluded.atLeast === 1 &&
       ever(excluded.withinDays) >= ever(included.withinDays)
     )
+  if (included.kind === 'bought_product' && excluded.kind === 'bought_product')
+    return (
+      included.products.every((p) => excluded.products.includes(p)) &&
+      ever(excluded.withinDays) >= ever(included.withinDays)
+    )
+  if (included.kind === 'purchased_between')
+    return (
+      (excluded.kind === 'purchased' &&
+        excluded.atLeast === 1 &&
+        excluded.withinDays === null) ||
+      (excluded.kind === 'purchased_between' &&
+        excluded.from <= included.from &&
+        excluded.to >= included.to)
+    )
+  if (included.kind === 'viewed' && excluded.kind === 'viewed')
+    return excluded.withinDays >= included.withinDays
   if (included.kind === 'joined' && excluded.kind === 'joined')
     return excluded.withinDays >= included.withinDays
   if (included.kind === 'not_purchased' && excluded.kind === 'not_purchased')
@@ -189,6 +239,12 @@ export function checkSegment(
   const problems: string[] = []
   const { include, exclude } = segment
   const quote = (r: SegmentRule) => `“people who ${ruleWords(r)}”`
+  if (
+    [...include, ...exclude].some(
+      (r) => r.kind === 'purchased_between' && r.from > r.to
+    )
+  )
+    problems.push('The first day is after the last day.')
   include.forEach((a, i) =>
     include.forEach((b, j) => {
       if (i !== j && clash(a, b))
@@ -247,6 +303,13 @@ const countryName = (code: string) => {
   }
   return withThe.test(name) ? `the ${name}` : name
 }
+const dayWords = (date: string) =>
+  new Date(`${date}T12:00:00Z`).toLocaleDateString('en-US', {
+    month: 'long',
+    day: 'numeric',
+    year: 'numeric',
+    timeZone: 'UTC'
+  })
 const list = (items: string[]) =>
   items.length <= 1
     ? (items[0] ?? '')
@@ -285,6 +348,16 @@ export function ruleWords(rule: SegmentRule, currency?: string): string {
       return rule.withinDays === null
         ? `have spent at least ${amount(rule.atLeast, currency)} in all`
         : `spent at least ${amount(rule.atLeast, currency)} ${span(rule.withinDays)}`
+    case 'bought_product':
+      return rule.withinDays === null
+        ? `have bought ${list(rule.products)}`
+        : `bought ${list(rule.products)} ${span(rule.withinDays)}`
+    case 'purchased_between':
+      return rule.from === rule.to
+        ? `placed an order on ${dayWords(rule.from)}`
+        : `placed an order from ${dayWords(rule.from)} to ${dayWords(rule.to)}`
+    case 'viewed':
+      return `looked at a product in your store ${span(rule.withinDays)}`
     case 'joined':
       return `joined ${span(rule.withinDays)}`
     case 'country':
@@ -321,9 +394,12 @@ export function segmentNeeds(segment: SegmentDefinition): SegmentData[] {
     } else if (
       rule.kind === 'purchased' ||
       rule.kind === 'not_purchased' ||
-      rule.kind === 'spent'
+      rule.kind === 'spent' ||
+      rule.kind === 'bought_product' ||
+      rule.kind === 'purchased_between'
     )
       add({ metric: 'Placed Order' })
+    else if (rule.kind === 'viewed') add({ metric: 'Viewed Product' })
     else if (rule.kind === 'joined') add({ profile: 'subscribed_at' })
     else add({ profile: 'country' })
   }
@@ -354,10 +430,14 @@ export function missingMetrics(
     } else if (
       (rule.kind === 'purchased' ||
         rule.kind === 'not_purchased' ||
-        rule.kind === 'spent') &&
+        rule.kind === 'spent' ||
+        rule.kind === 'bought_product' ||
+        rule.kind === 'purchased_between') &&
       !have.has('Placed Order')
     )
       missing.add('Placed Order')
+    else if (rule.kind === 'viewed' && !have.has('Viewed Product'))
+      missing.add('Viewed Product')
   }
   return [...missing]
 }

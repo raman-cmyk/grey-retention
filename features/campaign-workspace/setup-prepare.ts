@@ -9,7 +9,7 @@ import { readAudiences } from '@/lib/providers/klaviyo/history'
 import { readKlaviyoHistory } from '@/features/onboarding/history/read'
 import {
   campaignAudiences,
-  safeEngagedName
+  sendable
 } from '@/features/email-replica/campaign-checks'
 import { readReferenceOriginal } from './reference-layout'
 import {
@@ -47,7 +47,7 @@ export async function setupAudiences(
         []
     )
     return fresh.records
-      .filter((a) => a.active && !excluded.has(a.id) && safeEngagedName(a.name))
+      .filter((a) => a.active && !excluded.has(a.id) && sendable(a, saved))
       .map((a) => ({ id: a.id, label: a.name }))
   } catch {
     return cached

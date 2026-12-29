@@ -91,6 +91,10 @@ test('FLOW-101 Flows asks for Klaviyo, then shows the journey and both sides of 
   await expect(page).toHaveURL(/\/journey\/FlwWin/)
   await page.goBack()
   await expect(page).toHaveURL(/days=90&show=draft&find=comeback/)
+  // FLOW-BACK-001: the flow's own Back returns there too.
+  await page.getByRole('link', { name: 'See flow comeback test' }).click()
+  await page.getByRole('link', { name: 'Back', exact: true }).click()
+  await expect(page).toHaveURL(/live\?days=90&show=draft&find=comeback/)
   await expect(page.getByRole('link', { name: /^See flow/ })).toHaveCount(1)
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)

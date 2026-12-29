@@ -1,7 +1,7 @@
 import type { Route } from 'next'
 import { Suspense } from 'react'
 import { GitFork } from 'lucide-react'
-import { buttonClasses, ButtonLink } from '@/components/gros/button'
+import { buttonClasses } from '@/components/gros/button'
 import { Card } from '@/components/gros/card'
 import { NavigationLink as Link } from '@/components/gros/navigation-link'
 import { cn } from '@/lib/utils'
@@ -10,6 +10,7 @@ import type {
   FlowDefinition,
   NamedMetric
 } from '@/lib/providers/klaviyo/flow-definitions'
+import { BackLink } from './back-to-list'
 import { signalOf, signals } from './map'
 import styles from './journey.module.css'
 import { ChannelIcon, channelNames, FlowStatus, journeyHref } from './parts'
@@ -88,12 +89,12 @@ export function FlowScreen({
           <FlowStatus status={flow.status} />
         </div>
         <div className="flex flex-wrap gap-[var(--space-2)]">
-          <ButtonLink
+          <BackLink
             href={journeyHref}
-            label="Back"
-            kind="outline"
-            size="row"
-          />
+            className={buttonClasses('outline', 'row')}
+          >
+            Back
+          </BackLink>
           <a
             href={`https://www.klaviyo.com/flow/${flow.id}/edit`}
             target="_blank"

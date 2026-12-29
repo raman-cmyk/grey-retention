@@ -12,6 +12,7 @@ import { EmptyState, ErrorState } from '@/components/gros/states'
 import { cn } from '@/lib/utils'
 import type { FlowDefinition } from '@/lib/providers/klaviyo/flow-definitions'
 import { FreshSoon } from './fresh-soon'
+import { ForgetList } from './back-to-list'
 import styles from './journey.module.css'
 import type { ReadProblem } from './read'
 import type { Message } from './sequence'
@@ -86,6 +87,7 @@ export function Tabs({
 }) {
   return (
     <nav aria-label="Flows" className="flex flex-wrap gap-[var(--space-2)]">
+      {current === 'live' ? null : <ForgetList />}
       {(
         [
           ['journey', 'Journey', journeyHref],

@@ -74,7 +74,7 @@ beforeEach(() => {
     live: true,
     complete: false,
     readAt: '2026-01-01T00:00:00Z',
-    history: { sendsPerWeek: 3.9 }
+    history: { audiences: [], sendsPerWeek: 3.9 }
   })
 })
 
@@ -106,7 +106,10 @@ describe('checkSendWindow (SEND-CHECK-001)', () => {
     )
   })
   it('counts neither texts, archived plans, its own draft nor days outside the week', async () => {
-    m.history.mockResolvedValue({ live: true, history: { sendsPerWeek: 3 } })
+    m.history.mockResolvedValue({
+      live: true,
+      history: { audiences: [], sendsPerWeek: 3 }
+    })
     sent = whole([
       ...week,
       message('sms', '2026-12-27T15:00:00Z', { channel: 'sms' }),
@@ -121,7 +124,10 @@ describe('checkSendWindow (SEND-CHECK-001)', () => {
     await expect(check('own')).resolves.toBe(client)
   })
   it('counts a send whose channel is not known', async () => {
-    m.history.mockResolvedValue({ live: true, history: { sendsPerWeek: 3 } })
+    m.history.mockResolvedValue({
+      live: true,
+      history: { audiences: [], sendsPerWeek: 3 }
+    })
     sent = whole([
       ...week,
       message('x', '2026-12-27T15:00:00Z', { channel: null })
@@ -145,12 +151,31 @@ describe('checkSendWindow (SEND-CHECK-001)', () => {
     m.audiences.mockResolvedValue(part)
     await expect(check()).rejects.toThrow('all your segments')
   })
+  it('sends to a segment he described for email, never to one for SMS', async () => {
+    const saved = (made: string) => ({
+      live: true,
+      history: { audiences: [{ id: 'SEG90', made }], sendsPerWeek: 3 }
+    })
+    m.audiences.mockResolvedValue(
+      whole([{ id: 'SEG90', name: 'Christmas buyers' }])
+    )
+    m.history.mockResolvedValue(saved('email'))
+    await expect(check()).resolves.toBe(client)
+    m.history.mockResolvedValue(saved('sms'))
+    await expect(check()).rejects.toThrow('Engaged 90 or 180 day')
+  })
   it('refuses without real past campaigns, a safe segment or a connection', async () => {
     m.history.mockResolvedValue(null)
     await expect(check()).rejects.toThrow('has not read your past campaigns')
-    m.history.mockResolvedValue({ live: false, history: { sendsPerWeek: 3 } })
+    m.history.mockResolvedValue({
+      live: false,
+      history: { audiences: [], sendsPerWeek: 3 }
+    })
     await expect(check()).rejects.toThrow('has not read your past campaigns')
-    m.history.mockResolvedValue({ live: true, history: { sendsPerWeek: 3 } })
+    m.history.mockResolvedValue({
+      live: true,
+      history: { audiences: [], sendsPerWeek: 3 }
+    })
     m.audiences.mockResolvedValue(whole([{ id: 'SEG90', name: 'Everyone' }]))
     await expect(check()).rejects.toThrow('Engaged 90 or 180 day')
     m.client.mockResolvedValue(null)

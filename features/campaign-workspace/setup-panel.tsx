@@ -25,6 +25,8 @@ import type {
 import { setupCall } from './setup-client'
 import { localTimeCandidates } from '@/lib/local-time'
 import { CreditNote } from '@/features/credits/note'
+import { SegmentSelect } from '@/features/segments/segment-select'
+import type { MadeSegment } from '@/features/segments/service'
 import { DesignFinder } from './design-finder'
 import type { CampaignDesign } from './design-model'
 import { CampaignPreview } from './preview'
@@ -95,7 +97,23 @@ export function CampaignSetupPanel({
 }) {
   /** The chosen group, by name, as this window opened. */
   const [group] = useState(opening.audience?.name ?? guided?.who)
+  /** What is known about a group with no segment yet, to describe it from. */
+  const groupWords = opening.audience?.segmentId
+    ? undefined
+    : (opening.audience?.rule ?? group)
   const [options, setOptions] = useState<Options | null>(null)
+  const addSegment = (segment: MadeSegment) =>
+    setOptions((now) =>
+      now
+        ? {
+            ...now,
+            audiences: [
+              ...now.audiences.filter(({ id }) => id !== segment.id),
+              segment
+            ]
+          }
+        : now
+    )
   const [row, setRow] = useState<SetupRow | null>(guided?.row ?? null)
   const [resumedReference, setResumedReference] = useState<Reference | null>(
     null
@@ -577,6 +595,7 @@ export function CampaignSetupPanel({
           options={options}
           reference={selectedDesign}
           change={change}
+          onMade={addSegment}
           steps={!guided}
           onBack={guided ? guided.toDesigns : onBack}
           chat={guided ? undefined : editChat?.(input)}
@@ -627,21 +646,19 @@ export function CampaignSetupPanel({
                   />
                 </label>
                 {hasEmail ? (
-                  <label className="campaign-compact-row">
+                  <div className="campaign-compact-row">
                     <span>Who</span>
-                    <select
+                    <SegmentSelect
+                      label="Who"
                       required
+                      segments={options.audiences}
                       value={input.audience}
-                      onChange={(e) => change({ audience: e.target.value })}
-                    >
-                      <option value="">Choose an engaged audience</option>
-                      {options.audiences.map((audience) => (
-                        <option key={audience.id} value={audience.id}>
-                          {audience.label}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                      empty="Choose an engaged audience"
+                      start={groupWords}
+                      choose={(audience) => change({ audience })}
+                      onMade={addSegment}
+                    />
+                  </div>
                 ) : (
                   <p className="campaign-compact-row">
                     Choose an opted-in SMS segment when preparing the draft in
@@ -996,22 +1013,20 @@ export function CampaignSetupPanel({
                 </label>
               ) : null}
               {hasEmail ? (
-                <label>
+                <div className="campaign-setup-who">
                   Who
-                  <select
+                  <SegmentSelect
+                    label="Who"
                     className="campaign-input"
                     required
+                    segments={options.audiences}
                     value={input.audience}
-                    onChange={(e) => change({ audience: e.target.value })}
-                  >
-                    <option value="">Choose an audience</option>
-                    {options.audiences.map((a) => (
-                      <option key={a.id} value={a.id}>
-                        {a.label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                    empty="Choose an audience"
+                    start={groupWords}
+                    choose={(audience) => change({ audience })}
+                    onMade={addSegment}
+                  />
+                </div>
               ) : (
                 <p>
                   Choose an opted-in SMS segment when you prepare this draft in
