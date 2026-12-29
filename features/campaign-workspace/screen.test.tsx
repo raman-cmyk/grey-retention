@@ -84,6 +84,7 @@ const data: CampaignPageData = {
   owner: true,
   klaviyoSync: null,
   deletedInKlaviyo: [],
+  audiences: [],
   error: null,
   holidays: {
     country: 'US',

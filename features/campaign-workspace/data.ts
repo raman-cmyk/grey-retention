@@ -22,6 +22,7 @@ import { readKlaviyoHistory } from '@/features/onboarding/history/read'
 import { observerAllowed } from '@/features/inbox/observer-access'
 import { maxAgeDays } from '@/features/studio/reference'
 import { originalPreviews } from '@/features/inbox/original-previews'
+import { engagedAudiences } from '@/features/email-replica/campaign-checks'
 import { campaignTable } from '@/features/email-replica/campaign-store'
 import { referenceCampaignSchema } from '@/features/email-replica/campaign-contract'
 import { previewFooterTags } from '@/features/blocks/klaviyo-tags'
@@ -67,6 +68,7 @@ export async function campaignPageData(
       holidays: null,
       klaviyoSync: null as KlaviyoSyncView | null,
       deletedInKlaviyo: [] as DeletedInKlaviyo[],
+      audiences: [] as { id: string; label: string }[],
       references: [],
       error: 'Sign in to read your saved campaigns.'
     }
@@ -304,12 +306,7 @@ export async function campaignPageData(
               ? history.history.audiences.find(
                   (a) => a.id === email.data.audienceId
                 )?.name
-              : undefined,
-            reuse: {
-              productIds: email.data.productIds.slice(0, 3),
-              audience: email.data.audienceId,
-              offerCode: email.data.code
-            }
+              : undefined
           }
         : {}),
       ...(totals
@@ -449,15 +446,6 @@ export async function campaignPageData(
       referenceDesign: c.reference_id,
       audienceLabel: setup?.audience.label,
       previewText: c.edits?.preview ?? c.draft?.preview,
-      ...(setup
-        ? {
-            reuse: {
-              productIds: setup.products.map((p) => p.id),
-              audience: setup.audience.id,
-              offerCode: setup.offer?.code ?? null
-            }
-          }
-        : {}),
       klaviyoCampaignId: z
         .object({ campaignId: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/) })
         .safeParse(c.checkpoint.delivery).data?.campaignId
@@ -736,6 +724,7 @@ export async function campaignPageData(
       return true
     }),
     holidays,
+    audiences: engagedAudiences(history),
     klaviyoSync: {
       pulledAt: mirrorSync?.pulled_at ?? null,
       state: mirrorSync?.state ?? null
