@@ -191,6 +191,15 @@ test('every step of the campaign windows shows its main button without scrolling
         'Use this date'
       ]) {
         await seesCard(answer)
+        if (answer === 'Engaged 90 days') {
+          // SEG-DESCRIBE-001: the sequence knows the segment he just made.
+          const made = await mockSegments(page)
+          await describeSegment(page, dialog)
+          await expect(
+            dialog.getByRole('definition').filter({ hasText: made.name })
+          ).toBeVisible()
+          continue
+        }
         await press(answer)
       }
     }

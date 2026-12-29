@@ -16,3 +16,10 @@
 - Tests: `features/segments/*.test.ts(x)`, `described-segment.test.ts`, the route test, `described_segments.test.sql`, `campaign-reuse.spec.ts`, `modal-buttons.spec.ts`.
 - Known issues: not run against a real Klaviyo account or the live AI. The country and product filters follow Klaviyo's documentation and were not tried live. A group of old buyers can hold many people who never open; the box does not warn about it.
 - Next consumer: none planned.
+
+## With CAMP-SEQ-CHAT-001
+
+The Launch a sequence chat uses the same chat, so it has the icon too. The
+window around it keeps its own copy of the store's audiences: `onStore` now
+also runs after a segment is made, or Next would stay off. The browser journey
+in `modal-buttons.spec.ts` covers it.

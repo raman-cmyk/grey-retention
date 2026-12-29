@@ -109,7 +109,7 @@ export function SendChat({
   restart: () => void
   /** CAMP-SEQ-CHAT-001: the chat only asks; this is said at the end. */
   done?: string
-  /** What the store has, once it is read. */
+  /** What the store has, once it is read and after he makes a segment. */
   onStore?: (store: SendStore) => void
 }) {
   const [options, setOptions] = useState<Options | null>(null)
@@ -125,13 +125,16 @@ export function SendChat({
   useEffect(() => {
     told.current = onStore
   })
+  // Also after he makes a segment: the window around the chat must know it.
+  useEffect(() => {
+    if (options) told.current?.(options)
+  }, [options])
   useEffect(() => {
     let live = true
     setupCall<{ options: Options }>({ op: 'options' }).then(
       (read) => {
         if (!live) return
         setOptions(read.options)
-        told.current?.(read.options)
       },
       (e: unknown) => {
         if (!live) return
