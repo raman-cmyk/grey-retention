@@ -3,21 +3,25 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('server-only', () => ({}))
 const m = vi.hoisted(() => ({
   own: vi.fn(),
+  letter: vi.fn(),
   rpc: vi.fn(),
   prepare: vi.fn(),
   options: vi.fn(),
   reference: vi.fn(),
   hasAngle: vi.fn(),
   angles: vi.fn(),
+  peek: vi.fn(),
   catalog: vi.fn()
 }))
 vi.mock('@/features/angles/use', () => ({
   hasApprovedAngle: m.hasAngle,
-  anglesForEmails: m.angles
+  anglesForEmails: m.angles,
+  peekAngles: m.peek
 }))
 vi.mock('@/features/onboarding/catalog/read', () => ({
   listCatalog: m.catalog
 }))
+vi.mock('./letter-preview', () => ({ previewLetter: m.letter }))
 vi.mock('./setup-store', () => ({ ownSetup: m.own, setupRpc: () => m.rpc }))
 vi.mock('./reference-layout', () => ({
   campaignOpeningReference: m.reference
@@ -26,7 +30,8 @@ vi.mock('./setup-prepare', () => ({
   prepareSetup: m.prepare,
   setupOptions: m.options
 }))
-import { campaignSetupRequest, setupPlan } from './setup-service'
+import { campaignSetupRequest } from './setup-service'
+import { setupPlan } from './setup-plan'
 import { setupMessages, SetupNeed, type SetupPreview } from './setup-contract'
 import { playbooks } from './playbooks'
 import { setupFixture as input } from '@/tests/fixtures/campaign-setup'
@@ -135,6 +140,51 @@ describe('durable campaign setup service', () => {
     ).toEqual({ setup: draft, reference })
     expect(m.own).toHaveBeenCalledWith(db, ctx.tenantId, ctx.userId, id)
     expect(m.reference).toHaveBeenCalledWith(ctx.tenantId, foreign, db)
+    expect(deps.kick).not.toHaveBeenCalled()
+  })
+  it('writes a text email for the owner only, saving and building nothing (GROS-ASK-003)', async () => {
+    const text = { ...input, channel: 'email_text', reference: null }
+    const ask = (x: object, who = ctx) =>
+      campaignSetupRequest(
+        { op: 'letter', request: id, input: text, ...x },
+        who,
+        db,
+        deps
+      )
+    const letter = {
+      subject: 'Sorry',
+      preheader: '',
+      body: ['We are sorry.'],
+      signoff: 'Warmly,',
+      signature: 'Us',
+      links: []
+    }
+    m.letter.mockResolvedValue(letter)
+    const change = { ask: 'Shorter', previous: letter }
+    expect(await ask({ change })).toEqual({ letter })
+    expect(m.letter).toHaveBeenCalledWith(
+      db,
+      ctx.tenantId,
+      expect.objectContaining({ request: id, preview, change })
+    )
+    m.letter.mockClear()
+    await expect(
+      ask({}, { ...ctx, tenantRole: 'staff' } as typeof ctx)
+    ).rejects.toMatchObject({ status: 403 })
+    await expect(
+      ask({ input: { ...text, channel: 'email_design' } })
+    ).rejects.toMatchObject({ status: 400 })
+    m.prepare.mockRejectedValueOnce(new Error('Pick another code.'))
+    await expect(ask({})).rejects.toThrow('Pick another code.')
+    expect(m.letter).not.toHaveBeenCalled()
+    for (const none of [
+      () => m.letter.mockResolvedValueOnce(null),
+      () => m.letter.mockRejectedValueOnce(new Error('down'))
+    ]) {
+      none()
+      await expect(ask({})).rejects.toMatchObject({ status: 503 })
+    }
+    expect(m.rpc).not.toHaveBeenCalled()
     expect(deps.kick).not.toHaveBeenCalled()
   })
   it('previews without enqueuing or creating the privileged client', async () => {

@@ -28,6 +28,7 @@ import { CreditNote } from '@/features/credits/note'
 import { SegmentSelect } from '@/features/segments/segment-select'
 import type { MadeSegment } from '@/features/segments/service'
 import { DesignFinder } from './design-finder'
+import { LetterCheck } from './letter-check'
 import type { CampaignDesign } from './design-model'
 import { CampaignPreview } from './preview'
 import { StealCheck, StealHandoff } from './steal-flow'
@@ -67,6 +68,10 @@ export type GuidedCheck = {
   onBuilding: (building: boolean) => void
   /** GROS is still answering him: build waits for it. */
   wait: boolean
+  /** GROS-ASK-003: what he asked GROS to change in the written email. */
+  rewrite: { id: string; ask: string } | null
+  /** That change is being written. */
+  onRewrite: (id: string) => void
   /** `open`: this panel is still on screen. */
   onBuilt: (open: boolean) => void
 }
@@ -245,7 +250,14 @@ export function CampaignSetupPanel({
   }, [resume, group, opening.reference, loadAttempt])
   /** He asked for the product list although he picked in the planner. */
   const [changing, setChanging] = useState(false)
-  const change = (patch: Partial<SetupInput>) => {
+  const change = (wish: Partial<SetupInput>) => {
+    // Other words or another code: the written email is not this one any more.
+    const patch: Partial<SetupInput> =
+      input.letter &&
+      !('letter' in wish) &&
+      ['brief', 'offerCode', 'productIds', 'channel'].some((k) => k in wish)
+        ? { ...wish, letter: undefined }
+        : wish
     setInput((i) => ({ ...i, ...patch }))
     guided?.onInput({ ...input, ...patch })
     setSaved(false)
@@ -253,7 +265,7 @@ export function CampaignSetupPanel({
     setError('')
   }
   const save = useCallback(
-    async (review: boolean, intent?: 'scheduled' | 'now') => {
+    async (review: boolean, intent?: 'scheduled' | 'now' | 'letter') => {
       if (busy || inFlight.current || (resume && !row)) return
       const claude = intent === 'now' ? window.open('', '_blank') : null
       if (claude) claude.opener = null
@@ -288,6 +300,11 @@ export function CampaignSetupPanel({
               revision: stored.setup.revision,
               confirmed: true
             })
+            if (intent === 'letter') {
+              guided?.onBuilt(mounted.current)
+              setResult(answer.result)
+              return
+            }
             const job = answer.result.jobs.find(
               ({ kind }) => kind === 'reference'
             )
@@ -474,6 +491,26 @@ export function CampaignSetupPanel({
         track={onStealQueued ? () => onStealQueued(stealJob.id) : undefined}
       />
     )
+  /** GROS-ASK-003: a text email is shown written, in the chat. */
+  const written =
+    !!guided && input.mode === 'single' && input.channel === 'email_text'
+  if (result && written)
+    return (
+      <section
+        className="campaign-setup-body campaign-letter-done"
+        aria-label="Campaign setup complete"
+      >
+        <p role="status">
+          {input.letter
+            ? 'Done. I am making exactly this email as a draft.'
+            : 'Done. I am writing this email now, as a draft you have not read yet.'}{' '}
+          Nothing is sent yet: open the calendar to check it and schedule it.
+        </p>
+        <button className="campaign-button" type="button" onClick={onDone}>
+          Open calendar
+        </button>
+      </section>
+    )
   if (result)
     return (
       <section
@@ -603,6 +640,21 @@ export function CampaignSetupPanel({
           occurrence={!!ambiguous}
           missingProduct={missingProduct}
           build={(intent) => void save(true, intent)}
+        />
+      ) : options && guided && written ? (
+        <LetterCheck
+          input={input}
+          options={options}
+          today={today}
+          held={held}
+          start={groupWords}
+          rewrite={guided.rewrite}
+          onRewrite={guided.onRewrite}
+          change={change}
+          onMade={addSegment}
+          toDesigns={guided.toDesigns}
+          create={() => void save(true, 'letter')}
+          note={<CreditNote emails={1} />}
         />
       ) : options && input.mode !== 'sequence' ? (
         <form

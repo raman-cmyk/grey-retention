@@ -6,6 +6,7 @@ import {
   asText,
   answersFrom,
   applyHeard,
+  freshLetter,
   fullLog,
   isSendChat,
   keepIdea,
@@ -154,6 +155,126 @@ describe('the brief of one email', () => {
     )
     expect(nextQuestion(log, withTopic(done, 'sale'))).toBe('products')
   })
+  it('asks about a discount once, after who gets it, and carries his code (GROS-ASK-003)', () => {
+    const ask = 'Do you want to give them a discount, to say sorry?'
+    const said = {
+      ...quiet,
+      topic: 'update' as const,
+      message: 'Orders can take until January 15 to arrive.',
+      who: 'Ordered from December 20, 2026 onward',
+      format: 'text' as const,
+      offer_question: ask
+    }
+    const heard = applyHeard(noAnswers, [], said, store, '2026-12-29', true)
+    expect(heard.answers).toMatchObject({
+      channel: 'email_text',
+      offer: undefined
+    })
+    expect(nextQuestion(heard.log, heard.answers)).toBe('audience')
+    const answers = {
+      ...heard.answers,
+      audience: 'Engaged90',
+      date: '2026-12-30'
+    }
+    const log = [...heard.log, { answer: 'audience' as const }]
+    expect(nextQuestion(log, answers)).toBe('offer')
+    expect(questionText('offer', answers)).toBe(ask)
+    const gave = { ...answers, offer: 'WINTER10' }
+    const done = [...log, { answer: 'offer' as const }]
+    // Its day is shown with the written email, never asked.
+    expect(nextQuestion(done, gave)).toBeUndefined()
+    expect(sendSeed(gave, products, null)).toMatchObject({
+      offerCode: 'WINTER10',
+      messageOnly: true
+    })
+    const no = applyHeard(
+      { ...answers, offer: null },
+      done,
+      { ...said, who: null, offer_question: 'Again?' },
+      store,
+      '2026-12-29',
+      true
+    )
+    expect(nextQuestion(no.log, no.answers)).toBeUndefined()
+    // A code that ends too soon is asked about, never dropped in silence.
+    expect(
+      nextQuestion(
+        done,
+        usableAnswers(
+          { ...gave, offerAsk: undefined },
+          { ...store, offers: [] }
+        )
+      )
+    ).toBe('offer')
+  })
+  it('lets GROS decide text or designed, and writes again only what changed', () => {
+    const text = applyHeard(
+      noAnswers,
+      [],
+      { ...quiet, topic: 'new', products: ['Tallow Balm'], format: 'text' },
+      store,
+      '2026-12-29',
+      true
+    )
+    expect(text.answers).toMatchObject({
+      channel: 'email_text',
+      productIds: ['balm']
+    })
+    const letter = {
+      subject: 'Sorry',
+      preheader: '',
+      body: ['Sorry.'],
+      signoff: 'Warmly,',
+      signature: 'Us',
+      links: []
+    }
+    const reading: SendAnswers = {
+      ...asText({ ...noAnswers, topic: 'update', message: 'Late.' }),
+      audience: 'Engaged90',
+      letter
+    }
+    const hear = (said: Partial<HeardEmail>) =>
+      applyHeard(
+        reading,
+        fullLog([], reading),
+        { ...quiet, ...said },
+        store,
+        '2026-12-29',
+        true
+      )
+    expect(hear({ rewrite: 'Make it shorter' })).toMatchObject({
+      changed: [],
+      rewrite: 'Make it shorter',
+      answers: { letter }
+    })
+    expect(hear({ date: '2027-01-02' }).answers.letter).toEqual(letter)
+    const other = hear({ message: 'Later still.', rewrite: 'Say when' })
+    expect(other.answers.letter).toBeUndefined()
+    // The new words are written with his wish in them.
+    expect(other.rewrite).toBe('Say when')
+    // Asked as a question, or with another day, it still counts.
+    expect(
+      applyHeard(
+        reading,
+        fullLog([], reading),
+        { ...quiet, date: '2027-01-02', rewrite: 'Make it shorter' },
+        store,
+        '2026-12-29',
+        false
+      )
+    ).toMatchObject({ rewrite: 'Make it shorter', answers: { letter } })
+    // A card he changes himself: the old words never go with a new code.
+    expect(
+      freshLetter(reading, { ...reading, offer: 'WINTER10' }).letter
+    ).toBeUndefined()
+    expect(
+      freshLetter(reading, { ...reading, audience: 'Other' }).letter
+    ).toEqual(letter)
+    expect(hear({ format: 'design' })).toMatchObject({
+      restyled: true,
+      answers: { channel: 'email_design', letter: undefined }
+    })
+  })
   it('keeps his message a message when he looked at designs first', () => {
     const update: SendAnswers = {
       ...sale,
@@ -164,7 +285,8 @@ describe('the brief of one email', () => {
     expect(sendSeed(asText(update), products, null)).toMatchObject({
       channel: 'email_text',
       productIds: [],
-      offerCode: null,
+      // GROS-ASK-003: a code he chose for them stays.
+      offerCode: 'WINTER10',
       messageOnly: true
     })
     expect(sendSeed(sale, products, null)).not.toHaveProperty('messageOnly')

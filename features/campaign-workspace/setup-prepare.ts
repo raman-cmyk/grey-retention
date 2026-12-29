@@ -183,7 +183,7 @@ export async function prepareSetup(
       'Choose a verified engaged audience. Other segments need eligibility and exposure checks before delivery.'
     )
   const offer =
-    input.offerCode === null || message
+    input.offerCode === null
       ? null
       : options.offers.find((o) => o.code === input.offerCode)
   if (offer === undefined && options.offersUnread)

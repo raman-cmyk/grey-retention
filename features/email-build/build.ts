@@ -18,6 +18,7 @@ import {
 } from '@/features/assembly/inputs'
 import { assembleLocked, assembleLockedPlain } from '@/features/assembly/modes'
 import { localTimeCandidates } from '@/lib/local-time'
+import { letterSchema } from '@/features/letter/letter'
 import { letterKinds } from '@/features/letter/kind-list'
 import {
   codeSectionPlan,
@@ -107,6 +108,8 @@ export const plannedEmail = z.object({
   format: z.enum(emailFormats).optional(),
   /** GROS-ASK-001: the owner's own message: all a text email then says. */
   ownerMessage: z.string().max(300).optional(),
+  /** GROS-ASK-003: the text email he read and approved, word for word. */
+  ownerLetter: letterSchema.optional(),
   /** DST-PIC #24: a text email's kind (missing: a short note of no kind). */
   letterKind: z.enum(letterKinds).optional().catch(undefined),
   /**
@@ -1302,6 +1305,9 @@ async function buildLetterEmail(
       ...(input.planned.letterKind ? { kind: input.planned.letterKind } : {}),
       ...(input.planned.ownerMessage
         ? { message: input.planned.ownerMessage }
+        : {}),
+      ...(input.planned.ownerLetter
+        ? { approved: input.planned.ownerLetter }
         : {})
     },
     { ...ctx, until: undefined }

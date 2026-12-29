@@ -313,7 +313,9 @@ describe('Steal check and build', () => {
       onSaved: vi.fn(),
       onBuilt: vi.fn(),
       onBuilding: vi.fn(),
-      wait: false
+      wait: false,
+      rewrite: null,
+      onRewrite: vi.fn()
     }
     const design = '33333333-3333-4333-8333-333333333333'
     render(

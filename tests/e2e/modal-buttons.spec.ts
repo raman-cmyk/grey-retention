@@ -141,7 +141,29 @@ test('every step of the campaign windows shows its main button without scrolling
               title: `Fixture balm ${i}`
             })),
             audiences: [{ id: 'Engaged90', label: 'Engaged 90 days' }],
-            offers: []
+            offers: [{ code: 'SORRY10', percent: 10 }]
+          }
+        }
+      })
+    // GROS-ASK-003: the words are made up here, no AI.
+    if (request.op === 'letter')
+      return route.fulfill({
+        json: {
+          letter: {
+            subject: request.change
+              ? 'We are so sorry about your order'
+              : 'Your order is running late',
+            preheader: 'We are sorry, and here is when to expect it.',
+            greeting: 'Hi there,',
+            body: [
+              'We are sorry. If you ordered from December 20, your order is taking longer than it should.',
+              'It can take until January 15 to arrive. You do not need to do anything.',
+              'To say sorry, here is a little off your next order.'
+            ],
+            signoff: 'Warmly,',
+            signature: 'The Modal studio team',
+            offer: { code: 'SORRY10', percent: 10 },
+            links: []
           }
         }
       })
@@ -285,7 +307,12 @@ test('every step of the campaign windows shows its main button without scrolling
         body: JSON.stringify({
           format: 'gros-answer-v1',
           source: '',
-          blocks: [{ type: 'text', text: 'Got it: an apology email.' }],
+          blocks: [
+            {
+              type: 'text',
+              text: 'Got it: you want to say sorry to everyone who ordered from December 20 on, because their orders can take until January 15. Let me make a segment for them, and I’ll write it as a plain text email, that feels more personal than a design.'
+            }
+          ],
           campaignUi: {
             type: 'email',
             topic: 'update',
@@ -296,7 +323,10 @@ test('every step of the campaign windows shows its main button without scrolling
             audience: null,
             who: 'Ordered on or after December 20, 2026',
             date: null,
-            time: null
+            time: null,
+            format: 'text',
+            offer_question:
+              'Do you want to give them a discount on their next order, to say sorry?'
           }
         })
       }
@@ -313,11 +343,30 @@ test('every step of the campaign windows shows its main button without scrolling
   await expect(
     dialog.getByText('Christmas buyers · 1,240 people')
   ).toBeAttached()
-  await seesCard('Use this date')
+  await expect(
+    dialog.getByText('Do you want to give them a discount', { exact: false })
+  ).toBeVisible()
   if (process.env.MODAL_SHOTS)
     await page.screenshot({
       path: `${process.env.MODAL_SHOTS}/chat-went-on.png`
     })
+  // GROS-ASK-003: no design to pick, the written email is there by itself.
+  await press('10% off · SORRY10')
+  const written = dialog.getByRole('article', { name: 'Your email' })
+  await expect(written).toContainText('Your order is running late')
+  await expect(dialog.getByText('Pick a design')).toHaveCount(0)
+  await seesCard('Create this email')
+  if (process.env.MODAL_SHOTS)
+    await page.screenshot({
+      path: `${process.env.MODAL_SHOTS}/chat-written.png`
+    })
+  // Closed and opened again: still his written email, not the designs.
+  await dialog.getByRole('button', { name: 'Close campaign planner' }).click()
+  await page.getByRole('button', { name: 'New', exact: true }).click()
+  await press('Send an email')
+  await expect(written).toContainText('Your order is running late')
+  expect(setupCalls).not.toContain('save')
+  expect(setupCalls).not.toContain('build')
 
   await page.goto('/plan')
   await page
