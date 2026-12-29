@@ -10,7 +10,7 @@ A product's own picture has no Hide button: he hides the product on Brand, Produ
 
 ## How
 
-- Migration `20261231000000_hidden_photos.sql`: table `brand_hidden_photos` (tenant, photo key, address), members read, no direct writes; owner-only command `set_photo_hidden(t, key, photo_url, hide)`, at most 500 per workspace.
+- Migration `20261231010000_hidden_photos.sql`: table `brand_hidden_photos` (tenant, photo key, address), members read, no direct writes; owner-only command `set_photo_hidden(t, key, photo_url, hide)`, at most 500 per workspace.
 - The key is `photoKey` (the same picture at another size is one photo), so a new read of the website does not bring a hidden photo back.
 - `features/onboarding/site/hidden-photos.ts` reads the keys. Two places leave hidden photos out:
   - `readPhotoLibrary` (popups, cut-out jobs, the design job's photo list). A failed read throws, as its other reads do.

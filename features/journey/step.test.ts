@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { cartParts, fillCartBlock, scanCart } from './cart-block'
-import { flowKinds, flowStepOf, recipes } from './recipes'
+import { emailAt, flowKinds, flowStepOf, needsOrders, recipes } from './recipes'
 import { campaignDirectionIssues } from '@/features/client-design/campaign-direction'
 import {
   brandProducts,
@@ -106,17 +106,24 @@ describe('the other flows about the reader’s own product (FLOW-108)', () => {
     const last = (kind: keyof typeof recipes) =>
       recipes[kind].steps.at(-1)!.waitHours
     for (const kind of flowKinds) {
-      const { stops, recentStops, starts, everyTime, steps } = recipes[kind]
+      const { stops, recentStops, starts, reentryDays, steps } = recipes[kind]
       expect(recentStops.signals).not.toContain(starts)
       // FLOW-111: only a flow that waits, and that every order starts again,
       // may stop on the event that starts it.
-      expect(stops.includes(starts!)).toBe(!!everyTime)
-      if (everyTime) expect(steps[0]!.waitHours).toBeGreaterThan(0)
+      if (stops.includes(starts!)) {
+        expect(reentryDays).toBe(0)
+        expect(steps[0]!.waitHours).toBeGreaterThan(0)
+      }
       // Welcome looks a few days back instead: people join while ordering.
-      if (kind !== 'order')
-        expect(kind === 'welcome' ? recentStops.signals : stops).toContain(
-          'order'
-        )
+      // What an order takes nobody out of: what comes after one, and news
+      // about the reader's own box or sold-out product.
+      const sells = !['order', 'shipped', 'backInStock'].includes(starts ?? '')
+      if (sells && !/^(?:sub|delivered)/.test(starts ?? ''))
+        expect(
+          kind === 'welcome'
+            ? recentStops.signals.includes('order')
+            : needsOrders(kind)
+        ).toBe(true)
       // Long enough for this flow's own last email and the other flow's.
       for (const other of flowKinds.filter(
         (k) =>
@@ -643,5 +650,98 @@ describe('customers who stayed away (FLOW-111)', () => {
       'Made to last'
     ])
       expect(issues(subject)).toEqual([])
+  })
+})
+
+describe('the flows for every other place (FLOW-114)', () => {
+  it('never tell Claude to say what the check refuses', () => {
+    for (const kind of flowKinds) {
+      const { reader, steps, startWords } = recipes[kind]
+      const words = [...reader.say, ...steps.map((s) => s.title), startWords]
+      for (const said of words)
+        expect(reader.untrue?.test(said) ?? false, `${kind}: ${said}`).toBe(
+          false
+        )
+    }
+  })
+
+  it.each([
+    ['shipped', 'Your package has arrived'],
+    ['shipped', 'It arrives on Friday'],
+    ['shipped', 'Track your order here'],
+    ['shipped', 'Track it here'],
+    ['shipped', 'Your order is here'],
+    ['shipped', 'It arrives in 3–5 business days'],
+    ['shipped', 'Shipping takes 3 to 5 days'],
+    ['shipped', 'It should be with you in two to three days'],
+    ['checkin', 'Your order was delivered'],
+    ['checkin', 'Get a discount for your review'],
+    ['checkin', 'Leave us a 5-star review'],
+    ['visit', 'We noticed you looking around'],
+    ['visit', 'Your cart is waiting'],
+    ['visit', 'Thanks for your visit'],
+    ['visit', 'You were just here'],
+    ['restock', 'Only 3 left'],
+    ['restock', 'We saved one for you'],
+    ['restock', 'We kept one for you'],
+    ['restock', 'Get it before it sells out again'],
+    ['restock', 'It is selling out fast'],
+    ['restock', 'While supplies last'],
+    ['firstproduct', 'Ready for your first order'],
+    ['again', 'You’re running low'],
+    ['second', 'It is on its way'],
+    ['best', 'Thank you for your third order'],
+    ['best', 'You are now a VIP'],
+    ['best', 'You are part of our VIP club'],
+    ['best', 'You have ordered 5 times'],
+    ['substart', 'Your box ships on Monday'],
+    ['substart', 'Your box ships every 30 days'],
+    ['subupcoming', 'Your next box ships in 3 days'],
+    ['subskipped', 'Your subscription was cancelled'],
+    ['subskipped', 'Your subscription is paused'],
+    ['subskipped', 'You skipped a box'],
+    ['subfailed', 'Your card has expired'],
+    ['subfailed', 'Your payment was declined'],
+    ['subfailed', 'We will try again tomorrow'],
+    ['subfailed', 'Your subscription will be cancelled'],
+    ['subcancelled', 'This is goodbye'],
+    ['subcancelled', 'You won’t hear from us again'],
+    ['subcancelled', 'Please don’t go'],
+    ['subcancelled', 'Use code COMEBACK']
+  ] as const)('%s does not say “%s”', (kind, said) => {
+    expect(recipes[kind].reader.untrue!.test(said)).toBe(true)
+  })
+
+  it.each([
+    ['shipped', 'Your order is on its way'],
+    ['shipped', 'Once it has arrived, give it a good shake'],
+    ['delivered', 'Now that your order is here, a good start'],
+    ['shipped', 'Enjoy free shipping this week'],
+    ['checkin', 'Has it arrived? Tell us how you like it'],
+    ['checkin', 'Your order should have arrived by now'],
+    ['restock', 'It is back, and one tap away'],
+    ['again', 'Time to restock? Have a look'],
+    ['second', 'Thank you for coming back'],
+    ['second', 'We have shipped thousands of orders'],
+    ['subfailed', 'If your card has expired, put in a new one'],
+    ['subskipped', 'A break is fine, take your time'],
+    ['subupcoming', 'Your next box is coming up soon'],
+    ['subfailed', 'A payment for your subscription did not go through'],
+    ['subcancelled', 'You are welcome any time']
+  ] as const)('%s may say “%s”', (kind, said) => {
+    expect(recipes[kind].reader.untrue!.test(said)).toBe(false)
+  })
+
+  it('say when a sold-out product is back, not when it was asked for', () => {
+    expect(
+      flowStepBrief(
+        { ...step, kind: 'restock', position: 1, of: 1, waitHours: 0 },
+        lead
+      ).sent
+    ).toBe(
+      'When the product is back in stock, after someone asks for a sold-out product'
+    )
+    expect(emailAt('restock', 0)).toBe('Back in stock')
+    expect(emailAt('shipped', 0)).toBe('Now')
   })
 })

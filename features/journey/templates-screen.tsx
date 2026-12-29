@@ -62,10 +62,12 @@ export function templateNext(
   const slot = view.journey.stages
     .flatMap((s) => s.slots)
     .find((s) => s.key === template.slot)
-  const theirs = slot?.flows[0] ?? slot?.beside[0]
+  // The journey shows subscribers only for a store that has them.
+  if (!slot) return { do: 'wait', why: 'For stores with subscriptions' }
+  const theirs = slot.flows[0] ?? slot.beside[0]
   if (theirs)
     return { do: 'open', label: 'See flow', href: flowHref(theirs.id) }
-  if (slot?.state === 'missing')
+  if (slot.state === 'missing')
     return {
       do: 'open',
       label: 'Connect',
