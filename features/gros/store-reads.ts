@@ -11,6 +11,7 @@ import type { SegmentIdea } from '@/features/audiences/insights'
 import { campaignCalendar } from '@/features/campaign-workspace/data'
 import type { CampaignCard } from '@/features/campaign-workspace/contracts'
 import { buildReason } from '@/features/email-build/failure-words'
+import { readOwnerRules } from '@/features/brand-rules/store'
 import { learnedRows, sourceWords } from '@/features/learned/read-model'
 import { readNeeds } from '@/features/needs/read'
 import type { Need } from '@/features/needs/registry'
@@ -490,9 +491,19 @@ export async function readLearned(
   reader: StoreReader,
   now = Date.now()
 ) {
-  const rows = await learnedRows(db, reader.tenant, new Date(now), 30)
+  const [rows, own] = await Promise.all([
+    learnedRows(db, reader.tenant, new Date(now), 30),
+    // BRAND-RULES-001: what he set himself is kept apart from what GROS learned.
+    readOwnerRules(db, reader.tenant).catch(() => null)
+  ])
   if (!rows) throw new Error('learned_unavailable')
+  const ownerRules = (own ?? []).map((rule) => ({
+    kind: rule.kind === 'do' ? 'do' : 'do not',
+    rule: rule.rule
+  }))
   const report = {
+    owner_rules: own ? ownerRules : 'not read, unknown',
+    owner_rules_left_out: 0,
     rules: rows.map((rule) => ({
       kind: rule.kind === 'do' ? 'do' : 'do not',
       rule: rule.rule.slice(0, 200),
@@ -502,11 +513,15 @@ export async function readLearned(
       ...(rule.pinned ? { pinned: true } : {})
     })),
     left_out: 0,
-    note: 'This store’s own rules, surest first; left_out more are on the Learned page, where the owner can pin or remove one.'
+    note: 'owner_rules: the hard rules the owner set himself, all of them on Brand, Do’s and don’ts, where he can change or remove one. rules: what GROS learned for this store, surest first; left_out more are on the Learned page, where the owner can pin or remove one.'
   }
   while (report.rules.length > 1 && JSON.stringify(report).length > maxChars) {
     report.rules.pop()
     report.left_out++
+  }
+  while (ownerRules.length > 1 && JSON.stringify(report).length > maxChars) {
+    ownerRules.pop()
+    report.owner_rules_left_out++
   }
   return report
 }

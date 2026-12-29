@@ -6,6 +6,8 @@ import { NavigationLink } from '@/components/gros/navigation-link'
 import { ErrorState } from '@/components/gros/states'
 import { AddImages } from '@/features/assets/add-images'
 import { brandAction } from '@/features/brand/actions'
+import { RulePanels } from '@/features/brand-rules/panels'
+import type { OwnerRule } from '@/features/brand-rules/words'
 import type { Need } from '@/features/needs/registry'
 import { NeedsContent } from '@/features/needs/screen'
 import { OffersPage } from '@/features/offers/offers-page'
@@ -136,6 +138,7 @@ export function BrandScreen({
   view,
   part = 'overview',
   offers = null,
+  rules = null,
   editing = false,
   angles = null,
   needs = null,
@@ -149,6 +152,8 @@ export function BrandScreen({
   part?: Exclude<BrandPart, 'angles'>
   /** What the owner confirmed shoppers get (the Offers part). */
   offers?: OffersView | null
+  /** The owner's do's and don'ts; null when they could not be read. */
+  rules?: readonly OwnerRule[] | null
   /** The Offers part is open to change (`?edit=1`). */
   editing?: boolean
   /** ANGLE-001: angles approved and waiting; null when unknown. */
@@ -215,6 +220,17 @@ export function BrandScreen({
         </>
       ) : part === 'voice' ? (
         sections('voice')
+      ) : part === 'rules' ? (
+        <Section title="Do’s and don’ts">
+          {rules ? (
+            <RulePanels rules={rules} owner={view.owner} />
+          ) : (
+            <p role="status" className="type-body">
+              Your rules could not be read just now. Nothing was changed. Open
+              this page again in a minute.
+            </p>
+          )}
+        </Section>
       ) : part === 'look' ? (
         <Look known={view.known} owner={view.owner} />
       ) : part === 'footer' ? (

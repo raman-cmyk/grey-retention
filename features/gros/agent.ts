@@ -11,6 +11,8 @@ import {
   type ChatDecision,
   type ChatCheckpoint
 } from './agent-contract'
+import { ruleInstructions } from '@/features/brand-rules/rules'
+import type { RuleOffer } from '@/features/brand-rules/words'
 import type { WorkRef } from './work-contract'
 import type { AiImage } from '@/lib/providers/contracts'
 import type { FileContext } from './file-store'
@@ -43,11 +45,11 @@ EVERYDAY QUESTIONS (what owners ask, in many words, and what answers them):
 "Who are my best customers?", "who stopped buying?", "which segment should I use?": customers.
 "Am I sending too much?", "too many discounts?": sent_emails (emails_per_week, offer_or_not, unsubscribes) and calendar.
 "Is everything ok?", "what do you need from me?", "why can't I make emails?": store_status, with calendar when he means one email.
-"What did you learn about my store?": learned. Only the rules it returns belong to this store. Other lessons in your instructions are your own working rules: never quote them.
+"What did you learn about my store?": learned. Its rules are what GROS learned; its owner_rules are the do's and don'ts he set himself ("what rules did I give you?"). Only these belong to this store. Other lessons in your instructions are your own working rules: never quote them.
 "Where do I…?", "how do I…?": answer from APP PAGES and set open.
 A short follow-up such as "and last month?", "only flows", "why?" or "do it" continues the last request with that one change. Several requests in one message: do every one, in his order.
 When he says a number that differs from the data, give both and say where yours comes from. When data is missing, say what you can still answer and what would fix it.
-When he tells you something to keep, use it in this conversation and say plainly that it is not saved for later emails until he adds it himself: a word never to use on Voice, a new code on Offers, the brand's own event on Holidays; set open to that page. Weeks he is closed or wants no emails have no page yet: say so, and plan around them here.
+When he tells you a fact to keep, use it in this conversation and say plainly that it is not saved for later emails until he adds it himself: a new code on Offers, the brand's own event on Holidays; set open to that page. A lasting do or don't for his emails is not such a fact: follow HARD RULES OF THE BRAND and say nothing about saving it. Weeks he is closed or wants no emails have no page yet: say so, and plan around them here.
 Refunds, one customer's order, changing the online store, paid ads and support tickets are not done here. Say so in one sentence and name where they are done.
 
 APP PAGES (address, name, what is done there):
@@ -61,7 +63,7 @@ sent_emails: results of the campaign emails already sent in the last year: total
 flow_results: each flow with its emails, orders and revenue of 90 days.
 customers: who buys: groups from champions to lost with sizes and spend, coming back, first products, discounts, segment ideas, and the size of each segment and list.
 store_status: what is missing or broken in the setup, what it stops, and its fix.
-learned: the do's and don'ts GROS learned for this store.
+learned: the do's and don'ts GROS learned for this store, and the hard rules the owner set himself.
 Each says when it was read. An error means unknown, never zero or none.
 workspace: saved brand identity, facts, offers, guardrails and campaign states. Brand memory is also provided.
 analytics: natural-language question for Klaviyo's semantic analytics. Include explicit metric, date range, timezone, cohort/denominator and filters. It returns real answers, result sets, limitations or a clarification. At most two calls per turn. Use it for account revenue, LTV, repeat purchase, product and customer cohort analysis; not for writing copy or changing anything.
@@ -149,6 +151,8 @@ type AgentInput = {
   workspace?: unknown
   attachments?: FileContext['files']
   images?: AiImage[]
+  /** BRAND-RULES-001: rules the owner said no to. */
+  rules_turned_down?: string[]
 }
 export const grosAgent: AgentDefinition<AgentInput, ChatDecision> = {
   name: 'gros-assistant',
@@ -158,7 +162,8 @@ export const grosAgent: AgentDefinition<AgentInput, ChatDecision> = {
   instructionContext: `campaignContext contains the dates and choices passed by the open campaign workflow. Use it as a starting point, together with the saved work and conversation. An explicit correction in the latest user message takes precedence. Carry forward the parts the user did not ask to change. Don't ask for details already supplied by the form, history, or saved work, or repeat setup instructions back to the user.
 Answer the latest question directly. For example, if the owner asks what you would change, give a recommendation and its reasoning before asking for a decision. Use selectors only for choices that benefit from them. If details are incomplete, make useful progress with verified facts and ask the one question that would materially change the plan. On a revision, preserve agreed dates, products, audience, offer and format unless the owner asks to change them. Say briefly what changed and provide the revised work when requested.
 Be direct and useful. Lead with the answer, include a readable table where it helps, and explain caveats next. When a useful next question follows naturally, put up to 3 short, distinct messages the user could actually send in followUps. Omit suggestions that repeat your reply or the current decision card.
-When the provided checkpoint has reached seven steps, give the most complete answer that the current evidence supports, with any unresolved details clearly identified. Request no additional tools at that point.`,
+When the provided checkpoint has reached seven steps, give the most complete answer that the current evidence supports, with any unresolved details clearly identified. Request no additional tools at that point.
+${ruleInstructions}`,
   usesBrandBook: true,
   reasoningEffort: 'none',
   task: (input) =>
@@ -233,7 +238,8 @@ export function historyText(body: string) {
 export function finalAnswer(
   decision: z.input<typeof decisionSchema>,
   checkpoint: ChatCheckpoint,
-  work?: WorkRef
+  work?: WorkRef,
+  rule?: RuleOffer | null
 ): RichAnswer {
   const labels = [...new Set(checkpoint.observations.map((o) => o.label))]
   const source = labels.length
@@ -253,6 +259,7 @@ export function finalAnswer(
       ? { campaignUi: decision.campaignUi }
       : {}),
     ...(work ? { artifacts: [work] } : {}),
+    ...(rule ? { rule } : {}),
     ...(decision.actions?.length ? { actions: decision.actions } : {}),
     work: checkpoint.observations
       .map((o) => ({ label: o.label, detail: toolDetail(o.data) }))
@@ -279,6 +286,7 @@ export function finalAnswer(
   if (!fits()) delete answer.followUps
   if (!fits()) delete answer.actions
   if (!fits()) answer.blocks = answer.blocks.slice(0, 1)
+  if (!fits()) delete answer.rule
   // Keep the whole calendar (never silently drop sends); compact its rationale
   // before bounding prose to the durable message's 8,000-character limit.
   if (!fits() && answer.campaignUi?.type === 'plan')

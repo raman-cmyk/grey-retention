@@ -1,5 +1,9 @@
 'use server'
 
+import { ruleOffer } from '@/features/brand-rules/rules'
+import { readOwnerRules, readTurnedDown } from '@/features/brand-rules/store'
+import type { RuleOffer } from '@/features/brand-rules/words'
+import { withoutBlocked } from './blocked'
 import type { Route } from 'next'
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
@@ -65,7 +69,11 @@ const turnsOf = (value: string) => {
     return []
   }
 }
-type ChatResult = ActionResult & { reply?: string; note?: string }
+type ChatResult = ActionResult & {
+  reply?: string
+  note?: string
+  rule?: RuleOffer
+}
 
 /** The owner says something: an answer, or changes in the draft. */
 export async function askLiveFlow(
@@ -98,7 +106,22 @@ export async function askLiveFlow(
         edits: emailEditsOf(goingOut(flow, draft.changes), at.id)
       }
   }
+  const turns = turnsOf(parsed.data.turns)
+  // The words are written here, so never without his rules.
+  const own = await readOwnerRules(db, context.tenantId).then(
+    async (rules) => ({
+      rules,
+      turnedDown: await readTurnedDown(db, context.tenantId).catch(() => [])
+    }),
+    () => null
+  )
+  if (!own)
+    return {
+      error:
+        'I could not read your do’s and don’ts just now. Nothing was changed. Try again.'
+    }
   const answer = await askAboutLiveFlow({
+    own,
     tenantId: context.tenantId,
     flow,
     changes: draft.changes,
@@ -106,22 +129,30 @@ export async function askLiveFlow(
     open,
     words,
     part: part || null,
-    turns: turnsOf(parsed.data.turns)
+    turns
   })
   if (!answer)
     return {
       error: 'I could not answer just now. Nothing was changed. Try again.'
     }
-  const { made, problems } = changesFrom({
+  const heard = ruleOffer(answer.rule, {
+    latest: words,
+    earlier: turns.filter((t) => t.who === 'owner').map((t) => t.words),
+    known: [...own.rules.map((r) => r.rule), ...own.turnedDown]
+  })
+  const rule = heard ? { rule: heard } : {}
+  const wished = changesFrom({
     answer,
     words,
     flow,
     changes: draft.changes,
     open
   })
+  const { made, problems } = withoutBlocked(wished, own.rules)
   if (!made.length)
     // GROS never says it did something that did not happen.
     return {
+      ...rule,
       reply: problems.length
         ? problems.join(' ')
         : answer.steps.length || answer.email_edits.length
@@ -135,7 +166,10 @@ export async function askLiveFlow(
       : await saveDraft(db, context.tenantId, id, draft.version, changes)
   if (refused) return { error: refusedWords[refused] }
   revalidatePath(editHref(id))
-  return { note: [answer.reply, ...problems].filter(Boolean).join(' ') }
+  return {
+    note: [answer.reply, ...problems].filter(Boolean).join(' '),
+    ...rule
+  }
 }
 
 /** One change to the draft itself, on what it holds now. */

@@ -29,7 +29,9 @@ export const sourceWords: Record<LearnedSource, string> = {
   results: 'From your results',
   inspector: 'From the email checks',
   owner_edit: 'From your edits',
-  seed: 'From the starting rules'
+  seed: 'From the starting rules',
+  // Shown on Brand, not here (BRAND-RULES-001).
+  owner_rule: 'Your own rule'
 }
 
 export type LearnedItem = {
@@ -103,6 +105,8 @@ export async function learnedRows(
     )
     .eq('tenant_id', tenantId)
     .eq('status', 'active')
+    // The owner's own do's and don'ts are not learned: they are on Brand.
+    .neq('source', 'owner_rule')
     .or(inUseFilter(now))
     .order('pinned', { ascending: false })
     .order('confidence', { ascending: false })

@@ -1,4 +1,5 @@
 'use client'
+import { RuleOfferCard } from '@/features/brand-rules/offer-card'
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import type { Route } from 'next'
 import { ArrowUp } from 'lucide-react'
@@ -420,7 +421,7 @@ export function SendChat({
             heard.changed.length > 0 || heard.restyled || (!!open && !failed)
           const lines: SendLine[] = [
             ...heard.log,
-            { from: 'gros', text: words }
+            { from: 'gros', text: words, rule: reply?.rule }
           ]
           setProgress('')
           // He named a group without a segment himself: GROS makes it now.
@@ -671,7 +672,10 @@ export function SendChat({
                 {line.from === 'you' ? (
                   line.text
                 ) : (
-                  <MarkdownText text={line.text} />
+                  <>
+                    <MarkdownText text={line.text} />
+                    {line.rule ? <RuleOfferCard offer={line.rule} /> : null}
+                  </>
                 )}
               </li>
             )

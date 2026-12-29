@@ -496,6 +496,10 @@ function database(answers: Record<string, { data: unknown; error: unknown }>) {
             call.filters.push(['gte', ...args]),
             chain
           ),
+          neq: (...args: unknown[]) => (
+            call.filters.push(['neq', ...args]),
+            chain
+          ),
           or: (...args: unknown[]) => (
             call.filters.push(['or', ...args]),
             chain
@@ -609,6 +613,7 @@ describe('homeReadModel (UI-HOMEa)', () => {
       filters: [
         ['eq', 'tenant_id', 'tenant-1'],
         ['eq', 'status', 'active'],
+        ['neq', 'source', 'owner_rule'],
         [
           'or',
           'pinned.is.true,and(confidence.gte.0.5,or(expires_at.is.null,expires_at.gt.2026-11-16T15:00:00.000Z))'

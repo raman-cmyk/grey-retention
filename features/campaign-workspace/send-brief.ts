@@ -1,3 +1,4 @@
+import type { RuleOffer } from '@/features/brand-rules/words'
 import type { SetupInput } from './setup-contract'
 import type { AskAbout, HeardEmail } from './contracts'
 import type { Letter } from '@/features/letter/letter'
@@ -206,6 +207,8 @@ export type SendLine =
       text: string
       /** A press, not words that could be his email. */
       quick?: true
+      /** BRAND-RULES-001: a hard rule GROS offers with these words. */
+      rule?: RuleOffer
     }
 
 export function questionText(question: SendQuestion, answers: SendAnswers) {

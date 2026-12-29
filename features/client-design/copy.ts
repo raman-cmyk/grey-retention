@@ -4,6 +4,7 @@ import {
   factRules,
   type DiscountCode
 } from '@/features/copy-qa/check'
+import { rulesAsData } from '@/features/brand-rules/words'
 import { referenceBrief } from '@/features/campaign-workspace/setup-defaults'
 import { previewRepeat } from '@/features/email-build/preview-pair'
 import type { Store } from '@/features/email-build/ports'
@@ -42,6 +43,7 @@ export function pickReferenceProduct<T extends { title: string }>(
 
 export function brandWritingContext(store: Store) {
   return {
+    owner_rules: rulesAsData(store.ownerRules ?? []),
     voice: store.founderVoice,
     customer_phrasing: store.customerWords?.slice(0, 10),
     liked_examples: store.ownerExamples?.likes.slice(0, 6),

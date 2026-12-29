@@ -76,9 +76,10 @@ export const promptGuides: Record<string, PromptGuide> = {
     [
       'The owner’s latest message, up to eight earlier turns, and the part of the email they clicked',
       'The flow with the draft’s changes in it: each step with its id, time, wait, status, subject, preview text or words',
-      'The open email: its texts, pictures (alt text and file name), links and colors, each with a number'
+      'The open email: its texts, pictures (alt text and file name), links and colors, each with a number',
+      'The owner’s hard rules (Brand, Do’s and don’ts) and the rules he turned down'
     ],
-    'A short answer, and when the owner wants a change: typed changes to steps and numbered edits to the open email.',
+    'A short answer, and when the owner wants a change: typed changes to steps and numbered edits to the open email. Very rarely also a hard rule to offer, shown under the answer.',
     'Code checks every change before it is kept: the step or piece exists, the tags Klaviyo fills in stay the same, the unsubscribe link stays, a link is https, a wait is between 1 minute and 1 year. Changes wait in live_flow_drafts. Nothing reaches Klaviyo before the owner checks them and clicks Push. Without an answer (no AI, no credits, more than 40 seconds) nothing changes and the owner is told.',
     'features/journey/live-edit/talk.ts',
     'features/journey/live-edit/draft.ts',
@@ -90,9 +91,10 @@ export const promptGuides: Record<string, PromptGuide> = {
     [
       'The owner’s latest message and up to eight earlier turns of this conversation',
       'The flow: its name, what starts and stops it, and each message with its time, subject and state',
-      'The open message: subject, preview text and words'
+      'The open message: subject, preview text and words',
+      'The owner’s hard rules (Brand, Do’s and don’ts) and the rules he turned down'
     ],
-    'Either an answer in a few short sentences, or a change request in one or two sentences for the owner’s own Claude.',
+    'Very rarely a hard rule to offer (features/brand-rules/rules.ts, added after these instructions). Always either an answer in a few short sentences, or a change request in one or two sentences for the owner’s own Claude.',
     'It changes nothing itself. Without an answer (no AI, no credits, more than 15 seconds) a wish goes to the owner’s Claude as a change, and a question or a bare yes changes nothing. Answers are not saved; changes are kept in journey_flow_changes.',
     'features/journey/talk.ts',
     'features/journey/actions.ts'
@@ -875,9 +877,10 @@ export const promptGuides: Record<string, PromptGuide> = {
       'Saved store reads on request: the campaign calendar, sent email results, flow results, customer groups, what GROS needs, and the store’s own learned rules',
       'The app’s pages with what each is for, so it can send the owner to the right one',
       'Authorized tool observations, including live stock and discount codes from the brand’s Shopify store when it is connected',
-      'Available attachments, active campaign choices and local time. In “Send an email” and “Launch a sequence”: the question on screen, his answers and the store’s products, codes and audiences'
+      'Available attachments, active campaign choices and local time. In “Send an email” and “Launch a sequence”: the question on screen, his answers and the store’s products, codes and audiences',
+      'The owner’s hard rules (Brand, Do’s and don’ts) and the rules he turned down'
     ],
-    'A reply with up to two page buttons, structured proposal or authorized tool requests.',
+    'A reply with up to two page buttons, structured proposal or authorized tool requests. Very rarely also a hard rule for every email, offered only when the owner’s own words say it is lasting; code checks the quote, and nothing is saved before he says yes (features/brand-rules/rules.ts, added after these instructions).',
     'Answer the current question in the owner’s language, use verified context, and preserve choices during edits. Everyday questions (what goes out, how emails did, who the customers are, what is broken) are answered from saved reads before a paid analytics question. Page addresses are checked by the app: only its own pages and items a tool returned. In “Send an email” it takes any email the owner describes, never one from a list: it decides text or designed for that email, makes its own short list of questions for it (a detail only this email needs, or products, a discount, who gets it, the day), gives words to find fitting designs, and passes on a change to the written email. Hard steps (“Send an email”, “Launch a sequence”, account analysis, audits, strategy, segments, flows, month or sequence plans, advice such as what to send next, uploaded tables, reading account evidence and short follow-ups to it) run on Claude Sonnet when the Anthropic key is set and fall back to the copy model on failure; GROS_DEEP_CHAT=off keeps every step on the copy model. The worker supplies evidence and the runtime adds relevant memory. Tool allowlists, tenant access and confirmations are enforced separately.',
     'features/gros/agent.ts',
     'features/gros/worker.ts',

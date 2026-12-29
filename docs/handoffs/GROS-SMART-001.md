@@ -18,7 +18,7 @@ Six new reads for Ask GROS. They use what the app already saved: no Klaviyo call
 | `flow_results` | "How are my flows doing?"                           | the same history, 90 days                         |
 | `customers`    | "Who are my best customers?", "who stopped buying?" | `customer_insights` (counts only, never a person) |
 | `store_status` | "Is everything ok?", "what do you need from me?"    | the needs list                                    |
-| `learned`      | "What did you learn about my store?"                | this store's own rules only                       |
+| `learned`      | "What did you learn about my store?"                | what GROS learned, and the owner's own hard rules |
 
 - The worker has no row rules. Every read names the workspace; private work also names the person who asked. Plans kept only in someone's chat are never read.
 - Private work stays private. Everyone who can see a chat can read its saved turns, so the calendar result is never saved with the turn (`neverSaved` in `turn-store.ts`); a follow-up reads it again. In a chat others can see, his own designs, saved emails, SMS drafts and setups are not read at all, and GROS says so. A chat whose access cannot be read counts as shared. A new read with private rows needs the same two rules.
@@ -39,7 +39,7 @@ Six new reads for Ask GROS. They use what the app already saved: no Klaviyo call
 
 ## Still open (one per run, most useful first)
 
-1. **Remember what he says.** "Never write cheap", "we are closed 3 to 10 January". Today GROS says honestly it is not saved and opens the page. Wanted: a button that saves it after his click. A rule needs an owner command (migration: `add_memory_rule` is worker only); a date can use `saveHoliday`; a closed period has no kind yet, and saving it as an event would make GROS plan an email for it.
+1. **Remember a date he says.** "We are closed 3 to 10 January". GROS says honestly it is not saved. A date can use `saveHoliday`; a closed period has no kind yet, and saving it as an event would make GROS plan an email for it. (Lasting do's and don'ts such as "never write cheap" are done by BRAND-RULES-001: GROS offers a rule, his click saves it.)
 2. **Add a discount code from chat**, with a button that uses `addDiscountCode` (owner or admin, within the maximum discount).
 3. **Popups in chat.** "How is my popup doing?" The popup tables are closed to the worker: needs a read command (migration), like `need_popup_facts`.
 4. **Credits in chat.** "How many credits do I have?" `credit_summary` is for the member only: needs a worker read (migration).
@@ -56,3 +56,4 @@ Six new reads for Ask GROS. They use what the app already saved: no Klaviyo call
 - A new worker read: try it on the local database with the service key and two people of one workspace, so a private draft never shows to the other.
 - 29 Dec, code review before the pull request found eight problems, all fixed with tests: private drafts could reach another member through a shared chat; unconfirmed schedules called stopped; a running month not marked as partial; `learned` too long for a store with many rules; unread recipients, lists and segments shown as zero or none; page buttons from raw outside data; old calendar periods; and "no orders" when the read stopped early.
 - 29 Dec, item 1: format, lint, typecheck, build passed; unit tests passed except the one above; `gros.spec.ts` and `campaigns.spec.ts` 8 of 8; the six reads tried on the local database for an owner, a staff member and another store.
+- 29 Dec, after BRAND-RULES-001 and GROS-ASK-005 landed: merged `main` twice. The joined prompt is its own version. GROS no longer says a lasting do or don't is not saved (the rule offer does that), `learned` also returns the owner's own hard rules, and Brand, Do's and don'ts is in the page guide.

@@ -45,7 +45,14 @@ function database(rows: Record<string, unknown> = {}, error: unknown = null) {
   return {
     from: (table: string) => {
       const query: Record<string, unknown> = {}
-      for (const method of ['select', 'eq', 'in', 'maybeSingle'])
+      for (const method of [
+        'select',
+        'eq',
+        'in',
+        'order',
+        'limit',
+        'maybeSingle'
+      ])
         query[method] = (...args: unknown[]) => {
           calls.push([table, method, ...args])
           return query
@@ -385,6 +392,50 @@ describe('the saved reads as tools', () => {
       'error'
     )
     expect(m.calendar).not.toHaveBeenCalled()
+  })
+  it('gives the rules the owner set himself apart from what GROS learned', async () => {
+    m.learned.mockResolvedValue([])
+    const own = (rows: unknown, error: unknown = null) =>
+      databaseGrosTools(
+        database({ agent_memory_rules: rows }, error),
+        reader.tenant,
+        { actor: reader.actor }
+      ).execute(tool('learned'))
+    expect(
+      (await own([{ id: '1', kind: 'dont', rule: 'Never say “cheap”.' }])).data
+    ).toMatchObject({
+      owner_rules: [{ kind: 'do not', rule: 'Never say “cheap”.' }],
+      rules: []
+    })
+    expect(calls).toContainEqual([
+      'agent_memory_rules',
+      'eq',
+      'tenant_id',
+      reader.tenant
+    ])
+    // A read that failed is unknown, never "you set no rules".
+    expect((await own(null, { code: '500' })).data).toMatchObject({
+      owner_rules: 'not read, unknown'
+    })
+  })
+  it('keeps the most rules an owner can have inside the tool limit', async () => {
+    m.learned.mockResolvedValue([])
+    const rows = Array.from({ length: 40 }, (_, i) => ({
+      id: String(i),
+      kind: 'do',
+      rule: 'r'.repeat(300)
+    }))
+    const { data } = await databaseGrosTools(
+      database({ agent_memory_rules: rows }),
+      reader.tenant,
+      { actor: reader.actor }
+    ).execute(tool('learned'))
+    const read = data as {
+      owner_rules: unknown[]
+      owner_rules_left_out: number
+    }
+    expect(read.owner_rules.length).toBeGreaterThan(20)
+    expect(read.owner_rules.length + read.owner_rules_left_out).toBe(40)
   })
   it('keeps many learned rules inside the tool limit and counts the rest', async () => {
     m.learned.mockResolvedValue(

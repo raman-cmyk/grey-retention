@@ -574,7 +574,8 @@ describe('asking and undoing', () => {
       expect.objectContaining({ id: id(9) }),
       1,
       'Yes',
-      turns
+      turns,
+      { rules: [], turnedDown: [] }
     )
     expect(words()).toBe('Make the first line shorter')
   })

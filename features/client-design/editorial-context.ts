@@ -14,6 +14,7 @@ import { listFindings } from '@/features/onboarding/findings'
 import { readKlaviyoHistory } from '@/features/onboarding/history/read'
 import { discoverOffers } from '@/features/offers/discovery'
 import { linkKey } from '@/features/results/sections'
+import { rulesAsData } from '@/features/brand-rules/words'
 import { brandWritingContext, campaignSubjectKey } from './copy'
 import { measuredCampaignExamples } from './campaign-context'
 import type { CampaignCopy, DesignIssue } from './contracts'
@@ -295,9 +296,12 @@ export async function readEditorialContext(
           .map(({ statement }) => statement)
       )
     ].slice(0, 8),
+    owner_rules: rulesAsData(sources.store.ownerRules ?? []),
     lessons: [
       ...new Map(lessons.flat().map((rule) => [rule.id, rule])).values()
     ]
+      // The owner's own rules are given above, whole.
+      .filter((rule) => rule.source !== 'owner_rule')
       .slice(0, 10)
       .map(({ kind, rule, source, evidenceCount, tenantId: ruleTenant }) => ({
         kind,

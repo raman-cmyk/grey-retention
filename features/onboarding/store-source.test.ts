@@ -684,6 +684,10 @@ describe('ownStoreSource (ONB-057b part 2)', () => {
       ['brand_fonts', 'eq', 'tenant_id', tenantId],
       // ONB-NEW-001: how his text emails read.
       ['setup_choices', 'eq', 'tenant_id', tenantId],
+      // BRAND-RULES-001: his own do's and don'ts.
+      ['agent_memory_rules', 'eq', 'tenant_id', tenantId],
+      ['agent_memory_rules', 'eq', 'source', 'owner_rule'],
+      ['agent_memory_rules', 'eq', 'status', 'active'],
       // UI-BRAND-11: the photos the owner hid.
       ['brand_hidden_photos', 'eq', 'tenant_id', tenantId]
     ])
@@ -694,6 +698,42 @@ describe('ownStoreSource (ONB-057b part 2)', () => {
       value: 8,
       source: 'default'
     })
+  })
+
+  it('carries the owner’s hard rules, bans their words, and never builds without them (BRAND-RULES-001)', async () => {
+    const rule = {
+      id: 'r1',
+      kind: 'dont',
+      rule: "Never say “don't miss out”.",
+      blocked_words: ["don't miss out"],
+      revision: 1
+    }
+    const read = async (answer: Answer) => {
+      reads.catalog.mockResolvedValueOnce([...parts().catalog])
+      reads.findings.mockResolvedValueOnce([...parts().findings])
+      reads.corrections.mockResolvedValueOnce([])
+      return ownStoreSource(
+        fakeDb({
+          catalog_status: status(),
+          ...own,
+          agent_memory_rules: answer
+        }).db
+      ).read(tenantId)
+    }
+    const store = await read({ data: [rule], error: null })
+    expect(store.ownerRules).toEqual([
+      expect.objectContaining({ kind: 'dont', words: ["don't miss out"] })
+    ])
+    // Written with either apostrophe.
+    expect(store.facts.bannedPhrases.slice(0, 2)).toEqual([
+      "don't miss out",
+      'don’t miss out'
+    ])
+    // The migration is a moment later than the app: no rules yet.
+    expect(
+      (await read({ data: null, error: { code: '42703' } })).ownerRules
+    ).toBeUndefined()
+    await expect(read(failed)).rejects.toMatchObject({ code: 'PGRST000' })
   })
 
   it('carries the website’s kept fonts for the studio, and builds without them when they cannot be read (pick #3)', async () => {

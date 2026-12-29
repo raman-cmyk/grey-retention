@@ -59,7 +59,12 @@ export const appPages = [
   {
     href: '/brand/voice',
     label: 'Voice',
-    does: 'how the brand writes, and words it never uses'
+    does: 'how the brand writes'
+  },
+  {
+    href: '/brand/rules',
+    label: 'Do’s and don’ts',
+    does: 'the owner’s own hard rules for every email, such as a word never to use; add, change or remove one'
   },
   {
     href: '/brand/look',

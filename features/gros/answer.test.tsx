@@ -1,12 +1,32 @@
 import { cleanup, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 vi.mock('./workflow-actions', () => ({ WorkflowActions: () => null }))
+vi.mock('@/features/brand-rules/actions', () => ({ answerRuleOffer: vi.fn() }))
 import { AnswerBody } from './answer-body'
 import { answerPlainText, readAnswer } from './answer'
 import { workspaceAnswer, type AnswerContext } from './workspace-answer'
 import type { ResultLine } from '@/features/results/read-model'
 
 afterEach(cleanup)
+
+it('offers a hard rule under the answer, to the owner only (BRAND-RULES-001)', () => {
+  const body = JSON.stringify({
+    format: 'gros-answer-v1',
+    blocks: [{ type: 'text', text: 'Changed.' }],
+    source: '',
+    rule: {
+      id: '00000000-0000-4000-8000-000000000009',
+      kind: 'dont',
+      rule: 'Never say “cheap”.',
+      words: ['cheap'],
+      said: 'never say cheap'
+    }
+  })
+  const { rerender } = render(<AnswerBody body={body} owner />)
+  expect(screen.getByRole('button', { name: 'Save as a rule' })).toBeVisible()
+  rerender(<AnswerBody body={body} />)
+  expect(screen.queryByText('Never say “cheap”.')).toBeNull()
+})
 const context: AnswerContext = {
   campaigns: [
     {
