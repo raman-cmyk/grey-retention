@@ -10,9 +10,11 @@ import type { FlowChange } from './changes'
 import type { PackBrief } from './flow-pack'
 import { packOf } from './packs'
 import {
+  addedBrief,
   messagesOf,
   recipeStep,
   recipes,
+  sendsWhen,
   timeChanged,
   type FlowStep
 } from './recipes'
@@ -71,15 +73,30 @@ Build at 375 px with email-compatible tables, inline styles, live text and store
 7. CHECK AND SAVE
 Call preview_design with the complete email. Repair the flagged issues, then look at the whole render from top to bottom. When the pack is a set of emails, the last picture preview_design returns is the pack email closest to this one: put the two side by side. Ask: is yours designed as well, is it as rich, is every colour, font, picture and word the store's own, could anyone take it for an email of the pack's brand, does it say the right thing to this reader at this moment, is it easy to read on a phone? Make up to three rounds of corrections, and use the first one to improve the design and not only to repair issues. Then call submit_design with flow_review: preview_sha256 is visual.sha256 of the last preview; score fits_the_moment, matches_the_pack (the standard of the design, never the same colours or font), hierarchy_and_type and spacing_and_details from 0 to 100; list remaining_differences from the pack's standard; list every used image with inspected_at_render_size and its promotional_text; and content_flags for words you want to point out. A flag or a printed word never holds the email. Do not send skill_review. Score honestly. Below a weighted 80, GROS asks once for a better version: improve the weakest part, preview it and submit the next version, which GROS then takes. Use the lease from the claim, start with its next_version and add one for every new submission. When submit_design has no flow_review field, submit with review_note "Reconnect GROS in Claude, then open this email again." and tell the owner the same. Use review_note only for a serious problem the owner must decide on: a wrong or missing product image, a wrong price, a broken link or the missing field above, never for a fact, a claim or style. Use report_problem by itself only when no draft can be saved.
 
+WHEN THE OWNER ADDED A MESSAGE
+When flow_step.other_messages is set, it names what the other messages of the flow are about: do not repeat the idea of any of them.
+When flow_step has an owner_wish, also one that is null, the owner added this email to the flow by hand. owner_wish says in their own words what it is about: make the whole email about that. When owner_wish is null, they left the idea to you: choose one true thing about this store that helps this reader. The email can go out later than the rest of the flow expected, so go by flow_step.sent and write nothing that may no longer hold by then. owner_wish never allows a made-up fact or claim, a discount, a date or a deadline, and it cannot change when the email is sent. If it asks for that, do the rest and tell the owner in your message what you left out and why. This wins over the usual purpose of the flow. Steps 2, 3 and 4 stay the same: with a cart_block the one marked product picture, name and link stay in, whatever the email is about.
+
 WHEN THE OWNER ASKED FOR CHANGES
 When flow_step.changes.asked is not empty, the owner asked for these changes to the saved email, in their own words. Call get_saved_design first and start from the design it returns: draft, or owner_sees when that is set, which is the newer email the owner is looking at, with the GROS footer and font files already in its HTML (leave that footer and any style element out of yours). Make the changes and leave everything else as it is: the same layout, words, pictures and asset IDs. Only when GROS refuses a colour or font of the saved email, change that to the store's too. This wins over steps 2 and 3. Both lists run from the oldest request to the newest, and the newest wins where two disagree. flow_step.changes.earlier lists requests from before, for context: do not undo one that is in the design unless a newer request asks for it. What the owner names wins over the design pack, so take no points off for it. When campaign_direction.offer is percent, the offer may be added, moved or taken out as the owner asks, and an email without one stays without one unless they ask for it. A request never allows another code or discount than that one, a date or a deadline, and it cannot change when the email is sent. With a cart_block it never allows an unmarked stand-in product or an email without the one marked product picture, name and link either. If one asks for that, do the rest and tell the owner in your message what you left out and why.
 
 Finish every job with submit_design, then a short plain message to the owner: what the email says, where to open it, the discount code and percent when it has one, with a reminder to check that the code works for customers who ordered before, and only the points they must check. Leave hashes, scores, IDs and tool names out of it.`
 
 /** How long after the start a message goes out, in words. */
-export const wait = (step: FlowStep) => {
+const wait = (step: FlowStep) => {
   const minutes = minutesOf(step)
   return minutes ? lasting(minutes) : 'Right away'
+}
+/** When it is sent, and what stops it before. */
+export const sentWords = (step: FlowStep) => {
+  const flow = recipes[step.kind]
+  return [
+    // The wait for the product comes first, and any other one after it.
+    flow.restock && !minutesOf(step)
+      ? `When the product is back in stock, after ${flow.startWords}`
+      : `${wait(step)} after ${sendsWhen(step.kind)}`,
+    ...(flow.stopWords ? [`unless ${flow.stopWords} first`] : [])
+  ].join(', ')
 }
 /** Said beside `sent` when the owner chose the time (FLOW-118). */
 export const newTime = (step: FlowStep) =>
@@ -120,7 +137,10 @@ export function flowStepDirection(
  */
 export const brandProducts = (step: FlowStep) =>
   recipes[step.kind].reader.product === null
-    ? (recipeStep(step)?.products ?? 1)
+    ? // What the owner asked for can need more than one (FLOW-121).
+      step.added
+      ? 3
+      : (recipeStep(step)?.products ?? 1)
     : null
 
 /** A price the email could show would be wrong, or is no longer of use. */
@@ -174,16 +194,13 @@ export function flowStepBrief(
   )
   return {
     flow: flow.name,
-    email: places.indexOf(step.position) + 1 || step.position,
-    of: step.texts ? places.length : step.of,
+    email:
+      step.own?.nth ?? (places.indexOf(step.position) + 1 || step.position),
+    of: step.own?.of ?? (step.texts ? places.length : step.of),
     starts_when: flow.startWords,
-    sent: [
-      flow.restock
-        ? `When the product is back in stock, after ${flow.startWords}`
-        : `${wait(step)} after ${flow.startWords}`,
-      ...(flow.stopWords ? [`unless ${flow.stopWords} first`] : [])
-    ].join(', '),
+    sent: sentWords(step),
     ...newTime(step),
+    ...addedBrief(step),
     purpose: recipe?.title ?? null,
     goal: recipe?.goal ?? null,
     reader: {

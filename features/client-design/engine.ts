@@ -156,6 +156,7 @@ import {
   recipeStep,
   type FlowStep
 } from '@/features/journey/recipes'
+import { minutesOf } from '@/features/journey/times'
 import {
   checkFlowText,
   flowTextBrief,
@@ -1515,10 +1516,10 @@ export function clientDesignTools(
                               email.campaign !== campaign.id &&
                               !step?.removed?.includes(email.position)
                           )
-                          .toSorted((a, b) => a.position - b.position)
-                          .map(({ position, subject, preview }) => ({
+                          .toSorted((a, b) => a.minutes - b.minutes)
+                          .map(({ minutes, subject, preview }) => ({
                             reader_gets_it:
-                              position < step.position
+                              minutes < minutesOf(step)
                                 ? 'before this email'
                                 : 'after this email',
                             subject,

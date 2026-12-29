@@ -37,6 +37,7 @@ export const emailTopics = [
   'stock',
   'gift',
   'holiday',
+  'update',
   'other'
 ] as const
 /**
@@ -45,11 +46,15 @@ export const emailTopics = [
  */
 export const heardEmailSchema = z.object({
   topic: z.enum(emailTopics).nullable(),
+  /** GROS-ASK-001: a short name for this email, from his words. */
+  title: z.string().max(80).nullish(),
   products: z.array(z.string().min(1).max(200)).max(3),
   /** A code, or "none" when he wants no discount code. */
   offer: z.string().min(1).max(80).nullable(),
   message: z.string().max(280).nullable(),
   audience: z.string().min(1).max(200).nullable(),
+  /** GROS-ASK-001: who he described, when no audience in the list fits. */
+  who: z.string().max(160).nullish(),
   date: z.iso.date().nullable(),
   time: z
     .string()

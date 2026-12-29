@@ -53,6 +53,7 @@ export const promptGuides: Record<string, PromptGuide> = {
       'The design pack the owner chose: its name and emails with the closest one as a picture (open_pack_email shows the others), or the guide of a simple style',
       'The subject and preview of the emails already made for this flow',
       'The changes the owner asked for in their own words, open and earlier ones',
+      'For an email the owner added by chat: what they said it is about, and what the other messages are about',
       'The stand-in catalog product and the data-gros-cart markers for the parts that change per reader. None for flows that know no product, such as Welcome, Visited and left, Next order, Win back and every subscription flow: those are about the brand',
       'The store’s own colours (flow_step.brand_look) and fonts',
       'Brand facts, voice, photos, products and the image tool policy, as for a reference design'
@@ -85,7 +86,7 @@ export const promptGuides: Record<string, PromptGuide> = {
     'features/journey/live-edit/actions.ts'
   ),
   'flow-talk': guide(
-    'When the workspace owner writes to GROS beside a flow GROS built, and the words are not about when a message goes out (GROS handles those by fixed rules, without AI).',
+    'When the workspace owner writes to GROS beside a flow GROS built, and the words are not about when a message goes out, taking one out or adding one (GROS handles those by fixed rules, without AI).',
     [
       'The owner’s latest message and up to eight earlier turns of this conversation',
       'The flow: its name, what starts and stops it, and each message with its time, subject and state',
@@ -104,6 +105,7 @@ export const promptGuides: Record<string, PromptGuide> = {
       'The most characters the words may have',
       'The other texts of the same flow, so no sentence comes twice',
       'The changes the owner asked for in their own words, open and earlier ones',
+      'For a text the owner added by chat: what they said it is about, and what the other messages are about',
       'The brand voice, the approved facts and the approved claims'
     ],
     'The words of one text, up to 160 characters, without the store’s name, the link or the opt out words.',
@@ -740,6 +742,7 @@ export const promptGuides: Record<string, PromptGuide> = {
       'Locked brief and approved links',
       'Confirmed offer',
       'Email kind and founder voice when available',
+      'The owner’s own message, when the email is only that (an apology, a late order): its days and dates are checked word for word, and no plain letter replaces it',
       'How the owner wants text emails: a note, an update or a story, and with a P.S. or not'
     ],
     'Subject, preheader, greeting, paragraphs, sign-off and P.S.',
@@ -844,10 +847,10 @@ export const promptGuides: Record<string, PromptGuide> = {
       'Question and conversation history',
       'A fresh workspace snapshot: brand profile, approved offers and discount limit, approved angles with the order to use them in, recent GROS campaigns and the Klaviyo connection',
       'Authorized tool observations, including live stock and discount codes from the brand’s Shopify store when it is connected',
-      'Available attachments, active campaign choices and local time. In “Send an email”: the question on screen, his answers and the store’s products, codes and audiences'
+      'Available attachments, active campaign choices and local time. In “Send an email” and “Launch a sequence”: the question on screen, his answers and the store’s products, codes and audiences'
     ],
     'A reply, structured proposal or authorized tool requests.',
-    'Answer the current question, use verified context, and preserve choices during edits. Hard steps (account analysis, audits, strategy, segments, flows, month or sequence plans, uploaded tables, reading account evidence) run on Claude Sonnet when the Anthropic key is set and fall back to the copy model on failure; GROS_DEEP_CHAT=off keeps every step on the copy model. The worker supplies evidence and the runtime adds relevant memory. Tool allowlists, tenant access and confirmations are enforced separately.',
+    'Answer the current question, use verified context, and preserve choices during edits. Hard steps (“Send an email”, “Launch a sequence”, account analysis, audits, strategy, segments, flows, month or sequence plans, uploaded tables, reading account evidence) run on Claude Sonnet when the Anthropic key is set and fall back to the copy model on failure; GROS_DEEP_CHAT=off keeps every step on the copy model. The worker supplies evidence and the runtime adds relevant memory. Tool allowlists, tenant access and confirmations are enforced separately.',
     'features/gros/agent.ts',
     'features/gros/worker.ts',
     'features/gros/model-route.ts'
