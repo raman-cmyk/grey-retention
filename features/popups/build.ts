@@ -7,6 +7,7 @@ import {
   popupPresentationCopy,
   sendsCodeByEmail,
   showsSuccessCode,
+  splitPresentationCopy,
   type PopupContent
 } from './content'
 import { greetedOf, visitorContent } from './visitors'
@@ -98,7 +99,9 @@ export function buildPopup(
   const values = {
     ...content.values,
     ...offerSlotValues(content.offer),
-    ...popupPresentationCopy(content)
+    ...(template.layout === 'split'
+      ? splitPresentationCopy(content, options.brandName)
+      : popupPresentationCopy(content))
   }
   const label = offerLabel(content.offer)
   const renderOptions = {
@@ -115,7 +118,20 @@ export function buildPopup(
     showCode:
       showsSuccessCode(content) &&
       (content.offer.mode === 'none' || offerCode(content.offer) !== null),
-    doneLabel: sendsCodeByEmail(content) ? 'Keep shopping' : 'Close',
+    doneLabel:
+      template.layout === 'split'
+        ? sendsCodeByEmail(content)
+          ? 'Check your email'
+          : 'Start shopping'
+        : sendsCodeByEmail(content)
+          ? 'Keep shopping'
+          : 'Close',
+    reward: label,
+    emailsCode: sendsCodeByEmail(content),
+    phoneImage:
+      content.phoneImage && content.phoneImage.url !== values.image
+        ? content.phoneImage.url
+        : null,
     // A focus belongs to the picture it was found for, never a replacement.
     imageFocus:
       content.imageFocus && content.imageFocus.url === values.image

@@ -63,6 +63,8 @@ export type ImageSlot = {
 
 /** GROS's side column is tall (about 320 × 460); a template's own slot is square. */
 export function imageSlotOf(template: CompiledTemplate): ImageSlot {
+  // POP-SPLIT-001: half of a wide popup, and no photo on phones.
+  if (template.layout === 'split') return { ratio: 1.1, phoneStrip: false }
   return template.boundImages?.includes('image')
     ? { ratio: 1, phoneStrip: false }
     : { ratio: 0.7, phoneStrip: true }

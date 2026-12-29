@@ -18,6 +18,7 @@ import { cleanPhotos } from './photo-check'
 import { parseContent, type PopupContent } from './content'
 import { applyPopupEdit, popupEditorAgent } from './edit-agent'
 import { popupDisplayAgent, displayOnlyPatch } from './display-agent'
+import { popupStepNames } from './steps'
 import {
   popupOptimizationAgent,
   optimizationAreas,
@@ -31,7 +32,7 @@ const inputSchema = z.object({
   id: z.uuid(),
   expected: z.number().int().min(1),
   request: z.string().trim().min(1).max(2000),
-  step: z.enum(['teaser', 'game', 'ask', 'signup', 'success']),
+  step: z.enum(['teaser', ...popupStepNames]),
   history: z
     .array(
       z.object({

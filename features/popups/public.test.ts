@@ -42,6 +42,7 @@ function fakeDb(options: {
   config?: unknown
   signup?: { data?: unknown; error?: { code: string } | null }
   event?: unknown
+  phone?: { data?: unknown; error?: { code: string } | null }
 }) {
   const calls: Call[] = []
   return {
@@ -54,6 +55,11 @@ function fakeDb(options: {
         return Promise.resolve({
           data: options.signup?.data ?? null,
           error: options.signup?.error ?? null
+        })
+      if (fn === 'add_popup_signup_phone')
+        return Promise.resolve({
+          data: options.phone?.data ?? null,
+          error: options.phone?.error ?? null
         })
       if (fn === 'record_popup_event')
         return Promise.resolve({ data: options.event ?? true, error: null })
@@ -763,5 +769,82 @@ describe('words for other visitors', () => {
       arm: 'b'
     })
     expect((b.body as { document: string }).document).toContain('Again, B')
+  })
+})
+
+describe('the phone page (POP-SPLIT-001)', () => {
+  const sms = {
+    sms: { enabled: true },
+    smsConsentText: 'I agree to get texts.'
+  }
+  const withPhone = form({ phone: '+15551234567', smsConsent: true })
+  const spy = (state: 'requested' | 'failed' = 'requested') => ({
+    subscribe: vi.fn().mockResolvedValue({ state, detail: 'x' })
+  })
+
+  it.each([
+    [true, { phoneOnly: true }],
+    [false, {}]
+  ])(
+    'adds the number to the sign-up this visit made (email sent: %s)',
+    async (wasSent, extra) => {
+      const db = fakeDb({
+        config: live(sms),
+        signup: { data: { id: 's1', new: false, state: 'requested' } },
+        phone: { data: { added: true, sent: wasSent } }
+      })
+      const to = spy()
+      const res = await popupSignup(db, id, shop, '1.2.3.4', withPhone, to)
+      expect(res).toMatchObject({ status: 200, body: { ok: true } })
+      expect(
+        db.calls.find((c) => c.fn === 'add_popup_signup_phone')!.args
+      ).toEqual({
+        public_id: id,
+        submission: '00000000-0000-4000-8000-0000000051a1',
+        email_hash: createHash('sha256')
+          .update('ana@example.com', 'utf8')
+          .digest('hex'),
+        phone: '+15551234567',
+        sms_consent_text: 'I agree to get texts.',
+        origin: shop
+      })
+      const signup = to.subscribe.mock.calls[0]![0]
+      expect(signup).toMatchObject({
+        email: 'ana@example.com',
+        phone: '+15551234567',
+        smsConsent: true,
+        ...extra
+      })
+      expect('phoneOnly' in signup).toBe(wasSent)
+      expect(db.calls.at(-1)).toMatchObject({
+        fn: 'finish_popup_signup',
+        args: { signup: 's1', state: 'requested' }
+      })
+    }
+  )
+
+  it('sends nothing when the number does not belong to this visit', async () => {
+    const db = fakeDb({
+      config: live(sms),
+      signup: { data: { id: 's1', new: false, state: 'requested' } },
+      phone: { data: { added: false, sent: false } }
+    })
+    const to = spy()
+    const res = await popupSignup(db, id, shop, '1.2.3.4', withPhone, to)
+    expect(res.status).toBe(200)
+    expect(to.subscribe).not.toHaveBeenCalled()
+  })
+
+  it('asks to try again when the number could not be saved', async () => {
+    const db = fakeDb({
+      config: live(sms),
+      signup: { data: { id: 's1', new: false, state: 'requested' } },
+      phone: { error: { code: 'XX000' } }
+    })
+    const res = await popupSignup(db, id, shop, '1.2.3.4', withPhone, spy())
+    expect(res).toMatchObject({
+      status: 503,
+      body: { error: expect.stringContaining('your number') }
+    })
   })
 })

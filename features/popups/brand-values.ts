@@ -1,11 +1,14 @@
 import type { Route } from 'next'
 import { clampTokens, type SiteTokens } from '@/features/design-engine/tokens'
 import type { CompiledTemplate } from './compile'
+import { contrast, luminance } from './contrast'
 import { cleanPhoto, type PhotoCheck } from './photo-check'
 import {
   cleanOrigin,
   defaultDisplay,
   offerCode,
+  splitConsent,
+  splitDismiss,
   type PopupContent,
   type PopupGroup,
   type PopupList,
@@ -30,7 +33,8 @@ import {
   safeLinkUrl,
   slotDefaults,
   type SlotKey,
-  type SlotValues
+  type SlotValues,
+  type TextSlot
 } from './slots'
 
 /**
@@ -152,17 +156,7 @@ export function keepPhotoWhileChecking(
   return next
 }
 
-const luminance = (hex: string) => {
-  const [r, g, b] = [1, 3, 5].map((i) => {
-    const c = Number.parseInt(hex.slice(i, i + 2), 16) / 255
-    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
-  })
-  return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!
-}
-export const contrast = (a: string, b: string) => {
-  const [x, y] = [luminance(a), luminance(b)].sort((m, n) => n - m)
-  return (x! + 0.05) / (y! + 0.05)
-}
+export { contrast }
 const saturation = (hex: string) => {
   const v = [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16))
   return Math.max(...v) - Math.min(...v)
@@ -442,12 +436,51 @@ export function generateContent(
     )
   }
 
+  // POP-SPLIT-001: the style's own words, a page for the phone number, and
+  // another clean photo beside it.
+  const split = template.layout === 'split'
+  if (split) {
+    set('dismissLabel', splitDismiss(gives), 'template_default')
+    set('emailLabel', 'Enter your email address', 'template_default')
+    set(
+      'submitLabel',
+      gives ? 'Claim discount' : 'Sign me up',
+      'template_default'
+    )
+    set('nextLabel', gives ? 'Claim offer' : 'Continue', 'template_default')
+    set('smsConsentText', splitConsent(name), 'brand_name')
+  }
+  for (const [slot, words] of Object.entries(template.copy ?? {}))
+    set(slot as TextSlot, words, 'template_default')
+  // "A thank you" needs something to give: without an offer the first page
+  // says what signing up brings instead.
+  if (
+    split &&
+    !gives &&
+    template.interaction.kind !== 'reveal' &&
+    !questions.length
+  )
+    set(
+      'body',
+      'New products and news, first in your inbox',
+      'template_default'
+    )
+  const second =
+    split && photo
+      ? bestPopupPhoto(
+          brand.photos.filter((p) => p.url !== photo.url),
+          imageSlotOf(template),
+          { used: new Set(options.usedImages ?? []), product: null }
+        )
+      : null
+
   const base: PopupContent = {
     values,
     sources,
     offer,
     list,
-    sms: { enabled: false },
+    sms: { enabled: split },
+    ...(second?.checked ? { phoneImage: { url: second.url } } : {}),
     display: defaultDisplay,
     origins: origin ? [origin] : [],
     fontFaces,

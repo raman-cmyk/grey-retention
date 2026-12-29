@@ -4,6 +4,7 @@ import {
   Gamepad2,
   Mail,
   Plug,
+  Smartphone,
   SquareMenu,
   Tag,
   Check,
@@ -20,7 +21,7 @@ import { TurnOff } from './turn-off'
 /** The brand's popups, and library styles previewed with the brand's look. */
 
 /** One step a shopper sees, drawn as a small icon in the table. */
-export type SeesStep = 'open' | 'game' | 'ask' | 'email' | 'reward'
+export type SeesStep = 'open' | 'game' | 'ask' | 'email' | 'phone' | 'reward'
 
 export type PopupRow = {
   id: string
@@ -61,6 +62,8 @@ export type GalleryItem = {
   coverUrl: string | null
   /** The style filled with this brand's look (or a sample store). */
   preview: string
+  /** POP-SPLIT-001: drawn wide, so its photo shows beside the words. */
+  wide?: boolean
   code: string | null
   /** What this style still needs from the brand, in the owner's words. */
   missing: string[]
@@ -97,6 +100,7 @@ const seesIcons: Record<SeesStep, { Icon: LucideIcon; words: string }> = {
   game: { Icon: Gamepad2, words: 'game' },
   ask: { Icon: CircleHelp, words: 'questions' },
   email: { Icon: Mail, words: 'email' },
+  phone: { Icon: Smartphone, words: 'phone number' },
   reward: { Icon: Tag, words: 'code' }
 }
 

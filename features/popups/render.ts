@@ -5,6 +5,7 @@ import type { Question } from './content'
 import { escapeAttr, escapeText } from './escape'
 import { colorVar } from './css'
 import { popupRuntime } from './runtime'
+import { splitMarkup, splitStyles } from './split'
 import {
   questionProgressMarkup,
   questionProgressStyles,
@@ -25,7 +26,7 @@ import { colorSlots, textSlots, type SlotValues, type TextSlot } from './slots'
  */
 
 /** SHA-256 of `popupRuntime` (base64). `runtime.test.ts` keeps it equal. */
-export const runtimeHash = 'sha256-SxH4lBf/9mUh616YIqDHnsYDgFttCrAYQAYtxvF2a0M='
+export const runtimeHash = 'sha256-rm5zblQpHjNGkw2JOylDhAhL5OriH/pzMDEf40ZlzoQ='
 
 export type FontFace = {
   family: string
@@ -56,6 +57,12 @@ export type RenderOptions = {
    * on a soft panel of the brand's colour, never cropped.
    */
   imageWhole?: boolean
+  /** POP-SPLIT-001: the offer's own words, for the split layout. */
+  reward?: string | null
+  /** The split layout's thank-you names the inbox when a code is emailed. */
+  emailsCode?: boolean
+  /** Another photo for the split layout's phone page. */
+  phoneImage?: string | null
   /** Previews are labelled outside the popup, never inside its design. */
   mode: 'preview' | 'live'
 }
@@ -94,6 +101,34 @@ export function popupMarkup(
     : values.logo
       ? `<img class="gros-logo" src="${escapeAttr(values.logo)}" alt="${escapeAttr(options.brandName)}">`
       : `<p class="gros-brand">${escapeText(options.brandName)}</p>`
+  if (template.layout === 'split')
+    return `<div class="gros-root gros-split" data-layout="split" data-picks="${reveal ? reveal.picks : 0}" data-reward="${escapeAttr(rewardText)}" data-sms="${options.sms ? 'on' : 'off'}" data-show-code="${options.showCode === true ? 'on' : 'off'}" data-mode="${options.mode}" data-step="">
+<div class="gros-backdrop" data-gros-close="backdrop"></div>
+<div class="gros-dialog${values.image ? ' gros-has-media' : ''}" role="dialog" aria-modal="true" aria-labelledby="gros-title" tabindex="-1">
+<button class="gros-close" type="button" data-gros-close="dismiss" aria-label="Close">${closeIcon}</button>
+${splitMarkup(
+  template,
+  values,
+  {
+    layout: fillSlots(template.html, values),
+    logo,
+    privacy: values.privacyUrl
+      ? ` <a class="gros-privacy" href="#" data-gros-privacy>${v('privacyLabel')}</a>`
+      : ''
+  },
+  {
+    brandName: options.brandName,
+    reward: options.reward ?? null,
+    sms: options.sms,
+    phoneImage: options.phoneImage ?? null,
+    questions: (options.questions ?? []).slice(0, 4),
+    showCode: options.showCode === true,
+    doneLabel: options.doneLabel || 'Close',
+    emailsCode: options.emailsCode === true
+  }
+)}
+</div>
+</div>`
   const image =
     !template.boundImages?.includes('image') && values.image
       ? `<div class="gros-media"><img class="gros-image" src="${escapeAttr(values.image)}" alt=""></div>`
@@ -301,7 +336,7 @@ ${brandDesignStyles(values, options.design)}${
     !options.imageWhole && options.imageFocus
       ? `\n.gros-root .gros-image, .gros-root img[data-gros-image="image"] { object-position: ${Math.round(options.imageFocus.x)}% ${Math.round(options.imageFocus.y)}%; }`
       : ''
-  }`
+  }${template.layout === 'split' ? splitStyles(values, heading) : ''}`
 }
 
 /** The whole frame document. */

@@ -3,9 +3,11 @@ import { cleanDeclarations, colorsIn, compileCss, type ColorMap } from './css'
 import { escapeAttr, escapeText } from './escape'
 import type { Issue } from './issues'
 import {
+  cleanText,
   colorSlots,
   normalHex,
   safeImageUrl,
+  textLimits,
   textSlots,
   type ColorSlot,
   type ImageSlot,
@@ -60,7 +62,15 @@ export type TemplateSchema = {
   images?: { className: string; slot: ImageSlot }[]
   /** Infer the headline and pictures for newly uploaded templates. */
   autoBrand?: boolean
+  /** POP-SPLIT-001: photo on one half, one page per question (`./split`). */
+  layout?: 'split'
+  /** The style's own words, until the owner writes his (`copySlots`). */
+  copy?: TemplateCopy
 }
+
+/** The words a style may bring; the brand and the offer fill the rest. */
+export const copySlots = ['heading', 'body', 'nextLabel'] as const
+export type TemplateCopy = Partial<Record<(typeof copySlots)[number], string>>
 
 export type CompiledTemplate = {
   html: string
@@ -69,6 +79,8 @@ export type CompiledTemplate = {
   /** Text slots the layout itself shows (so the shell can skip them). */
   boundSlots: TextSlot[]
   boundImages?: ImageSlot[]
+  layout?: 'split'
+  copy?: TemplateCopy
   detected: {
     colors: { literal: string; count: number }[]
     classes: string[]
@@ -242,6 +254,22 @@ export function suggestSchema(compiled: CompiledTemplate): TemplateSchema {
   }
 }
 
+/** Plain words only: they are escaped again when the popup is drawn. */
+function parseCopy(input: unknown): TemplateCopy | null {
+  const o = (input && typeof input === 'object' ? input : {}) as Record<
+    string,
+    unknown
+  >
+  const copy: TemplateCopy = {}
+  for (const slot of copySlots) {
+    const words = o[slot]
+    if (typeof words !== 'string') continue
+    const clean = cleanText(words, textLimits[slot])
+    if (clean) copy[slot] = clean
+  }
+  return Object.keys(copy).length ? copy : null
+}
+
 /** Reads and checks a schema an admin edited (unknown parts dropped). */
 export function parseSchema(input: unknown): TemplateSchema {
   const o = (input && typeof input === 'object' ? input : {}) as Record<
@@ -276,6 +304,7 @@ export function parseSchema(input: unknown): TemplateSchema {
     )
       texts.push({ className, slot })
   }
+  const copy = parseCopy(o.copy)
   const next =
     typeof o.nextClass === 'string' ? o.nextClass.replace(/^\./, '') : ''
   return {
@@ -283,6 +312,8 @@ export function parseSchema(input: unknown): TemplateSchema {
     texts: texts.slice(0, 30),
     nextClass: classPattern.test(next) ? next : null,
     ...(o.autoBrand === true ? { autoBrand: true } : {}),
+    ...(o.layout === 'split' ? { layout: 'split' as const } : {}),
+    ...(copy ? { copy } : {}),
     ...(Array.isArray(o.images)
       ? {
           images: o.images
@@ -707,6 +738,8 @@ export function compileTemplate(input: {
       interaction,
       boundSlots: [...bound],
       ...(boundImages.size ? { boundImages: [...boundImages] } : {}),
+      ...(schema.layout ? { layout: schema.layout } : {}),
+      ...(schema.copy ? { copy: schema.copy } : {}),
       detected: {
         colors: [...detectedColors]
           .map(([literal, count]) => ({ literal, count }))

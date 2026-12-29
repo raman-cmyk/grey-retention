@@ -27,6 +27,7 @@ import {
   TeaserSettings
 } from './editor-settings'
 import { TeaserPreview } from './teaser-preview'
+import { isPopupStep, popupSteps, type PopupStep } from './steps'
 import styles from './editor.module.css'
 import { againWords, whenWords, whereWords } from './details-words'
 import { PopupResults } from './results'
@@ -126,21 +127,15 @@ function PopupDraftEditor({ view }: { view: PopupEditorView }) {
   const reloading = useRef(false)
   const handledServerRevision = useRef<number | null>(null)
   const [styleOpen, setStyleOpen] = useState(true)
-  const reveal = template.compiled.interaction.kind === 'reveal'
-  const [selectedStep, setStep] = useState<
-    'teaser' | 'game' | 'ask' | 'signup' | 'success'
-  >(reveal ? 'game' : content.questions.length ? 'ask' : 'signup')
-  const firstStep = reveal
-    ? 'game'
-    : content.questions.length
-      ? 'ask'
-      : 'signup'
+  const pages = popupSteps(template.compiled, content)
+  const firstStep = pages[0]!
+  const [selectedStep, setStep] = useState<'teaser' | PopupStep>(firstStep)
   const teaserShown = content.display.teaser
-  const step =
-    (selectedStep === 'teaser' && !teaserShown) ||
-    (selectedStep === 'ask' && !content.questions.length)
-      ? firstStep
-      : selectedStep
+  const step = (
+    selectedStep === 'teaser' ? !teaserShown : !pages.includes(selectedStep)
+  )
+    ? firstStep
+    : selectedStep
   const [panel, setPanel] = useState<'chat' | 'display' | 'optimize'>('chat')
   const chat = useRef<PopupChatHandle>(null)
   const [fixField, setFixField] = useState<string | null>(null)
@@ -456,15 +451,18 @@ function PopupDraftEditor({ view }: { view: PopupEditorView }) {
 
   const steps = [
     ...(teaserShown ? [{ id: 'teaser' as const, label: 'Button' }] : []),
-    ...(reveal ? [{ id: 'game' as const, label: 'Game' }] : []),
-    ...(content.questions.length
-      ? [{ id: 'ask' as const, label: 'Questions' }]
-      : []),
-    { id: 'signup' as const, label: 'Email' },
-    {
-      id: 'success' as const,
-      label: offerCode(content.offer) ? 'Your code' : 'Thanks'
-    }
+    ...pages.map((id) => ({
+      id,
+      label: {
+        hook: 'Offer',
+        game: 'Game',
+        won: 'Reward',
+        ask: 'Questions',
+        signup: 'Email',
+        phone: 'Phone',
+        success: offerCode(content.offer) ? 'Your code' : 'Thanks'
+      }[id]
+    }))
   ]
   const at = steps.findIndex((x) => x.id === step)
   const nextStep = steps[at + 1]?.id
@@ -757,6 +755,7 @@ function PopupDraftEditor({ view }: { view: PopupEditorView }) {
                 className={styles.steps}
                 role="tablist"
                 aria-label="Visitor steps"
+                data-many={steps.length > 4}
               >
                 {steps.map(({ id, label }) => (
                   <button
@@ -869,8 +868,7 @@ function PopupDraftEditor({ view }: { view: PopupEditorView }) {
                   title={`${name} preview`}
                   previewStep={step}
                   onStepChange={(next) => {
-                    if (['game', 'ask', 'signup', 'success'].includes(next))
-                      setStep(next as typeof step)
+                    if (isPopupStep(next)) setStep(next)
                   }}
                 />
               )}

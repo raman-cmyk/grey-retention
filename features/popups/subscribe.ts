@@ -36,6 +36,12 @@ export type SignupToSend = {
   answers: { question: string; answer: string }[]
   /** What this visitor was promised: the welcome email sends exactly it. */
   offer?: { label: string | null; code: string | null } | null
+  /**
+   * POP-SPLIT-001: the email already went to Klaviyo; only the phone number
+   * from the popup's next page is new. The email consent is not sent again,
+   * so a double opt-in list never sends its confirmation twice.
+   */
+  phoneOnly?: boolean
 }
 
 export type SubscribeOutcome =
@@ -96,7 +102,9 @@ export function subscribeBody(
                 ...(phone ? { phone_number: phone } : {}),
                 ...(Object.keys(properties).length ? { properties } : {}),
                 subscriptions: {
-                  email: { marketing: { consent: 'SUBSCRIBED' } },
+                  ...(phone && signup.phoneOnly
+                    ? {}
+                    : { email: { marketing: { consent: 'SUBSCRIBED' } } }),
                   ...(phone
                     ? { sms: { marketing: { consent: 'SUBSCRIBED' } } }
                     : {})
@@ -205,7 +213,8 @@ export async function sendSignup(
       return { state: 'failed', detail, retryable }
     }
     try {
-      await attempt(false)
+      // The email is there already when only the phone was sent.
+      if (!signup.phoneOnly) await attempt(false)
       return {
         state: 'requested',
         detail:
