@@ -11,7 +11,7 @@ Date: 2026-12-29
 - Rules (`timesProblem`, asked again at Save): those of FLOW-118, and six messages at most, and only one text about a cart or checkout (US carriers). Undo is always done; when the flow then breaks a rule, GROS says so at once, and Save refuses it. A first text also needs text messaging set up in Klaviyo, as Build does.
 - What Claude is told: `flow_step` and `text_step` get `owner_wish` (the owner's words, or null) and `other_messages` (what the rest of the flow is about, so nothing comes twice). A wish never allows a discount, a date or a made-up claim. An added email of a flow about the brand may show up to three products.
 - Prompts: `client-claude-flow-email`, `client-claude-flow-text` and `flow-talk` have new versions and guides. No new key.
-- Migrations: `20261231100000_journey_flow_added.sql` (renumber at merge if main has moved).
+- Migrations: `20261231120000_journey_flow_added.sql` (renumber at merge if main has moved).
 - Tests: `added.test.ts`, `changes` and `built` tests, `supabase/tests/journey_flow_added.test.sql`, the texts journey in `tests/e2e/journey.spec.ts`.
 - Known issues: only English sentences are understood. A flow that is in Klaviyo cannot be changed here. Nothing ran against a real Klaviyo account or a real Claude. Earlier lines in the chat keep the name a message had then ("Email 2"), also when another one was added before it.
 - Next consumer: changing a flow that is already in Klaviyo.
