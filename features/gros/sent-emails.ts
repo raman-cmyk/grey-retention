@@ -2,9 +2,11 @@ import { z } from 'zod'
 import {
   minRecipients,
   sendParts,
+  windowRead,
   type HistorySnapshot,
   type SentEmail
 } from '@/features/onboarding/history/facts'
+import { localDateTime } from '@/lib/local-time'
 
 /**
  * GROS-SMART-001: how the emails the store already sent did, counted in
@@ -75,7 +77,9 @@ function totals(rows: readonly Dated[]) {
     ...(rows.length > read.length
       ? { emails_without_results: rows.length - read.length }
       : {}),
-    recipients: read.reduce((n, { email }) => n + email.recipients!, 0),
+    recipients: read.length
+      ? read.reduce((n, { email }) => n + email.recipients!, 0)
+      : null,
     revenue: revenue && cents(revenue.sum),
     orders: placed?.sum ?? null,
     revenue_per_recipient:
@@ -157,6 +161,10 @@ export function sentEmailReport(
     )
   const months = [...new Set(rows.map((r) => r.date.slice(0, 7)))].sort()
   const oldest = all.map((r) => r.date).sort()[0]
+  // The days the saved history really covers.
+  const readOn = localDateTime(options.readAt, history.timezone).slice(0, 10)
+  const full = options.complete && all.length < windowRead.sentCap
+  const since = full ? shift(readOn, -windowRead.sentDays) : (oldest ?? readOn)
   return {
     period: { from, to, timezone: history.timezone },
     currency: history.currency,
@@ -165,7 +173,10 @@ export function sentEmailReport(
     by_month: months.slice(-13).map((month) => ({
       month,
       // Half of a month never reads as worse than a whole one.
-      ...(from > `${month}-01` || to < lastDay(month)
+      ...(from > `${month}-01` ||
+      since > `${month}-01` ||
+      to < lastDay(month) ||
+      readOn <= lastDay(month)
         ? { only_part_of_this_month: true }
         : {}),
       ...totals(rows.filter((r) => r.date.startsWith(month)))

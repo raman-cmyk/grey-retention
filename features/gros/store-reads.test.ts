@@ -24,6 +24,7 @@ import type { CampaignCard } from '@/features/campaign-workspace/contracts'
 import { buildInsights } from '@/features/audiences/insights'
 import { sampleCustomerData } from '@/features/audiences/insights-sample'
 import { evaluateNeeds, type NeedFacts } from '@/features/needs/registry'
+import { deliveryStatus } from '@/features/campaign-workspace/delivery-status'
 import { databaseGrosTools } from './tools'
 import {
   calendarReport,
@@ -133,6 +134,75 @@ describe('the calendar for Ask GROS (GROS-SMART-001)', () => {
     expect(report.items[0]?.status).toMatch(/not confirmed as sent/)
   })
 
+  it('never calls an email that may still go out stopped or not scheduled', () => {
+    const job = (state: string, intent = 'schedule') => {
+      const { label, ...status } = deliveryStatus(undefined, {
+        state,
+        intent,
+        send_at: '2026-12-30T15:00:00Z',
+        progress: ''
+      })
+      return card({ state: status.state, statusLabel: label })
+    }
+    const report = calendarReport(
+      [
+        job('unknown'),
+        job('blocked'),
+        job('checking'),
+        job('checking', 'pullback'),
+        card({ statusLabel: 'Pulling back to delete', removalPending: true })
+      ],
+      window
+    )
+    for (const item of report.items) {
+      expect(item.status).not.toMatch(/stopped|NOT scheduled|by itself/)
+      expect(item.status).toMatch(/not confirm|may still|can still/)
+    }
+    expect(report.counts).toMatchObject({
+      not_confirmed: 5,
+      scheduled: 0,
+      being_made: 0,
+      stopped: 0
+    })
+  })
+
+  it('leaves his own unfinished work out of a chat others can see', async () => {
+    const chat = '00000000-0000-4000-8000-000000000303'
+    const mine = { visibility: 'private', creator_id: reader.actor }
+    for (const [asking, rows, privateWork] of [
+      [{ ...reader, chat }, { conversations: mine }, true],
+      [
+        { ...reader, chat },
+        { conversations: { ...mine, visibility: 'shared' } },
+        false
+      ],
+      [
+        { ...reader, chat },
+        { conversations: { ...mine, creator_id: 'other' } },
+        false
+      ],
+      // An unread chat counts as shared.
+      [{ ...reader, chat }, {}, false],
+      [reader, { conversations: mine }, false]
+    ] as const) {
+      m.calendar.mockClear()
+      const result = await readCalendar(database(rows), asking, null, now)
+      expect(m.calendar.mock.calls[0]?.[3]).toEqual({
+        worker: true,
+        privateWork
+      })
+      expect('note' in result && /private chat/.test(result.note)).toBe(
+        !privateWork
+      )
+    }
+    expect(calls).toContainEqual([
+      'conversations',
+      'eq',
+      'tenant_id',
+      reader.tenant
+    ])
+  })
+
   it('stays inside the tool limit and counts what it left out', () => {
     const report = calendarReport(
       Array.from({ length: 120 }, (_, i) =>
@@ -149,7 +219,14 @@ describe('the calendar for Ask GROS (GROS-SMART-001)', () => {
     m.calendar.mockResolvedValue({
       view: {
         cards: [
-          card({ id: 'b1', state: 'failed', removal: { kind: 'build' } })
+          card({ id: 'b1', state: 'failed', removal: { kind: 'build' } }),
+          // Made fine; only its delivery is unclear, so no build reason.
+          card({
+            id: 'b2',
+            state: 'failed',
+            statusLabel: 'Check provider status',
+            removal: { kind: 'build' }
+          })
         ],
         klaviyoSync: null,
         error: null
@@ -173,8 +250,9 @@ describe('the calendar for Ask GROS (GROS-SMART-001)', () => {
         timezone: reader.timezone
       },
       ['2026-12', '2027-01', '2027-02'],
-      { worker: true }
+      { worker: true, privateWork: false }
     )
+    expect(calls).toContainEqual(['email_builds', 'in', 'id', ['b1']])
     expect(calls).toContainEqual([
       'email_builds',
       'eq',
@@ -183,7 +261,8 @@ describe('the calendar for Ask GROS (GROS-SMART-001)', () => {
     ])
     expect(result).toMatchObject({
       items: [
-        { status: 'stopped, needs him', reason: expect.stringMatching(/day/) }
+        { status: 'stopped, needs him', reason: expect.stringMatching(/day/) },
+        { status: expect.stringMatching(/^UNKNOWN/) }
       ],
       note: expect.stringMatching(/could not be read/)
     })
@@ -221,6 +300,11 @@ describe('the customers for Ask GROS', () => {
     })
     expect(report).not.toHaveProperty('customers')
     expect(report.lists).toEqual([{ name: 'Newsletter', people: 50 }])
+  })
+  it('says a list or segment read that failed is unknown, not none', () => {
+    const report = customerReport({ ...insights, segments: null, lists: null })
+    expect(report.lists).toMatch(/unknown/)
+    expect(report.segments).toMatch(/unknown/)
   })
   it('reads this workspace only; not read yet is unknown, a failed read is an error', async () => {
     expect(
@@ -301,6 +385,27 @@ describe('the saved reads as tools', () => {
       'error'
     )
     expect(m.calendar).not.toHaveBeenCalled()
+  })
+  it('keeps many learned rules inside the tool limit and counts the rest', async () => {
+    m.learned.mockResolvedValue(
+      Array.from({ length: 30 }, () => ({
+        kind: 'do',
+        rule: 'r'.repeat(300),
+        why: 'w'.repeat(300),
+        source: 'owner_edit',
+        created_at: '2026-12-01T00:00:00Z',
+        pinned: false
+      }))
+    )
+    const tools = databaseGrosTools(database(), reader.tenant, {
+      actor: reader.actor
+    })
+    const data = (await tools.execute(tool('learned'))).data as {
+      rules: unknown[]
+      left_out: number
+    }
+    expect(data.rules.length).toBeGreaterThan(10)
+    expect(data.rules.length + data.left_out).toBe(30)
   })
   it('never passes sample history off as his own results', async () => {
     m.history.mockResolvedValue({ live: false, history: {} })

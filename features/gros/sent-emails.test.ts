@@ -81,20 +81,55 @@ describe('results of sent emails (GROS-SMART-001)', () => {
     })
   })
 
-  it('marks a month the period only covers in part', () => {
-    const months = (query: unknown) =>
+  it('marks every month that is not covered whole', () => {
+    const partial = (query: unknown, over = {}) =>
       report(
         [
           email('1', { sentAt: '2026-11-10T15:00:00Z' }),
           email('2', { sentAt: '2026-12-10T15:00:00Z' })
         ],
-        query
-      ).by_month.map((m) => 'only_part_of_this_month' in m)
-    expect(months({ from: '2026-11-01' })).toEqual([false, true])
-    expect(months({ from: '2026-11-05', to: '2026-12-31' })).toEqual([
-      true,
-      false
+        query,
+        over
+      )
+        .by_month.filter((m) => 'only_part_of_this_month' in m)
+        .map((m) => m.month)
+    expect(partial({ from: '2026-11-01' })).toEqual(['2026-12'])
+    // Asking for the whole month does not make a running month whole.
+    expect(partial({ from: '2026-11-01', to: '2026-12-31' })).toEqual([
+      '2026-12'
     ])
+    expect(partial({ from: '2026-11-05', to: '2026-12-31' })).toEqual([
+      '2026-11',
+      '2026-12'
+    ])
+    // January now: December is whole only when Klaviyo was read after it.
+    const january = { today: '2027-01-05' }
+    expect(
+      partial(
+        { from: '2026-11-01' },
+        { ...january, readAt: '2027-01-04T15:00:00Z' }
+      )
+    ).toEqual([])
+    expect(partial({ from: '2026-11-01' }, january)).toEqual(['2026-12'])
+    // A read that stopped early starts at its oldest email.
+    expect(
+      partial(
+        { from: '2026-11-01' },
+        { ...january, readAt: '2027-01-04T15:00:00Z', complete: false }
+      )
+    ).toEqual(['2026-11'])
+  })
+
+  it('does not say an email without results went to nobody', () => {
+    const r = report([
+      email('1', { recipients: null, revenue: null, orders: null })
+    ])
+    expect(r.totals).toMatchObject({
+      emails: 1,
+      emails_without_results: 1,
+      recipients: null,
+      revenue: null
+    })
   })
 
   it('never counts an unread result as zero', () => {

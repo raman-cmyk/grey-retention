@@ -85,15 +85,22 @@ export async function campaignPageData(
  * page (the member's own client) and for Ask GROS (the worker's client), so
  * both always say the same. `worker` is that service client: it has no row
  * rules, so plans kept only in a chat (read by the member's row rules alone)
- * are left out; every other private read names its owner here.
+ * are left out; every other private read names its owner here. With
+ * `privateWork: false` (a chat that others can see) his own unfinished work is
+ * not read at all. Whether a workspace email is scheduled is still read: a
+ * scheduled email must never look unscheduled.
  */
 export async function campaignCalendar(
   db: SupabaseClient<Database>,
   context: Pick<ClientRequestContext, 'tenantId' | 'userId' | 'timezone'>,
   months: readonly string[],
-  options: { withReferences?: boolean; worker?: boolean } = {}
+  options: {
+    withReferences?: boolean
+    worker?: boolean
+    privateWork?: boolean
+  } = {}
 ) {
-  const { withReferences = false, worker = false } = options
+  const { withReferences = false, worker = false, privateWork = true } = options
   const today = storeToday(context.timezone)
   const t = context.tenantId
   const [
@@ -137,21 +144,25 @@ export async function campaignCalendar(
       .is('superseded_by_plan', null)
       .order('planned_at', { ascending: false })
       .limit(100),
-    db
-      .from('gros_work_items')
-      .select('id,conversation_id,proposal,status,updated_at')
-      .eq('tenant_id', t)
-      .eq('actor_id', context.userId)
-      .order('updated_at', { ascending: false })
-      .limit(60),
-    campaignTable(db)
-      .select('*')
-      .eq('tenant_id', t)
-      .eq('actor_id', context.userId)
-      // FLOW-102: an email of a flow is shown with its flow, under Flows.
-      .is('checkpoint->journeyFlow', null)
-      .order('updated_at', { ascending: false })
-      .limit(60),
+    privateWork
+      ? db
+          .from('gros_work_items')
+          .select('id,conversation_id,proposal,status,updated_at')
+          .eq('tenant_id', t)
+          .eq('actor_id', context.userId)
+          .order('updated_at', { ascending: false })
+          .limit(60)
+      : null,
+    privateWork
+      ? campaignTable(db)
+          .select('*')
+          .eq('tenant_id', t)
+          .eq('actor_id', context.userId)
+          // FLOW-102: an email of a flow is shown with its flow, under Flows.
+          .is('checkpoint->journeyFlow', null)
+          .order('updated_at', { ascending: false })
+          .limit(60)
+      : null,
     db
       .from('brand_profiles')
       .select('positioning')
@@ -175,19 +186,23 @@ export async function campaignCalendar(
           .order('created_at', { ascending: false })
           .limit(100),
     readKlaviyoHistory(db, t).catch(() => null),
-    setupTable(db)
-      .select('id,input,timezone')
-      .eq('tenant_id', t)
-      .eq('actor_id', context.userId)
-      .eq('state', 'submitted')
-      .order('updated_at', { ascending: false })
-      .limit(60),
-    smsTable(db)
-      .select('*')
-      .eq('tenant_id', t)
-      .eq('actor_id', context.userId)
-      .order('send_at')
-      .limit(300),
+    privateWork
+      ? setupTable(db)
+          .select('id,input,timezone')
+          .eq('tenant_id', t)
+          .eq('actor_id', context.userId)
+          .eq('state', 'submitted')
+          .order('updated_at', { ascending: false })
+          .limit(60)
+      : null,
+    privateWork
+      ? smsTable(db)
+          .select('*')
+          .eq('tenant_id', t)
+          .eq('actor_id', context.userId)
+          .order('send_at')
+          .limit(300)
+      : null,
     withReferences
       ? db.from('competitor_hidden').select('capture_id').eq('tenant_id', t)
       : null,
@@ -414,7 +429,7 @@ export async function campaignCalendar(
       })
     }
   }
-  for (const w of works.data ?? []) {
+  for (const w of works?.data ?? []) {
     const preview = workPreview(w.proposal)
     if (!preview) continue
     cards.push({
@@ -426,7 +441,7 @@ export async function campaignCalendar(
       chat: w.conversation_id
     })
   }
-  for (const raw of referenceCampaigns.data ?? []) {
+  for (const raw of referenceCampaigns?.data ?? []) {
     const parsed = referenceCampaignSchema.safeParse(raw)
     if (!parsed.success) continue
     const c = parsed.data
@@ -492,7 +507,7 @@ export async function campaignCalendar(
         .safeParse(c.checkpoint.delivery).data?.campaignId
     })
   }
-  for (const sms of submittedSms.data ?? []) {
+  for (const sms of submittedSms?.data ?? []) {
     const local = localDateTime(sms.send_at, context.timezone)
     cards.push({
       id: sms.id,
@@ -516,7 +531,7 @@ export async function campaignCalendar(
       setupId: sms.setup_id
     })
   }
-  for (const row of setups.data ?? []) {
+  for (const row of setups?.data ?? []) {
     const parsed = setupInputSchema.safeParse(row.input)
     if (!parsed.success) continue
     try {
@@ -528,7 +543,7 @@ export async function campaignCalendar(
         if (
           message.skipped ||
           message.channel !== 'sms' ||
-          submittedSms.data?.some(
+          submittedSms?.data?.some(
             (s) => s.setup_id === row.id && s.position === message.index
           )
         )

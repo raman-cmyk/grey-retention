@@ -127,6 +127,16 @@ export const appGuide = appPages
 const inside = /^\/(?!\/)[a-zA-Z0-9/?=&_%#.-]*$/
 const maxLinks = 3
 
+/** Reads that write their own addresses; other results are outside data. */
+const linking = new Set<ToolObservation['tool']['name']>([
+  'calendar',
+  'sent_emails',
+  'flow_results',
+  'customers',
+  'store_status',
+  'learned'
+])
+
 /** The links of saved items a tool returned: `{open: '/plan/…', title}`. */
 function openedItems(value: unknown, found: Map<string, string>, depth = 0) {
   if (!value || typeof value !== 'object' || depth > 6) return
@@ -147,11 +157,12 @@ function openedItems(value: unknown, found: Map<string, string>, depth = 0) {
 /** What the model asked to open, checked: known pages and read items only. */
 export function pageLinks(
   asked: readonly string[] | undefined,
-  observations: readonly Pick<ToolObservation, 'data'>[]
+  observations: readonly Pick<ToolObservation, 'data' | 'tool'>[]
 ): { label: string; href: string }[] {
   if (!asked?.length) return []
   const items = new Map<string, string>()
-  for (const { data } of observations) openedItems(data, items)
+  for (const { data, tool } of observations)
+    if (linking.has(tool.name)) openedItems(data, items)
   const links: { label: string; href: string }[] = []
   for (const href of new Set(asked.map((value) => value.trim()))) {
     if (links.length >= maxLinks) break

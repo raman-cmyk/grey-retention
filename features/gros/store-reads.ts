@@ -24,7 +24,13 @@ import { flowReport, sentEmailReport, sentQuery } from './sent-emails'
  * person who asked. A read that fails says so and is never "none".
  */
 type Db = SupabaseClient<Database>
-export type StoreReader = { tenant: string; actor: string; timezone: string }
+export type StoreReader = {
+  tenant: string
+  actor: string
+  timezone: string
+  /** The chat that asks; private work only goes into his private chat. */
+  chat?: string
+}
 
 /** Below the 10,000 characters one tool result may take. */
 const maxChars = 9_000
@@ -73,14 +79,56 @@ const channels: Record<CampaignCard['channel'], string> = {
   email_text: 'text email',
   sms: 'SMS'
 }
+type Going =
+  | 'sent'
+  | 'scheduled'
+  | 'finished_not_scheduled'
+  | 'draft'
+  | 'being_made'
+  | 'stopped'
+  | 'not_confirmed'
 /** What each state means for "does it go out?", in words. */
-const states: Record<CampaignCard['state'], string> = {
-  sent: 'sent',
-  scheduled: 'scheduled, goes out by itself',
-  ready: 'finished, NOT scheduled: he must schedule it',
-  draft: 'draft or idea, NOT scheduled',
-  working: 'being made now, NOT scheduled',
-  failed: 'stopped, needs him'
+const states: Record<CampaignCard['state'], [Going, string]> = {
+  sent: ['sent', 'sent'],
+  scheduled: ['scheduled', 'scheduled, goes out by itself'],
+  ready: [
+    'finished_not_scheduled',
+    'finished, NOT scheduled: he must schedule it'
+  ],
+  draft: ['draft', 'draft or idea, NOT scheduled'],
+  working: ['being_made', 'being made now, NOT scheduled'],
+  failed: ['stopped', 'stopped, needs him']
+}
+/**
+ * Labels of the Campaigns page for an email whose schedule Klaviyo has not
+ * confirmed. It may go out, so it is never "stopped" or "not scheduled":
+ * scheduling it again could send it twice.
+ */
+const unconfirmed: Record<string, string> = {
+  'Checking schedule':
+    'being scheduled in Klaviyo now; not confirmed yet, so it may already go out',
+  'Pulling back':
+    'being taken off the schedule in Klaviyo; not confirmed yet, so it can still go out',
+  'Pulling back to delete':
+    'being taken off the schedule to delete it; not confirmed yet, so it can still go out',
+  'Check provider status':
+    'UNKNOWN: Klaviyo did not confirm the last step. It may be scheduled or sent. He must look in Klaviyo before he schedules it again',
+  'Needs review':
+    'the last change of its schedule was refused; it may still be scheduled as before. He must open it and check Klaviyo before he schedules it again'
+}
+function going(card: CampaignCard, today: string): [Going, string] {
+  if (card.klaviyoStatus)
+    return card.klaviyoStatus === 'draft'
+      ? ['draft', 'draft in Klaviyo, NOT scheduled']
+      : ['draft', 'cancelled in Klaviyo']
+  const open = card.statusLabel && unconfirmed[card.statusLabel]
+  if (open && card.state !== 'sent') return ['not_confirmed', open]
+  if (card.state === 'scheduled' && card.date !== null && card.date < today)
+    return [
+      'not_confirmed',
+      'was scheduled for a day that has passed; not confirmed as sent yet'
+    ]
+  return states[card.state]
 }
 
 export function calendarReport(
@@ -105,15 +153,7 @@ export function calendarReport(
       ? { subject: card.subject.slice(0, 120) }
       : {}),
     kind: channels[card.channel],
-    status: card.klaviyoStatus
-      ? card.klaviyoStatus === 'draft'
-        ? 'draft in Klaviyo, NOT scheduled'
-        : 'cancelled in Klaviyo'
-      : card.state === 'scheduled' &&
-          card.date !== null &&
-          card.date < window.today
-        ? 'was scheduled for a day that has passed; not confirmed as sent yet'
-        : states[card.state],
+    status: going(card, window.today)[1],
     ...(card.statusLabel ? { detail: card.statusLabel } : {}),
     ...(reasons.has(card.id) ? { reason: reasons.get(card.id) } : {}),
     ...(card.audienceLabel
@@ -125,8 +165,8 @@ export function calendarReport(
       ? { open: card.href }
       : {})
   })
-  const count = (state: CampaignCard['state']) =>
-    inside.filter((c) => c.state === state && !c.klaviyoStatus).length
+  const count = (kind: Going) =>
+    inside.filter((c) => going(c, window.today)[0] === kind).length
   const items = inside.map(item)
   const waiting = undated.slice(0, 8).map(item)
   const report = {
@@ -135,9 +175,10 @@ export function calendarReport(
     counts: {
       sent: count('sent'),
       scheduled: count('scheduled'),
-      finished_not_scheduled: count('ready'),
-      being_made: count('working'),
-      stopped: count('failed')
+      not_confirmed: count('not_confirmed'),
+      finished_not_scheduled: count('finished_not_scheduled'),
+      being_made: count('being_made'),
+      stopped: count('stopped')
     },
     items,
     ...(waiting.length ? { without_a_date: waiting } : {}),
@@ -148,6 +189,20 @@ export function calendarReport(
     report.left_out++
   }
   return report
+}
+
+/** Only he can see this chat. Anything unclear counts as shared. */
+async function privateChat(db: Db, reader: StoreReader) {
+  if (!reader.chat) return false
+  const { data, error } = await db
+    .from('conversations')
+    .select('visibility,creator_id')
+    .eq('tenant_id', reader.tenant)
+    .eq('id', reader.chat)
+    .maybeSingle()
+  return (
+    !error && data?.visibility === 'private' && data.creator_id === reader.actor
+  )
 }
 
 export async function readCalendar(
@@ -168,6 +223,7 @@ export async function readCalendar(
   const months: string[] = []
   for (let date = from; date <= last; date = shift(date, 1))
     if (!months.includes(date.slice(0, 7))) months.push(date.slice(0, 7))
+  const privateWork = await privateChat(db, reader)
   const { view, klaviyoRead } = await campaignCalendar(
     db,
     {
@@ -176,10 +232,16 @@ export async function readCalendar(
       timezone: reader.timezone
     },
     months,
-    { worker: true }
+    { worker: true, privateWork }
   )
+  // Only a build that failed itself has a reason there, not its delivery.
   const stopped = view.cards
-    .filter((c) => c.state === 'failed' && c.removal?.kind === 'build')
+    .filter(
+      (c) =>
+        going(c, day0)[0] === 'stopped' &&
+        !c.statusLabel &&
+        c.removal?.kind === 'build'
+    )
     .map((c) => c.id)
   const reasons = new Map<string, string>()
   if (stopped.length) {
@@ -213,6 +275,16 @@ export async function readCalendar(
         : [
             'Klaviyo’s own campaigns could not be read, so emails made or scheduled there can be missing. Say so.'
           ]),
+      ...(privateWork
+        ? []
+        : [
+            'Other people can see this chat, so his own unfinished work (designs, saved emails, SMS drafts, setups) is left out. Say that he finds it on Campaigns, or can ask in a private chat.'
+          ]),
+      ...(from < shift(day0, -90)
+        ? [
+            'The calendar goes back about a year at most. Nothing found in an older period means unknown, not that nothing was sent.'
+          ]
+        : []),
       ...(view.error
         ? ['Part of the calendar could not be read, so it can be incomplete.']
         : [])
@@ -270,25 +342,32 @@ const idea = (i: SegmentIdea) => ({
   ...(i.existing ? { already_in_klaviyo: i.existing } : {})
 })
 
+const notRead = 'not read, unknown'
+
 export function customerReport(stored: StoredInsights) {
-  const named = <T extends { people: number | null }>(rows: T[] | null) =>
-    [...(rows ?? [])].sort((a, b) => (b.people ?? -1) - (a.people ?? -1))
-  const audiences = {
-    segments: named(stored.segments)
+  const named = <T extends { people: number | null }>(rows: T[]) =>
+    [...rows].sort((a, b) => (b.people ?? -1) - (a.people ?? -1))
+  const segments =
+    stored.segments &&
+    named(stored.segments)
       .slice(0, 20)
       .map((s) => ({
         name: s.name.slice(0, 80),
         people: s.people,
         ...(s.active ? {} : { inactive: true })
-      })),
-    lists: named(stored.lists)
-      .slice(0, 12)
-      .map((l) => ({ name: l.name.slice(0, 80), people: l.people }))
+      }))
+  const audiences = {
+    segments: segments ?? notRead,
+    lists: stored.lists
+      ? named(stored.lists)
+          .slice(0, 12)
+          .map((l) => ({ name: l.name.slice(0, 80), people: l.people }))
+      : notRead
   }
   if ('empty' in stored)
     return {
       read_at: stored.readAt,
-      note: 'Klaviyo holds no orders for this store, so nothing can be said about what customers buy. Only its segments and lists were read.',
+      note: 'GROS found no orders in Klaviyo for this store. There can be none, or the read stopped before them, so what customers buy is unknown, not zero.',
       ...audiences
     }
   const h = stored.headline
@@ -333,10 +412,11 @@ export function customerReport(stored: StoredInsights) {
     note: `Counted from the orders in Klaviyo over the period, so average_spent_per_customer is what they spent in it, not a forecast.${stored.window.complete ? '' : ' Not every order of the period was read, so counts are lower bounds.'} null people: Klaviyo gave no size.`
   }
   while (
-    audiences.segments.length > 5 &&
+    segments &&
+    segments.length > 5 &&
     JSON.stringify(report).length > maxChars
   )
-    audiences.segments.pop()
+    segments.pop()
   while (
     report.segment_ideas.length > 1 &&
     JSON.stringify(report).length > maxChars
@@ -412,7 +492,7 @@ export async function readLearned(
 ) {
   const rows = await learnedRows(db, reader.tenant, new Date(now), 30)
   if (!rows) throw new Error('learned_unavailable')
-  return {
+  const report = {
     rules: rows.map((rule) => ({
       kind: rule.kind === 'do' ? 'do' : 'do not',
       rule: rule.rule.slice(0, 200),
@@ -421,6 +501,12 @@ export async function readLearned(
       since: rule.created_at.slice(0, 10),
       ...(rule.pinned ? { pinned: true } : {})
     })),
-    note: 'This store’s own rules, surest first. The owner can pin or remove one on the Learned page.'
+    left_out: 0,
+    note: 'This store’s own rules, surest first; left_out more are on the Learned page, where the owner can pin or remove one.'
   }
+  while (report.rules.length > 1 && JSON.stringify(report).length > maxChars) {
+    report.rules.pop()
+    report.left_out++
+  }
+  return report
 }

@@ -211,6 +211,27 @@ describe('real campaign workspace reads', () => {
         args: ['tenant_id', 'session-tenant']
       })
   })
+  it('reads no one’s own unfinished work for a chat others can see', async () => {
+    mocks.calls.length = 0
+    const { view } = await campaignCalendar(
+      await mocks.client(),
+      context,
+      ['2026-12'],
+      { worker: true, privateWork: false }
+    )
+    const read = new Set(mocks.calls.map((c) => c.table))
+    for (const table of [
+      'chat_messages',
+      'gros_work_items',
+      'reference_campaigns',
+      'campaign_setups',
+      'campaign_sms_drafts'
+    ])
+      expect(read.has(table), table).toBe(false)
+    // Whether a workspace email is scheduled stays known.
+    expect(read.has('build_delivery_jobs')).toBe(true)
+    expect(view.error).toBeNull()
+  })
   it('uses only live cached Klaviyo schedules and never treats samples as real schedules', async () => {
     const history = {
       live: false,

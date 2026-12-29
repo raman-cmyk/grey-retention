@@ -153,6 +153,7 @@ export function databaseGrosTools(
     return {
       tenant,
       actor: options.actor,
+      chat: options.chat,
       timezone: options.timezone ?? 'UTC'
     }
   }

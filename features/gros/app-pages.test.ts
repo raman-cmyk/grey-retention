@@ -7,7 +7,10 @@ import { answerSchema } from './answer'
 import { emptyCheckpoint } from './agent-contract'
 import { finalAnswer, grosInstructions } from './agent'
 
-const seen = (data: unknown) => [{ data }]
+const seen = (
+  data: unknown,
+  name: 'calendar' | 'klaviyo_read' = 'calendar'
+) => [{ data, tool: { name, question: null, id: null } }]
 const build = '/plan/email/00000000-0000-4000-8000-000000000101'
 
 describe('the pages Ask GROS can open (GROS-SMART-001)', () => {
@@ -40,6 +43,13 @@ describe('the pages Ask GROS can open (GROS-SMART-001)', () => {
       { href: build, label: 'Open Winter sale' }
     ])
     expect(pageLinks([build], [])).toEqual([])
+    // Raw data from outside never makes a button, whatever it calls itself.
+    expect(
+      pageLinks(
+        ['/nowhere'],
+        seen({ open: '/nowhere', name: 'x' }, 'klaviyo_read')
+      )
+    ).toEqual([])
     expect(
       pageLinks(
         ['javascript:alert(1)'],
