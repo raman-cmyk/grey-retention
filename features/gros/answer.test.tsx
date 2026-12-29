@@ -1,7 +1,16 @@
-import { cleanup, render, screen, within } from '@testing-library/react'
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within
+} from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 vi.mock('./workflow-actions', () => ({ WorkflowActions: () => null }))
 vi.mock('@/features/brand-rules/actions', () => ({ answerRuleOffer: vi.fn() }))
+const offers = vi.hoisted(() => ({ addDiscountCode: vi.fn() }))
+vi.mock('@/features/offers/actions', () => offers)
 import { AnswerBody } from './answer-body'
 import { answerPlainText, readAnswer } from './answer'
 import { workspaceAnswer, type AnswerContext } from './workspace-answer'
@@ -26,6 +35,42 @@ it('offers a hard rule under the answer, to the owner only (BRAND-RULES-001)', (
   expect(screen.getByRole('button', { name: 'Save as a rule' })).toBeVisible()
   rerender(<AnswerBody body={body} />)
   expect(screen.queryByText('Never say “cheap”.')).toBeNull()
+})
+
+it('saves a discount code he named with one click, for the owner only (GROS-SMART-002)', async () => {
+  offers.addDiscountCode.mockResolvedValue({ message: 'Added SPRING15.' })
+  const answer = {
+    format: 'gros-answer-v1',
+    blocks: [{ type: 'text', text: 'Not saved yet.' }],
+    source: ''
+  }
+  const body = JSON.stringify({
+    ...answer,
+    code: { code: 'SPRING15', percent: 15, expires: '2027-01-10' }
+  })
+  const { rerender } = render(<AnswerBody body={body} />)
+  expect(screen.queryByRole('button', { name: /SPRING15/ })).toBeNull()
+  rerender(<AnswerBody body={body} owner />)
+  // Showing the button saves nothing.
+  expect(offers.addDiscountCode).not.toHaveBeenCalled()
+  fireEvent.click(
+    screen.getByRole('button', {
+      name: 'Save SPRING15: 15% off, until 10 Jan 2027'
+    })
+  )
+  await waitFor(() => expect(offers.addDiscountCode).toHaveBeenCalledOnce())
+  const sent = offers.addDiscountCode.mock.calls[0]![1] as FormData
+  expect(Object.fromEntries(sent)).toEqual({
+    code: 'SPRING15',
+    percent: '15',
+    expires: '2027-01-10'
+  })
+  expect(await screen.findByText('Added SPRING15.')).toBeVisible()
+  // A stored code that is not whole is left out; the reply still shows.
+  const bad = { code: 'A!', percent: 15, expires: null }
+  expect(
+    readAnswer(JSON.stringify({ ...answer, code: bad }))?.code
+  ).toBeUndefined()
 })
 const context: AnswerContext = {
   campaigns: [

@@ -13,6 +13,7 @@ import {
 } from './agent-contract'
 import { ruleInstructions } from '@/features/brand-rules/rules'
 import type { RuleOffer } from '@/features/brand-rules/words'
+import type { CodeOffer } from './code-offer'
 import type { WorkRef } from './work-contract'
 import type { AiImage } from '@/lib/providers/contracts'
 import type { FileContext } from './file-store'
@@ -49,7 +50,7 @@ EVERYDAY QUESTIONS (what owners ask, in many words, and what answers them):
 "Where do I…?", "how do I…?": answer from APP PAGES and set open.
 A short follow-up such as "and last month?", "only flows", "why?" or "do it" continues the last request with that one change. Several requests in one message: do every one, in his order.
 When he says a number that differs from the data, give both and say where yours comes from. When data is missing, say what you can still answer and what would fix it.
-When he tells you a fact to keep, use it in this conversation and say plainly that it is not saved for later emails until he adds it himself: a new code on Offers, the brand's own event on Holidays; set open to that page. A lasting do or don't for his emails is not such a fact: follow HARD RULES OF THE BRAND and say nothing about saving it. Weeks he is closed or wants no emails have no page yet: say so, and plan around them here.
+When he tells you a fact to keep, use it in this conversation and say plainly that it is not saved for later emails until he adds it himself: the brand's own event on Holidays; set open to that page. A lasting do or don't for his emails is not such a fact: follow HARD RULES OF THE BRAND and say nothing about saving it. Weeks he is closed or wants no emails have no page yet: say so, and plan around them here.
 Refunds, one customer's order, changing the online store, paid ads and support tickets are not done here. Say so in one sentence and name where they are done.
 
 APP PAGES (address, name, what is done there):
@@ -133,6 +134,7 @@ Use the exact string $created.0.id (zero-based) where a later step needs the fir
 New email segments must contain an email-marketing eligibility condition combined with AND, with exclusions explicit. Read matching metrics and real audience data before estimating size. Unique event counts are upper bounds, not segment membership. Read the created segment after processing for its actual size. Don't silently broaden eligibility. Reuse real account products, sender defaults and approved offers. Templates must have the required Klaviyo unsubscribe, organization and address tags. Existing sending and offer checks still apply.
 For follow-up revisions fetch the saved work and return a complete replacement proposal. Old versions remain inspectable. Set proposal=null for ordinary answers. The worker saves the proposal and adds its review link; you do not invent this ID or link.
 When relevant, offer actions the user can click: start_plan (all other fields null) starts the existing 15-day planner; build_email requires a real saved plan run ID and a zero-based slot (read plan first); change_goal requires an internal campaign UUID from workspace and a new goal in value, and opens a version-bound proposal. Set unused fields null. Never invent an action target. These buttons require an owner click; do not say the work was performed just because a button is offered. Use actions=[] when no action is appropriate.
+code offers to save one of his store's discount codes to his list in Settings, Campaign rules, so later emails can use it. Set it when he names a code he has or just made and its percent: {code,percent,expires}, the code exactly as he wrote it, expires its last day as YYYY-MM-DD or null when he named none. The app then shows one button under your reply that saves it after his click: say in one sentence that it is not saved yet and must also exist in his store. When the percent is above the maximum discount in workspace, say emails will not use the code until he raises his biggest discount in Campaign rules. Never invent a code, a percent or an end date; ask for the one that is missing. code is null for a code already in the saved offers, for money off or free shipping (only percent codes can be saved), and while campaignContext prepares one email or a sequence. Otherwise null too.
 Be direct and useful. Lead with the answer, include a readable table where it helps, explain caveats next, and offer up to 3 specific follow-up tasks. Do not drown answers in generic disclaimers.
 Preserve complete resource names. Escape literal pipe characters in Markdown table cells as \\| so a name's punctuation does not create extra columns.
 Finish every sentence and table row. Summarize large resource definitions rather than leaving a partial transcript or an unfinished table. Only call a flow audited to the depth actually inspected; performance summaries do not establish message-content or routing defects.
@@ -156,7 +158,7 @@ type AgentInput = {
 }
 export const grosAgent: AgentDefinition<AgentInput, ChatDecision> = {
   name: 'gros-assistant',
-  version: '2026-12-29.9',
+  version: '2026-12-29.10',
   purpose: 'copy',
   instructions: grosInstructions,
   instructionContext: `campaignContext contains the dates and choices passed by the open campaign workflow. Use it as a starting point, together with the saved work and conversation. An explicit correction in the latest user message takes precedence. Carry forward the parts the user did not ask to change. Don't ask for details already supplied by the form, history, or saved work, or repeat setup instructions back to the user.
@@ -239,7 +241,8 @@ export function finalAnswer(
   decision: z.input<typeof decisionSchema>,
   checkpoint: ChatCheckpoint,
   work?: WorkRef,
-  rule?: RuleOffer | null
+  rule?: RuleOffer | null,
+  code?: CodeOffer | null
 ): RichAnswer {
   const labels = [...new Set(checkpoint.observations.map((o) => o.label))]
   const source = labels.length
@@ -260,6 +263,7 @@ export function finalAnswer(
       : {}),
     ...(work ? { artifacts: [work] } : {}),
     ...(rule ? { rule } : {}),
+    ...(code ? { code } : {}),
     ...(decision.actions?.length ? { actions: decision.actions } : {}),
     work: checkpoint.observations
       .map((o) => ({ label: o.label, detail: toolDetail(o.data) }))
@@ -287,6 +291,7 @@ export function finalAnswer(
   if (!fits()) delete answer.actions
   if (!fits()) answer.blocks = answer.blocks.slice(0, 1)
   if (!fits()) delete answer.rule
+  if (!fits()) delete answer.code
   // Keep the whole calendar (never silently drop sends); compact its rationale
   // before bounding prose to the durable message's 8,000-character limit.
   if (!fits() && answer.campaignUi?.type === 'plan')

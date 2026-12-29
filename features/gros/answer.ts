@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { draftSchema, workflowSchema } from './agent-contract'
 import { workRefSchema } from './work-contract'
 import { ruleOfferSchema } from '@/features/brand-rules/words'
+import { codeOfferSchema } from './code-offer'
 import { campaignUiSchema } from '@/features/campaign-workspace/contracts'
 
 const short = z.string().max(500)
@@ -68,7 +69,9 @@ export const answerSchema = z.object({
     .optional(),
   actions: z.array(workflowSchema).max(2).optional(),
   /** BRAND-RULES-001: a hard rule GROS offers under this answer. */
-  rule: ruleOfferSchema.optional().catch(undefined)
+  rule: ruleOfferSchema.optional().catch(undefined),
+  /** GROS-SMART-002: a discount code to save, under this answer. */
+  code: codeOfferSchema.optional().catch(undefined)
 })
 export type RichAnswer = z.infer<typeof answerSchema>
 

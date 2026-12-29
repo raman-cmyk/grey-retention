@@ -696,6 +696,34 @@ describe('durable GROS investigation', () => {
       'Klaviyo analytics'
     )
   })
+  it('offers a discount code only when he wrote it himself (GROS-SMART-002)', async () => {
+    const stored = async (question: string) => {
+      const { db, rpc } = database({ ...turn, question, history: [] })
+      m.agent.mockResolvedValueOnce({
+        ok: true,
+        output: {
+          ...decision().output,
+          code: { code: 'SPRING15', percent: 15, expires: '2027-01-10' }
+        }
+      })
+      await runGrosTurn(db, id, {
+        ai: vi.fn(),
+        tools: { execute: vi.fn() },
+        now: () => Date.parse('2026-12-29T12:00:00Z')
+      })
+      const saved = rpc.mock.calls.flatMap((call) => {
+        const answer = (call as unknown as [string, { answer?: string }])[1]
+          ?.answer
+        return answer ? [JSON.parse(answer)] : []
+      })
+      expect(saved).toHaveLength(1)
+      return saved[0].code
+    }
+    expect(
+      await stored('I made code SPRING15, 15% off until January 10')
+    ).toEqual({ code: 'SPRING15', percent: 15, expires: '2027-01-10' })
+    expect(await stored('Can you think of a spring code?')).toBeUndefined()
+  })
   it('does not dispatch any provider work when another worker owns the turn', async () => {
     const { db } = database(null)
     const execute = vi.fn()

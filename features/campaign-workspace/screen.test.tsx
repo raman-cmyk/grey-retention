@@ -31,6 +31,7 @@ vi.mock('@/features/gros/workflow-actions', () => ({
   WorkflowActions: () => null
 }))
 vi.mock('@/features/brand-rules/actions', () => ({ answerRuleOffer: vi.fn() }))
+vi.mock('@/features/offers/actions', () => ({ addDiscountCode: vi.fn() }))
 vi.mock('./setup-client', () => ({ setupCall: mocks.setupCall }))
 vi.mock('./removal-actions', () => ({ campaignRemovalAction: mocks.remove }))
 vi.mock('@/features/klaviyo-mirror/actions', () => ({

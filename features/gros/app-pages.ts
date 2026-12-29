@@ -44,7 +44,7 @@ export const appPages = [
   {
     href: '/brand/offers',
     label: 'Offers',
-    does: 'the discount codes emails may use and the maximum discount'
+    does: 'what the store gives shoppers: his limit, his offers with their codes, who gets which'
   },
   {
     href: '/brand/products',
@@ -112,6 +112,11 @@ export const appPages = [
     does: 'credits left and what used them'
   },
   {
+    href: '/settings?section=campaigns',
+    label: 'Campaign rules',
+    does: 'the list of discount codes emails may use, add or remove one; the biggest discount and the margin to keep'
+  },
+  {
     href: '/settings/holidays',
     label: 'Holidays',
     does: 'the brand’s own events and holidays, used in planning'
@@ -119,7 +124,7 @@ export const appPages = [
   {
     href: '/settings',
     label: 'Settings',
-    does: 'store timezone, campaign rules, help'
+    does: 'store timezone, help'
   }
 ] as const
 

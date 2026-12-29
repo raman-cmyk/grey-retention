@@ -1,5 +1,6 @@
 import 'server-only'
 import { ruleOffer } from '@/features/brand-rules/rules'
+import { codeOffer } from './code-offer'
 import { rulesForChat } from '@/features/brand-rules/store'
 import { readAnswer } from './answer'
 import { figmaBackendEnabled } from '@/features/figma-design/runtime'
@@ -467,6 +468,19 @@ export async function runGrosTurn(
                     ...turnedDown,
                     ...offered
                   ]
+                }),
+                // GROS-SMART-002: only a code and a percent he wrote himself.
+                codeOffer(decision.code, {
+                  messages: [
+                    ...history
+                      .filter((m) => m.role === 'user')
+                      .map((m) => unpackQuestion(m.body).message),
+                    question
+                  ],
+                  today: localDateTime(
+                    new Date(now()).toISOString(),
+                    timezone
+                  ).slice(0, 10)
                 })
               )
             )
