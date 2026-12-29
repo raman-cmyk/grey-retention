@@ -206,14 +206,25 @@ export async function readGallery(db: Db) {
     .limit(100)
   if (error) throw new Error(error.message ?? 'popup gallery')
   const templates = (data ?? []).map(toTemplate)
-  const versions = await Promise.all(
-    templates.map((t) =>
-      t.publishedVersion ? readVersion(db, t.id, t.publishedVersion) : null
+  // One read for them all: the library has dozens of styles (POP-LIB-050).
+  const read = templates.length
+    ? await untyped(db)
+        .from('popup_template_versions')
+        .select(`template_id,${versionColumns}`)
+        .in(
+          'template_id',
+          templates.map((t) => t.id)
+        )
+    : { data: [], error: null }
+  if (read.error)
+    throw new Error(read.error.message ?? 'popup template versions')
+  return templates.flatMap((t) => {
+    const row = (read.data ?? []).find(
+      (r: Row) =>
+        r.template_id === t.id && Number(r.version) === t.publishedVersion
     )
-  )
-  return templates.flatMap((t, i) =>
-    versions[i] ? [{ template: t, version: versions[i]! }] : []
-  )
+    return row ? [{ template: t, version: toVersion(row) }] : []
+  })
 }
 
 /** Rechecks the chosen published design at the time of generation. */

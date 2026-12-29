@@ -176,7 +176,7 @@ export async function checkCampaignContent(
   const known = new Set(editing && ownerAccepted ? contentProblems(draft) : [])
   const problems = contentProblems(content).filter((p) => !known.has(p))
   const addresses = verify
-    ? emailAddresses(withoutFooter(draft.html))
+    ? emailAddresses(withoutFooter(draft.html), true)
     : undefined
   if (addresses === null)
     problems.push(

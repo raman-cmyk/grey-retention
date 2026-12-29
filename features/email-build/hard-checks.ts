@@ -87,6 +87,19 @@ const hostOf = (href: string) => {
 const atStore = (host: string, store: readonly string[]) =>
   store.some((s) => host === s || host.endsWith(`.${s}`))
 
+/** Gmail cuts off an email that is too heavy. */
+export function weightProblem(html: string): HardProblem[] {
+  const bytes = Buffer.byteLength(html, 'utf8')
+  return bytes >= gmailClipBytes - clipMarginBytes
+    ? [
+        {
+          check: 'weight',
+          problem: `The email is ${Math.ceil(bytes / 1024)} KB; Gmail cuts off emails over 102 KB (Klaviyo's links add about 10 KB).`
+        }
+      ]
+    : []
+}
+
 export function hardProblems(
   html: string,
   input: {
@@ -111,12 +124,7 @@ export function hardProblems(
   const problems: HardProblem[] = []
   const add = (check: HardCheck, problem: string) =>
     problems.push({ check, problem })
-  const bytes = Buffer.byteLength(html, 'utf8')
-  if (bytes >= gmailClipBytes - clipMarginBytes)
-    add(
-      'weight',
-      `The email is ${Math.ceil(bytes / 1024)} KB; Gmail cuts off emails over 102 KB (Klaviyo's links add about 10 KB).`
-    )
+  problems.push(...weightProblem(html))
   const markup = tags(html)
   const wide = markup
     .flatMap((tag) => [

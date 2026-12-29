@@ -19,6 +19,8 @@ const kinds = [
   ['simple', 'Simple']
 ] as const
 type Tab = (typeof kinds)[number][0]
+/** "Best for you" is a short list; the other tabs hold the whole library. */
+const bestCount = 12
 
 /** Step 1 of 3: every design, already in the brand's look. */
 export function PickScreen({
@@ -35,7 +37,9 @@ export function PickScreen({
   const [picked, setPicked] = useState(ordered[0]?.id ?? '')
   const { answer, pending, make } = useNewPopup()
   const shown =
-    tab === 'best' ? ordered : ordered.filter((g) => kindOf(g) === tab)
+    tab === 'best'
+      ? ordered.slice(0, bestCount)
+      : ordered.filter((g) => kindOf(g) === tab)
   const chosen = shown.find((g) => g.id === picked)
   return (
     <StudioDialog
