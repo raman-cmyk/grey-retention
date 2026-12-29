@@ -286,6 +286,7 @@ export async function readKnown(db: Db, tenantId: string): Promise<Known> {
   ])
 
   const own = await ownPromise
+  const pushedCount = catalog.filter((p) => p.pushedFirst).length
   const library = photoLibrary(catalog, sitePhotos)
   const image = (p: { url: string; alt: string | null }): KnownImage => ({
     url: p.url,
@@ -353,10 +354,15 @@ export async function readKnown(db: Db, tenantId: string): Promise<Known> {
       price: p.price,
       sold30: p.unitsSold30d,
       sold90: p.unitsSold90d,
-      rank: p.bestsellerRank,
+      // His pushes took the first ranks; the table shows the sales rank.
+      rank:
+        p.pushedFirst || p.bestsellerRank === null
+          ? null
+          : p.bestsellerRank - pushedCount,
       stock: p.stock,
       newArrival: p.newArrival,
-      hiddenReason: p.hiddenReason
+      hiddenReason: p.hiddenReason,
+      ...(p.pushedFirst ? { pushedFirst: true } : {})
     })),
     images: {
       own,
