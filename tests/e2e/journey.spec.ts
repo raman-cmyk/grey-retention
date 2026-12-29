@@ -51,6 +51,17 @@ test('FLOW-101 Flows asks for Klaviyo, then shows the journey and both sides of 
     page.getByRole('heading', { name: 'Post purchase v3', level: 1 })
   ).toBeVisible()
 
+  // FLOW-123: what the flow did, and its first message, in the chosen days.
+  const results = page.getByRole('region', { name: 'Flow results' })
+  await expect(results.getByText('1,002')).toBeVisible()
+  const sequence = page.getByRole('list', { name: 'Sequence' })
+  await expect(sequence.getByText('510 sent · 12% clicked')).toBeVisible()
+  await results.getByRole('link', { name: '7 days' }).click()
+  await expect(page).toHaveURL(/days=7/)
+  await expect(sequence.getByText('119 sent')).toBeVisible()
+  if (process.env.FLOW_SHOTS)
+    await page.screenshot({ path: `${process.env.FLOW_SHOTS}/f123.png` })
+
   const split = page.getByRole('group', { name: 'Includes Bench mat?' })
   await split.getByRole('link', { name: 'No', exact: true }).click()
   await expect(

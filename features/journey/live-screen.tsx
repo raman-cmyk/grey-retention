@@ -5,6 +5,7 @@ import { money, percent } from '@/features/results/results-screen'
 import type { FlowRange } from '@/lib/providers/klaviyo/flow-totals'
 import { builtChannels, type BuiltFlow } from './built'
 import { builtLine } from './built-screen'
+import { flowStateHref } from './flow-screen'
 import { FlowsBrowser, RangeLinks, type FoundFlow } from './flows-browser'
 import { cn } from '@/lib/utils'
 import styles from './journey.module.css'
@@ -124,7 +125,7 @@ export function LiveScreen({
           live={rows.map((row) => ({
             key: row.id,
             words: words(row.name, row.place),
-            row: <Row row={row} currency={currency} />
+            row: <Row row={row} currency={currency} range={range} />
           }))}
           drafts={drafts}
         />
@@ -142,7 +143,15 @@ function Total({ name, value }: { name: string; value: string }) {
   )
 }
 
-function Row({ row, currency }: { row: LiveRow; currency: string | null }) {
+function Row({
+  row,
+  currency,
+  range
+}: {
+  row: LiveRow
+  currency: string | null
+  range: FlowRange
+}) {
   const { total } = row
   const rate = total ? clickRate(total) : null
   const numbers = total
@@ -169,7 +178,10 @@ function Row({ row, currency }: { row: LiveRow; currency: string | null }) {
           ))}
         </dl>
       ) : null}
-      <FlowArrow href={flowHref(row.id)} name={row.name} />
+      <FlowArrow
+        href={flowStateHref(row.id, {}, null, range)}
+        name={row.name}
+      />
     </div>
   )
 }

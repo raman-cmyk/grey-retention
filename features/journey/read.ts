@@ -27,7 +27,9 @@ import {
 import { readFlows, type Flow } from '@/lib/providers/klaviyo/history'
 import {
   readFlowTotals,
-  type FlowRange
+  type FlowRange,
+  type FlowTotal,
+  type FlowTotals
 } from '@/lib/providers/klaviyo/flow-totals'
 import { recordedFlowsTransport } from '@/lib/providers/klaviyo/recorded-flows'
 import type { Database } from '@/lib/supabase/database.types'
@@ -643,28 +645,65 @@ export async function liveView(
   const bare = liveFlows(journey, null)
   // No live flow, no question.
   if (!bare.rows.length) return ready(bare)
-  const store = storeKey(context, opened)
+  const read = await totalsOf(context, opened, parts.value, range)
+  if (read.state === 'none') return ready(bare, read.note, read.retry)
+  if (read.state !== 'read') return read
+  updating ||= read.updating
+  if (read.at !== null) at = Math.min(at ?? read.at, read.at)
+  const live = liveFlows(journey, read.totals.flows, read.totals.unknown)
+  return ready(
+    live,
+    live.total
+      ? null
+      : 'Klaviyo did not give every number, so there is no total right now.'
+  )
+}
+
+type TotalsRead =
+  | ReadProblem
+  /** No numbers, and why in plain words. */
+  | { state: 'none'; note: string; retry: boolean }
+  | {
+      state: 'read'
+      totals: FlowTotals
+      updating: boolean
+      at: number | null
+    }
+
+/** What every flow and message did; one question for the whole store. */
+async function totalsOf(
+  context: ClientRequestContext,
+  opened: Opened,
+  /** The store's event names, and whether Klaviyo gave all of them. */
+  {
+    metrics,
+    metricsComplete
+  }: Pick<JourneyParts, 'metrics' | 'metricsComplete'>,
+  range: FlowRange
+): Promise<TotalsRead> {
+  const none = (note: string, retry = false): TotalsRead => ({
+    state: 'none',
+    note,
+    retry
+  })
   let counting = false
   try {
-    const orders = placedOrderOf(parts.value.metrics)
+    const orders = placedOrderOf(metrics)
     // A list with holes cannot say there are no orders, nor that this is
     // the store's own order event.
-    const whole = parts.value.metricsComplete
-    if (!whole && !(orders && fromStorePlatform(orders.from)))
-      return ready(
-        bare,
+    if (!metricsComplete && !(orders && fromStorePlatform(orders.from)))
+      return none(
         'No numbers right now. Klaviyo did not list all your events.',
         true
       )
     if (!orders)
-      return ready(
-        bare,
+      return none(
         'Klaviyo gets no orders from your store yet, so there are no sales to show.'
       )
     counting = true
-    const recalled = await recall(
+    const { value, updating, at } = await recall<FlowTotals>(
       context.tenantId,
-      store,
+      storeKey(context, opened),
       `totals:${orders.id}:${range}`,
       () => {
         const last = Date.now() + 10_000
@@ -675,26 +714,19 @@ export async function liveView(
       },
       {
         keepMs: (read) =>
-          read.complete && !read.unknown.size ? totalsMs : memoryMs,
+          // A copy from before FLOW-123 is read again behind the page.
+          !read.messages
+            ? 0
+            : read.complete && !read.unknown.size
+              ? totalsMs
+              : memoryMs,
         whole: (read) => read.complete && !read.unknown.size,
-        keep: !sample
+        keep: !opened.sample
       }
     )
-    const totals = recalled.value
-    updating ||= recalled.updating
-    if (recalled.at !== null) at = Math.min(at ?? recalled.at, recalled.at)
-    if (!totals.complete)
-      return ready(
-        bare,
-        'No numbers right now. Klaviyo did not give all of them.'
-      )
-    const live = liveFlows(journey, totals.flows, totals.unknown)
-    return ready(
-      live,
-      live.total
-        ? null
-        : 'Klaviyo did not give every number, so there is no total right now.'
-    )
+    return value.complete
+      ? { state: 'read', totals: value, updating, at }
+      : none('No numbers right now. Klaviyo did not give all of them.')
   } catch (error) {
     const why = problem(error)
     if (why.state !== 'unavailable') return why
@@ -703,8 +735,7 @@ export async function liveView(
       error instanceof KlaviyoError && error.kind === 'rate_limited'
         ? (error.details.retryAfterSeconds ?? 60)
         : null
-    return ready(
-      bare,
+    return none(
       wait === null
         ? `No numbers right now. ${why.reason}`
         : wait > 120
@@ -714,6 +745,83 @@ export async function liveView(
             : 'No numbers right now. Klaviyo is busy. Try again in a minute.',
       why.retry && (wait ?? 0) <= 120
     )
+  }
+}
+
+/** One flow's numbers, or why there are none. */
+export type FlowResults =
+  | { state: 'none'; note: string }
+  | {
+      state: 'ready'
+      total: FlowTotal
+      /** By the message's own id; null: not known apart yet. */
+      messages: Map<string, FlowTotal> | null
+      currency: string | null
+    }
+
+/** FLOW-123: what one flow and each of its messages did. Never throws: the
+ * page is already on its way when this answers. */
+export async function flowResults(
+  context: ClientRequestContext,
+  flowId: string,
+  range: FlowRange
+): Promise<FlowResults> {
+  try {
+    return await readResults(context, flowId, range)
+  } catch (error) {
+    problem(error)
+    return { state: 'none', note: 'No numbers right now.' }
+  }
+}
+async function readResults(
+  context: ClientRequestContext,
+  flowId: string,
+  range: FlowRange
+): Promise<FlowResults> {
+  const opened = await open(context)
+  if (opened.state !== 'open')
+    return { state: 'none', note: 'No numbers right now.' }
+  const store = storeKey(context, opened)
+  const kept = opened.sample
+    ? null
+    : await keptRead<JourneyParts>(context.tenantId, store, 'journey')
+  let names: Pick<JourneyParts, 'metrics' | 'metricsComplete'>
+  if (kept?.value.metricsComplete && Date.now() - kept.at < dayMs)
+    names = kept.value
+  else {
+    const until = Date.now() + 10_000
+    names = await patient(
+      () => remembered(opened.client, store).metrics(() => Date.now() < until),
+      until
+    ).then(
+      (r) => ({
+        metrics: r.records,
+        metricsComplete: r.complete && r.skipped === 0
+      }),
+      () => ({ metrics: [], metricsComplete: false })
+    )
+  }
+  const read = await totalsOf(context, opened, names, range)
+  if (read.state !== 'read')
+    return {
+      state: 'none',
+      note:
+        read.state === 'none'
+          ? read.note
+          : 'No numbers right now. Klaviyo did not answer.'
+    }
+  const { flows, unknown, messages } = read.totals
+  if (unknown.has(flowId))
+    return {
+      state: 'none',
+      note: 'No numbers right now. Klaviyo did not give all of them.'
+    }
+  return {
+    state: 'ready',
+    // Klaviyo leaves out a flow that sent nothing in the range.
+    total: flows.get(flowId) ?? { sent: 0, delivered: 0, clicked: 0, sales: 0 },
+    messages: messages ?? null,
+    currency: opened.currency
   }
 }
 

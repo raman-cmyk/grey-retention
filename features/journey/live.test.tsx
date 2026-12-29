@@ -52,7 +52,15 @@ import { flowsPath } from '@/lib/providers/klaviyo/history'
 import type { BuiltFlow } from './built'
 import { clickRate, liveFlows, rangeOf, type LiveFlows } from './live'
 import { LiveScreen } from './live-screen'
-import { forgetFlows, forgetJourneys, liveView } from './read'
+import { countsMore, messageLine } from './flow-results'
+import {
+  flowResults,
+  flowView,
+  forgetFlows,
+  forgetJourneys,
+  liveView,
+  type FlowResults
+} from './read'
 
 const owner = (tenantId = 'a') =>
   ({ kind: 'client', tenantId, tenantRole: 'owner' }) as ClientRequestContext
@@ -516,5 +524,107 @@ describe('live flows (FLOW-106)', () => {
     expect(rangeOf('7')).toBe(7)
     expect(rangeOf('365')).toBe(30)
     expect(rangeOf(undefined)).toBe(30)
+  })
+})
+
+describe('what each message did (FLOW-123)', () => {
+  const both = async () => {
+    const [view, results] = await Promise.all([
+      flowView(owner(), 'FlwChk'),
+      flowResults(owner(), 'FlwChk', 30)
+    ])
+    if (view.state !== 'ready') throw new Error(view.state)
+    if (results.state !== 'ready') throw new Error(results.note)
+    const lines = [...view.flow.actions.values()].flatMap((a) =>
+      a.kind === 'message' ? [messageLine(view.flow, a, results)] : []
+    )
+    return { flow: view.flow, results, lines }
+  }
+  const drop = (answer: Answer, keep: (message: string) => boolean): Answer => {
+    const body = JSON.parse(answer.body)
+    const { attributes } = body.data
+    attributes.results = attributes.results.map(
+      (r: { groupings: Record<string, string> }) =>
+        keep(r.groupings.flow_message_id!)
+          ? r
+          : { ...r, groupings: { ...r.groupings, flow_message_id: 'Old' } }
+    )
+    return { ...answer, body: JSON.stringify(body) }
+  }
+
+  it('shows them apart, from the one question the list also asks', async () => {
+    await shown()
+    const { flow, results, lines } = await both()
+    expect(asked).toHaveLength(1)
+    expect(lines).toEqual([
+      '210 sent · 22% clicked · €1,480',
+      '264 sent · 12% clicked · €2,266',
+      '201 sent · 6% clicked · €640'
+    ])
+    expect(results.total).toEqual({
+      sent: 675,
+      delivered: 675,
+      clicked: 89,
+      sales: 4386
+    })
+    expect(countsMore(flow, results)).toBe(false)
+  })
+
+  it('says when the total holds more than the messages that are here', async () => {
+    store({ report: (answer) => drop(answer, (id) => id !== 'MC6') })
+    const { flow, results, lines } = await both()
+    expect(lines[2]).toBe('Nothing sent')
+    expect(countsMore(flow, results)).toBe(true)
+  })
+
+  it('never calls it zero when Klaviyo counted other messages only', async () => {
+    store({ report: (answer) => drop(answer, () => false) })
+    expect((await both()).lines).toEqual([null, null, null])
+  })
+
+  it('counts only the main version of a test, and says so', async () => {
+    const { flow, results } = await both()
+    const message = {
+      messageId: 'MC4',
+      testing: false,
+      versions: true as const
+    }
+    expect(messageLine(flow, message, results)).toBe(
+      'Main version: 264 sent · 12% clicked'
+    )
+    const old: FlowResults = { ...results, messages: null }
+    expect(messageLine(flow, message, old)).toBeNull()
+    expect(
+      messageLine(flow, { messageId: null, testing: false }, results)
+    ).toBeNull()
+  })
+
+  it('says why there are none, and never throws', async () => {
+    store({ report: () => ({ status: 429, headers: {}, body: '' }) })
+    expect(await flowResults(owner(), 'FlwChk', 30)).toEqual({
+      state: 'none',
+      note: 'No numbers right now. Klaviyo answers this twice a minute. Try again in a minute.'
+    })
+    forgetJourneys()
+    world.client = null
+    expect(await flowResults(owner(), 'FlwChk', 30)).toMatchObject({
+      state: 'none'
+    })
+  })
+
+  it('opens a flow for the days that were chosen on the list', async () => {
+    const { live } = await shown(7)
+    render(
+      <LiveScreen
+        live={live}
+        range={7}
+        currency="EUR"
+        notes={[]}
+        retry={false}
+      />
+    )
+    expect(
+      screen.getByRole('link', { name: 'See flow Checkout reminder (Jan)' })
+    ).toHaveAttribute('href', '/journey/FlwChk?days=7')
   })
 })

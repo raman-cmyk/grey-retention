@@ -5,6 +5,7 @@ import { Card } from '@/components/gros/card'
 import { NavigationLink as Link } from '@/components/gros/navigation-link'
 import { cn } from '@/lib/utils'
 import type { KlaviyoClient } from '@/lib/providers/klaviyo/client'
+import type { FlowRange } from '@/lib/providers/klaviyo/flow-totals'
 import type {
   FlowDefinition,
   NamedMetric
@@ -14,6 +15,9 @@ import { signalOf, signals } from './map'
 import styles from './journey.module.css'
 import { channelNames, FlowStatus, journeyHref } from './parts'
 import { emailDesign } from './email-design'
+import { defaultRange } from './live'
+import type { FlowResults } from './read'
+import { MessageNumbers, ResultsCard } from './flow-results'
 import {
   choicesParam,
   openMessage,
@@ -42,11 +46,13 @@ export function startWords(flow: FlowDefinition, metrics: NamedMetric[]) {
 export function flowStateHref(
   flowId: string,
   choices: Choices,
-  message: string | null
+  message: string | null,
+  range: FlowRange = defaultRange
 ) {
   const q = new URLSearchParams()
   if (Object.keys(choices).length) q.set('path', choicesParam(choices))
   if (message) q.set('message', message)
+  if (range !== defaultRange) q.set('days', String(range))
   const query = q.toString()
   return `/journey/${flowId}${query ? `?${query}` : ''}` as Route
 }
@@ -58,7 +64,8 @@ export function FlowScreen({
   client,
   choices,
   asked,
-  edit = null
+  edit = null,
+  results = null
 }: {
   flow: FlowDefinition
   metrics: NamedMetric[]
@@ -67,6 +74,8 @@ export function FlowScreen({
   asked: unknown
   /** The owner can change this flow from here: where. */
   edit?: Route | null
+  /** What it did in these days; it may come after the page (FLOW-123). */
+  results?: { range: FlowRange; read: Promise<FlowResults> } | null
 }) {
   const names = new Map(metrics.map((m) => [m.id, m.name]))
   const metricName = (id: string) => names.get(id) ?? null
@@ -107,6 +116,7 @@ export function FlowScreen({
           {edit ? <ButtonLink href={edit} label="Edit" size="row" /> : null}
         </div>
       </section>
+      {results ? <ResultsCard flow={flow} {...results} /> : null}
       <div className={styles.flow}>
         <Card size="small">
           <h2 className="type-page-title">{startWords(flow, metrics)}</h2>
@@ -121,7 +131,20 @@ export function FlowScreen({
             open={open}
             choices={choices}
             metricName={metricName}
-            href={(next, message) => flowStateHref(flow.id, next, message)}
+            href={(next, message) =>
+              flowStateHref(flow.id, next, message, results?.range)
+            }
+            numbers={
+              results
+                ? (m) => (
+                    <MessageNumbers
+                      flow={flow}
+                      message={m}
+                      read={results.read}
+                    />
+                  )
+                : undefined
+            }
           />
           {filters.length ? (
             <details className="mt-[var(--space-4)] px-3">
@@ -178,7 +201,12 @@ export function FlowScreen({
                     <EmailDesign
                       client={client}
                       message={open}
-                      here={flowStateHref(flow.id, choices, open.id)}
+                      here={flowStateHref(
+                        flow.id,
+                        choices,
+                        open.id,
+                        results?.range
+                      )}
                     />
                   </Suspense>
                 ) : (

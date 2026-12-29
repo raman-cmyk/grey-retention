@@ -121,6 +121,7 @@ vi.mock('@/features/popups/lists', () => ({
 }))
 import { pack, unpack } from './kept-reads'
 import {
+  flowResults,
   flowView,
   forgetFlows,
   forgetJourneys,
@@ -195,6 +196,27 @@ describe('the kept reads of the Flows pages (FLOW-SPEED-001)', () => {
       at: expect.any(Number)
     })
     expect(calls).toBe(0)
+    expect(world.later).toHaveLength(0)
+  })
+
+  it('reads numbers again that were kept before each message had its own', async () => {
+    await liveView(owner(), 30)
+    const row = world.rows.find((r) => String(r.name).startsWith('totals:'))!
+    const { messages, ...old } = unpack(row.value as never) as {
+      messages: Map<string, unknown>
+    }
+    expect(messages.size).toBeGreaterThan(0)
+    row.value = pack(old)
+    otherServer()
+    // The flow's own numbers show at once; its messages after the new read.
+    expect(await flowResults(owner(), 'FlwChk', 30)).toMatchObject({
+      total: { sent: 675 },
+      messages: null
+    })
+    expect(world.later).toHaveLength(1)
+    await sent()
+    const now = await flowResults(owner(), 'FlwChk', 30)
+    expect(now.state === 'ready' && now.messages?.get('MC4')?.sent).toBe(264)
     expect(world.later).toHaveLength(0)
   })
 
