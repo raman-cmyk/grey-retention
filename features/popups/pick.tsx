@@ -100,9 +100,9 @@ export function PickScreen({
                 <PreviewThumb
                   document={bareDocument(g.preview)}
                   title={`${g.title} preview`}
-                  height={330}
-                  viewportWidth={g.wide ? 660 : 400}
-                  viewportHeight={g.wide ? 600 : 680}
+                  height={280}
+                  viewportWidth={700}
+                  viewportHeight={600}
                   className={styles.cardPicture}
                 />
                 {g.recommended ? (

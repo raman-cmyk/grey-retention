@@ -192,7 +192,10 @@
   letter-spacing: 0;
 }
 .cardFor {
+  /* Two lines always, so every picture and button lines up. */
+  min-height: 2.8em;
   font-size: 15px;
+  line-height: 1.4;
   color: var(--stone);
 }
 .cardPicture {
@@ -261,14 +264,14 @@
   vertical-align: middle;
 }
 .table tr > :first-child {
-  width: 90px;
+  width: 146px;
   padding-left: 24px;
 }
 .table tr > :last-child {
   padding-right: 24px;
 }
 .thumb {
-  width: 56px;
+  width: 112px;
   border-radius: 12px;
   background: #dde0d9;
 }

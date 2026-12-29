@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { parseContent } from './content'
-import type { PhotoCheck } from './photo-check'
+import { cleanPhoto, labelIsNotText, type PhotoCheck } from './photo-check'
 import {
   bestPopupPhoto,
   fallbackPhoto,
@@ -238,5 +238,46 @@ describe('the vision ranking (POP-IMG-101)', () => {
     expect(
       popupPhotoRankAgent.output.safeParse({ order: [9], reason: 'x' }).success
     ).toBe(false)
+  })
+})
+
+describe('people with the product come first (POP-PHOTO-303)', () => {
+  const label = clean({ hasText: true, textCoverage: 0.15 })
+  const holding = { kind: 'model', promotionalWords: [] }
+
+  it('does not count the words on the product in her hand', () => {
+    expect(cleanPhoto(label)).toBe(false)
+    expect(cleanPhoto(labelIsNotText(label, holding))).toBe(true)
+  })
+
+  it.each([
+    ['ad words over it', label, { ...holding, promotionalWords: ['20% OFF'] }],
+    ['words never looked at', label, { kind: 'model' }],
+    ['badges', { ...label, hasBadgesOrArrows: true }, holding],
+    ['a watermark', { ...label, hasWatermark: true }, holding],
+    ['a before and after', { ...label, type: 'collage' as const }, holding],
+    ['a banner', label, { ...holding, kind: 'banner' }]
+  ])('still turns down a photo with %s', (_, check, look) => {
+    expect(cleanPhoto(labelIsNotText(check, look))).toBe(false)
+  })
+
+  it('picks a person over a scene without one, then the next person', () => {
+    const photo = (n: string, people: boolean): PhotoCandidate => ({
+      url: at(n),
+      kind: 'lifestyle',
+      source: 'site',
+      check: clean(),
+      look: { kind: people ? 'model' : 'lifestyle', people }
+    })
+    const photos = [
+      photo('honeycomb', false),
+      photo('ana', true),
+      photo('ben', true)
+    ]
+    const first = (used: string[]) =>
+      bestPopupPhoto(photos, side, { used: new Set(used.map(at)) })!.url
+    expect(first([])).toBe(at('ana'))
+    expect(first(['ana'])).toBe(at('ben'))
+    expect(first(['ana', 'ben'])).toBe(at('ana'))
   })
 })
