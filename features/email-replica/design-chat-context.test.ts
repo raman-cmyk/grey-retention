@@ -12,10 +12,16 @@ import type { Database } from '@/lib/supabase/database.types'
 import { designChatContext } from './design-chat-context'
 
 const tenant = '00000000-0000-4000-8000-000000000001'
-function db(profile: unknown, error: unknown = null) {
+function db(
+  profile: unknown,
+  error: unknown = null,
+  rules: { data: unknown; error: unknown } = { data: [], error: null }
+) {
   const query = {
     select: () => query,
     eq: () => query,
+    order: () => query,
+    limit: async () => rules,
     maybeSingle: async () => ({ data: profile, error })
   }
   return { from: () => query } as unknown as SupabaseClient<Database>
@@ -96,6 +102,28 @@ describe('design conversation context', () => {
       { send_at: null, draft: null }
     )
     expect(context).toEqual({ brand: null, offers: null, direction: null })
+  })
+
+  it('gives the owner’s hard rules, and never answers without them (BRAND-RULES-001)', async () => {
+    offers.read.mockResolvedValue(null)
+    const read = (rules: { data: unknown; error: unknown }) =>
+      designChatContext(db(null, null, rules), tenant, {
+        send_at: null,
+        draft: null
+      })
+    const row = {
+      id: 'r',
+      kind: 'dont',
+      rule: 'Never say “cheap”',
+      blocked_words: ['cheap'],
+      revision: 1
+    }
+    expect(
+      (await read({ data: [row], error: null })).owner_rules
+    ).toMatchObject({ never: ['Never say “cheap”'] })
+    await expect(
+      read({ data: null, error: { code: 'PGRST000' } })
+    ).rejects.toThrow('could not be read')
   })
 
   it('keeps long brand text bounded', async () => {

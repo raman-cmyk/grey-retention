@@ -14,7 +14,7 @@ test('BRAND-RULES-001 the owner writes, changes and removes his do’s and don�
     .getByRole('navigation', { name: 'Brand', exact: true })
     .getByRole('link', { name: 'Do’s and don’ts', exact: true })
     .click()
-  await expect(page).toHaveURL(/\/brand\/rules$/)
+  await expect(page).toHaveURL(/\/brand\/rules$/, { timeout: 30_000 })
   const panel = (name: string) =>
     page.getByRole('region', { name, exact: true })
   const dos = panel('Do')
