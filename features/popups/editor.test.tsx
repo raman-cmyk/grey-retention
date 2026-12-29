@@ -290,7 +290,8 @@ describe('popup studio', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Go live' }))
     await waitFor(() =>
       expect(mocks.push).toHaveBeenCalledWith(
-        '/popups/00000000-0000-4000-8000-000000000010/ready'
+        '/popups/00000000-0000-4000-8000-000000000010/ready',
+        { scroll: false }
       )
     )
     expect(mocks.save).toHaveBeenCalledWith(
@@ -591,7 +592,8 @@ describe('popup visibility and draft status', () => {
     )
     // The live popup changes only after the check.
     expect(mocks.push).toHaveBeenCalledWith(
-      '/popups/00000000-0000-4000-8000-000000000010/ready'
+      '/popups/00000000-0000-4000-8000-000000000010/ready',
+      { scroll: false }
     )
   })
 
@@ -1059,7 +1061,11 @@ describe('preview switches and leaving the editor', () => {
     fireEvent.click(screen.getByRole('link', { name: 'Close' }))
     mocks.save.mockResolvedValueOnce({ revision: 2 })
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
-    await waitFor(() => expect(mocks.push).toHaveBeenCalledWith('/popups'))
+    await waitFor(() =>
+      expect(mocks.push).toHaveBeenCalledWith('/popups', {
+        scroll: false
+      })
+    )
     expect(mocks.save).toHaveBeenCalledWith(
       expect.objectContaining({ name: 'Edited name' })
     )
@@ -1081,7 +1087,9 @@ describe('preview switches and leaving the editor', () => {
     )
     fireEvent.click(screen.getByRole('link', { name: 'Close' }))
     fireEvent.click(screen.getByRole('button', { name: 'Discard' }))
-    expect(mocks.push).toHaveBeenCalledWith('/popups')
+    expect(mocks.push).toHaveBeenCalledWith('/popups', {
+      scroll: false
+    })
     expect(mocks.save).not.toHaveBeenCalled()
     expect(restorePopupDraft(scope)).toBeNull()
   })

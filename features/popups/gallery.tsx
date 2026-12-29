@@ -240,6 +240,7 @@ function PopupTable({
                   <span className={styles.rowActions}>
                     <Link
                       href={action.href as Route}
+                      scroll={false}
                       className={styles.rowButton}
                       aria-label={`${action.label}: ${p.name}`}
                     >

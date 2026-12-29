@@ -393,7 +393,9 @@ function PopupDraftEditor({ view }: { view: PopupEditorView }) {
     // Some routes load as a full page; the owner already chose, so skip the browser prompt.
     reloading.current = true
     leave.clear()
-    router.push(href as Parameters<typeof router.push>[0])
+    router.push(href as Parameters<typeof router.push>[0], {
+      scroll: !href.startsWith('/popups')
+    })
   }
   const saveForLater = () => {
     if (!dirty && !unsavedPrefill) return go('/popups')

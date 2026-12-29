@@ -43,7 +43,14 @@ vi.mock('@/features/onboarding/brand-fonts', () => ({
 }))
 vi.mock('./klaviyo-gate', () => ({ klaviyoGate: reads.gate }))
 vi.mock('./lists', () => ({ liveKlaviyoClient: reads.live }))
-vi.mock('./form-stats', () => ({ readFormStats: reads.stats }))
+vi.mock('./form-stats', () => ({
+  keptFormStats: (
+    _: string,
+    ids: string[],
+    read: (ids: string[]) => Promise<unknown>
+  ) => read(ids),
+  readFormStats: reads.stats
+}))
 vi.mock('./build', () => ({
   buildPopup: reads.build,
   publishBlockers: reads.blockers

@@ -216,11 +216,17 @@ test('POP-002 admin adds an uploaded design directly to the library', async ({
   ).toHaveCount(0)
   await page.getByRole('tab', { name: /^(Your code|Thanks)$/ }).click()
   await expect(
-    page.frameLocator('iframe[title$=" preview"]').locator('.gros-root')
+    page
+      .getByRole('main')
+      .frameLocator('iframe[title$=" preview"]')
+      .locator('.gros-root')
   ).toHaveAttribute('data-step', 'success')
   await page.getByRole('tab', { name: 'Email', exact: true }).click()
   await expect(
-    page.frameLocator('iframe[title$=" preview"]').locator('.gros-root')
+    page
+      .getByRole('main')
+      .frameLocator('iframe[title$=" preview"]')
+      .locator('.gros-root')
   ).toHaveAttribute('data-step', 'signup')
   await page.reload()
   await expect(frame).not.toHaveAttribute('srcdoc', /Original offer/)
@@ -351,7 +357,9 @@ test('POP-001 the owner previews a style, makes it theirs and edits it', async (
   // Natural runtime navigation must update the editor without rebuilding
   // the frame or sending an instruction that restarts the visitor flow.
   await page.getByRole('tab', { name: 'Game', exact: true }).click()
-  const visitor = page.frameLocator(`iframe[title="${popupName} preview"]`)
+  const visitor = page
+    .getByRole('main')
+    .frameLocator(`iframe[title="${popupName} preview"]`)
   for (const card of [1, 2, 3])
     await visitor
       .getByRole('button', {
