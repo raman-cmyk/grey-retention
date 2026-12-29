@@ -25,6 +25,13 @@ export function setupReference(checkpoint: Record<string, unknown>) {
   const parsed = setupReferenceSchema.safeParse(checkpoint.setup)
   return parsed.success ? parsed.data : null
 }
+/**
+ * GROS-ASK-005: a designed email about no product (an open day, a store-wide
+ * sale). His own words, else undefined: only such an email is saved without one.
+ */
+export const ownMessageOf = (
+  setup: Pick<z.infer<typeof setupReferenceSchema>, 'products' | 'brief'> | null
+) => (setup && !setup.products.length ? setup.brief : undefined)
 export function setupReferenceBrief(checkpoint: Record<string, unknown>) {
   const setup = setupReference(checkpoint)
   return setup

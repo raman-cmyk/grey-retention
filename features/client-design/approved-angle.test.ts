@@ -190,6 +190,50 @@ it('hands Claude the approved angle and its proof with the claimed job', async (
     expect(await ownerWords('Tell our founder story')).toMatchObject({
       ownerWords: 'Tell our founder story'
     })
+    // GROS-ASK-005: no product chosen, so no reason to buy one either.
+    vi.mocked(angleForEmail).mockClear()
+    const said = 'We open our studio for visitors on January 16.'
+    setup = { ...setupFixture, mode: 'single', brief: said, productIds: [] }
+    const saved = campaign.checkpoint.setup as object
+    campaign.checkpoint = {
+      setup: { ...saved, brief: said, goal: said, products: [] }
+    }
+    const listed = store.products.map((p, i) => ({
+      ...p,
+      id: `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`
+    }))
+    vi.mocked(ownStoreSource).mockReturnValue({
+      read: async () => ({ ...store, products: listed })
+    })
+    job = queued
+    await tools.claim_job.call({ job_id: jobId, claim_request: lease })
+    expect(vi.mocked(angleForEmail)).not.toHaveBeenCalled()
+    expect(job.playbook).toMatchObject({
+      campaign_direction: { no_product: true, goal: said }
+    })
+    // The bestsellers change and no product has a photo: the job goes on.
+    vi.mocked(ownStoreSource).mockReturnValue({
+      read: async () => ({
+        ...store,
+        products: listed.toReversed().map((p) => ({ ...p, image: '' }))
+      })
+    })
+    const review = (await tools.review_copy.call({
+      ...args,
+      copy: {
+        lead_product_id: job.playbook!.campaign_direction!.lead_product_id,
+        angle: said,
+        subject: 'Come and see where we work',
+        preview_text: 'Our studio is open on January 16.',
+        blocks: [
+          { id: 'hero', text: 'We open our doors' },
+          { id: 'primary_cta', text: 'Plan your visit' }
+        ]
+      }
+    })) as unknown as { issues: { message: string }[] }
+    expect(review.issues.map(({ message }) => message)).toEqual([
+      expect.stringContaining('editorial_plan')
+    ])
   } finally {
     offers.mockRestore()
   }

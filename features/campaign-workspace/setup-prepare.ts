@@ -1,3 +1,4 @@
+import { ownNumbers } from '@/features/copy-qa/check'
 import { localTimeCandidates } from '@/lib/local-time'
 import 'server-only'
 import { smallPhoto } from './sequence-cards'
@@ -13,7 +14,7 @@ import {
 } from '@/features/email-replica/campaign-checks'
 import { readReferenceOriginal } from './reference-layout'
 import {
-  isMessage,
+  needsProduct,
   setupMessages,
   SetupNeed,
   type SetupInput,
@@ -112,6 +113,7 @@ export async function setupOptions(
       }),
     /** Offers that could not be read are not "no offers". */
     offersUnread: !offers,
+    maxDiscountPercent: offers?.maxDiscountPercent ?? null,
     offers: (offers?.codes ?? [])
       .filter(
         (c) =>
@@ -127,6 +129,19 @@ export async function setupOptions(
       })),
     audiences
   }
+}
+/** GROS-ASK-004: no email could say it and pass, so he hears why. */
+export function refuseOverMax(message: string | undefined, max: number) {
+  const over = [...ownNumbers(message).discounts].find(
+    (percent) => percent > max
+  )
+  if (over !== undefined)
+    throw new SetupNeed(
+      max > 0
+        ? `Your email says ${over}% off, but the most you allow is ${max}%. Tell me another percent, or change your max discount.`
+        : `Your email says ${over}% off, but you allow no discounts yet. Tell me to leave it out, or set your max discount.`,
+      'codes'
+    )
 }
 /** Reads current sources again for both preview and submission. Nothing here calls AI or writes to Klaviyo. */
 export async function prepareSetup(
@@ -149,9 +164,17 @@ export async function prepareSetup(
   if (!messages.some((m) => !m.skipped))
     throw new Error('Keep at least one message.')
   const hasEmail = messages.some((m) => !m.skipped && m.channel !== 'sms')
-  const message = isMessage(input)
-  if (hasEmail && !message && !input.productIds.length)
-    throw new Error('Choose at least one product for your email.')
+  if (hasEmail && !input.productIds.length) {
+    if (needsProduct(input))
+      throw new Error('Choose at least one product for your email.')
+    if (input.channel === 'email_design') {
+      if (!input.reference) throw new Error('Choose a design for your email.')
+      // His own discount is the offer here: Claude could not pass one over his
+      // max, so he hears it now.
+      if (!options.offersUnread)
+        refuseOverMax(input.brief, options.maxDiscountPercent ?? 0)
+    }
+  }
   if (hasEmail && !input.audience)
     throw new Error('Choose an audience for your email.')
   if (

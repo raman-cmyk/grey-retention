@@ -120,7 +120,32 @@ describe('setup preparation uses current tenant sources', () => {
       products: [],
       audience: { id: 'Engaged90' }
     })
-    await expect(prepare('email_design')).rejects.toThrow('one product')
+    // GROS-ASK-005: designed too, with the design he picked.
+    await expect(prepare('email_design')).rejects.toThrow('Choose a design')
+    const designed = (brief: string) =>
+      prepareSetup(
+        db,
+        'tenant',
+        'America/New_York',
+        {
+          ...input,
+          mode: 'single',
+          channel: 'email_design',
+          messageOnly: true,
+          productIds: [],
+          reference: '00000000-0000-4000-8000-000000000001',
+          brief
+        },
+        now
+      )
+    expect(await designed('We open our studio on January 16.')).toMatchObject({
+      products: []
+    })
+    // His own discount over his max: said now, not after the design.
+    await expect(designed('90% off everything.')).rejects.toThrow(
+      'the most you allow'
+    )
+    await expect(prepare('email_design', {})).rejects.toThrow('one product')
     await expect(prepare('email_text', {})).rejects.toThrow('one product')
     // GROS-ASK-004: his words can be about a product he chose.
     expect(

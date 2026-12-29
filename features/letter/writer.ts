@@ -27,6 +27,7 @@ import {
   strayPrices
 } from '@/features/email-build/inspect'
 import { previewRepeat } from '@/features/email-build/preview-pair'
+import { ownLinksIn, webAddress } from './own-links'
 import {
   letterReading,
   readingRule
@@ -313,31 +314,7 @@ const clean = (text: string, max: number) => oneLine(text, max)
 export const theTitle = (title: string) =>
   /^the\s/i.test(title) ? title : `the ${title}`
 
-/**
- * An email address, or a web address: written out, with a page, or only the
- * name of a site with a usual ending ("mysurvey.com").
- */
-const webAddress =
-  /\b[\w.+-]+@(?:[a-z0-9-]+\.)+[a-z]{2,}\b|\b(?:https?:\/\/|www\.)[^\s<>"'()[\]{}]+|\b(?:[a-z0-9-]+\.)+[a-z]{2,}\/[^\s<>"'()[\]{}]+|\b(?:[a-z0-9-]+\.)+(?:com|net|org|co|io|shop|store|me|app|link|page|site|us|uk|eu|ca|au|de|fr|in)\b/gi
-/** GROS-ASK-004: the pages the owner names in his message (a survey, a map). */
-function ownLinks(brief: LetterBrief) {
-  return [
-    ...new Set(
-      (brief.message?.match(webAddress) ?? []).flatMap((found) => {
-        if (!/^https?:/i.test(found) && /^[^/]+@/.test(found))
-          return [`mailto:${found}`]
-        try {
-          const url = new URL(
-            `https://${found.replace(/^https?:\/\//i, '').replace(/[.,;:!?]+$/, '')}`
-          )
-          return url.username || url.password ? [] : [url.href]
-        } catch {
-          return []
-        }
-      })
-    )
-  ].slice(0, 2)
-}
+const ownLinks = (brief: LetterBrief) => ownLinksIn(brief.message)
 
 /**
  * The letter's links, numbered from 1: the lead product's page, then the
