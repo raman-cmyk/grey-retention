@@ -19,12 +19,14 @@ import {
 import type { MadeSegment } from '@/features/segments/service'
 import {
   applyHeard,
-  asText,
+  askAgain,
+  byHand,
   confirmed,
+  detailDone,
   freshLetter,
   fullLog,
   makingText,
-  messageLimit,
+  messageRoom,
   messageQuestion,
   neededLog,
   nextQuestion,
@@ -32,10 +34,10 @@ import {
   questionText,
   reopened,
   sendContext,
-  sendTopics,
+  topicOf,
   typedMessage,
   usableAnswers,
-  withTopic,
+  withoutProducts,
   type SendAnswers,
   type SendLine,
   type SendQuestion
@@ -74,7 +76,13 @@ export type SendTalk = {
   /** The saved GROS chat his typed words go to. */
   chat: string | null
   /** A typed message GROS is answering. */
-  ask: { request: string; text: string; turn: string | null } | null
+  ask: {
+    request: string
+    text: string
+    turn: string | null
+    /** His answer to a question only this email needs. */
+    detail?: true
+  } | null
   /** GROS-ASK-003: what to change in the written email he is reading. */
   rewrite: { id: string; ask: string } | null
 }
@@ -242,22 +250,51 @@ export function SendChat({
     note?: string
   ) {
     setError('')
-    const next = freshLetter(answers, {
-      ...(patch.topic ? withTopic(answers, patch.topic) : answers),
-      ...patch
-    })
-    // Words that did not move to another kind of email are asked again.
+    const next = freshLetter(answers, { ...answers, ...patch })
     const settled = confirmed(
-      next.message === answers.message || patch.message !== undefined
-        ? log
-        : reopened(log, 'message'),
+      log,
       asking,
       // GROS did it himself: no question he was asked.
-      !!note
+      !!note,
+      questionText(asking, answers)
     )
     const lines: SendLine[] = note
       ? [...settled, { from: 'gros', text: note }]
       : settled
+    change(() => ({ step: 1, answers: next, log: lines }))
+    if (!nextQuestion(lines, usable(next))) ready?.(next, products)
+  }
+
+  /** The last thing he typed, when GROS made nothing of it. */
+  const unheard = log.findLast(
+    (line) => 'from' in line && line.from === 'you' && !line.quick
+  )
+  /** GROS-ASK-004: GROS can't answer, or takes too long: his words, his picks. */
+  function goByHand(words: string) {
+    setProgress('')
+    setError('')
+    const room = messageRoom(answers)
+    if (words.length > room) {
+      setText(words)
+      setError(`Keep it under ${room} characters.`)
+      change(() => ({ ask: null }))
+      return
+    }
+    change(() => ({
+      ask: null,
+      step: 1,
+      answers: byHand(answers, words),
+      log: confirmed(confirmed(log, 'topic', true), 'message', true)
+    }))
+  }
+  function skipDetail() {
+    setError('')
+    const next = detailDone(answers)
+    const lines: SendLine[] = [
+      ...log,
+      { from: 'gros', text: questionText('detail', answers) },
+      { from: 'you', text: 'Skip', quick: true }
+    ]
     change(() => ({ step: 1, answers: next, log: lines }))
     if (!nextQuestion(lines, usable(next))) ready?.(next, products)
   }
@@ -310,7 +347,7 @@ export function SendChat({
     answers,
     log,
     store,
-    question,
+    step: talk.step,
     usable,
     makeHeard
   })
@@ -319,7 +356,7 @@ export function SendChat({
       answers,
       log,
       store,
-      question,
+      step: talk.step,
       usable,
       makeHeard
     }
@@ -327,6 +364,7 @@ export function SendChat({
   const turn = thinking?.turn ?? null
   // A question to GROS is never his answer to the card.
   const asking = !!thinking?.text.endsWith('?')
+  const answering = !!thinking?.detail
   const finish = useRef(ready)
   useEffect(() => {
     finish.current = ready
@@ -347,6 +385,12 @@ export function SendChat({
         setProgress(state.progress)
         if (state.status === 'succeeded' || state.status === 'failed') {
           const now = latest.current
+          const failed = state.status === 'failed'
+          // A question back to GROS is no answer: it stays open.
+          const before =
+            answering && !failed && !asking
+              ? detailDone(now.answers)
+              : now.answers
           const reply = state.body ? readAnswer(state.body) : null
           const words = reply
             ? reply.blocks
@@ -356,7 +400,7 @@ export function SendChat({
           const heard =
             state.status === 'succeeded' && reply?.campaignUi?.type === 'email'
               ? applyHeard(
-                  now.answers,
+                  before,
                   now.log,
                   reply.campaignUi,
                   { ...now.store, offers: options!.offers },
@@ -364,18 +408,20 @@ export function SendChat({
                   !asking
                 )
               : {
-                  answers: now.answers,
+                  answers: before,
                   log: now.log,
                   changed: [],
                   restyled: false,
                   rewrite: null
                 }
-          const moved = heard.changed.length > 0 || heard.restyled
+          // A new question of GROS also brings him back to the questions.
+          const open = nextQuestion(heard.log, now.usable(heard.answers))
+          const moved =
+            heard.changed.length > 0 || heard.restyled || (!!open && !failed)
           const lines: SendLine[] = [
             ...heard.log,
             { from: 'gros', text: words, rule: reply?.rule }
           ]
-          const open = nextQuestion(lines, now.usable(heard.answers))
           setProgress('')
           // He named a group without a segment himself: GROS makes it now.
           if (
@@ -403,7 +449,7 @@ export function SendChat({
                 }
               : {})
           }))
-          if (!open && (moved || now.question))
+          if (!open && (moved || now.step === 1))
             finish.current?.(heard.answers, now.store.products)
           return
         }
@@ -423,13 +469,12 @@ export function SendChat({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [turn, !options, today, asking])
 
-  async function say() {
-    const words = text.trim()
+  async function say(words = text.trim(), quick = false) {
     if (!words || thinking || locked || !options) return
     setError('')
     const own =
-      // GROS reads his message to customers: "next Friday" becomes a date.
-      question === 'message' && answers.topic !== 'update'
+      // GROS reads what he wants to say: "next Friday" becomes a date.
+      question === 'message' && (answers.topic || answers.sequence)
         ? typedMessage(
             words,
             messageQuestion(answers).required,
@@ -437,8 +482,9 @@ export function SendChat({
           )
         : null
     if (own !== null) {
-      if (own.length > messageLimit) {
-        setError(`Keep it under ${messageLimit} characters.`)
+      const room = messageRoom(answers)
+      if (own.length > room) {
+        setError(`Keep it under ${room} characters.`)
         return
       }
       setText('')
@@ -447,12 +493,21 @@ export function SendChat({
     }
     const request = crypto.randomUUID()
     const before = log
+    // Asked and answered only once GROS has read it.
+    const detail = question === 'detail' ? { detail: true as const } : {}
     const mine = (t: SendTalk) => t.ask?.request === request
     setText('')
     setProgress('')
     change(() => ({
-      log: [...before, { from: 'you', text: words }],
-      ask: { request, text: words, turn: null }
+      log: [
+        ...before,
+        // What only this email needs reads on in the chat, like any talk.
+        ...(question === 'detail'
+          ? [{ from: 'gros' as const, text: questionText('detail', answers) }]
+          : []),
+        { from: 'you', text: words, ...(quick ? { quick } : {}) }
+      ],
+      ask: { request, text: words, turn: null, ...detail }
     }))
     const failed = (message: string) => {
       change((t) => (mine(t) ? { ask: null, log: before } : {}))
@@ -484,7 +539,7 @@ export function SendChat({
           mine(t)
             ? {
                 chat: saved.chat,
-                ask: { request, text: words, turn: saved.turn }
+                ask: { request, text: words, turn: saved.turn, ...detail }
               }
             : {}
         )
@@ -506,11 +561,9 @@ export function SendChat({
     switch (q) {
       case 'topic':
         return (
-          (answers.topic === 'update' || answers.topic === 'other'
-            ? answers.title
-            : undefined) ??
-          sendTopics.find(({ id }) => id === answers.topic)?.label ??
-          ''
+          answers.title ??
+          topicOf(answers)?.label ??
+          (answers.message.trim().slice(0, 60) || 'Your email')
         )
       case 'products':
         return products
@@ -521,7 +574,8 @@ export function SendChat({
         const offer = offers.find(({ code }) => code === answers.offer)
         return offer
           ? `${offer.percent}% off · ${offer.code}`
-          : (answers.offer ?? 'No code')
+          : (answers.offer ??
+              (answers.topic || answers.sequence ? 'No code' : 'No discount'))
       }
       case 'message':
         return answers.message.trim() || 'Nothing special'
@@ -540,10 +594,17 @@ export function SendChat({
         }`
       case 'date':
         return `${dayLabel(answers.date)}, ${answers.time}`
+      // Its answer is in the chat itself.
+      case 'detail':
+        return ''
     }
   }
   const reopen = (q: SendQuestion) =>
-    change(() => ({ step: 1, answers, log: reopened(log, q) }))
+    change(() => ({
+      step: 1,
+      answers: askAgain(answers, q),
+      log: reopened(log, q)
+    }))
   const heard = log.flatMap((line) =>
     'answer' in line && line.heard && line.answer !== question
       ? [line.answer]
@@ -568,8 +629,16 @@ export function SendChat({
       making={making}
       heard={making.read?.text === heardWho && !!making.made}
       make={() => void makeHeard(answers.who ?? '')}
+      say={(words) => void say(words, true)}
+      skip={skipDetail}
+      byHand={
+        unheard && 'from' in unheard ? () => goByHand(unheard.text) : undefined
+      }
     />
   ) : null
+  /** Answered in his own words, not with what the store has. */
+  const typedOnly = question === 'topic' || question === 'detail'
+  const opening = question === 'topic' && !log.length
   return (
     <section className="campaign-send-chat" aria-label="Chat with GROS">
       <div className="campaign-send-log">
@@ -580,7 +649,7 @@ export function SendChat({
               line.answer === question || line.heard ? null : (
                 <Exchange
                   key={line.answer}
-                  asked={questionText(line.answer, answers)}
+                  asked={line.asked ?? questionText(line.answer, answers)}
                   said={said(line.answer)}
                   edit={
                     locked || thinking ? undefined : () => reopen(line.answer)
@@ -656,6 +725,8 @@ export function SendChat({
                   type="button"
                   className="campaign-text-button"
                   onClick={() => {
+                    // Nothing understood yet: his words start the email.
+                    if (question === 'topic') return goByHand(thinking.text)
                     setProgress('')
                     setError('')
                     change(() => ({ ask: null }))
@@ -673,7 +744,7 @@ export function SendChat({
                   ? makingText(answers.who)
                   : questionText(question, answers)}
               </p>
-              {unread && question !== 'topic' ? (
+              {unread && !typedOnly ? (
                 <p role="alert" className="campaign-modal-error">
                   {unread.message}{' '}
                   {unread.fix ? (
@@ -688,7 +759,7 @@ export function SendChat({
                     </button>
                   )}
                 </p>
-              ) : !options && question !== 'topic' ? (
+              ) : !options && !typedOnly ? (
                 <p role="status">Reading your products and codes…</p>
               ) : (
                 ask
@@ -748,11 +819,13 @@ export function SendChat({
           <textarea
             aria-label="Message to GROS"
             placeholder={
-              question === 'message'
-                ? 'Write it in your own words…'
-                : step === 3 && answers.channel === 'email_text'
-                  ? 'Make it shorter, warmer, or add something…'
-                  : 'Tell GROS…'
+              opening
+                ? 'Say it in your own words, like you would to a colleague…'
+                : question === 'message' || question === 'detail'
+                  ? 'Write it in your own words…'
+                  : step === 3 && answers.channel === 'email_text'
+                    ? 'Make it shorter, warmer, or add something…'
+                    : 'Tell GROS…'
             }
             rows={1}
             maxLength={typedLimit}
@@ -789,7 +862,8 @@ const heardLabels: Record<SendQuestion, string> = {
   offer: 'Discount',
   message: 'It says',
   audience: 'Goes to',
-  date: 'Goes out'
+  date: 'Goes out',
+  detail: ''
 }
 const dayLabel = (date: string | null) => {
   const day = new Date(`${date}T12:00:00Z`)
@@ -853,7 +927,10 @@ function SendCard({
   onMade,
   making,
   heard,
-  make
+  make,
+  say,
+  skip,
+  byHand
 }: {
   question: SendQuestion
   answers: SendAnswers
@@ -871,22 +948,37 @@ function SendCard({
   making: SegmentMaking
   heard: boolean
   make: () => void
+  /** A quick answer, said to GROS as if he typed it. */
+  say: (words: string) => void
+  skip: () => void
+  /** GROS made nothing of his words: he can choose everything himself. */
+  byHand?: () => void
 }) {
   const [picked, setPicked] = useState(answers.productIds)
   const [search, setSearch] = useState('')
   const [day, setDay] = useState({ date: answers.date, time: answers.time })
+  // GROS-ASK-004: any email, in his own words: never a list of kinds.
   if (question === 'topic')
+    return byHand ? (
+      <Choices label="Go on without GROS">
+        <Choice on={false} choose={byHand}>
+          Choose it myself
+        </Choice>
+      </Choices>
+    ) : null
+  if (question === 'detail')
     return (
-      <Choices label="What do you want to send?">
-        {sendTopics.map(({ id, label }) => (
-          <Choice
-            key={id}
-            on={answers.topic === id}
-            choose={() => answer({ topic: id })}
-          >
-            {label}
-          </Choice>
-        ))}
+      <Choices label="Quick answers">
+        {answers.plan
+          .find(({ about }) => about === 'detail')
+          ?.options.map((option) => (
+            <Choice key={option} on={false} choose={() => say(option)}>
+              {option}
+            </Choice>
+          ))}
+        <Choice on={false} choose={skip}>
+          Skip
+        </Choice>
       </Choices>
     )
   if (question === 'products') {
@@ -948,11 +1040,11 @@ function SendCard({
         >
           {picked.length > 1 ? 'Use these products' : 'Use this product'}
         </Confirm>
-        {answers.topic === 'update' ? (
+        {!answers.topic && !answers.sequence ? (
           <button
             type="button"
             className="campaign-text-button"
-            onClick={() => answer(asText(answers))}
+            onClick={() => answer(withoutProducts(answers))}
           >
             Send a text email, without products
           </button>
@@ -977,7 +1069,7 @@ function SendCard({
             on={answers.offer === null}
             choose={() => answer({ offer: null })}
           >
-            {answers.topic === 'update' ? 'No discount' : 'No code'}
+            {answers.topic || answers.sequence ? 'No code' : 'No discount'}
           </Choice>
         </Choices>
         {options?.offersUnread ? (

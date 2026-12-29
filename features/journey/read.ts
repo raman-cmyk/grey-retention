@@ -598,6 +598,8 @@ export type LiveView =
   | {
       state: 'ready'
       sample: boolean
+      /** The same flows on the customer journey. */
+      journey: JourneyRead
       live: LiveFlows
       currency: string | null
       /** What is missing, in plain words. */
@@ -633,6 +635,7 @@ export async function liveView(
   ): LiveView => ({
     state: 'ready',
     sample,
+    journey,
     live,
     currency: opened.currency,
     notes: [
@@ -906,6 +909,19 @@ export async function flowView(
     return problem(error)
   }
 }
+
+/** FLOW-124: a flow as Klaviyo has it, or null. Never throws, as above. */
+export const klaviyoFlow = (
+  context: ClientRequestContext,
+  flowId: string
+): Promise<FlowDefinition | null> =>
+  flowView(context, flowId).then(
+    (view) => (view.state === 'ready' ? view.flow : null),
+    (error) => {
+      problem(error)
+      return null
+    }
+  )
 
 /** Home reads the flows of a store that has no copy yet, after the page. */
 export async function keepFlowsReady(context: ClientRequestContext) {

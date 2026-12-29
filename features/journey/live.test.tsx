@@ -1,10 +1,4 @@
-import {
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  within
-} from '@testing-library/react'
+import { cleanup, fireEvent, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ClientRequestContext } from '@/features/auth/domain/types'
 import {
@@ -14,10 +8,10 @@ import {
 import { recordedFlowsTransport } from '@/lib/providers/klaviyo/recorded-flows'
 
 vi.mock('server-only', () => ({}))
-const world = vi.hoisted(() => ({ client: null as unknown, query: '' }))
+const world = vi.hoisted(() => ({ client: null as unknown }))
 vi.mock('next/navigation', async (original) => ({
   ...(await original<typeof import('next/navigation')>()),
-  useSearchParams: () => new URLSearchParams(world.query)
+  useSearchParams: () => new URLSearchParams(window.location.search)
 }))
 vi.mock('@/lib/env/server', async (original) => ({
   ...(await original<object>()),
@@ -51,7 +45,6 @@ vi.mock('@/features/popups/lists', () => ({
 import { flowsPath } from '@/lib/providers/klaviyo/history'
 import type { BuiltFlow } from './built'
 import { clickRate, liveFlows, rangeOf, type LiveFlows } from './live'
-import { LiveScreen } from './live-screen'
 import { countsMore, messageLine } from './flow-results'
 import {
   flowResults,
@@ -61,6 +54,7 @@ import {
   liveView,
   type FlowResults
 } from './read'
+import { goTo, showFlows } from './testing'
 
 const owner = (tenantId = 'a') =>
   ({ kind: 'client', tenantId, tenantRole: 'owner' }) as ClientRequestContext
@@ -93,7 +87,7 @@ const store = (
   }
 }
 beforeEach(() => {
-  world.query = ''
+  goTo()
   asked = []
   forgetJourneys()
   store()
@@ -143,18 +137,17 @@ describe('live flows (FLOW-106)', () => {
 
   it('shows the flows without numbers when the report fails', async () => {
     store({ report: () => ({ status: 429, headers: {}, body: '' }) })
-    const { live, notes } = await shown()
+    const { journey, live, notes } = await shown()
     expect(live.rows).toHaveLength(3)
     expect(live.total).toBeNull()
     expect(notes).toEqual([
       'No numbers right now. Klaviyo answers this twice a minute. Try again in a minute.'
     ])
-    render(
-      <LiveScreen live={live} range={30} currency="EUR" notes={notes} retry />
-    )
+    goTo('?numbers=open')
+    showFlows(journey, { live, currency: 'EUR', notes, retry: true })
     expect(screen.getByRole('link', { name: 'Try again' })).toHaveAttribute(
       'href',
-      '/journey/live?days=30'
+      '/journey?days=30'
     )
     // Unknown is never shown as zero.
     expect(screen.queryByText(/Sales/)).toBeNull()
@@ -188,28 +181,21 @@ describe('live flows (FLOW-106)', () => {
           ? { status: 429, headers: { 'retry-after': '60' }, body: '' }
           : answer
     })
-    const { live, notes } = await shown()
+    const { journey, live, notes } = await shown()
     expect(live.rows.map((r) => r.id)).toEqual(['FlwChk', 'FlwWel', 'FlwPost'])
     expect(live.rows[0]!.place).toBe('Not checked yet')
     expect(live.total?.sales).toBe(8821)
     expect(notes).toEqual([])
 
-    render(
-      <LiveScreen
-        live={{ rows: [], drafts: [], total: null }}
-        range={30}
-        currency={null}
-        notes={[
-          'Klaviyo did not list all your flows, so some may be missing here.'
-        ]}
-        retry
-      />
-    )
+    showFlows(journey, {
+      live: { rows: [], drafts: [], total: null },
+      notes: [
+        'Klaviyo did not list all your flows, so some may be missing here.'
+      ],
+      retry: true
+    })
     expect(screen.queryByText('No flow is live yet')).toBeNull()
-    expect(
-      screen.getByRole('heading', { name: 'No live flow found' })
-    ).toBeVisible()
-    expect(screen.queryByRole('link', { name: 'Build flows' })).toBeNull()
+    expect(screen.getByText('No live flow found')).toBeVisible()
   })
 
   it('offers no quick retry when the day’s answers are used up', async () => {
@@ -364,18 +350,16 @@ describe('live flows (FLOW-106)', () => {
   })
 
   it('shows money in the account’s currency, and the open range', async () => {
-    const { live, currency } = await shown()
+    goTo('?numbers=open')
+    const { journey, live, currency } = await shown()
     expect(currency).toBe('EUR')
-    render(
-      <LiveScreen
-        live={live}
-        range={30}
-        currency={currency}
-        notes={[]}
-        retry={false}
-      />
-    )
+    showFlows(journey, { live, range: 30, currency: currency, notes: [] })
     expect(screen.getByText('€8,821')).toBeVisible()
+    // FLOW-ONE-001: the same sales by group add up to it.
+    const bars = within(screen.getByText('Sales by segment').parentElement!)
+    expect(bars.getAllByRole('listitem').map((bar) => bar.textContent)).toEqual(
+      ['Abandoners€4,386', 'Signed up€3,120', 'First-time buyers€1,315']
+    )
     const row = screen.getByText('Checkout reminder (Jan)').closest('li')!
     expect(row).toHaveTextContent('675')
     expect(row).toHaveTextContent('13%')
@@ -384,14 +368,6 @@ describe('live flows (FLOW-106)', () => {
         name: 'See flow Checkout reminder (Jan)'
       })
     ).toHaveAttribute('href', '/journey/FlwChk')
-    expect(screen.getByRole('link', { name: '30 days' })).toHaveAttribute(
-      'aria-current',
-      'true'
-    )
-    expect(screen.getByRole('link', { name: '7 days' })).toHaveAttribute(
-      'href',
-      '/journey/live?days=7'
-    )
   })
 
   it('leaves out flows that are off, and says when none is live', async () => {
@@ -401,46 +377,27 @@ describe('live flows (FLOW-106)', () => {
         body: answer.body.replaceAll('"live"', '"draft"')
       })
     })
-    const { live, notes } = await shown()
+    const { journey, live, notes } = await shown()
     expect(live.rows).toEqual([])
     expect(asked).toHaveLength(0)
-    render(
-      <LiveScreen
-        live={live}
-        range={30}
-        currency={null}
-        notes={notes}
-        retry={false}
-      />
-    )
-    expect(
-      screen.getByRole('heading', { name: 'No flow is live yet' })
-    ).toBeVisible()
+    showFlows(journey, { live, range: 30, currency: null, notes: notes })
+    expect(screen.getByText('No flow is live yet')).toBeVisible()
   })
 
-  const list = (live: LiveFlows, built: BuiltFlow[] = []) =>
-    render(
-      <LiveScreen
-        live={live}
-        range={30}
-        currency={null}
-        notes={[]}
-        retry={false}
-        built={built}
-      />
-    )
+  const list = async (live: LiveFlows, built: BuiltFlow[] = []) =>
+    showFlows((await shown()).journey, { live, built })
   const search = (value: string) =>
     fireEvent.change(screen.getByRole('searchbox', { name: 'Search flows' }), {
       target: { value }
     })
   const names = () =>
     screen.queryAllByRole('listitem').map((li) => {
-      return within(li).getByRole('heading').textContent
+      return within(li).getByRole('heading', { level: 4 }).textContent
     })
 
   it('searches the live flows by name and place (FLOW-FIND-001)', async () => {
     const { live } = await shown()
-    list(live)
+    await list(live)
     expect(names()).toHaveLength(3)
     search('  REMINDER checkout ')
     expect(names()).toEqual(['Checkout reminder (Jan)'])
@@ -456,9 +413,9 @@ describe('live flows (FLOW-106)', () => {
 
   it('lists the flows that are not on under Draft, without a new read (FLOW-FIND-001)', async () => {
     const { live } = await shown()
-    world.query = 'show=draft&days=7'
-    list(live)
-    expect(screen.getByRole('button', { name: 'Draft' })).toHaveAttribute(
+    goTo('?show=draft&days=7')
+    await list(live)
+    expect(screen.getByRole('button', { name: /^Draft/ })).toHaveAttribute(
       'aria-pressed',
       'true'
     )
@@ -469,15 +426,10 @@ describe('live flows (FLOW-106)', () => {
     expect(screen.getByText('VIP by country').closest('li')).toHaveTextContent(
       'Set to manual in Klaviyo'
     )
-    // The days keep the list that is open.
-    expect(screen.getByRole('link', { name: '90 days' })).toHaveAttribute(
-      'href',
-      '/journey/live?show=draft&days=90'
-    )
   })
 
-  it('shows a flow GROS built once: before and after it is in Klaviyo (FLOW-FIND-001)', () => {
-    world.query = 'show=draft'
+  it('shows a flow GROS built once: before and after it is in Klaviyo (FLOW-FIND-001)', async () => {
+    goTo('?show=draft')
     const built = (id: string, klaviyoFlow: string | null): BuiltFlow => ({
       id,
       kind: 'cart',
@@ -501,16 +453,30 @@ describe('live flows (FLOW-106)', () => {
       status,
       channels: []
     })
-    const live = liveFlows(
-      { stages: [], other: [flow('FlwA', 'draft'), flow('FlwB', 'live')] },
-      null
-    )
-    list(live, [built('one', null), built('two', 'FlwA'), built('on', 'FlwB')])
+    const { journey } = await shown()
+    const theirs = {
+      ...journey,
+      stages: journey.stages.map((s) => ({ ...s, slots: [] })),
+      other: [flow('FlwA', 'draft'), flow('FlwB', 'live')]
+    }
+    showFlows(theirs, {
+      built: [
+        built('one', null),
+        built('two', 'FlwA'),
+        built('on', 'FlwB'),
+        // Klaviyo no longer has this one: it must not get lost.
+        built('gone', 'FlwC')
+      ]
+    })
     expect(
       screen
         .getAllByRole('link', { name: /^See flow/ })
         .map((a) => a.getAttribute('href'))
-    ).toEqual(['/journey/built/one', '/journey/built/two'])
+    ).toEqual([
+      '/journey/built/one',
+      '/journey/built/gone',
+      '/journey/built/two'
+    ])
   })
 
   it('a live flow that sent nothing is zero, not unknown', () => {
@@ -633,16 +599,8 @@ describe('what each message did (FLOW-123)', () => {
   })
 
   it('opens a flow for the days that were chosen on the list', async () => {
-    const { live } = await shown(7)
-    render(
-      <LiveScreen
-        live={live}
-        range={7}
-        currency="EUR"
-        notes={[]}
-        retry={false}
-      />
-    )
+    const { journey, live } = await shown(7)
+    showFlows(journey, { live, range: 7, currency: 'EUR', notes: [] })
     expect(
       screen.getByRole('link', { name: 'See flow Checkout reminder (Jan)' })
     ).toHaveAttribute('href', '/journey/FlwChk?days=7')

@@ -7,9 +7,8 @@ import { formatLabel } from './contracts'
 import {
   searchCampaignDesigns,
   searchHolidayDesigns,
-  searchTopicDesigns
+  searchLikeDesigns
 } from './design-search'
-import type { SendTopic } from './send-brief'
 import type { CampaignDesign, DesignSearchResult } from './design-model'
 
 export function DesignFinder({
@@ -20,12 +19,12 @@ export function DesignFinder({
   shelf = false,
   holiday = '',
   holidayDate,
-  topic,
+  like,
   action = 'Steal this email',
   onBrowse
 }: {
-  /** Opens on designs for this kind of email ("A sale"). */
-  topic?: SendTopic
+  /** Opens on emails with one of these words in the subject ("sale, off"). */
+  like?: string
   /** What the main button of the gallery says. */
   action?: string
   /** Opens on this holiday's designs ("Christmas Day"). */
@@ -51,8 +50,8 @@ export function DesignFinder({
     try {
       const next = await (holiday && !value
         ? searchHolidayDesigns(holiday, holidayDate)
-        : topic && !value
-          ? searchTopicDesigns(topic)
+        : like !== undefined && !value
+          ? searchLikeDesigns(like)
           : searchCampaignDesigns(value))
       if (current === request.current) setResult(next)
     } catch {
@@ -72,8 +71,8 @@ export function DesignFinder({
     void (
       holiday && !initialQuery
         ? searchHolidayDesigns(holiday, holidayDate)
-        : topic && !initialQuery
-          ? searchTopicDesigns(topic)
+        : like !== undefined && !initialQuery
+          ? searchLikeDesigns(like)
           : searchCampaignDesigns(initialQuery)
     ).then(
       (next) => {
@@ -95,7 +94,7 @@ export function DesignFinder({
     return () => {
       cancelled = true
     }
-  }, [initialQuery, autoBrowse, holiday, holidayDate, topic])
+  }, [initialQuery, autoBrowse, holiday, holidayDate, like])
   if (shelf || gallery) {
     const designs = result?.items.slice(0, shelf ? 5 : undefined) ?? []
     const tile = (design: CampaignDesign) => (
@@ -216,9 +215,13 @@ export function DesignFinder({
                 void search('')
               }}
             >
-              {holiday ? 'Holiday' : topic ? 'For this email' : 'Your niche'}
+              {holiday
+                ? 'Holiday'
+                : like !== undefined
+                  ? 'For this email'
+                  : 'Your niche'}
             </button>
-            {topic ? null : <Link href="/inspiration">All</Link>}
+            {like !== undefined ? null : <Link href="/inspiration">All</Link>}
           </div>
         )}
         {busy ? (
@@ -235,7 +238,7 @@ export function DesignFinder({
           <p className="campaign-design-notice">
             {query
               ? 'No matching designs yet.'
-              : holiday || topic
+              : holiday || like !== undefined
                 ? `No ${holiday ? 'holiday ' : ''}designs yet. Search for any email above.`
                 : 'Designs from your competitor library will appear here.'}
           </p>
@@ -253,10 +256,10 @@ export function DesignFinder({
         {designs.some((d) => d.otherHoliday) ? (
           <section
             className="campaign-other-holidays"
-            aria-label={topic ? 'Other designs' : 'Other holidays'}
+            aria-label={like !== undefined ? 'Other designs' : 'Other holidays'}
           >
             {designs.every((d) => d.otherHoliday) ? null : (
-              <h3>{topic ? 'Other designs' : 'Other holidays'}</h3>
+              <h3>{like !== undefined ? 'Other designs' : 'Other holidays'}</h3>
             )}
             <div className="campaign-reference-tiles">
               {designs.filter((d) => d.otherHoliday).map(tile)}

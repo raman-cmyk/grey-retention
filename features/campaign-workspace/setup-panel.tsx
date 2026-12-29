@@ -13,7 +13,12 @@ import {
   playbooks,
   touchpointsFor
 } from './playbooks'
-import { isMessage, setupInputSchema, setupNeedOf } from './setup-contract'
+import {
+  briefLimit,
+  isMessage,
+  setupInputSchema,
+  setupNeedOf
+} from './setup-contract'
 import { SetupFix } from './setup-fix'
 import type {
   SetupInput,
@@ -682,7 +687,7 @@ export function CampaignSetupPanel({
                   <span>What</span>
                   <textarea
                     rows={1}
-                    maxLength={300}
+                    maxLength={briefLimit}
                     required
                     minLength={2}
                     aria-label="Tell GROS what this is for"
@@ -1160,7 +1165,7 @@ export function CampaignSetupPanel({
                 className="campaign-input"
                 required
                 minLength={2}
-                maxLength={300}
+                maxLength={briefLimit}
                 rows={3}
                 value={input.brief}
                 onChange={(e) => change({ brief: e.target.value })}

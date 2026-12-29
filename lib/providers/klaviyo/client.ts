@@ -36,6 +36,7 @@ import {
   type FlowStep,
   type StepChange
 } from './flow-step'
+import { previewSendBody, previewSendPath } from './preview-send'
 
 /**
  * The live Klaviyo client (KLV-001): JSON:API requests to Klaviyo's one
@@ -420,6 +421,11 @@ export type KlaviyoClient = {
    */
   endFlowTest?(step: FlowStep, winner: string): Promise<unknown>
   /**
+   * FLOW-EDIT-002: one test email of a template to one address, only on the
+   * owner's Send to my phone. The body is built here (`previewSendBody`).
+   */
+  sendTemplatePreview?(templateId: string, to: string): Promise<unknown>
+  /**
    * POP-AUTO-102: one GROS welcome flow's status (Klaviyo sets the flow and
    * all its actions): `live` only on the owner's Turn on, `draft` for an
    * older GROS welcome flow in the same click. The body is built here.
@@ -705,6 +711,18 @@ export function klaviyoClient(
       }
       return send(new URL(flowStepPath(step.id), klaviyoHost), 'flows:write', {
         method: 'PATCH',
+        body
+      })
+    },
+    sendTemplatePreview: async (templateId, to) => {
+      let body: string
+      try {
+        body = JSON.stringify(previewSendBody(templateId, to))
+      } catch {
+        throw new KlaviyoError('rejected', { endpoint: previewSendPath })
+      }
+      return send(new URL(previewSendPath, klaviyoHost), 'templates:write', {
+        method: 'POST',
         body
       })
     },

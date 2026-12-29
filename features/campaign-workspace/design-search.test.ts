@@ -38,7 +38,7 @@ vi.mock('@/features/admin-email-catalog/references', () => ({
 import {
   searchCampaignDesigns,
   searchHolidayDesigns,
-  searchTopicDesigns
+  searchLikeDesigns
 } from './design-search'
 import { designScore } from './design-model'
 import { openingContext, openingQuery } from './creation'
@@ -191,22 +191,22 @@ describe('holiday designs', () => {
     expect(error).toBeNull()
     expect(items.map((x) => x.id)).toEqual(['own'])
   })
-  it('finds designs for the kind of email, then others when they are few', async () => {
+  it('finds designs by GROS’s words for the email, then others when they are few', async () => {
     mocks.rows.competitor_emails = [
       email('plain', 'Meet the makers of your balm'),
       email('sale', 'The winter sale: 20% off')
     ]
-    const { items } = await searchTopicDesigns('sale')
+    const { items } = await searchLikeDesigns('Sale!, 20% off')
     expect(items.map((x) => [x.id, !!x.otherHoliday])).toEqual([
       ['sale', false],
       ['plain', true]
     ])
-    expect((await searchTopicDesigns('other')).items).toHaveLength(2)
+    expect((await searchLikeDesigns('')).items).toHaveLength(2)
     mocks.rows.competitor_emails = [email('odd', 'Tallow, explained')]
-    expect((await searchTopicDesigns('sale')).items).toMatchObject([
+    expect((await searchLikeDesigns('Sale!, 20% off')).items).toMatchObject([
       { id: 'odd', otherHoliday: true }
     ])
-    expect((await searchTopicDesigns('nope')).error).toMatch(/what your email/)
+    expect((await searchLikeDesigns(['nope'])).error).toMatch(/what your email/)
   })
   it('refuses bad input and hides a failed read', async () => {
     expect((await searchHolidayDesigns({})).error).toMatch(/Choose a holiday/)

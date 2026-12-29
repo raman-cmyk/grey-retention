@@ -24,7 +24,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock('./design-search', () => ({
   searchCampaignDesigns: mocks.search,
   searchHolidayDesigns: mocks.holiday,
-  searchTopicDesigns: mocks.topic
+  searchLikeDesigns: mocks.topic
 }))
 vi.mock('@/features/gros/agent-action', () => ({ askAssistant: mocks.ask }))
 vi.mock('@/features/gros/workflow-actions', () => ({
@@ -177,6 +177,64 @@ beforeEach(() => {
   }
 })
 afterEach(cleanup)
+/** GROS-ASK-004: what GROS makes of his words, one made-up answer a message. */
+function grosSays(...answers: { text: string; ui?: object }[]) {
+  let turn = 0
+  mocks.ask.mockImplementation(async () => ({
+    chat: 'chat-1',
+    turn: `turn-${++turn}`
+  }))
+  return vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
+    const at = Number(String(url).split('-').at(-1)) - 1
+    const { text, ui } = answers[at]!
+    return Response.json({
+      id: `turn-${at + 1}`,
+      chat: 'chat-1',
+      status: 'succeeded',
+      progress: '',
+      canResume: false,
+      body: JSON.stringify({
+        format: 'gros-answer-v1',
+        source: '',
+        blocks: [{ type: 'text', text }],
+        campaignUi: {
+          type: 'email',
+          products: [],
+          offer: null,
+          message: null,
+          audience: null,
+          date: null,
+          time: null,
+          ...ui
+        }
+      })
+    })
+  })
+}
+async function tellGros(dialog: HTMLElement, value: string) {
+  fireEvent.change(within(dialog).getByLabelText('Message to GROS'), {
+    target: { value }
+  })
+  await vi.waitFor(() =>
+    expect(within(dialog).getByRole('button', { name: 'Send' })).toBeEnabled()
+  )
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Send' }))
+}
+const balmSale = {
+  text: 'A winter sale, nice.',
+  ui: {
+    title: 'Winter sale',
+    message: '10% off until Sunday.',
+    format: 'design',
+    design_words: ['winter sale', 'off'],
+    ask: [
+      { about: 'products', question: 'What goes on sale?', options: [] },
+      { about: 'offer', question: 'Which code do they use?', options: [] },
+      { about: 'date', question: 'Which day should it start?', options: [] }
+    ]
+  }
+}
+
 describe('Campaigns workspace', () => {
   it('asks the owner to approve his angles only while none is approved (ANGLE-002)', () => {
     const { rerender } = render(
@@ -442,6 +500,7 @@ describe('Campaigns workspace', () => {
       ],
       error: null
     })
+    const fetching = grosSays(balmSale)
     render(
       <CampaignScreen
         data={data}
@@ -458,13 +517,17 @@ describe('Campaigns workspace', () => {
       fireEvent.click(await within(dialog).findByRole('button', { name }))
     expect(step()).toHaveTextContent('Describe')
     expect(dialog).toHaveTextContent('What do you want to send?')
-    await press('A sale')
+    // Any email: there is no list of kinds to choose from.
+    expect(
+      within(dialog).queryByRole('group', { name: 'What do you want to send?' })
+    ).toBeNull()
+    await tellGros(dialog, 'a winter sale, 10% off until sunday')
     // One question at a time, and nothing is chosen for him.
     const product = await within(dialog).findByRole('button', {
       name: 'Tallow Balm'
     })
     expect(product).toHaveAttribute('aria-pressed', 'false')
-    expect(dialog).not.toHaveTextContent('Which offer?')
+    expect(dialog).not.toHaveTextContent('Which code do they use?')
     expect(
       within(dialog).getByRole('button', { name: 'Use this product' })
     ).toBeDisabled()
@@ -474,12 +537,13 @@ describe('Campaigns workspace', () => {
       within(dialog).getByRole('button', { name: '10% off · WINTER10' })
     ).toHaveAttribute('aria-pressed', 'false')
     await press('10% off · WINTER10')
-    await press('Nothing special')
-    await press('Engaged 90 days')
-    expect(step()).toHaveTextContent('Describe')
+    expect(dialog).toHaveTextContent('Which day should it start?')
     await press('Use this date')
+    expect(step()).toHaveTextContent('Describe')
+    await press('Engaged 90 days')
+    fetching.mockRestore()
     expect(step()).toHaveTextContent('Pick a design')
-    expect(mocks.topic).toHaveBeenCalledWith('sale')
+    expect(mocks.topic).toHaveBeenCalledWith('winter sale, off')
     const use = within(dialog).getByRole('button', { name: 'Use this design' })
     expect(use).toBeDisabled()
     fireEvent.click(
@@ -490,8 +554,8 @@ describe('Campaigns workspace', () => {
     const check = mocks.setup.mock.lastCall![0]
     expect(check.seed).toMatchObject({
       mode: 'single',
-      title: 'A sale: Tallow Balm',
-      brief: 'A sale.',
+      title: 'Winter sale',
+      brief: '10% off until Sunday.',
       productIds: ['balm'],
       offerCode: 'WINTER10',
       audience: 'Engaged90',
@@ -509,7 +573,7 @@ describe('Campaigns workspace', () => {
         ...check.seed,
         date: '2027-01-05',
         offerCode: null,
-        brief: 'A sale. Ends Sunday.'
+        brief: 'Ends Sunday.'
       })
       check.guided.onSaved(row)
     })
@@ -518,7 +582,7 @@ describe('Campaigns workspace', () => {
     )
     fireEvent.click(screen.getByRole('button', { name: /^New$/ }))
     fireEvent.click(screen.getByRole('button', { name: 'Send an email' }))
-    // The chat is still there; the sale without a code needs its deal.
+    // The chat is still there.
     expect(step()).toHaveTextContent('Pick a design')
     expect(dialog).toHaveTextContent('Tuesday, January 5')
     expect(dialog).toHaveTextContent('Ends Sunday.')
@@ -536,23 +600,20 @@ describe('Campaigns workspace', () => {
     act(() => again.guided.onBuilding(false))
     // A later day than the code: GROS asks for the offer again.
     act(() => again.guided.onInput({ ...again.seed, offerCode: 'WINTER10' }))
-    await press('Change: When should it go out?')
+    await press('Change: Which day should it start?')
     fireEvent.change(within(dialog).getByLabelText('Date'), {
       target: { value: '2027-02-10' }
     })
     await press('Use this date')
     expect(dialog).toHaveTextContent('WINTER10 can’t be used on that day.')
-    await press('No code')
+    await press('No discount')
     expect(step()).toHaveTextContent('Check')
     // Built: the next email starts empty.
     act(() => again.guided.onBuilt(true))
     act(() => again.onDone())
     fireEvent.click(screen.getByRole('button', { name: /^New$/ }))
     fireEvent.click(screen.getByRole('button', { name: 'Send an email' }))
-    expect(screen.getByRole('button', { name: 'A sale' })).toHaveAttribute(
-      'aria-pressed',
-      'false'
-    )
+    expect(dialog).toHaveTextContent('What do you want to send?')
     expect(dialog).not.toHaveTextContent('Tallow Balm')
   })
   it('lets him type to GROS, and asks only for what he did not say', async () => {
@@ -580,10 +641,12 @@ describe('Campaigns workspace', () => {
             blocks: [{ type: 'text', text: 'A balm sale, good idea.' }],
             campaignUi: {
               type: 'email',
-              topic: 'sale',
+              title: 'Balm sale',
               products: ['Tallow Balm'],
               offer: null,
-              message: null,
+              message: 'Our balm is on sale.',
+              format: 'design',
+              ask: [{ about: 'offer', question: 'Which code?', options: [] }],
               audience: null,
               date: null,
               time: null
@@ -624,7 +687,7 @@ describe('Campaigns workspace', () => {
       expect(
         within(dialog).getByRole('button', { name: 'Change: Products' })
       ).toBeVisible()
-      expect(dialog).toHaveTextContent('Which offer?')
+      expect(dialog).toHaveTextContent('Which code?')
       // GROS can't answer: his words are back in the box.
       mocks.ask.mockResolvedValue({ error: 'Wait a minute.' })
       fireEvent.change(box, { target: { value: 'which one sells best?' } })
@@ -686,7 +749,6 @@ describe('Campaigns workspace', () => {
             ],
             campaignUi: {
               type: 'email',
-              topic: 'update',
               title: 'Sorry for late Christmas orders',
               products: [],
               offer: null,
@@ -694,7 +756,13 @@ describe('Campaigns workspace', () => {
               audience: null,
               who: 'Bought between December 20 and 27, 2026',
               format: 'text',
-              offer_question: 'Give them a discount, to say sorry?',
+              ask: [
+                {
+                  about: 'offer',
+                  question: 'Give them a discount, to say sorry?',
+                  options: []
+                }
+              ],
               date: null,
               time: null
             }
@@ -728,6 +796,9 @@ describe('Campaigns workspace', () => {
       ).toBeVisible()
       expect(dialog).toHaveTextContent('Sorry for late Christmas orders')
       expect(dialog).toHaveTextContent('until Friday, January 8.')
+      // GROS asks the next thing while it makes the segment.
+      expect(dialog).toHaveTextContent('Give them a discount, to say sorry?')
+      await press('10% off · WINTER10')
       // SEG-DESCRIBE-002: GROS makes the group he asked for by itself. When
       // Klaviyo does not answer, one press tries again.
       expect(
@@ -737,27 +808,14 @@ describe('Campaigns workspace', () => {
         'No segment matches “Bought between December 20 and 27, 2026” yet.'
       )
       await press('Make this segment')
-      expect(
-        await within(dialog).findByText(/Late orders · 214 people/)
-      ).toBeVisible()
       expect(described).toEqual(['Bought between December 20 and 27, 2026'])
-      expect(dialog).toHaveTextContent(
-        'I made “Late orders” in Klaviyo: people who placed an order on or after December 20, 2026.'
+      await vi.waitFor(() =>
+        expect(dialog).toHaveTextContent(
+          'I made “Late orders” in Klaviyo: people who placed an order on or after December 20, 2026.'
+        )
       )
-      // Change shows the choices; it never makes the segment again.
-      await press('Change: Goes to')
-      expect(
-        await within(dialog).findByRole('button', { name: 'Engaged 90 days' })
-      ).toBeVisible()
-      expect(
-        within(dialog).queryByRole('button', { name: 'Make this segment' })
-      ).toBeNull()
-      expect(described).toHaveLength(1)
-      await press('Late orders')
       // What he said himself is a list, not questions he never got.
       expect(dialog).not.toHaveTextContent('What do you want to send?')
-      expect(dialog).toHaveTextContent('Give them a discount, to say sorry?')
-      await press('10% off · WINTER10')
       expect(dialog).not.toHaveTextContent('When should it go out?')
       expect(dialog).not.toHaveTextContent('Pick a design')
       expect(dialog).not.toHaveTextContent('Which products')
@@ -774,10 +832,130 @@ describe('Campaigns workspace', () => {
       // A look at the designs never forces a product on his message.
       act(() => mocks.setup.mock.lastCall![0].guided.toDesigns())
       expect(dialog).toHaveTextContent('Which products should it show?')
+      expect(
+        await within(dialog).findByText(/Late orders · 214 people/)
+      ).toBeVisible()
+      // Change shows the choices; it never makes the segment again.
+      await press('Change: Goes to')
+      expect(
+        await within(dialog).findByRole('button', { name: 'Engaged 90 days' })
+      ).toBeVisible()
+      expect(
+        within(dialog).queryByRole('button', { name: 'Make this segment' })
+      ).toBeNull()
+      expect(described).toHaveLength(1)
+      await press('Late orders')
       await press('Send a text email, without products')
       expect(mocks.setup.mock.lastCall![0].seed).toMatchObject({
         channel: 'email_text',
         productIds: [],
+        messageOnly: true
+      })
+    } finally {
+      fetching.mockRestore()
+    }
+  })
+  it('talks about any email: its own questions, quick answers, and by hand when it cannot', async () => {
+    mocks.setupCall.mockResolvedValue({
+      options: {
+        timezone: 'UTC',
+        products: [{ id: 'balm', title: 'Tallow Balm' }],
+        offers: [],
+        audiences: [{ id: 'Engaged90', label: 'Engaged 90 days' }]
+      }
+    })
+    const openDay = 'We open our studio on Saturday, January 16.'
+    const fetching = grosSays(
+      {
+        text: 'An open day, lovely.',
+        ui: {
+          title: 'Open day',
+          message: openDay,
+          format: 'text',
+          audience: 'Engaged 90 days',
+          ask: [
+            { about: 'detail', question: 'Where is it?', options: [] },
+            {
+              about: 'detail',
+              question: 'Do people need to sign up?',
+              options: ['No, just come']
+            }
+          ]
+        }
+      },
+      {
+        text: 'Good, I added the address.',
+        ui: {
+          message: `${openDay} It is at 5 Mill Street.`,
+          ask: [
+            {
+              about: 'detail',
+              question: 'Do people need to sign up?',
+              options: ['No, just come']
+            }
+          ]
+        }
+      },
+      {
+        text: 'Then I say they can just walk in.',
+        ui: { ask: [] }
+      },
+      { text: 'Tell me a bit more.' }
+    )
+    try {
+      render(
+        <CampaignScreen
+          data={data}
+          chat={chat}
+          initial={{ mode: 'single', date: '2026-12-20' }}
+        />
+      )
+      const dialog = screen.getByRole('dialog', { name: 'Send an email' })
+      const press = async (name: string) =>
+        fireEvent.click(await within(dialog).findByRole('button', { name }))
+      await tellGros(dialog, 'we open our studio on jan 16')
+      expect(await within(dialog).findByText('Where is it?')).toBeVisible()
+      await tellGros(dialog, '5 Mill Street')
+      // His answer reads on under the question, like any talk.
+      expect(
+        await within(dialog).findByText('Good, I added the address.')
+      ).toBeVisible()
+      expect(within(dialog).getByText('Where is it?')).toBeVisible()
+      expect(within(dialog).getByText('5 Mill Street')).toBeVisible()
+      expect(mocks.ask).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          context: expect.stringContaining(
+            'The app is now asking: Where is it?'
+          )
+        })
+      )
+      await press('No, just come')
+      expect(
+        await within(dialog).findByText('Then I say they can just walk in.')
+      ).toBeVisible()
+      // Nothing changed and nothing is open: on to the email, never stuck.
+      expect(mocks.setup.mock.lastCall![0].seed).toMatchObject({
+        title: 'Open day',
+        brief: `${openDay} It is at 5 Mill Street.`,
+        channel: 'email_text',
+        messageOnly: true,
+        productIds: []
+      })
+      await press('Start over')
+      await tellGros(dialog, 'our prices go up in march')
+      expect(
+        await within(dialog).findByText('Tell me a bit more.')
+      ).toBeVisible()
+      // GROS made nothing of it: he is never stuck.
+      await press('Choose it myself')
+      expect(dialog).toHaveTextContent('our prices go up in march')
+      await press('Send a text email, without products')
+      await press('No discount')
+      await press('Engaged 90 days')
+      await press('Use this date')
+      expect(mocks.setup.mock.lastCall![0].seed).toMatchObject({
+        brief: 'our prices go up in march',
+        channel: 'email_text',
         messageOnly: true
       })
     } finally {
@@ -800,7 +978,6 @@ describe('Campaigns workspace', () => {
     }))
     const nothing = {
       type: 'email',
-      topic: null,
       title: null,
       products: [],
       offer: null,
@@ -848,8 +1025,8 @@ describe('Campaigns workspace', () => {
             campaignUi: first
               ? {
                   ...nothing,
-                  topic: 'update',
                   message: 'Your order is late.',
+                  format: 'text',
                   who: 'Ordered on or after December 20, 2026'
                 }
               : { ...nothing, time: '09:00' }
@@ -922,7 +1099,10 @@ describe('Campaigns workspace', () => {
         initial={{ mode: 'single', date: '2026-12-20' }}
       />
     )
-    fireEvent.click(screen.getByRole('button', { name: 'A sale' }))
+    const fetching = grosSays(balmSale, balmSale)
+    const dialog = screen.getByRole('dialog', { name: 'Send an email' })
+    await tellGros(dialog, 'a winter sale')
+    expect(await screen.findByText('What goes on sale?')).toBeVisible()
     view.rerender(
       <CampaignScreen
         data={data}
@@ -930,12 +1110,10 @@ describe('Campaigns workspace', () => {
         initial={{ mode: 'single', date: '2026-12-21', audience }}
       />
     )
-    expect(screen.getByRole('button', { name: 'A sale' })).toHaveAttribute(
-      'aria-pressed',
-      'false'
-    )
-    fireEvent.click(screen.getByRole('button', { name: 'New product' }))
-    expect(await screen.findByText('What’s new?')).toBeVisible()
+    expect(dialog).toHaveTextContent('What do you want to send?')
+    await tellGros(dialog, 'a winter sale')
+    expect(await screen.findByText('What goes on sale?')).toBeVisible()
+    fetching.mockRestore()
     expect(mocks.conversation).not.toHaveBeenCalled()
     view.rerender(
       <CampaignScreen

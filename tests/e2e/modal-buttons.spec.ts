@@ -255,14 +255,76 @@ test('every step of the campaign windows shows its main button without scrolling
 
   // CAMP-SEND-001: GROS asks in the chat and every choice is a card in it.
   setupCalls.length = 0
-  await press('A sale')
+  // GROS-ASK-004: any email in his own words. GROS's answers are made up here.
+  let answer: { text: string; ui: object } = {
+    text: 'A winter sale, nice. A design works best, so they see the balms.',
+    ui: {
+      title: 'Winter sale',
+      message: 'Lower prices all week.',
+      format: 'design',
+      design_words: ['winter sale', 'sale'],
+      ask: [
+        {
+          about: 'products',
+          question: 'Which balms go on sale?',
+          options: []
+        },
+        {
+          about: 'offer',
+          question: 'Is there a code, or are the prices already lower?',
+          options: []
+        },
+        {
+          about: 'audience',
+          question: 'Everyone, or your best customers first?',
+          options: []
+        },
+        { about: 'date', question: 'Which day does it start?', options: [] }
+      ]
+    }
+  }
+  await page.route('**/api/v1/gros/turns/*', (route) =>
+    route.fulfill({
+      json: {
+        id: 'turn',
+        chat: 'chat',
+        status: 'succeeded',
+        progress: '',
+        canResume: false,
+        body: JSON.stringify({
+          format: 'gros-answer-v1',
+          source: '',
+          blocks: [{ type: 'text', text: answer.text }],
+          campaignUi: {
+            type: 'email',
+            products: [],
+            offer: null,
+            message: null,
+            audience: null,
+            date: null,
+            time: null,
+            ...answer.ui
+          }
+        })
+      }
+    })
+  )
+  const tell = async (words: string) => {
+    await dialog.getByLabel('Message to GROS').fill(words)
+    await press('Send')
+  }
+  const shot = async (name: string) => {
+    if (process.env.MODAL_SHOTS)
+      await page.screenshot({ path: `${process.env.MODAL_SHOTS}/${name}.png` })
+  }
+  await shot('chat-start')
+  await tell('winter sale on our balms, lower prices all week')
+  await expect(dialog.getByText('Which balms go on sale?')).toBeVisible()
   await press('Fixture balm 1')
   await seesCard('Use this product')
+  await shot('chat-sale')
   await press('Use this product')
-  await press('No code')
-  await expect(dialog.getByText('What is the deal?')).toBeVisible()
-  await dialog.getByLabel('Message to GROS').fill('Lower prices all week.')
-  await dialog.getByLabel('Message to GROS').press('Enter')
+  await press('No discount')
   // SEG-DESCRIBE-001: a described segment answers who, right in the chat.
   const segments = await mockSegments(page)
   if (process.env.MODAL_SHOTS)
@@ -278,17 +340,13 @@ test('every step of the campaign windows shows its main button without scrolling
   await seesCard('Use this design')
   await dialog.getByRole('article').first().getByRole('button').first().click()
   await press('Use this design')
-  await expect(dialog.getByLabel('Brief')).toHaveValue(
-    'A sale. Lower prices all week.'
-  )
+  await expect(dialog.getByLabel('Brief')).toHaveValue('Lower prices all week.')
   await seesCard('Design it right now')
   // An earlier answer can change, and the rest of the chat stays.
-  await press('Change: What’s on sale?')
+  await press('Change: Which balms go on sale?')
   await press('Fixture balm 2')
   await press('Use these products')
-  await expect(dialog.getByLabel('Brief')).toHaveValue(
-    'A sale. Lower prices all week.'
-  )
+  await expect(dialog.getByLabel('Brief')).toHaveValue('Lower prices all week.')
   await expect(
     dialog.getByText('Fixture balm 1, Fixture balm 2').first()
   ).toBeAttached()
@@ -296,42 +354,23 @@ test('every step of the campaign windows shows its main button without scrolling
 
   // SEG-DESCRIBE-002: he names a group without a segment. GROS makes it by
   // itself and the chat goes on. GROS's answer is made up here.
-  await page.route('**/api/v1/gros/turns/*', (route) =>
-    route.fulfill({
-      json: {
-        id: 'turn',
-        chat: 'chat',
-        status: 'succeeded',
-        progress: '',
-        canResume: false,
-        body: JSON.stringify({
-          format: 'gros-answer-v1',
-          source: '',
-          blocks: [
-            {
-              type: 'text',
-              text: 'Got it: you want to say sorry to everyone who ordered from December 20 on, because their orders can take until January 15. Let me make a segment for them, and I’ll write it as a plain text email, that feels more personal than a design.'
-            }
-          ],
-          campaignUi: {
-            type: 'email',
-            topic: 'update',
-            title: 'Sorry for late orders',
-            products: [],
-            offer: null,
-            message: 'We are sorry: your order is running late.',
-            audience: null,
-            who: 'Ordered on or after December 20, 2026',
-            date: null,
-            time: null,
-            format: 'text',
-            offer_question:
-              'Do you want to give them a discount on their next order, to say sorry?'
-          }
-        })
-      }
-    })
-  )
+  answer = {
+    text: 'Got it: you want to say sorry to everyone who ordered from December 20 on, because their orders can take until January 15. Let me make a segment for them, and I’ll write it as a plain text email, that feels more personal than a design.',
+    ui: {
+      title: 'Sorry for late orders',
+      message: 'We are sorry: your order is running late.',
+      who: 'Ordered on or after December 20, 2026',
+      format: 'text',
+      ask: [
+        {
+          about: 'offer',
+          question:
+            'Do you want to give them a discount on their next order, to say sorry?',
+          options: []
+        }
+      ]
+    }
+  }
   await page.goto('/plan')
   await page.getByRole('button', { name: 'New', exact: true }).click()
   await press('Send an email')
@@ -366,6 +405,56 @@ test('every step of the campaign windows shows its main button without scrolling
   await press('Send an email')
   await expect(written).toContainText('Your order is running late')
   expect(setupCalls).not.toContain('save')
+
+  // GROS-ASK-004: an email of no known kind, with questions only it needs.
+  const openDay = 'We open our studio for visitors on Saturday, January 16.'
+  const signUp = {
+    about: 'detail',
+    question: 'Do people need to sign up?',
+    options: ['No, just come', 'Yes, there is a link']
+  }
+  await press('Start over')
+  answer = {
+    text: 'Lovely, an open day on Saturday, January 16. I’ll write it as a short personal letter: an invitation feels warmer from a person than from a poster.',
+    ui: {
+      title: 'Open day at our studio',
+      message: openDay,
+      format: 'text',
+      ask: [
+        {
+          about: 'detail',
+          question: 'Where is it, and from what time to what time?',
+          options: []
+        },
+        signUp
+      ]
+    }
+  }
+  await tell('we open our studio for visitors on jan 16')
+  await expect(dialog.getByText('Where is it, and from')).toBeVisible()
+  await shot('chat-open-day')
+  answer = {
+    text: 'Good, I’ll put the address and the hours near the top.',
+    ui: {
+      message: `${openDay} It is at 5 Mill Street, from 10:00 to 16:00.`,
+      ask: [signUp]
+    }
+  }
+  await tell('5 Mill Street, 10 to 4')
+  await expect(
+    dialog.getByRole('button', { name: 'No, just come' })
+  ).toBeVisible()
+  await shot('chat-open-day-next')
+  answer = {
+    text: 'Even better, then they can just walk in.',
+    ui: {
+      message: `${openDay} It is at 5 Mill Street, from 10:00 to 16:00. No need to sign up.`,
+      ask: []
+    }
+  }
+  await press('No, just come')
+  await expect(dialog.getByText('Who gets it?')).toBeVisible()
+  await shot('chat-open-day-who')
   expect(setupCalls).not.toContain('build')
 
   await page.goto('/plan')

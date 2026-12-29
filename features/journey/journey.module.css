@@ -1,43 +1,154 @@
-/* FLOW-101: the journey arch, and one flow as sequence and message. */
-.arch {
+/* FLOW-101: the customer journey, and one flow as sequence and message. */
+/* FLOW-ONE-001: the days and the numbers at the left, the ways on at the
+   right. */
+.top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.top > div {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.days {
+  display: flex;
+  padding: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--white);
+}
+/* As high as the buttons beside it. */
+.top .days > a {
+  min-height: 36px;
+}
+.topButton {
+  min-height: 44px;
+  padding: 0 var(--space-5);
+  border-radius: var(--radius-pill);
+  background: var(--white);
+  color: var(--ink);
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+}
+.topButton[data-main] {
+  background: var(--lime);
+  color: var(--forest);
+}
+.numbersIcon {
+  width: 44px;
+  padding: 0;
+  justify-content: center;
+}
+.numbersIcon[aria-expanded='true'] {
+  background: var(--forest);
+  color: var(--white);
+}
+.needs {
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-pill);
+  background: var(--signal);
+}
+.numbers {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: center;
+  gap: var(--space-8);
+}
+.bars > li {
+  display: grid;
+  grid-template-columns: 132px minmax(0, 1fr) 80px;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 28px;
+}
+.bars > li > span:nth-child(2) > span {
+  display: block;
+  min-width: 3px;
+  height: 12px;
+  border-radius: 0 4px 4px 0;
+  background: var(--forest);
+}
+.bars > li > :last-child {
+  text-align: right;
+}
+/* One mark a kind of flow: dark once it is built. */
+.count {
+  display: flex;
+  gap: 3px;
+}
+.count > span {
+  width: 14px;
+  height: 10px;
+  border-radius: 3px;
+  background: var(--line);
+}
+.count > span[data-built='true'] {
+  background: var(--forest);
+}
+.map {
   position: relative;
-  height: 420px;
+  margin-top: var(--space-5);
+  display: grid;
+  grid-template-columns: repeat(var(--groups), minmax(0, 1fr));
+  gap: 0 var(--space-1);
 }
-.curve {
+.line {
   position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
+  top: 34px;
+  left: calc(50% / var(--groups));
+  right: calc(50% / var(--groups));
+  height: 8px;
+  display: flex;
 }
-.part {
+.line > span {
+  background: var(--line);
+}
+.line > span[data-part='bought'] {
+  background: var(--lime);
+}
+.group {
+  position: relative;
+  min-width: 0;
+  padding: var(--space-2) 5px;
+  border-radius: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.group[data-open='true'] {
+  background: var(--mist);
+}
+/* The line stays in sight behind an open group. */
+.group[data-open='true']::before {
+  content: '';
   position: absolute;
-  top: var(--space-6);
-}
-.part[data-part='bought'] {
-  top: 0;
-  left: 50%;
-  transform: translateX(-50%);
-}
-.part[data-part='leaving'] {
+  top: 34px;
+  left: 0;
   right: 0;
+  height: 8px;
+  background: var(--line);
 }
-.stages {
-  position: absolute;
-  inset: 0;
+.group[data-open='true'][data-part='bought']::before {
+  background: var(--lime);
 }
 .stage {
-  position: absolute;
-  /* Nine of them side by side. */
-  width: min(136px, 11%);
-  transform: translateX(-50%);
+  position: relative;
+  padding-bottom: 6px;
+  color: var(--ink);
   display: flex;
   flex-direction: column;
   align-items: center;
   text-align: center;
+  cursor: pointer;
 }
 .dot {
-  width: 68px;
-  height: 68px;
+  width: 60px;
+  height: 60px;
   margin-bottom: 6px;
   border: 3px solid var(--forest);
   border-radius: var(--radius-pill);
@@ -47,29 +158,83 @@
   align-items: center;
   justify-content: center;
 }
-.stage[aria-current] .dot,
-.stage:has([data-navigation-pending]) .dot {
+.stage[aria-pressed='true'] .dot {
   background: var(--forest);
   color: var(--white);
 }
-/* The circle answers a click and shows the keyboard's place, not a box
-   around the circle and its words. */
-.stage:focus-visible,
-.stage:has([data-navigation-pending]) {
+/* The circle shows the keyboard's place, not a box around its words. */
+.stage:focus-visible {
   outline: none;
 }
 .stage:focus-visible .dot {
   outline: 2px solid var(--forest);
   outline-offset: 3px;
 }
-/* What the open stage has, under the arch. */
-.now {
-  position: absolute;
-  left: 50%;
-  top: 252px;
-  width: 460px;
-  transform: translateX(-50%);
-  text-align: center;
+/* One kind of flow: gray with a check once built, dashed with a plus while
+   it is missing. */
+.tile {
+  width: 100%;
+  min-height: 50px;
+  padding: 6px 8px 6px 10px;
+  border: 1.5px solid transparent;
+  border-radius: 12px;
+  background: var(--mist);
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 16px;
+  text-align: left;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  cursor: pointer;
+}
+.group[data-open='true'] .tile {
+  background: var(--white);
+}
+.tile > span:first-child {
+  min-width: 0;
+}
+.tile > span:first-child > span {
+  display: block;
+}
+.tile > span:first-child > :first-child {
+  font-weight: 600;
+}
+.tile > span:first-child > :last-child {
+  margin-top: 1px;
+  color: var(--stone);
+  font-weight: 500;
+}
+.tile[aria-pressed='true'],
+.tile:hover {
+  border-color: var(--forest);
+}
+.tile[data-gap='true'] {
+  border: 1.5px dashed var(--forest);
+  background: var(--white);
+}
+.tile[data-gap='true'] > span:first-child > :last-child {
+  color: var(--forest);
+  font-weight: 600;
+}
+.mark {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: var(--radius-pill);
+  background: var(--lime);
+  color: var(--forest);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.mark[data-mark='draft'] {
+  background: var(--line);
+}
+.mark[data-mark='gap'] {
+  background: var(--forest);
+  color: var(--white);
 }
 /* One flow in a list: words, status, what it sends, the button. Fixed
    columns, so every row lines up with the one above it. */
@@ -180,7 +345,7 @@
 /* FLOW-106: one live flow with its numbers. */
 .liveRow {
   display: grid;
-  grid-template-columns: 48px minmax(0, 1fr) auto 44px;
+  grid-template-columns: 48px minmax(0, 1fr) 216px 296px 44px;
   align-items: center;
   gap: var(--space-3) var(--space-5);
   min-height: 76px;
@@ -188,19 +353,32 @@
   border-radius: var(--radius-md);
   background: var(--mist);
 }
-/* The button keeps its column when a flow has no numbers. */
+/* A draft has no numbers. */
+.liveRow[data-draft] {
+  grid-template-columns: 48px minmax(0, 1fr) 216px 44px;
+}
 .liveRow > :last-child {
-  grid-column: 4;
   justify-self: end;
 }
 .liveNumbers {
   display: grid;
-  grid-template-columns: repeat(3, 112px);
-  gap: var(--space-5);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-4);
 }
-.draftSends {
-  width: 200px;
-  color: var(--stone);
+/* Seven messages fit their column. */
+.liveRow .sequence > span {
+  width: 24px;
+  height: 24px;
+}
+.liveRow .sequence svg {
+  width: 14px;
+  height: 14px;
+}
+.liveRow .sequence > span + span {
+  margin-left: 8px;
+}
+.liveRow .sequence > span + span::before {
+  width: 8px;
 }
 /* FLOW-FIND-001: the name, Live or Draft in the middle, the search. */
 .listHead {
@@ -228,39 +406,11 @@
   background: var(--forest);
   color: var(--white);
 }
-/* FLOW-105: templates and design packs, three cards in a row. */
+/* FLOW-105: design packs, three cards in a row. */
 .cards {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr));
   gap: var(--space-5);
-}
-/* FLOW-LIB-002: the kinds of flow on the left, the cards beside them. */
-.library {
-  display: grid;
-  gap: var(--space-5);
-  align-items: start;
-}
-.kinds {
-  display: flex;
-  flex-wrap: wrap;
-  padding: var(--space-3);
-  border-radius: var(--radius-lg);
-  background: var(--white);
-}
-.kind {
-  display: flex;
-  align-items: center;
-  min-height: var(--control-sm);
-  padding: 0 var(--space-4);
-  border-radius: 10px;
-  color: var(--stone);
-}
-.kind:hover {
-  color: var(--ink);
-}
-.kind[aria-current] {
-  background: var(--lime-soft);
-  color: var(--forest);
 }
 .search {
   flex: 0 1 300px;
@@ -295,27 +445,12 @@
   border-radius: var(--radius-pill);
   background: var(--mist);
 }
-@media (min-width: 1024px) {
-  .library {
-    grid-template-columns: 212px minmax(0, 1fr);
-  }
-  .kinds {
-    position: sticky;
-    top: var(--space-5);
-    flex-direction: column;
-    flex-wrap: nowrap;
-  }
-}
-.template,
 .pack {
   display: flex;
   flex-direction: column;
   gap: 18px;
   border-radius: var(--radius-lg);
   background: var(--white);
-}
-.template {
-  padding: var(--space-5);
 }
 .pack {
   padding: 17px;
@@ -324,36 +459,12 @@
 .pack[data-mine='true'] {
   border-color: var(--forest);
 }
-.strip {
-  height: 221px;
-  padding: 18px 14px;
-  border-radius: var(--radius-md);
-  background: var(--mist);
-  display: flex;
-  justify-content: center;
-  gap: var(--space-3);
-}
-.strip > li {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: space-between;
-}
-.stripPicture {
-  height: 153px;
-  display: flex;
-  align-items: center;
-}
 /* FLOW-LIB-001: an example message, drawn 320 wide and shown smaller. */
 .small {
-  --shown: 0.3;
   width: calc(320px * var(--shown));
   height: calc(510px * var(--shown));
   overflow: hidden;
   border-radius: 6px;
-}
-.strip[data-many='true'] .small {
-  --shown: 0.225;
 }
 .small[data-text='true'] {
   height: auto;
@@ -494,32 +605,6 @@
   line-height: 26px;
   overflow-wrap: anywhere;
 }
-/* One template: its messages side by side, in the order they go out. */
-.messages {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 360px), 1fr));
-  gap: var(--space-5);
-}
-.messages > li {
-  padding: var(--space-5);
-  border-radius: var(--radius-lg);
-  background: var(--white);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-5);
-}
-.stage320 {
-  flex: 1;
-  padding: var(--space-5) 0;
-  border-radius: var(--radius-md);
-  background: var(--mist);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-.stage320 .example {
-  border-radius: 10px;
-}
 .sample {
   height: 372px;
   padding: 14px;
@@ -640,12 +725,9 @@
   background: var(--mist);
 }
 .design {
+  display: flex;
   width: 100%;
-  max-width: 600px;
   height: 640px;
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: var(--white);
 }
 .text {
   align-self: center;
@@ -666,40 +748,27 @@
   }
 }
 @media (max-width: 899px) {
-  .arch {
-    height: auto;
+  .numbers {
+    grid-template-columns: minmax(0, 1fr);
   }
-  .curve,
-  .part {
+  .count,
+  .line {
     display: none;
   }
-  .stages {
-    position: static;
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
-    gap: var(--space-5) var(--space-2);
-  }
-  .stage {
-    position: static;
-    width: auto;
-    transform: none;
-  }
-  .now {
-    position: static;
-    width: auto;
-    margin-top: var(--space-7);
-    transform: none;
+  .map {
+    grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+    gap: var(--space-5) var(--space-1);
   }
   .row,
   .signal,
-  .liveRow {
+  .liveRow,
+  .liveRow[data-draft] {
     grid-template-columns: minmax(0, 1fr);
   }
   .row > :empty {
     display: none;
   }
   .liveRow > :last-child {
-    grid-column: auto;
     justify-self: start;
   }
   .liveNumbers {
@@ -845,14 +914,15 @@
   flex: 1;
   min-height: 480px;
   overflow: hidden;
+  background: var(--mist);
 }
 .frame > iframe {
   position: absolute;
   top: 0;
-  left: 0;
+  left: 50%;
   border: 0;
   background: var(--white);
-  transform-origin: 0 0;
+  transform-origin: 50% 0;
 }
 .notYet {
   flex: 1;
@@ -982,6 +1052,13 @@
   justify-content: space-between;
   gap: var(--space-4);
   padding: var(--space-5) var(--space-5) var(--space-4);
+}
+.headSide {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--space-2);
 }
 .stageFill {
   flex: 1;

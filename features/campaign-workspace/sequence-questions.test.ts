@@ -65,7 +65,6 @@ describe('what GROS asks for a sequence', () => {
       answers,
       [],
       {
-        topic: null,
         products: [],
         offer: null,
         message: null,

@@ -1,5 +1,6 @@
 import type { Route } from 'next'
 import {
+  ArrowLeft,
   ArrowRight,
   Bell,
   Mail,
@@ -12,16 +13,15 @@ import { EmptyState, ErrorState } from '@/components/gros/states'
 import { cn } from '@/lib/utils'
 import type { FlowDefinition } from '@/lib/providers/klaviyo/flow-definitions'
 import { FreshSoon } from './fresh-soon'
-import { ForgetList } from './back-to-list'
+import { BackLink } from './back-to-list'
 import styles from './journey.module.css'
 import type { ReadProblem } from './read'
 import type { Message } from './sequence'
 
 export const journeyHref: Route = '/journey'
 export const setupHref: Route = '/journey/setup'
-export const liveHref: Route = '/journey/live'
-export const templatesHref: Route = '/journey/templates'
-export const templateHref = (key: string) => `${templatesHref}/${key}` as Route
+/** FLOW-ONE-001: Flows with Add new flow open, on one template or on all. */
+export const addHref = (template = 'all') => `/journey?add=${template}` as Route
 export const designHref: Route = '/journey/design'
 export const packHref = (id: string) => `${designHref}/${id}` as Route
 export const flowHref = (id: string) => `/journey/${id}` as Route
@@ -80,38 +80,16 @@ export function FlowStatus({ status }: { status: FlowDefinition['status'] }) {
   )
 }
 
-export function Tabs({
-  current
-}: {
-  current: 'journey' | 'live' | 'templates' | 'design' | 'setup'
-}) {
+/** Design pack and Setup are pages of their own: the way back to Flows. */
+export function BackToFlows() {
   return (
-    <nav aria-label="Flows" className="flex flex-wrap gap-[var(--space-2)]">
-      {current === 'live' ? null : <ForgetList />}
-      {(
-        [
-          ['journey', 'Journey', journeyHref],
-          ['live', 'Live flows', liveHref],
-          ['templates', 'Templates', templatesHref],
-          ['design', 'Design pack', designHref],
-          ['setup', 'Setup', setupHref]
-        ] as const
-      ).map(([key, name, href]) => (
-        <Link
-          key={key}
-          href={href}
-          aria-current={key === current ? 'page' : undefined}
-          className={cn(
-            'gros-tab inline-flex items-center rounded-[var(--radius-pill)]',
-            key === current
-              ? 'bg-[var(--forest)] text-[var(--white)]'
-              : 'bg-[var(--white)] text-[var(--ink)]'
-          )}
-        >
-          {name}
-        </Link>
-      ))}
-    </nav>
+    <BackLink
+      href={journeyHref}
+      className="gros-tab inline-flex items-center gap-[var(--space-2)] rounded-[var(--radius-pill)] bg-[var(--white)] text-[var(--ink)]"
+    >
+      <ArrowLeft aria-hidden size={18} strokeWidth={2} />
+      Flows
+    </BackLink>
   )
 }
 

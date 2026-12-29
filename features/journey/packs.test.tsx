@@ -6,17 +6,13 @@ const mocks = vi.hoisted(() => ({
   context: vi.fn(),
   db: vi.fn(),
   check: vi.fn(),
-  kind: null as string | null
+  choose: vi.fn(),
+  close: vi.fn()
 }))
 vi.mock('@/features/auth/application/request-context', () => ({
   requireRequestContext: mocks.context
 }))
 vi.mock('@/lib/supabase/server', () => ({ createClient: mocks.db }))
-vi.mock('next/navigation', async (original) => ({
-  ...(await original<typeof import('next/navigation')>()),
-  useSearchParams: () =>
-    new URLSearchParams(mocks.kind ? { kind: mocks.kind } : {})
-}))
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }))
 vi.mock('./read', async (original) => ({
   ...(await original<typeof import('./read')>()),
@@ -36,11 +32,8 @@ import { flowKinds, flowStepSchema, messagesOf, recipes } from './recipes'
 import { flowStepBrief, keepsLeadArtwork } from './step'
 import { sampleEmails, sampleTexts } from './template-samples'
 import { templateFor, templateOf, templates } from './templates'
-import {
-  templateNext,
-  TemplateScreen,
-  TemplatesScreen
-} from './templates-screen'
+import { templateNext, type TemplateNext } from './template-next'
+import { TemplatesModal } from './templates-modal'
 
 const tenant = '00000000-0000-4000-8000-000000000101'
 const owner = { kind: 'client', tenantId: tenant, tenantRole: 'owner' }
@@ -55,7 +48,13 @@ const form = (fields: Record<string, string>) => {
   return data
 }
 beforeEach(() => {
-  mocks.kind = null
+  HTMLDialogElement.prototype.showModal = function () {
+    this.setAttribute('open', '')
+  }
+  HTMLDialogElement.prototype.close = function () {
+    this.removeAttribute('open')
+    this.dispatchEvent(new Event('close'))
+  }
   vi.stubEnv('AUTH_MODE', 'supabase')
   mocks.context.mockResolvedValue(owner)
 })
@@ -357,26 +356,42 @@ describe('flow templates (FLOW-105)', () => {
     })
   })
 
-  it('shows one kind at a time from the menu, each opening its own page', () => {
-    mocks.kind = 'cart'
-    render(<TemplatesScreen head={null} next={() => ({ do: 'later' })} />)
-    expect(screen.getAllByRole('heading')).toHaveLength(2)
-    expect(screen.getByRole('link', { name: 'Cart' })).toHaveAttribute(
-      'aria-current',
+  const library = (chosen = 'all', next: TemplateNext = { do: 'later' }) => (
+    <TemplatesModal
+      chosen={chosen}
+      next={Object.fromEntries(templates.map((t) => [t.key, next]))}
+      notes={{ cart: 'Good to know' }}
+      choose={mocks.choose}
+      close={mocks.close}
+    />
+  )
+  const names = () =>
+    screen
+      .queryAllByRole('button', { name: /^See template: / })
+      .map((b) => b.getAttribute('aria-label')!.slice(14))
+
+  it('is a window: one kind at a time, each template opening in it (FLOW-ONE-001)', () => {
+    render(library())
+    expect(names()).toHaveLength(templates.length)
+    fireEvent.click(screen.getByRole('button', { name: 'Cart' }))
+    expect(names()).toEqual([cart.name, 'Cart, email and text'])
+    expect(screen.getByRole('button', { name: 'Cart' })).toHaveAttribute(
+      'aria-pressed',
       'true'
     )
-    expect(
-      screen.getByRole('link', { name: `See template: ${cart.name}` })
-    ).toHaveAttribute('href', '/journey/templates/cart')
+    fireEvent.click(
+      screen.getByRole('button', { name: `See template: ${cart.name}` })
+    )
+    expect(mocks.choose).toHaveBeenCalledWith('cart')
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+    expect(mocks.close).toHaveBeenCalledOnce()
     expect(templateOf('cart')).toBe(cart)
     expect(templateOf('made-up')).toBeNull()
   })
 
   it('searches every kind, by name and by what a message says (FLOW-LIB-002)', () => {
-    mocks.kind = 'cart'
-    render(<TemplatesScreen head={null} next={() => ({ do: 'later' })} />)
-    const names = () =>
-      screen.queryAllByRole('heading').map((h) => h.textContent)
+    render(library())
+    fireEvent.click(screen.getByRole('button', { name: 'Cart' }))
     const search = (value: string) =>
       fireEvent.change(
         screen.getByRole('searchbox', { name: 'Search templates' }),
@@ -388,8 +403,8 @@ describe('flow templates (FLOW-105)', () => {
       'Payment failed, emails and texts'
     ])
     // The kind the owner was on does not hide what matches.
-    expect(screen.getByRole('link', { name: 'All' })).toHaveAttribute(
-      'aria-current',
+    expect(screen.getByRole('button', { name: 'All' })).toHaveAttribute(
+      'aria-pressed',
       'true'
     )
     search('how it all started')
@@ -418,20 +433,15 @@ describe('flow templates (FLOW-105)', () => {
     expect(JSON.stringify([sampleEmails, sampleTexts])).not.toMatch(
       /https?:|[%$€£]|\d/
     )
-    const { container } = render(
-      <TemplatesScreen head={null} next={() => ({ do: 'later' })} />
-    )
+    const { container } = render(library())
     expect(container.querySelectorAll('img, iframe')).toHaveLength(0)
   })
 
   it('opens one template: its messages, and Use this template', () => {
     const { rerender } = render(
-      <TemplateScreen
-        template={templateOf('cart-text')!}
-        next={{ do: 'build', request: 'key' }}
-      />
+      library('cart-text', { do: 'build', request: 'key' })
     )
-    expect(screen.getAllByRole('heading', { level: 2 })).toHaveLength(3)
+    expect(screen.getAllByRole('heading', { level: 3 })).toHaveLength(3)
     expect(screen.getByText('Still thinking it over?')).toBeVisible()
     expect(
       screen.getByText('Starts when someone adds to cart.', { exact: false })
@@ -439,19 +449,25 @@ describe('flow templates (FLOW-105)', () => {
     expect(
       screen.getByRole('button', { name: /^Use this template/ })
     ).toBeVisible()
-    rerender(
-      <TemplateScreen
-        template={cart}
-        next={{
-          do: 'open',
-          label: 'Open your flow',
-          href: flowHref('Flw9'),
-          have: 'You have this flow'
-        }}
-      />
-    )
-    expect(screen.queryByRole('button')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Back to templates' }))
+    expect(mocks.choose).toHaveBeenCalledWith(null)
+    const theirs = {
+      do: 'open' as const,
+      label: 'Open your flow',
+      href: flowHref('Flw9'),
+      have: 'You have this flow'
+    }
+    rerender(library('welcome', theirs))
+    expect(
+      screen.queryByRole('button', { name: /^Use this template/ })
+    ).toBeNull()
     expect(screen.getByText('You have this flow')).toBeVisible()
+    expect(
+      screen.getByRole('link', { name: 'Open your flow' })
+    ).toHaveAttribute('href', '/journey/Flw9')
+    // What the owner should know before a second one is made.
+    rerender(library('cart', { do: 'build', request: 'key' }))
+    expect(screen.getByText('Good to know')).toBeVisible()
   })
 })
 

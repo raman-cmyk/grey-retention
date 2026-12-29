@@ -555,7 +555,7 @@ export async function chooseDesignPack(
           : 'Your choice could not be saved. Try again.'
     }
   revalidatePath('/journey/design')
-  revalidatePath('/journey/templates')
+  revalidatePath('/journey')
   return {
     message: `Flows you build from now on use ${packOf(parsed.data.pack)?.name}.`
   }
@@ -593,7 +593,7 @@ export async function chooseDesigns(
     }
   revalidatePath('/journey/design')
   revalidatePath(`/journey/design/${parsed.data.pack}`)
-  revalidatePath('/journey/templates')
+  revalidatePath('/journey')
   return { message: 'Flows you build from now on use this pack.' }
 }
 

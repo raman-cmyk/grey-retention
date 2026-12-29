@@ -1,41 +1,48 @@
 import type { RuleOffer } from '@/features/brand-rules/words'
 import type { SetupInput } from './setup-contract'
-import type { HeardEmail } from './contracts'
+import type { AskAbout, HeardEmail } from './contracts'
 import type { Letter } from '@/features/letter/letter'
 import { addDays } from './playbooks'
 import type { SequenceAsk } from './sequence-questions'
 import { referenceBrief, type SetupProduct } from './setup-defaults'
 
 /**
- * CAMP-SEND-001: what "Send an email" asks before it shows a design. Every
- * choice is the owner's: nothing about the email is picked for him.
+ * CAMP-NEXT-001: what an idea GROS suggests is about, for its name and its
+ * designs. GROS-ASK-004: the owner is never asked for a kind of email. He says
+ * what he wants, and GROS works out what that email needs.
  */
 export const sendTopics = [
   { id: 'sale', label: 'A sale', products: 'What’s on sale?' },
   { id: 'new', label: 'New product', products: 'What’s new?' },
   { id: 'stock', label: 'Back in stock', products: 'What’s back?' },
-  { id: 'gift', label: 'Gift cards', products: 'Which gift card?' },
   {
     id: 'holiday',
     label: 'Holiday message',
     products: 'Which products should it show?'
   },
-  {
-    // GROS-ASK-001: an apology, a delay, a thank-you: it sells nothing.
-    id: 'update',
-    label: 'A message to customers',
-    products: 'Which products should it show?'
-  },
-  {
-    id: 'other',
-    label: 'Something else',
-    products: 'Which products should it show?'
-  }
+  { id: 'other', label: 'Email', products: 'Which products should it show?' }
 ] as const
 export type SendTopic = (typeof sendTopics)[number]['id']
 
+/** One thing GROS still wants to know for this email, in his own words. */
+export type OpenAsk = {
+  about: AskAbout
+  question: string
+  /** Quick answers to a `detail` question. He can always type another. */
+  options: string[]
+  /** He must answer it, whatever GROS plans next: his change, or a lost code. */
+  must?: true
+}
+
 export type SendAnswers = {
+  /** Only an idea GROS suggested has one. */
   topic: SendTopic | null
+  /** GROS-ASK-004: what GROS still asks for this email, in its order. */
+  plan: OpenAsk[]
+  /** Every `detail` GROS asked or he skipped: none is asked twice. */
+  asked: string[]
+  /** Words that emails like this one have in their subject. */
+  designWords: string[]
   productIds: string[]
   /** undefined: not answered yet. null: no discount code. */
   offer: string | null | undefined
@@ -49,8 +56,6 @@ export type SendAnswers = {
   title?: string
   /** The group the idea is for, which is not a Klaviyo segment yet. */
   who?: string
-  /** GROS-ASK-003: GROS's question about a discount in a message. */
-  offerAsk?: string
   /** GROS-ASK-003: the written text email he is reading. */
   letter?: Letter
   /** The day it is about: Pick a design opens on that day's designs. */
@@ -60,6 +65,9 @@ export type SendAnswers = {
 }
 export const noAnswers: SendAnswers = {
   topic: null,
+  plan: [],
+  asked: [],
+  designWords: [],
   productIds: [],
   offer: undefined,
   audience: '',
@@ -68,57 +76,40 @@ export const noAnswers: SendAnswers = {
   time: '10:00',
   channel: 'email_design'
 }
-export const messageLimit = 280
+/** Long enough for an event: what, where, when and a link. */
+export const messageLimit = 600
+/** The words of a sequence sit in every one of its messages. */
+const sequenceMessageLimit = 280
+export const messageRoom = ({ sequence }: Pick<SendAnswers, 'sequence'>) =>
+  sequence ? sequenceMessageLimit : messageLimit
+/** GROS asks what it needs, never without end. */
+const mostDetails = 4
 
-/** GROS-ASK-001: words for customers that sell no product: only a letter. */
-const onlyWords = (answers: Pick<SendAnswers, 'topic' | 'channel'>) =>
-  answers.topic === 'update' && answers.channel === 'email_text'
+/** He tells GROS what he wants: no idea of GROS, and no sequence. */
+const isOwn = ({ topic, sequence }: Pick<SendAnswers, 'topic' | 'sequence'>) =>
+  !topic && !sequence
 
-/**
- * A text email, without a design. His message to customers shows no product;
- * a discount in it is one he gives them (GROS-ASK-003).
- */
+/** A text email, without a design. */
 export const asText = (answers: SendAnswers): SendAnswers => ({
   ...answers,
-  channel: 'email_text',
-  ...(answers.topic === 'update'
-    ? {
-        productIds: [],
-        offer: answers.offerAsk ? answers.offer : (answers.offer ?? null)
-      }
-    : {})
+  channel: 'email_text'
+})
+/** It shows no product, so it is a text email and none is asked for. */
+export const withoutProducts = (answers: SendAnswers): SendAnswers => ({
+  ...asText(answers),
+  productIds: [],
+  plan: answers.plan.filter(({ about }) => about !== 'products')
 })
 
 /**
- * A message to customers starts as a letter with no product or code. Its words
- * never move to an email that sells, or the other way round.
+ * GROS-ASK-004: GROS could not answer, or he does not want to wait. His words
+ * are what the email says, and he chooses the rest on the cards.
  */
-export const withTopic = (
-  answers: SendAnswers,
-  topic: SendTopic
-): SendAnswers => {
-  if (topic === answers.topic) return answers
-  const message =
-    answers.topic === 'other' || topic === 'other' ? answers.message : ''
-  if (topic === 'update')
-    return asText({
-      ...answers,
-      topic,
-      message,
-      offer: undefined,
-      offerAsk: undefined
-    })
-  if (answers.topic === 'update')
-    return {
-      ...answers,
-      topic,
-      message,
-      channel: 'email_design',
-      offer: undefined,
-      offerAsk: undefined
-    }
-  return { ...answers, topic }
-}
+export const byHand = (answers: SendAnswers, words: string): SendAnswers => ({
+  ...answers,
+  message: words.trim().slice(0, messageLimit),
+  plan: (['products', 'offer', 'audience', 'date'] as const).map(defaultAsk)
+})
 
 export const topicOf = (answers: Pick<SendAnswers, 'topic'>) =>
   sendTopics.find(({ id }) => id === answers.topic)
@@ -133,12 +124,12 @@ export function messageQuestion({ topic, offer, sequence }: SendAnswers) {
     return { label: 'What is the deal?', required: true }
   if (topic === 'holiday')
     return { label: 'Which holiday, and what should it say?', required: true }
-  if (topic === 'other' || topic === 'update')
+  if (!topic || topic === 'other')
     return { label: 'What should it say?', required: true }
   return { label: 'Anything it must say? (optional)', required: false }
 }
 
-/** What GROS asks, in this order, before it shows a design. */
+/** The cards, in the order of an idea or a sequence. */
 export const sendQuestions = [
   'topic',
   'products',
@@ -147,64 +138,106 @@ export const sendQuestions = [
   'audience',
   'date'
 ] as const
-export type SendQuestion = (typeof sendQuestions)[number]
+/** `detail`: a question only this email needs, answered in his own words. */
+export type SendQuestion = (typeof sendQuestions)[number] | 'detail'
+
+const defaultText: Record<AskAbout, string> = {
+  products: 'Which products should it show?',
+  offer: 'Do you want to give a discount?',
+  audience: 'Who gets it?',
+  date: 'When should it go out?',
+  detail: 'What should I know about it?'
+}
+function defaultAsk(about: AskAbout): OpenAsk {
+  return { about, question: defaultText[about], options: [] }
+}
+const planned = (answers: SendAnswers, question: SendQuestion) =>
+  answers.plan.find(({ about }) => about === question)
+/** Asks about this too, when GROS did not plan it. */
+const withAsk = (answers: SendAnswers, question: SendQuestion): SendAnswers =>
+  !isOwn(answers) ||
+  question === 'topic' ||
+  question === 'message' ||
+  question === 'detail'
+    ? answers
+    : {
+        ...answers,
+        plan: planned(answers, question)
+          ? answers.plan.map((ask) =>
+              ask.about === question ? { ...ask, must: true as const } : ask
+            )
+          : [...answers.plan, { ...defaultAsk(question), must: true as const }]
+      }
 
 /**
- * Only what this email needs: an apology is never asked for a product, and
- * for a discount only when GROS has a reason to ask. Its day is shown, with
- * the written email, and can be changed there.
+ * What this email needs, in order. An idea and a sequence have their own list.
+ * For anything else GROS's questions come first, then only what no email can go
+ * without: what it says, a product when it is designed, and who gets it.
  */
-const asks = (question: SendQuestion, answers: SendAnswers) =>
-  answers.sequence
-    ? answers.sequence.questions.includes(question)
-    : !onlyWords(answers)
-      ? true
-      : question === 'offer'
-        ? !!answers.offerAsk || !!answers.offer
-        : question !== 'products' && question !== 'date'
-
-/** A message to customers: first who it is for, then what they get. */
-const messageOrder: readonly SendQuestion[] = [
-  'topic',
-  'message',
-  'audience',
-  'offer'
-]
-const inOrder = (answers: SendAnswers) =>
-  !answers.sequence && onlyWords(answers) ? messageOrder : sendQuestions
+function needed(answers: SendAnswers): SendQuestion[] {
+  if (answers.sequence)
+    return sendQuestions.filter((q) => answers.sequence!.questions.includes(q))
+  const plan = answers.plan.map(({ about }) => about)
+  if (answers.topic)
+    return [...plan.filter((about) => about === 'detail'), ...sendQuestions]
+  // Not clear yet what he wants: only what GROS asks about that.
+  if (!isAnswered('topic', answers)) return [...plan, 'topic']
+  const list: SendQuestion[] = [
+    ...new Set<SendQuestion>([
+      'topic',
+      ...plan,
+      'message',
+      ...(answers.channel === 'email_design' ? (['products'] as const) : []),
+      'audience'
+    ])
+  ]
+  // GROS is making that segment: he answers the others meanwhile.
+  return answers.who && !answers.audience
+    ? [...list.filter((q) => q !== 'audience'), 'audience']
+    : list
+}
 
 /**
  * The chat, in order: his confirmed answers and what was typed. `heard`: GROS
  * took it from his words, so it is no question he was asked.
  */
 export type SendLine =
-  | { answer: SendQuestion; heard?: true }
+  | {
+      answer: SendQuestion
+      heard?: true
+      /** The question as GROS asked it. */
+      asked?: string
+    }
   | {
       from: 'you' | 'gros'
       text: string
+      /** A press, not words that could be his email. */
+      quick?: true
       /** BRAND-RULES-001: a hard rule GROS offers with these words. */
       rule?: RuleOffer
     }
 
-const giveDiscount = 'Do you want to give them a discount?'
 export function questionText(question: SendQuestion, answers: SendAnswers) {
+  const own = isOwn(answers)
+    ? (planned(answers, question)?.question ??
+      (question === 'topic' || question === 'message'
+        ? undefined
+        : defaultText[question]))
+    : undefined
+  if (question === 'audience' && answers.who && !answers.audience)
+    return `No segment matches “${answers.who}” yet. Shall I make it?`
   return {
     topic: 'What do you want to send?',
     products:
+      own ??
       answers.sequence?.text.products ??
       topicOf(answers)?.products ??
       'Which products?',
-    offer:
-      answers.sequence?.text.offer ??
-      (answers.topic === 'update'
-        ? (answers.offerAsk ?? giveDiscount)
-        : 'Which offer?'),
+    offer: own ?? answers.sequence?.text.offer ?? 'Which offer?',
     message: messageQuestion(answers).label,
-    audience:
-      answers.who && !answers.audience
-        ? `No segment matches “${answers.who}” yet. Shall I make it?`
-        : 'Who gets it?',
-    date: answers.sequence?.text.date ?? 'When should it go out?'
+    audience: own ?? 'Who gets it?',
+    date: own ?? answers.sequence?.text.date ?? 'When should it go out?',
+    detail: planned(answers, 'detail')?.question ?? defaultText.detail
   }[question]
 }
 
@@ -215,7 +248,9 @@ export const makingText = (who: string) => `Let me make a segment for “${who}�
 export function isAnswered(question: SendQuestion, answers: SendAnswers) {
   switch (question) {
     case 'topic':
-      return !!answers.topic
+      return (
+        !!answers.topic || !!answers.title?.trim() || !!answers.message.trim()
+      )
     case 'products':
       return answers.productIds.length > 0
     case 'offer':
@@ -229,32 +264,63 @@ export function isAnswered(question: SendQuestion, answers: SendAnswers) {
       return !!answers.audience || (!!answers.who && !answers.sequence)
     case 'date':
       return !!answers.date && !!answers.time
+    // His answer goes to GROS, which then plans again.
+    case 'detail':
+      return false
   }
 }
 
+const inLog = (log: SendLine[], question: SendQuestion) =>
+  log.some((line) => 'answer' in line && line.answer === question)
+
 /** The next thing to ask. An answer counts once he confirmed it. */
 export function nextQuestion(log: SendLine[], answers: SendAnswers) {
-  return inOrder(answers).find(
-    (question) =>
-      asks(question, answers) &&
-      (!isAnswered(question, answers) ||
-        !log.some((line) => 'answer' in line && line.answer === question))
+  return needed(answers).find(
+    (question) => !isAnswered(question, answers) || !inLog(log, question)
   )
 }
 
 /** The chat with every answer in it, for a brief that is already complete. */
 export function fullLog(log: SendLine[], answers: SendAnswers): SendLine[] {
-  const missing = inOrder(answers).filter(
-    (question) =>
-      asks(question, answers) &&
-      !log.some((line) => 'answer' in line && line.answer === question)
+  const missing = needed(answers).filter(
+    (question) => question !== 'detail' && !inLog(log, question)
   )
-  return [...missing.map((answer) => ({ answer })), ...log]
+  return [
+    ...missing.map((answer) => ({
+      answer,
+      // He said it himself: it was no question.
+      ...(answer === 'topic' && isOwn(answers) ? { heard: true as const } : {})
+    })),
+    ...log
+  ]
 }
 
 /** The chat without answers this email no longer needs. */
 export const neededLog = (log: SendLine[], answers: SendAnswers) =>
-  log.filter((line) => !('answer' in line) || asks(line.answer, answers))
+  log.filter(
+    (line) =>
+      !('answer' in line) ||
+      (isOwn(answers)
+        ? line.answer !== 'products' ||
+          answers.productIds.length > 0 ||
+          needed(answers).includes('products')
+        : needed(answers).includes(line.answer))
+  )
+
+/** He answers a `detail` or skips it: it is never asked again. */
+export const detailDone = (answers: SendAnswers): SendAnswers => {
+  const first = planned(answers, 'detail')
+  return first
+    ? {
+        ...answers,
+        plan: answers.plan.filter((ask) => ask !== first),
+        asked: [...answers.asked, first.question]
+      }
+    : answers
+}
+
+/** He wants to answer this again. */
+export const askAgain = withAsk
 
 /** Asks a question again. */
 export const reopened = (log: SendLine[], question: SendQuestion) =>
@@ -262,10 +328,15 @@ export const reopened = (log: SendLine[], question: SendQuestion) =>
 export const confirmed = (
   log: SendLine[],
   question: SendQuestion,
-  heard = false
+  heard = false,
+  asked?: string
 ): SendLine[] => [
   ...reopened(log, question),
-  { answer: question, ...(heard ? { heard: true as const } : {}) }
+  {
+    answer: question,
+    ...(heard ? { heard: true as const } : {}),
+    ...(asked ? { asked } : {})
+  }
 ]
 
 export type SendOptions = {
@@ -276,6 +347,23 @@ export type SendOptions = {
 const same = (a: string, b: string) =>
   a.trim().toLowerCase() === b.trim().toLowerCase()
 
+/** GROS's list, without what it asked before, one card a kind, and never long. */
+function openAsks(
+  asks: NonNullable<HeardEmail['ask']>,
+  asked: string[]
+): OpenAsk[] {
+  const seen = [...asked]
+  let details = mostDetails - asked.length
+  return asks.flatMap(({ about, question: words, options }) => {
+    const question = words.trim()
+    const key = about === 'detail' ? question : about
+    if (!question || seen.some((had) => same(had, key))) return []
+    if (about === 'detail' && details-- <= 0) return []
+    seen.push(key)
+    return [{ about, question, options: (options ?? []).slice(0, 4) }]
+  })
+}
+
 /**
  * What GROS understood from his words. What he said is answered: he is never
  * asked for it again (GROS-ASK-001), and every answer has Change. Only what
@@ -283,7 +371,7 @@ const same = (a: string, b: string) =>
  * what it changes is asked again.
  */
 export function applyHeard(
-  answers: SendAnswers,
+  before: SendAnswers,
   log: SendLine[],
   said: HeardEmail,
   options: SendOptions,
@@ -291,14 +379,19 @@ export function applyHeard(
   /** False: he asked GROS something. */
   stated: boolean
 ) {
-  // The kind of sequence is picked already, with its own name.
-  const heard = answers.sequence
-    ? { ...said, topic: null, title: null, format: null, offer_question: null }
+  // The kind of sequence is picked already, with its own name and questions.
+  const heard: HeardEmail = before.sequence
+    ? { ...said, title: null, format: null, ask: null, design_words: null }
     : said
-  const base = heard.topic ? withTopic(answers, heard.topic) : answers
+  // He wants another email than the one on the cards: nothing of it stays.
+  const fresh = !before.sequence && !!heard.new_email
+  const answers: SendAnswers = fresh
+    ? { ...noAnswers, date: before.date, time: before.time }
+    : before
   const patch: Partial<SendAnswers> = {}
-  if (heard.topic) patch.topic = heard.topic
   if (heard.title?.trim()) patch.title = heard.title.trim()
+  const words = heard.design_words?.map((w) => w.trim()).filter(Boolean)
+  if (words?.length) patch.designWords = words
   const productIds = heard.products.flatMap(
     (name) => options.products.find((p) => same(p.title, name))?.id ?? []
   )
@@ -308,7 +401,8 @@ export function applyHeard(
     if (offer) patch.offer = offer.code
     else if (same(heard.offer, 'none')) patch.offer = null
   }
-  if (heard.message?.trim()) patch.message = heard.message.trim()
+  if (heard.message?.trim())
+    patch.message = heard.message.trim().slice(0, messageRoom(answers))
   const audience = heard.audience
     ? options.audiences.find((a) => same(a.label, heard.audience!))
     : undefined
@@ -319,26 +413,24 @@ export function applyHeard(
   }
   if (heard.date && heard.date >= today) patch.date = heard.date
   if (heard.time) patch.time = heard.time
-  let next = keepIdea(answers, { ...base, ...patch })
+  let next = keepIdea(answers, { ...answers, ...patch })
   // GROS decides how it reads best; he can change it on the card.
   if (heard.format === 'design') next.channel = 'email_design'
   if (heard.format === 'text') next = asText(next)
-  // A product he names for a message needs a design to show it.
-  if (onlyWords(next) && next.productIds.length) next.channel = 'email_design'
-  // Asked once: what he answered about a discount stays answered.
-  const question = heard.offer_question?.trim()
-  if (
-    question &&
-    onlyWords(next) &&
-    !next.offerAsk &&
-    patch.offer === undefined &&
-    !next.offer
-  ) {
-    next.offerAsk = question
-    next.offer = undefined
+  // GROS's whole list each time. What he answered is never asked again.
+  const told: Record<(typeof sendQuestions)[number], boolean> = {
+    topic: !!patch.title || !!patch.message,
+    products: patch.productIds !== undefined,
+    offer: patch.offer !== undefined,
+    message: patch.message !== undefined,
+    audience: !!patch.audience,
+    // A sequence's main day is a fact in its emails: a time alone never sets it.
+    date:
+      patch.date !== undefined ||
+      (patch.time !== undefined && !answers.sequence)
   }
   const changed: SendQuestion[] = [
-    ...(next.topic === answers.topic ? [] : (['topic'] as const)),
+    ...(fresh || next.title !== answers.title ? (['topic'] as const) : []),
     ...([...next.productIds].sort().join() ===
     [...answers.productIds].sort().join()
       ? []
@@ -352,26 +444,33 @@ export function applyHeard(
       ? []
       : (['date'] as const))
   ]
-  const told: Record<SendQuestion, boolean> = {
-    topic: patch.topic !== undefined,
-    products: patch.productIds !== undefined,
-    offer: patch.offer !== undefined,
-    message: patch.message !== undefined,
-    audience: !!patch.audience,
-    // A sequence's main day is a fact in its emails: a time alone never sets it.
-    date:
-      patch.date !== undefined ||
-      (patch.time !== undefined && !answers.sequence)
-  }
-  let lines = changed.reduce(reopened, log)
+  let lines = fresh
+    ? log.filter((line) => !('answer' in line))
+    : changed.reduce(reopened, log)
   // What it is for, he said himself, also inside a question.
-  if (changed.includes('topic')) lines = confirmed(lines, 'topic', true)
+  if (told.topic && !answers.sequence) lines = confirmed(lines, 'topic', true)
   if (stated)
     for (const question of sendQuestions)
       if (told[question] && isAnswered(question, next))
         lines = confirmed(lines, question, true)
-  const restyled = next.channel !== answers.channel
-  next = freshLetter(answers, next)
+  if (heard.ask) {
+    // What he changed himself and did not confirm yet stays open.
+    const kept = answers.plan.filter(
+      ({ about, must }) => must && !inLog(lines, about)
+    )
+    next.plan = [
+      ...kept,
+      ...openAsks(heard.ask, next.asked).filter(
+        ({ about }) => !kept.some((ask) => ask.about === about)
+      )
+    ]
+  }
+  // Changed inside a question to GROS: he confirms it on its card.
+  for (const question of changed)
+    if (!inLog(lines, question) && isAnswered(question, next))
+      next = withAsk(next, question)
+  const restyled = next.channel !== before.channel
+  next = freshLetter(before, next)
   return {
     answers: next,
     log: lines,
@@ -426,18 +525,20 @@ export function sendContext(
     return kept.join(' | ') || 'none'
   }
   const chosen = {
-    topic: answers.topic,
+    title: answers.title ?? topicOf(answers)?.label ?? null,
     products: options.products
       .filter(({ id }) => answers.productIds.includes(id))
       .map(({ title }) => title),
-    offer: answers.offer === null ? 'none' : (answers.offer ?? null),
+    offer:
+      answers.offer === null
+        ? 'none'
+        : (answers.offer ?? 'not asked or answered yet'),
     message: answers.message || null,
     audience:
       options.audiences.find(({ id }) => id === answers.audience)?.label ??
       null,
     who: answers.who ?? null,
     format: answers.channel === 'email_text' ? 'text' : 'design',
-    offer_question: answers.offerAsk ?? null,
     date: answers.date,
     time: answers.time
   }
@@ -447,7 +548,9 @@ export function sendContext(
     `On the cards so far: ${JSON.stringify(chosen)}`,
     answers.sequence
       ? `Launch a sequence: ${answers.sequence.name}, ${answers.sequence.count} messages to one audience. date is this day: ${answers.sequence.anchor}.`
-      : `Topics: ${sendTopics.map(({ id, label }) => `${id} = ${label}`).join(', ')}`,
+      : `Still open in your list: ${JSON.stringify(
+          answers.plan.map(({ about, question }) => ({ about, question }))
+        )}. Details already asked, never ask them again: ${JSON.stringify(answers.asked)}`,
     `Offers: ${names(
       options.offers.map(({ code, percent }) => `${code} (${percent}% off)`),
       500
@@ -514,10 +617,8 @@ export function usableAnswers(
       ? answers.audience
       : '',
     offer: lost ? undefined : answers.offer,
-    // A code that is gone from a message is asked about, never dropped.
-    ...(lost && answers.topic === 'update'
-      ? { offerAsk: answers.offerAsk ?? giveDiscount }
-      : {})
+    // A code that is gone is asked about, never dropped.
+    plan: lost ? withAsk(answers, 'offer').plan : answers.plan
   }
 }
 
@@ -526,18 +627,17 @@ export function sendTitle(
   productIds: string[],
   products: { id: string; title: string }[]
 ) {
-  if (topic === 'update' && !productIds.length) return 'Message to customers'
   const first = products.find((p) => p.id === productIds[0])?.title
-  const label = topicOf({ topic })?.label ?? 'Email'
-  const name = topic === 'other' ? 'Email' : label
+  const name = topicOf({ topic })?.label ?? 'Email'
   return (first ? `${name}: ${first}` : name).slice(0, 120)
 }
 
-/** Another kind of email or other products: it is not the idea any more. */
+/** Other products: it is not the idea GROS suggested any more. */
 export const keepIdea = (
   before: SendAnswers,
   after: SendAnswers
 ): SendAnswers =>
+  !before.topic ||
   !!after.sequence ||
   (before.topic === after.topic &&
     before.productIds.join() === after.productIds.join())
@@ -558,22 +658,22 @@ export function sendSeed(
 ): Partial<SetupInput> {
   const topic = topicOf(answers)
   const message = answers.message.trim()
-  const words = onlyWords(answers)
   return {
     mode: 'single',
     title:
       answers.title ?? sendTitle(answers.topic, answers.productIds, products),
-    brief: (!topic || topic.id === 'other' || topic.id === 'update'
+    brief: (!topic || topic.id === 'other'
       ? message
       : `${topic.label}.${message ? ` ${message}` : ''}`
-    ).slice(0, 300),
-    productIds: words ? [] : answers.productIds,
+    ).slice(0, messageLimit),
+    productIds: answers.productIds,
     offerCode: answers.offer ?? null,
     audience: answers.audience,
     ...(answers.date ? { date: answers.date } : {}),
     time: answers.time,
     channel: answers.channel,
-    ...(answers.topic === 'update' ? { messageOnly: true as const } : {}),
+    // What he told GROS is what a text email says.
+    ...(isOwn(answers) ? { messageOnly: true as const } : {}),
     ...(answers.channel === 'email_text' && answers.letter
       ? { letter: answers.letter }
       : {}),
@@ -600,7 +700,6 @@ export function answersFrom(
     letter: input.letter,
     message: (label &&
     answers.topic !== 'other' &&
-    answers.topic !== 'update' &&
     brief.startsWith(`${label}.`)
       ? brief.slice(label.length + 1)
       : brief
