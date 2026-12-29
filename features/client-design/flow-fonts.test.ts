@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { emailAddresses } from './qa'
-import { flowFontChoices, withFlowFonts, withoutFlowFonts } from './flow-fonts'
+import { storeFamilies, withFlowFonts, withoutFlowFonts } from './flow-fonts'
 
 const email = (family: string) =>
   `<html><head><title>Hi</title></head><body><h1 style="font-family:${family},Georgia,serif">Hello</h1></body></html>`
@@ -72,7 +72,7 @@ describe('the fonts GROS loads in a flow email (FLOW-OFFER-001)', () => {
       "'Playfair Display';font-style:italic;font-weight:700"
     ])
       expect(html).toContain(part)
-    expect(html.match(/@font-face/g)!.length).toBeLessThanOrEqual(6)
+    expect(html.match(/@font-face/g)!.length).toBeLessThanOrEqual(8)
   })
 
   it('leaves out a font file whose address could break the style', () => {
@@ -81,12 +81,6 @@ describe('the fonts GROS loads in a flow email (FLOW-OFFER-001)', () => {
   })
 })
 
-describe('the fonts a flow email may name (FLOW-BRAND-001)', () => {
-  it('is the store’s own font, and a serif only when it has none', () => {
-    expect(flowFontChoices(own, 'Shop Serif')).toEqual({
-      brand: ['Shop Serif', 'Shop Sans'],
-      headline_serifs: []
-    })
-    expect(flowFontChoices([]).headline_serifs).toContain('Playfair Display')
-  })
+it('puts the store’s main font first in its list', () => {
+  expect(storeFamilies(own, 'Shop Serif')).toEqual(['Shop Serif', 'Shop Sans'])
 })

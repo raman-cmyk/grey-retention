@@ -7,6 +7,7 @@ import {
   type ClientDesignDb,
   type DesignJob
 } from '@/features/client-design/store'
+import { creativeIn } from '@/features/client-design/email-fonts'
 import { campaignTable } from '@/features/email-replica/campaign-store'
 import { chosenPack } from './pack-store'
 import type { PackKey } from './packs'
@@ -45,6 +46,8 @@ export type FlowEmail = {
   minutes: number
   subject: string
   preview: string
+  /** Its fonts beside the store's: the flow keeps them (FLOW-FONTS-001). */
+  fonts: string[]
 }
 
 /** The emails of this flow that already have a design. */
@@ -69,12 +72,34 @@ export async function madeFlowEmails(
             position: step.position,
             minutes: minutesOf(step),
             subject: email.subject,
-            preview: email.preview
+            preview: email.preview,
+            fonts: creativeIn(email.html)
           }
         ]
       : []
   })
 }
+
+/** The creative fonts of the flow's other emails, its first email first. */
+export const keptFonts = (
+  made: readonly FlowEmail[],
+  campaign: string,
+  step: Pick<FlowStep, 'removed'>,
+  store: readonly string[]
+) => [
+  ...new Set(
+    made
+      .filter(
+        (email) =>
+          email.campaign !== campaign && !step.removed?.includes(email.position)
+      )
+      .toSorted((a, b) => a.position - b.position)
+      .flatMap((email) => email.fonts)
+      .filter(
+        (name) => !store.some((f) => f.toLowerCase() === name.toLowerCase())
+      )
+  )
+]
 
 /** The pack's email closest to this one: the one Build chose, if it has it. */
 function closest(pack: DesignPack, step: FlowStep, reference: string) {
