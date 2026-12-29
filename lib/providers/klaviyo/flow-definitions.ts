@@ -46,6 +46,8 @@ export type FlowAction =
       preview: string | null
       body: string | null
       templateId: string | null
+      /** The message's own id (`id` is its step's); not in older copies. */
+      messageId?: string | null
       /** Klaviyo is testing versions of it now: this is the main one. */
       testing: boolean
       /** Part of a test, running or not: its other versions are not read. */
@@ -179,6 +181,7 @@ function actionOf(raw: unknown): FlowAction | null {
       preview: m.success ? m.data.preview_text : null,
       body: m.success ? m.data.body : null,
       templateId: m.success ? m.data.template_id : null,
+      messageId: text(message.id),
       testing: false,
       next
     }

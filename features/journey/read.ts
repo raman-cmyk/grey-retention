@@ -2,7 +2,6 @@ import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { ClientRequestContext } from '@/features/auth/domain/types'
 import { klaviyoMode } from '@/features/connections/live-klaviyo'
-import { originalPreviewHtml } from '@/features/inbox/original-preview-html'
 import { liveKlaviyoClient } from '@/features/popups/lists'
 import { getServerEnvironment } from '@/lib/env/server'
 import { logger } from '@/lib/logger'
@@ -23,11 +22,7 @@ import {
   type FlowDefinition,
   type NamedMetric
 } from '@/lib/providers/klaviyo/flow-definitions'
-import {
-  readFlows,
-  readMessageBodies,
-  type Flow
-} from '@/lib/providers/klaviyo/history'
+import { readFlows, type Flow } from '@/lib/providers/klaviyo/history'
 import {
   readFlowTotals,
   type FlowRange
@@ -37,7 +32,6 @@ import type { Database } from '@/lib/supabase/database.types'
 import { createClient } from '@/lib/supabase/server'
 import { journeyMap, signalOf, type FlowCard, type JourneyMap } from './map'
 import { liveFlows, type LiveFlows } from './live'
-import type { Message } from './sequence'
 
 /**
  * FLOW-101: reads the store's flows and events from Klaviyo for the member
@@ -587,37 +581,5 @@ export async function flowView(
     )
       return { state: 'not_found' }
     return problem(error)
-  }
-}
-
-/** `cut`: longer than we read, so its end is not shown. */
-export type Design = { html: string; cut: boolean } | { missing: string }
-
-/** An email's own design, made safe to show; or why there is none. */
-export async function emailDesign(
-  client: KlaviyoClient,
-  message: Message
-): Promise<Design> {
-  try {
-    const read = await readMessageBodies(
-      client,
-      [{ id: message.id, templateId: message.templateId, channel: 'email' }],
-      () => true
-    )
-    const body = read.records[0]
-    if (body?.html.trim())
-      return { html: originalPreviewHtml(body.html), cut: body.truncated }
-    if (read.scopeMissing)
-      return {
-        missing:
-          'Your Klaviyo key cannot read templates. Give it read access to Templates in Klaviyo.'
-      }
-    return {
-      missing: body
-        ? 'This email is plain text, so it has no design.'
-        : 'Klaviyo did not give us this design.'
-    }
-  } catch {
-    return { missing: 'Klaviyo did not give us this design. Try again soon.' }
   }
 }
