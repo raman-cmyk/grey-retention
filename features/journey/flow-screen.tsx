@@ -65,12 +65,8 @@ export function FlowScreen({
   client,
   choices,
   asked,
-<<<<<<< HEAD
   edit = null,
   results = null
-=======
-  edit = null
->>>>>>> origin/main
 }: {
   flow: FlowDefinition
   metrics: NamedMetric[]
@@ -79,11 +75,8 @@ export function FlowScreen({
   asked: unknown
   /** The owner can change this flow from here: where. */
   edit?: Route | null
-<<<<<<< HEAD
   /** What it did in these days; it may come after the page (FLOW-123). */
   results?: { range: FlowRange; read: Promise<FlowResults> } | null
-=======
->>>>>>> origin/main
 }) {
   const names = new Map(metrics.map((m) => [m.id, m.name]))
   const metricName = (id: string) => names.get(id) ?? null
@@ -139,7 +132,6 @@ export function FlowScreen({
             open={open}
             choices={choices}
             metricName={metricName}
-<<<<<<< HEAD
             href={(next, message) =>
               flowStateHref(flow.id, next, message, results?.range)
             }
@@ -155,9 +147,6 @@ export function FlowScreen({
                   )
                 : undefined
             }
-=======
-            href={(next, message) => flowStateHref(flow.id, next, message)}
->>>>>>> origin/main
           />
           {filters.length ? (
             <details className="mt-[var(--space-4)] px-3">

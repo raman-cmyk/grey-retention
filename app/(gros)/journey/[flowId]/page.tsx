@@ -43,15 +43,12 @@ export default async function JourneyFlowPage({
             client={view.client}
             choices={parseChoices(path)}
             asked={message}
-<<<<<<< HEAD
             results={
               // A draft sends nothing: no question to Klaviyo.
               view.flow.status === 'live' || view.flow.status === 'manual'
                 ? { range, read: flowResults(context, flowId, range) }
                 : null
             }
-=======
->>>>>>> origin/main
             edit={
               context.tenantRole === 'owner'
                 ? (`/journey/${flowId}/edit` as Route)
