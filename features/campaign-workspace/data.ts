@@ -293,6 +293,7 @@ export async function campaignPageData(
       time: actualLocal?.slice(11, 16) ?? slot?.time ?? null,
       subject: email.success ? email.data.subject : null,
       html: email.success ? originalPreviewHtml(email.data.html) : null,
+      setupTitle: slot?.title,
       text: email.success
         ? (email.data.text ?? htmlToText(email.data.html))
         : null,
@@ -302,6 +303,10 @@ export async function campaignPageData(
       ...(email.success
         ? {
             previewText: email.data.preheader,
+            uses: {
+              productIds: email.data.productIds,
+              offerCode: email.data.code
+            },
             audienceLabel: history?.live
               ? history.history.audiences.find(
                   (a) => a.id === email.data.audienceId
@@ -446,6 +451,15 @@ export async function campaignPageData(
       referenceDesign: c.reference_id,
       audienceLabel: setup?.audience.label,
       previewText: c.edits?.preview ?? c.draft?.preview,
+      ...(setup
+        ? {
+            setupTitle: setup.title,
+            uses: {
+              productIds: setup.products.map((p) => p.id),
+              offerCode: setup.offer?.code ?? null
+            }
+          }
+        : {}),
       klaviyoCampaignId: z
         .object({ campaignId: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/) })
         .safeParse(c.checkpoint.delivery).data?.campaignId

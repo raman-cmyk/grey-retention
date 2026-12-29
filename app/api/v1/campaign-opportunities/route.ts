@@ -2,10 +2,9 @@ import { after, NextResponse, type NextRequest } from 'next/server'
 import { z } from 'zod'
 import { sameGrosOrigin } from '@/features/gros/request-origin'
 import { resolveRequestContext } from '@/features/auth/application/request-context'
-import { audiencesReadModel } from '@/features/audiences/read-model'
 import { refreshCustomerInsights } from '@/features/audiences/insights-live'
 import { createServiceClient } from '@/lib/supabase/service'
-import { campaignOpportunities } from '@/features/campaign-workspace/opportunities'
+import { readNextIdeas } from '@/features/campaign-workspace/next-ideas-read'
 export const runtime = 'nodejs'
 export const maxDuration = 120
 export async function POST(request: NextRequest) {
@@ -36,7 +35,7 @@ export async function POST(request: NextRequest) {
     // Existing database lease, refresh interval, provider budgets and failure recording are retained.
     after(() => refreshCustomerInsights(db, ctx.tenantId).then(() => undefined))
   }
-  const data = campaignOpportunities(await audiencesReadModel(ctx))
+  const data = await readNextIdeas(ctx)
   return reply(
     { ...data, refreshing: data.refreshing || x.data.refresh },
     x.data.refresh ? 202 : 200

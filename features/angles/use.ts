@@ -434,6 +434,45 @@ export async function anglesForEmails(
 export const angleForEmail = async (db: Db, use: EmailUse) =>
   (await anglesForEmails(db, [use]))[0] ?? null
 
+/**
+ * CAMP-NEXT-001: the approved angles in the order the next emails get them,
+ * each with its newest email, sent or planned.
+ */
+export async function anglesNext(
+  db: Db,
+  tenantId: string
+): Promise<{ id: string; words: string; usedAt: string | null }[]> {
+  try {
+    const state = await readAngleState(db, tenantId)
+    // One for some people only waits for an email to them.
+    const angles =
+      state?.approved.filter((a) => !a.niche && !angleProblem(a.words)) ?? []
+    if (!state || !angles.length) return []
+    const timeline = timelineOf(state)
+    const order = [
+      ...nextAngles(angles, timeline, 16),
+      ...angles.map((a) => a.id)
+    ]
+    return [...new Set(order)].flatMap((id) => {
+      const angle = angles.find((a) => a.id === id)
+      if (!angle) return []
+      const used = timeline.flatMap((e) =>
+        e.angleId === id && e.at ? [e.at] : []
+      )
+      return [
+        {
+          id: angle.id,
+          words: angle.words,
+          usedAt: used.sort((a, b) => Date.parse(b) - Date.parse(a))[0] ?? null
+        }
+      ]
+    })
+  } catch (error) {
+    failed(error)
+    return []
+  }
+}
+
 export type ChatAngles = {
   angles: {
     ref: string

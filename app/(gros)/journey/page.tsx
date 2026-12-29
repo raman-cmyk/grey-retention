@@ -10,6 +10,7 @@ import {
   SampleNote,
   Tabs
 } from '@/features/journey/parts'
+import { madeCrossSell } from '@/features/journey/cross-sell-read'
 import { builtFlows, journeyBuildOn } from '@/features/journey/built'
 import { flowLook } from '@/features/journey/pack-store'
 import { journeyView } from '@/features/journey/read'
@@ -42,12 +43,16 @@ export default async function JourneyPage({
   if (view.state === 'ready') keepInsightsFresh(audiences, context.tenantId)
   // FLOW-102: the flows GROS is building, and Build for the owner.
   // FLOW-LOOK-001: and the look of the ones that are not built yet.
-  const [flows, look] = db
+  const [flows, look, crossSell] = db
     ? await Promise.all([
         builtFlows(db, context.tenantId),
-        flowLook(db, context.tenantId).catch(() => undefined)
+        flowLook(db, context.tenantId).catch(() => undefined),
+        // CAMP-NEXT-001: sample flows say nothing about his own products.
+        view.state === 'ready' && !view.sample
+          ? madeCrossSell(db, context.tenantId, audiences).catch(() => null)
+          : null
       ])
-    : [[], undefined]
+    : [[], undefined, null]
   const request =
     journeyBuildOn() && context.tenantRole === 'owner'
       ? crypto.randomUUID()
@@ -78,6 +83,7 @@ export default async function JourneyPage({
               : null
           }
           counting={audiences.state === 'reading'}
+          crossSell={crossSell}
         />
       ) : (
         <Problem problem={view} here={journeyHref} />

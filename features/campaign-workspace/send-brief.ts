@@ -35,6 +35,12 @@ export type SendAnswers = {
   date: string | null
   time: string
   channel: 'email_design' | 'email_text'
+  /** CAMP-NEXT-001: an idea GROS suggested brings its own name. */
+  title?: string
+  /** The group the idea is for, which is not a Klaviyo segment yet. */
+  who?: string
+  /** The day it is about: Pick a design opens on that day's designs. */
+  holiday?: { name: string; date: string }
 }
 export const noAnswers: SendAnswers = {
   topic: null,
@@ -101,7 +107,8 @@ export function isAnswered(question: SendQuestion, answers: SendAnswers) {
         !messageQuestion(answers).required || answers.message.trim().length > 1
       )
     case 'audience':
-      return !!answers.audience
+      // An idea's group has no segment yet: Check asks who gets it.
+      return !!answers.audience || !!answers.who
     case 'date':
       return !!answers.date && !!answers.time
   }
@@ -302,6 +309,16 @@ export function sendTitle(
   return (first ? `${name}: ${first}` : name).slice(0, 120)
 }
 
+/** Another kind of email or other products: it is not the idea any more. */
+export const keepIdea = (
+  before: SendAnswers,
+  after: SendAnswers
+): SendAnswers =>
+  before.topic === after.topic &&
+  before.productIds.join() === after.productIds.join()
+    ? after
+    : { ...after, title: undefined, who: undefined, holiday: undefined }
+
 /** The confirmed answers, as the Check step starts with them. */
 export function sendSeed(
   answers: SendAnswers,
@@ -312,7 +329,8 @@ export function sendSeed(
   const message = answers.message.trim()
   return {
     mode: 'single',
-    title: sendTitle(answers.topic, answers.productIds, products),
+    title:
+      answers.title ?? sendTitle(answers.topic, answers.productIds, products),
     brief: (!topic || topic.id === 'other'
       ? message
       : `${topic.label}.${message ? ` ${message}` : ''}`
@@ -335,7 +353,7 @@ export function answersFrom(
   const label = topicOf(answers)?.label
   // An emptied brief is empty for him, not GROS's own words.
   const brief = input.brief === referenceBrief ? '' : input.brief
-  return {
+  return keepIdea(answers, {
     ...answers,
     productIds: input.productIds,
     offer: input.offerCode,
@@ -351,5 +369,5 @@ export function answersFrom(
     )
       .trim()
       .slice(0, messageLimit)
-  }
+  })
 }

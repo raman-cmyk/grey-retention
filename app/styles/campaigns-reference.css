@@ -633,10 +633,6 @@
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
   gap: 12px;
 }
-.opportunities-source {
-  color: var(--stone);
-  font-size: 15px;
-}
 .opportunities {
   display: grid;
   grid-template-columns: minmax(300px, 5fr) 8fr;
@@ -735,6 +731,11 @@
   font-size: 15px;
   font-weight: 500;
   line-height: 1.4;
+}
+.opportunities-facts dd + dd {
+  margin-top: 0;
+  color: var(--stone);
+  font-weight: 400;
 }
 .opportunities-action {
   display: inline-flex;

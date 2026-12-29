@@ -94,6 +94,10 @@ export type CampaignCard = {
   removalPending?: boolean
   audienceLabel?: string
   previewText?: string
+  /** The name the owner gave it in its setup, when the subject is another. */
+  setupTitle?: string
+  /** What GROS made it with, so an idea is not suggested again. */
+  uses?: { productIds: string[]; offerCode: string | null }
   results?: {
     currency: string | null
     revenue: number | null

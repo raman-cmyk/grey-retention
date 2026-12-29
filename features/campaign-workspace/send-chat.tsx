@@ -358,6 +358,7 @@ export function SendChat({
         return (
           options?.audiences.find(({ id }) => id === answers.audience)?.label ??
           asked ??
+          answers.who ??
           'Your audience'
         )
       case 'date':

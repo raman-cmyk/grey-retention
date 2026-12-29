@@ -1,6 +1,7 @@
 'use client'
 import { CampaignModeControl, BuildDeliveryControl } from './delivery-controls'
-import { CampaignOpportunitiesPanel } from './opportunities-panel'
+import { NextIdeasPanel } from './next-ideas-panel'
+import type { NextIdea } from './next-ideas'
 import { CampaignSetupPanel } from './setup-panel'
 import { audienceContext } from '@/features/audiences/campaign-intent'
 import { useCallback, useContext, useEffect, useRef, useState } from 'react'
@@ -58,6 +59,7 @@ import { SequencePlanner } from './sequence-planner'
 import type { SetupInput, SetupRow } from './setup-contract'
 import {
   answersFrom,
+  keepIdea,
   noAnswers,
   reopened,
   sendSeed,
@@ -383,7 +385,13 @@ export function CampaignScreen({
   const changeSend = (update: (talk: SendTalk) => Partial<SendTalk>) => {
     setSend((s) => {
       const patch = update(s)
-      return { ...s, ...patch }
+      return {
+        ...s,
+        ...patch,
+        ...(patch.answers
+          ? { answers: keepIdea(s.answers, patch.answers) }
+          : {})
+      }
     })
   }
   function toDesigns() {
@@ -498,6 +506,18 @@ export function CampaignScreen({
       `${base}&${openingQuery(next)}${chatId ? `&chat=${chatId}` : ''}` as Route,
       { scroll: false }
     )
+  }
+  /** Describe is already answered by the idea: straight to its designs. */
+  function createIdea(idea: NextIdea) {
+    setDirect(false)
+    setChosenDesign(null)
+    open('single', idea.date)
+    setSend({
+      ...newSend,
+      step: 2,
+      answers: idea.answers,
+      products: idea.products
+    })
   }
   function close() {
     setOpeningClaude(null)
@@ -636,7 +656,9 @@ export function CampaignScreen({
           ? {
               request: send.request,
               row: send.row,
+              who: sendAnswers.who,
               title: (input, products) =>
+                sendAnswers.title ??
                 sendTitle(sendAnswers.topic, input.productIds, products),
               toDesigns,
               onInput: (input) =>
@@ -649,7 +671,14 @@ export function CampaignScreen({
               wait: !!send.ask,
               // Built after he closed the window: that chat is done.
               onBuilt: (open) =>
-                setSend((s) => (open ? { ...s, built: true } : newSend))
+                setSend((s) =>
+                  open
+                    ? { ...s, built: true }
+                    : // An idea he opened since then is another email.
+                      s.request === send.request
+                      ? newSend
+                      : s
+                )
             }
           : undefined
       }
@@ -880,7 +909,7 @@ export function CampaignScreen({
               </div>
             )}
           </section>
-          <CampaignOpportunitiesPanel owner={data.owner} calendarHref={base} />
+          <NextIdeasPanel owner={data.owner} create={createIdea} />
           <section className="campaign-shelf" aria-label="Launch a sequence">
             <header>
               <h2>Launch a sequence</h2>
@@ -1292,10 +1321,12 @@ export function CampaignScreen({
                   designs={
                     <>
                       <DesignFinder
-                        key={sendAnswers.topic}
+                        key={sendAnswers.holiday?.name ?? sendAnswers.topic}
                         gallery
                         autoBrowse
                         topic={sendAnswers.topic ?? undefined}
+                        holiday={sendAnswers.holiday?.name}
+                        holidayDate={sendAnswers.holiday?.date}
                         action="Use this design"
                         choose={(design) => {
                           setChosenDesign(design)
