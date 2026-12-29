@@ -19,6 +19,7 @@ import {
 import styles from './journey.module.css'
 import {
   ChannelIcon,
+  FlowArrow,
   flowHref,
   messageWords,
   Row,
@@ -334,12 +335,7 @@ function Stage({
           status={f.status}
           sends={<Sends channels={f.channels} />}
         >
-          <ButtonLink
-            href={flowHref(f.id)}
-            label="See flow"
-            kind="outline"
-            size="row"
-          />
+          <FlowArrow href={flowHref(f.id)} name={f.name} />
         </Row>
       )),
       ...built.map((f) => {
@@ -355,12 +351,7 @@ function Stage({
             // flow was read and it is not among them.
             line={builtLine(f, now ?? (complete ? null : undefined))}
           >
-            <ButtonLink
-              href={builtHref(f.id)}
-              label="Open"
-              kind="outline"
-              size="row"
-            />
+            <FlowArrow href={builtHref(f.id)} name={slot.name} />
           </Row>
         )
       })
@@ -375,12 +366,7 @@ function Stage({
           line={slot.when}
           sends={`Your flow “${beside.name}” starts the same way`}
         >
-          <ButtonLink
-            href={flowHref(beside.id)}
-            label="See flow"
-            kind="outline"
-            size="row"
-          />
+          <FlowArrow href={flowHref(beside.id)} name={beside.name} />
         </Row>
       )
     else empty.push({ slot, kind })

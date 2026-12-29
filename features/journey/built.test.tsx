@@ -309,10 +309,9 @@ describe('the Build button', () => {
     expect(
       screen.getByText('GROS is building this: 1 of 2 emails ready')
     ).toBeVisible()
-    expect(screen.getByRole('link', { name: 'Open' })).toHaveAttribute(
-      'href',
-      `/journey/built/${flowId}`
-    )
+    expect(
+      screen.getByRole('link', { name: 'See flow Left a cart' })
+    ).toHaveAttribute('href', `/journey/built/${flowId}`)
   })
 })
 
