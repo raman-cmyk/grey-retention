@@ -57,7 +57,6 @@ import { SequencePlanner } from './sequence-planner'
 import type { SetupInput, SetupRow } from './setup-contract'
 import {
   answersFrom,
-  messageLimit,
   noAnswers,
   sendSeed,
   sendTitle,
@@ -527,23 +526,6 @@ export function CampaignScreen({
   }
   function reuse(c: CampaignCard) {
     setSelected(null)
-    if (!c.referenceDesign && c.channel !== 'sms') {
-      // No design to use again: the same steps, with what that email had.
-      open('single', data.today)
-      setSend({
-        ...newSend,
-        answers: {
-          ...noAnswers,
-          topic: 'other',
-          message: (c.subject ?? c.title).slice(0, messageLimit),
-          productIds: c.reuse?.productIds ?? [],
-          audience: c.reuse?.audience ?? '',
-          offer: c.reuse?.offerCode ?? undefined,
-          channel: c.channel
-        }
-      })
-      return
-    }
     setSeed({
       ...c.reuse,
       title: c.title.slice(0, 120),

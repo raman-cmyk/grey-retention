@@ -71,50 +71,6 @@
   min-height: 0;
 }
 
-/* The sequence steps share one size, so Next never moves between them. */
-@media (min-width: 941px) {
-  .campaign-page .campaign-sequence-dialog:has(.sequence-planner) {
-    height: min(800px, calc(100dvh - 48px));
-    overflow: hidden;
-  }
-  .campaign-sequence-dialog:has(.sequence-planner) .campaign-sequence-stage,
-  .campaign-page .campaign-sequence-dialog .sequence-planner {
-    flex: 1;
-    min-height: 0;
-  }
-  .campaign-page .campaign-sequence-dialog .sequence-planner {
-    gap: 18px;
-  }
-  .campaign-page .campaign-sequence-dialog .sequence-body {
-    flex: 1;
-    min-height: 0;
-    grid-template-rows: minmax(0, 1fr);
-  }
-  .campaign-sequence-dialog :is(.sequence-main, .sequence-summary) {
-    min-height: 0;
-    overflow-y: auto;
-  }
-  .campaign-sequence-dialog .sequence-main > * {
-    flex: none;
-  }
-  .campaign-sequence-dialog .sequence-main > .sequence-picker {
-    display: flex;
-    flex: 1 0 auto;
-    flex-direction: column;
-    height: 0;
-    min-height: 290px;
-  }
-  .campaign-page .campaign-sequence-dialog .sequence-footer {
-    padding-top: 0;
-  }
-}
-.sequence-main .sequence-picker-controls .sequence-title {
-  margin-right: auto;
-}
-.campaign-page .campaign-dialog .campaign-chat-card .campaign-modal-footer {
-  padding-bottom: 16px;
-}
-
 /* CAMP-SEND-001: the questions of "Send an email". */
 .campaign-send-guide {
   display: flex;
@@ -174,4 +130,48 @@
   cursor: pointer;
   text-decoration: underline;
   text-underline-offset: 3px;
+}
+
+/* The sequence steps share one size, so Next never moves between them. */
+@media (min-width: 941px) {
+  .campaign-page .campaign-sequence-dialog:has(.sequence-planner) {
+    height: min(800px, calc(100dvh - 48px));
+    overflow: hidden;
+  }
+  .campaign-sequence-dialog:has(.sequence-planner) .campaign-sequence-stage,
+  .campaign-page .campaign-sequence-dialog .sequence-planner {
+    flex: 1;
+    min-height: 0;
+  }
+  .campaign-page .campaign-sequence-dialog .sequence-planner {
+    gap: 18px;
+  }
+  .campaign-page .campaign-sequence-dialog .sequence-body {
+    flex: 1;
+    min-height: 0;
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .campaign-sequence-dialog :is(.sequence-main, .sequence-summary) {
+    min-height: 0;
+    overflow-y: auto;
+  }
+  .campaign-sequence-dialog .sequence-main > * {
+    flex: none;
+  }
+  .campaign-sequence-dialog .sequence-main > .sequence-picker {
+    display: flex;
+    flex: 1 0 auto;
+    flex-direction: column;
+    height: 0;
+    min-height: 290px;
+  }
+  .campaign-page .campaign-sequence-dialog .sequence-footer {
+    padding-top: 0;
+  }
+}
+.sequence-main .sequence-picker-controls .sequence-title {
+  margin-right: auto;
+}
+.campaign-page .campaign-dialog .campaign-chat-card .campaign-modal-footer {
+  padding-bottom: 16px;
 }
