@@ -53,6 +53,7 @@ export const promptGuides: Record<string, PromptGuide> = {
       'The design pack the owner chose: its name and emails with the closest one as a picture (open_pack_email shows the others), or the guide of a simple style',
       'The subject and preview of the emails already made for this flow',
       'The changes the owner asked for in their own words, open and earlier ones',
+      'For an email the owner added by chat: what they said it is about, and what the other messages are about',
       'The stand-in catalog product and the data-gros-cart markers for the parts that change per reader. None for flows that know no product, such as Welcome, Visited and left, Next order, Win back and every subscription flow: those are about the brand',
       'The store’s own colours (flow_step.brand_look) and fonts',
       'Brand facts, voice, photos, products and the image tool policy, as for a reference design'
@@ -71,7 +72,7 @@ export const promptGuides: Record<string, PromptGuide> = {
     'features/client-design/engine.ts'
   ),
   'flow-talk': guide(
-    'When the workspace owner writes to GROS beside a flow GROS built, and the words are not about when a message goes out (GROS handles those by fixed rules, without AI).',
+    'When the workspace owner writes to GROS beside a flow GROS built, and the words are not about when a message goes out, taking one out or adding one (GROS handles those by fixed rules, without AI).',
     [
       'The owner’s latest message and up to eight earlier turns of this conversation',
       'The flow: its name, what starts and stops it, and each message with its time, subject and state',
@@ -90,6 +91,7 @@ export const promptGuides: Record<string, PromptGuide> = {
       'The most characters the words may have',
       'The other texts of the same flow, so no sentence comes twice',
       'The changes the owner asked for in their own words, open and earlier ones',
+      'For a text the owner added by chat: what they said it is about, and what the other messages are about',
       'The brand voice, the approved facts and the approved claims'
     ],
     'The words of one text, up to 160 characters, without the store’s name, the link or the opt out words.',

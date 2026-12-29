@@ -4,8 +4,8 @@ import { ActionAnswers, ActionButton } from '@/components/gros/action'
 import { ButtonLink } from '@/components/gros/button'
 import { buildFlow } from './actions'
 import type { BuiltFlow } from './built'
-import { builtHref } from './built-screen'
 import { ExampleMessage } from './example-message'
+import { builtHref } from './message-link'
 import styles from './journey.module.css'
 import {
   channelNames,

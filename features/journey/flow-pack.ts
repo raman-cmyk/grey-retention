@@ -10,7 +10,14 @@ import {
 import { campaignTable } from '@/features/email-replica/campaign-store'
 import { chosenPack } from './pack-store'
 import type { PackKey } from './packs'
-import { flowStepOf, messagesOf, pickLooks, type FlowStep } from './recipes'
+import {
+  flowStepOf,
+  messagesOf,
+  pickAddedLook,
+  pickLooks,
+  type FlowStep
+} from './recipes'
+import { minutesOf } from './times'
 
 /**
  * FLOW-DESIGN-001: the look a flow email is designed in, kept with the claim:
@@ -34,6 +41,8 @@ const madeEmail = z.object({
 export type FlowEmail = {
   campaign: string
   position: number
+  /** After the start: the order the reader gets them in. */
+  minutes: number
   subject: string
   preview: string
 }
@@ -52,12 +61,13 @@ export async function madeFlowEmails(
     throw new Error('The other emails of this flow could not be read.')
   return read.data.flatMap(({ id, draft, checkpoint }) => {
     const email = madeEmail.safeParse(draft).data
-    const position = flowStepOf(checkpoint)?.position
-    return email && position
+    const step = flowStepOf(checkpoint)
+    return email && step
       ? [
           {
             campaign: id,
-            position,
+            position: step.position,
+            minutes: minutesOf(step),
             subject: email.subject,
             preview: email.preview
           }
@@ -69,6 +79,13 @@ export async function madeFlowEmails(
 /** The pack's email closest to this one: the one Build chose, if it has it. */
 function closest(pack: DesignPack, step: FlowStep, reference: string) {
   if (pack.emails.some(({ id }) => id === reference)) return reference
+  // One the owner added is in no plan (FLOW-121).
+  if (step.added)
+    return pickAddedLook(
+      step.kind,
+      pack.emails,
+      pickLooks(step.kind, pack.emails) ?? []
+    )
   const at = messagesOf(step.kind, step.texts)[step.position - 1]?.email
   return pickLooks(step.kind, pack.emails)?.[at ?? 0] ?? null
 }
@@ -92,7 +109,11 @@ export async function flowPackFor(
   campaign: { id: string; reference_id: string },
   step: FlowStep
 ): Promise<FlowPack | null> {
-  const made = await madeFlowEmails(db, tenant, step.flow)
+  // One taken out of the flow no longer sets its look (FLOW-121).
+  const made = (await madeFlowEmails(db, tenant, step.flow)).filter(
+    (email) =>
+      email.campaign === campaign.id || !step.removed?.includes(email.position)
+  )
   if (made.length) {
     const jobs = await designDb(db)
       .from('client_design_jobs')
