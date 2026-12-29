@@ -44,6 +44,8 @@ const flowRow = z.object({
   id: z.uuid(),
   kind: z.enum(flowKinds),
   created_at: z.string(),
+  // FLOW-117; not there while the database is one step behind.
+  texts: z.boolean().default(false),
   mine: z.boolean(),
   save: z
     .object({
@@ -63,25 +65,21 @@ const flowRow = z.object({
 export const builtChannels = (flow: BuiltFlow) =>
   flow.emails.map((e) => e.channel ?? 'email')
 
-/** "Email 2" or "Text 1": its place among its own kind. */
-export const messageName = (
-  m: Pick<BuiltEmail, 'position' | 'channel'>,
-  all: Pick<BuiltEmail, 'position' | 'channel'>[]
-) =>
-  `${m.channel === 'text' ? 'Text' : 'Email'} ${
-    all.filter((o) => o.channel === m.channel && o.position <= m.position)
-      .length
-  }`
+export { messageName } from './times'
 
 /** Where one message of a flow stands, in the owner's terms. */
 export type EmailState = 'waiting' | 'designing' | 'stopped' | 'look' | 'ready'
 /** One message of a flow: an email, or a text (FLOW-115). */
 export type BuiltEmail = {
+  /**
+   * Its place in the plan of the flow. A message the owner took out leaves
+   * a gap (FLOW-117), so it is never the same as "the second one".
+   */
   position: number
   /** Not set: an email. */
   channel?: 'text'
   waitHours: number
-  /** Minutes on top of the hours, for a text. */
+  /** Minutes on top of the hours. */
   waitMinutes?: number
   job: string
   state: EmailState
@@ -97,8 +95,10 @@ export type BuiltFlow = {
   id: string
   kind: FlowKind
   name: string
-  /** It was built with texts beside its emails (FLOW-115). */
+  /** It has texts beside its emails (FLOW-115). */
   texts?: boolean
+  /** It was built with texts, also when none is left (FLOW-117). */
+  withTexts?: boolean
   /** Its messages in the order they are sent. */
   emails: BuiltEmail[]
   ready: number
@@ -147,7 +147,8 @@ const rpc = (db: Db) =>
       | 'set_journey_design_pack'
       | 'choose_design_pack'
       | 'ask_journey_flow_change'
-      | 'undo_journey_flow_change',
+      | 'undo_journey_flow_change'
+      | 'time_journey_flow_message',
     args: Record<string, unknown>
   ) => Promise<{
     data: unknown
@@ -158,12 +159,15 @@ export const journeyRpc = rpc
 function built(row: z.infer<typeof flowRow>): BuiltFlow {
   const recipe = recipes[row.kind]
   const texts = row.messages.some((m) => m.channel === 'text')
-  const plan = messagesOf(row.kind, texts)
+  const withTexts = texts || row.texts
+  const plan = messagesOf(row.kind, withTexts)
   const emails = row.messages.map((m): BuiltEmail => ({
     position: m.position,
     ...(m.channel === 'text'
       ? { channel: 'text', waitMinutes: m.wait_minutes, text: m.text ?? null }
-      : {}),
+      : m.wait_minutes
+        ? { waitMinutes: m.wait_minutes }
+        : {}),
     waitHours: m.wait_hours,
     job: m.job,
     state: emailState(m),
@@ -180,6 +184,7 @@ function built(row: z.infer<typeof flowRow>): BuiltFlow {
     kind: row.kind,
     name: recipe.name,
     texts,
+    withTexts,
     emails,
     ready: emails.filter((e) => e.state === 'ready').length,
     save: row.save

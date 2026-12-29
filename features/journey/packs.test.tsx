@@ -308,11 +308,11 @@ describe('flow templates (FLOW-105)', () => {
       do: 'wait',
       why: 'Built with emails only'
     })
-    expect(templateNext(cart, has({ texts: true }))).toEqual({
+    expect(templateNext(cart, has({ withTexts: true }))).toEqual({
       do: 'wait',
       why: 'Built with texts'
     })
-    expect(templateNext(withTexts, has({ texts: true }))).toMatchObject({
+    expect(templateNext(withTexts, has({ withTexts: true }))).toMatchObject({
       label: 'Open'
     })
   })

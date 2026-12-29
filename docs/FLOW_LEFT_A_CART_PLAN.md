@@ -8,16 +8,16 @@ The owner clicks **Build** on "Left a cart". The client's own Claude designs the
 
 ## The flow
 
-| Part           | Value                                                                              |
-| -------------- | ---------------------------------------------------------------------------------- |
-| Starts when    | Someone adds to cart (Klaviyo's Added to Cart event)                               |
-| Stops when     | They start checkout or place an order after entering                               |
-| Email 1        | 1 hour later: their product and a link back                                        |
-| Email 2        | 1 day after they added to cart: common doubts such as fit, shipping and returns    |
-| Coming back in | At most once every 30 days for one person (proposed; Klaviyo support to be proved) |
-| Discount       | None in the first version                                                          |
-| Smart Sending  | From brand settings, on by default                                                 |
-| Not included   | Texts (added later in FLOW-115), chat changes, flow results, other flows           |
+| Part           | Value                                                                                                  |
+| -------------- | ------------------------------------------------------------------------------------------------------ |
+| Starts when    | Someone adds to cart (Klaviyo's Added to Cart event)                                                   |
+| Stops when     | They start checkout or place an order after entering                                                   |
+| Email 1        | 1 hour later: their product and a link back                                                            |
+| Email 2        | 1 day after they added to cart: common doubts such as fit, shipping and returns                        |
+| Coming back in | At most once every 30 days for one person (proposed; Klaviyo support to be proved)                     |
+| Discount       | None in the first version                                                                              |
+| Smart Sending  | From brand settings, on by default                                                                     |
+| Not included   | Texts (added later in FLOW-115), chat changes (FLOW-107, times in FLOW-117), flow results, other flows |
 
 ## What exists and what is missing
 

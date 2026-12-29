@@ -733,11 +733,28 @@ describe('what stops a save before anything is asked of Klaviyo', () => {
     expect(saveProblem(flow, { site: store })).toContain(words)
   })
 
+  it('refuses times that are not this flow, before anything is claimed (FLOW-117)', () => {
+    const late = built()
+    late.emails[1]!.waitHours = 30 * 24
+    expect(saveProblem(late, { site })).toContain('within 30 days')
+  })
+
+  it('sends an email after minutes when the owner chose that (FLOW-117)', async () => {
+    const soon = built()
+    Object.assign(soon.emails[0]!, { waitHours: 0, waitMinutes: 30 })
+    const a = account({ events: [cartEvent] })
+    expect((await save(a, row(), { flow: soon })).state).toBe('saved')
+    const body = JSON.stringify(a.sent.find((s) => s.path === '/api/flows'))
+    expect(body).toContain('{"unit":"minutes","value":30}')
+    expect(body).toContain('{"unit":"hours","value":23,"secondary_value":30}')
+  })
+
   it.each([
     ['the design', { html: '<p>Before</p>' }],
     ['only the subject', { subject: 'The subject from before' }],
     ['only the preview', { preview: 'The preview from before' }],
-    ['a change asked for just now', { state: 'waiting' as const }]
+    ['a change asked for just now', { state: 'waiting' as const }],
+    ['the time it goes out (FLOW-117)', { waitHours: 48 }]
   ])(
     'writes nothing when %s changed after the click',
     async (_what, change) => {
@@ -2455,7 +2472,8 @@ describe('saving a flow with texts (FLOW-115)', () => {
 
   it('asks about recent stops up to the last text', async () => {
     const a = account({ sms: 'active' })
-    const text = withTexts({ waitHours: 120 })
+    // The latest a text about a cart may go out (FLOW-117).
+    const text = withTexts({ waitHours: 48 })
     const flow = {
       ...text,
       emails: [
@@ -2467,7 +2485,7 @@ describe('saving a flow with texts (FLOW-115)', () => {
     expect((await save(a, row(), { flow })).state).toBe('saved')
     expect(
       JSON.stringify(a.sent.find((s) => s.path === '/api/flows' && s.body))
-    ).toContain('"quantity":6')
+    ).toContain('"quantity":3')
   })
 
   it.each([

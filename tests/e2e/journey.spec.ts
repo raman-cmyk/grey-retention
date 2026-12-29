@@ -616,6 +616,34 @@ test('FLOW-115 a flow with texts shows each text as a phone does', async ({
   await expect(
     page.getByRole('link', { name: 'Open this text in Claude' })
   ).toBeVisible()
+
+  // FLOW-117: another time, and a message out of the flow, at once.
+  const box = page.getByLabel('Tell GROS what to change')
+  const ask = page.getByRole('button', { name: 'Ask', exact: true })
+  await box.fill('Send the second text after 1 day')
+  await ask.click()
+  await expect(
+    page.getByText(/Text 2 has to go out later than Email 2/)
+  ).toBeVisible()
+  await expect(box).toHaveValue('Send the second text after 1 day')
+  await box.fill('Send the second text after 6 days')
+  await ask.click()
+  await expect(
+    steps.getByRole('link', { name: /^Text, Day 6: A good place to start/ })
+  ).toBeVisible()
+  const log = page.getByRole('list', { name: 'Changes' })
+  await expect(
+    log.getByText('Text 2 goes out after 6 days. Before: after 5 days')
+  ).toBeVisible()
+  await box.fill('Remove this text')
+  await ask.click()
+  await expect(steps.getByRole('link')).toHaveCount(3)
+  await expect(log.getByText('Text 2 is out of this flow')).toBeVisible()
+  await page.getByRole('button', { name: 'Undo: Remove this text' }).click()
+  await expect(steps.getByRole('link')).toHaveCount(4)
+  await expect(
+    steps.getByRole('link', { name: /^Text, Day 6: A good place to start/ })
+  ).toBeVisible()
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)
   ).toBe(false)

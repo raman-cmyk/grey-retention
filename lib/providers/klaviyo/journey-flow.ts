@@ -86,8 +86,9 @@ export function journeyFlowName(place: string, flowId: string) {
 }
 
 export type JourneyFlowEmail = {
-  /** Hours after the event that starts the flow. */
+  /** Hours after the event that starts the flow, and minutes on top. */
   afterHours: number
+  afterMinutes?: number
   templateId: string
   subject: string
   preview: string
@@ -287,7 +288,7 @@ export function journeyFlowBody(input: JourneyFlowInput) {
   const messages = [
     ...input.emails.map((e, i) => ({
       id: `gros-email-${i + 1}`,
-      at: e.afterHours * 60,
+      at: e.afterHours * 60 + (e.afterMinutes ?? 0),
       email: e,
       text: null
     })),
@@ -355,7 +356,13 @@ export function journeyFlowBody(input: JourneyFlowInput) {
     !input.emails.every(
       (e, i, all) =>
         Number.isInteger(e.afterHours) &&
-        (i === 0 || e.afterHours > all[i - 1]!.afterHours)
+        Number.isInteger(e.afterMinutes ?? 0) &&
+        (e.afterMinutes ?? 0) >= 0 &&
+        (e.afterMinutes ?? 0) < 60 &&
+        // In their own order: the templates belong to them by place.
+        (i === 0 ||
+          e.afterHours * 60 + (e.afterMinutes ?? 0) >
+            all[i - 1]!.afterHours * 60 + (all[i - 1]!.afterMinutes ?? 0))
     ) ||
     !texts.every(
       (t) =>

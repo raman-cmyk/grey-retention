@@ -38,7 +38,7 @@ const text = {
 let job: Partial<DesignJob>
 let campaign: { id: string; checkpoint: object; draft: object | null }
 let submission: object | null
-let others: { id: string; draft: object | null }[]
+let others: { id: string; draft: object | null; checkpoint?: object }[]
 let tables: string[]
 let filters: [string, string, unknown][]
 const rpc = vi.fn()
@@ -152,6 +152,18 @@ describe('a text job (FLOW-115)', () => {
     expect(got).toContain('Free returns for 30 days')
     expect(got).toContain('brand_voice')
     expect(got).not.toMatch(/"reference"|campaign_direction|<html/)
+  })
+
+  it('does not read a text the owner took out of the flow (FLOW-117)', async () => {
+    campaign.checkpoint = { journeyFlow: { ...text, removed: [3] } }
+    others = [1, 3].map((position) => ({
+      id: `x${position}`,
+      draft: { text: `The words of ${position}` },
+      checkpoint: { journeyFlow: { ...text, position } }
+    }))
+    const got = JSON.stringify(await tools().get_job.call({ job_id: jobId }))
+    expect(got).toContain('The words of 1')
+    expect(got).not.toContain('The words of 3')
   })
 
   it('takes an approved fact it was given itself', async () => {

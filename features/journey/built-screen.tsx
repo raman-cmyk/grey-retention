@@ -477,11 +477,10 @@ export function BuiltFlowScreen({
           )}
         </Card>
         <ChangePanel
-          flow={flow.id}
+          flow={flow}
           email={open}
           changes={changes}
           owner={owner}
-          save={flow.save}
           gone={gone}
           request={request}
         />
@@ -574,7 +573,7 @@ function OpenEmail({
   return (
     <>
       <h2 className="type-page-title">
-        {emailAt(flow.kind, email.waitHours)}, email
+        {emailAt(flow.kind, email.waitHours, email.waitMinutes)}, email
       </h2>
       <p className="type-label mt-1 text-[var(--stone)]">{email.title}</p>
       {email.subject ? (
