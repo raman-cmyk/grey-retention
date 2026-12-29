@@ -11,7 +11,7 @@ import {
 
 /**
  * FLOW-118: what the owner asks for in the chat of a message. A time, a
- * message to take out, or one more message (FLOW-120), GROS does at once;
+ * message to take out, or one more message (FLOW-121), GROS does at once;
  * everything else is for their own Claude. Only a sentence GROS understands from its first
  * word to its last is a request about time: "say that delivery takes 2 days"
  * never is.
@@ -421,7 +421,7 @@ function newTimeIn(
 }
 
 /**
- * FLOW-120: "add a text after 3 days about how we make it", with the topic
+ * FLOW-121: "add a text after 3 days about how we make it", with the topic
  * exactly as the owner wrote it. Null: this asks for no new message. The
  * words can also be about the open email ("add a text under the photo"), so
  * a new one always needs its time, and words GROS does not follow are never

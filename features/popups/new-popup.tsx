@@ -178,8 +178,8 @@ export function NewPopup({
                     document={bareDocument(g.preview)}
                     title={`${g.title} preview`}
                     height={360}
-                    viewportWidth={400}
-                    viewportHeight={680}
+                    viewportWidth={g.wide ? 660 : 400}
+                    viewportHeight={g.wide ? 600 : 680}
                     className={styles.cardPicture}
                   />
                   {canEdit ? (

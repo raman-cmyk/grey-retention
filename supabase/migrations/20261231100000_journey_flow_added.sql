@@ -1,4 +1,4 @@
--- FLOW-120. The owner adds a message to a flow by saying so in the chat: "add
+-- FLOW-121. The owner adds a message to a flow by saying so in the chat: "add
 -- a text after 3 days". GROS makes one more design task for their own Claude,
 -- and Undo takes the message out again. Nothing here writes to Klaviyo, and a
 -- flow that is in Klaviyo is not changed here.

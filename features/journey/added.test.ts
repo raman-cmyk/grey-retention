@@ -23,7 +23,7 @@ import {
   type Timed
 } from './times'
 
-/** FLOW-120: the owner adds a message to a flow by chat. */
+/** FLOW-121: the owner adds a message to a flow by chat. */
 const plan = (kind: FlowKind, texts = false): Timed[] =>
   messagesOf(kind, texts).map((m, i) => ({
     position: i + 1,

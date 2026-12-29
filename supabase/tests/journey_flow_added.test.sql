@@ -1,7 +1,7 @@
 begin;
 select no_plan();
 
--- FLOW-120: the owner adds a message to a flow, and can undo it.
+-- FLOW-121: the owner adds a message to a flow, and can undo it.
 -- Workspace 101: owner ...01, staff ...05. Workspace 102: owner ...04.
 create temp table jt(k text primary key,v uuid) on commit drop;
 grant all on jt to authenticated,service_role;

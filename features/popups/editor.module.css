@@ -564,6 +564,11 @@
   background: var(--white);
   color: var(--ink);
 }
+/* Five tabs or more leave no room beside them: the sizes get their own line. */
+.visual:has(.steps[data-many='true']) .previewToolbar,
+.visual:has(.steps[data-many='true']) .teaserToolbar {
+  position: static;
+}
 @media (max-width: 1250px) {
   .previewToolbar,
   .teaserToolbar {

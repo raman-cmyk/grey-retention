@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import { cookies } from 'next/headers'
 import { AppPage } from '@/components/gros/nav'
 import { keepInsightsFresh } from '@/features/audiences/fresh'
 import { audiencesReadModel } from '@/features/audiences/read-model'
@@ -12,8 +13,9 @@ import {
 } from '@/features/journey/parts'
 import { madeCrossSell } from '@/features/journey/cross-sell-read'
 import { builtFlows, journeyBuildOn } from '@/features/journey/built'
-import { flowLook } from '@/features/journey/pack-store'
+import { lastStageCookie } from '@/features/journey/people'
 import { journeyView } from '@/features/journey/read'
+import { uncounted } from '@/features/journey/uncounted'
 import { sitePopups } from '@/features/journey/site-popups-read'
 import { createClient } from '@/lib/supabase/server'
 
@@ -21,7 +23,7 @@ export const metadata: Metadata = { title: 'Flows' }
 /** One store's own data: never made at build time. */
 export const dynamic = 'force-dynamic'
 // The flows are read first; the customers may be counted after the page is
-// sent (`after`), which takes up to 45 seconds more.
+// sent (`after`), which takes up to 70 seconds more.
 export const maxDuration = 120
 
 /** FLOW-101: the customer journey with the store's own Klaviyo flows on it. */
@@ -31,7 +33,9 @@ export default async function JourneyPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>
 }) {
   const context = await requireRequestContext('client')
-  const { stage } = await searchParams
+  // Coming back without a group opens the one the owner left from.
+  const stage =
+    (await searchParams).stage ?? (await cookies()).get(lastStageCookie)?.value
   const [view, db, popups, audiences] = await Promise.all([
     journeyView(context),
     createClient(),
@@ -42,17 +46,15 @@ export default async function JourneyPage({
   ])
   if (view.state === 'ready') keepInsightsFresh(audiences, context.tenantId)
   // FLOW-102: the flows GROS is building, and Build for the owner.
-  // FLOW-LOOK-001: and the look of the ones that are not built yet.
-  const [flows, look, crossSell] = db
+  const [flows, crossSell] = db
     ? await Promise.all([
         builtFlows(db, context.tenantId),
-        flowLook(db, context.tenantId).catch(() => undefined),
         // CAMP-NEXT-001: sample flows say nothing about his own products.
         view.state === 'ready' && !view.sample
           ? madeCrossSell(db, context.tenantId, audiences).catch(() => null)
           : null
       ])
-    : [[], undefined, null]
+    : [[], null]
   const request =
     journeyBuildOn() && context.tenantRole === 'owner'
       ? crypto.randomUUID()
@@ -75,7 +77,6 @@ export default async function JourneyPage({
               ? 'The workspace owner can build it'
               : 'Building is switched off'
           }}
-          look={look}
           // Real numbers never stand beside sample flows, nor the reverse.
           people={
             audiences.state === 'ready' && audiences.sample === view.sample
@@ -83,6 +84,7 @@ export default async function JourneyPage({
               : null
           }
           counting={audiences.state === 'reading'}
+          uncounted={uncounted(audiences, view.sample)}
           crossSell={crossSell}
         />
       ) : (

@@ -8,7 +8,7 @@ import type { Database } from '@/lib/supabase/database.types'
  * FLOW-107: what the owner asked to change in the emails of a flow, oldest
  * first. The owner's own Claude makes each change; GROS keeps the request
  * and the design from before it. FLOW-118: a change of time, or a message
- * taken out of the flow, GROS made itself. FLOW-120: so is one more message.
+ * taken out of the flow, GROS made itself. FLOW-121: so is one more message.
  */
 const row = z.object({
   id: z.uuid(),

@@ -330,7 +330,7 @@ describe('the panel', () => {
     ).toBeNull()
   })
 
-  it('says what was added, with the way to it and Undo (FLOW-120)', () => {
+  it('says what was added, with the way to it and Undo (FLOW-121)', () => {
     const added = timed(1, 4320, {
       what: 'add',
       message: 'Text 1',
@@ -588,7 +588,7 @@ describe('asking and undoing', () => {
     )
   })
 
-  it('adds a message itself, with a look of its own for an email (FLOW-120)', async () => {
+  it('adds a message itself, with a look of its own for an email (FLOW-121)', async () => {
     const words = 'Add an email after 4 hours about how Anna makes it'
     expect(await ask(words)).toEqual({
       message: 'Email 2 goes out after 4 hours.'
@@ -685,7 +685,7 @@ describe('asking and undoing', () => {
     expect((await undo()).message).toContain('will not make this change')
   })
 
-  it('says at once when the flow cannot be saved after an undo (FLOW-120)', async () => {
+  it('says at once when the flow cannot be saved after an undo (FLOW-121)', async () => {
     const text = (position: number, wait_hours: number) => ({
       ...stored.messages[0]!,
       position,

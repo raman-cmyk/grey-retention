@@ -3,6 +3,7 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { z } from 'zod'
 import { cn } from '@/lib/utils'
+import type { PopupStep } from './steps'
 import { frameSandbox } from './render'
 import styles from './editor.module.css'
 
@@ -103,7 +104,7 @@ export function PreviewFrame({
   fill?: boolean
   /** Draws a plain store page behind the popup, with this name on top. */
   store?: string
-  previewStep?: 'game' | 'ask' | 'signup' | 'success'
+  previewStep?: PopupStep
   onStepChange?: (step: string) => void
 }) {
   const [device, setDevice] = useState(initialDevice)

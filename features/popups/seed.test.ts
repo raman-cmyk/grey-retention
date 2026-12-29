@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { compileTemplate, parseSchema } from './compile'
 import { askFirstCss, askFirstHtml } from './samples/ask-first'
 import { nineCardCss, nineCardHtml } from './samples/nine-card'
+import { splitStyles } from './samples/split'
 
 // The migration seeds the owner's nine-card example. Its stored source must
 // be the example verbatim, and its stored compiled version must be exactly
@@ -66,4 +67,37 @@ describe('the seeded Ask first template', () => {
     expect(JSON.parse(askQuoted[4]!)).toEqual(issues)
     expect(askSql).toContain(`::jsonb, 1, $seed$[]$seed$`)
   })
+})
+
+// POP-SPLIT-001: three styles in the owner's own layout.
+const splitSql = readFileSync(
+  join(
+    process.cwd(),
+    'supabase/migrations/20261231070000_popup_split_layout.sql'
+  ),
+  'utf8'
+)
+const splitQuoted = [...splitSql.matchAll(/\$seed\$([\s\S]*?)\$seed\$/g)].map(
+  (m) => m[1]!
+)
+
+describe('the seeded split-layout styles', () => {
+  it.each(splitStyles.map((s, i) => [s.slug, s, i] as const))(
+    'stores %s verbatim, with what the compiler makes from it',
+    (_, style, i) => {
+      const [html, css, schema, compiled, issues] = splitQuoted.slice(i * 5)
+      expect(html).toBe(style.html)
+      expect(css).toBe(style.css)
+      expect(JSON.parse(schema!)).toEqual(style.schema)
+      const made = compileTemplate({
+        html: style.html,
+        css: style.css,
+        schema: parseSchema(style.schema)
+      })
+      expect(JSON.parse(compiled!)).toEqual(made.compiled)
+      expect(JSON.parse(issues!)).toEqual(made.issues)
+      expect(made.issues.filter((x) => x.severity === 'error')).toEqual([])
+      expect(splitSql).toContain(`'${style.id}', '${style.slug}'`)
+    }
+  )
 })

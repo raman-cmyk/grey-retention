@@ -29,7 +29,7 @@ export const goesOut = (minutes: number) =>
 
 /**
  * "Email 2" or "Text 1": its place among its own kind. `all` is in the
- * order the messages are sent; `position` is only a number (FLOW-120).
+ * order the messages are sent; `position` is only a number (FLOW-121).
  */
 export const messageName = (
   m: Pick<Timed, 'position' | 'channel'>,
@@ -127,7 +127,7 @@ export const movedTo = <M extends Timed>(
 export const without = <M extends Timed>(messages: M[], position: number) =>
   messages.filter((m) => m.position !== position)
 
-/** The messages with one more, in the order they are sent (FLOW-120). */
+/** The messages with one more, in the order they are sent (FLOW-121). */
 export const newPosition = 0
 export const withNew = (
   messages: Timed[],

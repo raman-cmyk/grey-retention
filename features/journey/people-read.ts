@@ -7,7 +7,8 @@ import {
 import { logger } from '@/lib/logger'
 import {
   maxOrderPages,
-  readCustomerEvents
+  readCustomerEvents,
+  readLongHistory
 } from '@/lib/providers/klaviyo/customers'
 import {
   readMetricNames,
@@ -17,7 +18,7 @@ import { signalOf, type SignalKey } from './map'
 import { leftDays, signedUpDays, type JourneyEvents } from './people'
 
 /** At most this many pages of 1,000 events for one event name. */
-export const maxJourneyPages = 8
+export const maxJourneyPages = 20
 const subscriptionDays = 730
 const dayMs = 86_400_000
 
@@ -61,34 +62,37 @@ export async function readJourneyEvents(
       return without
     }
   }
-  const all = async (
-    metrics: string[],
-    days: number,
-    pages = maxJourneyPages
-  ) => {
+  const all = async (metrics: string[], days: number, long = false) => {
     const found: JourneyEvents['left'] = { events: [], complete: true }
     for (const metric of metrics) {
       if (!found.complete || !more()) return unread
-      const read = await readCustomerEvents(
-        client,
-        metric,
-        new Date(now - days * dayMs),
-        [],
-        pages,
-        more
-      )
-      found.events.push(
-        ...read.records.map(({ profile, at }) => ({ profile, at }))
-      )
+      const since = new Date(now - days * dayMs)
+      const read = long
+        ? await readLongHistory(
+            client,
+            metric,
+            since,
+            now,
+            [],
+            maxOrderPages,
+            more
+          )
+        : await readCustomerEvents(
+            client,
+            metric,
+            since,
+            [],
+            maxJourneyPages,
+            more
+          )
+      for (const { profile, at } of read.records)
+        found.events.push({ profile, at })
       found.complete = readWhole(read)
     }
     return found
   }
   const orders = otherOrders.length
-    ? await kept(
-        () => all(otherOrders, subscriptionDays, maxOrderPages),
-        unread
-      )
+    ? await kept(() => all(otherOrders, subscriptionDays, true), unread)
     : { events: [], complete: true }
   const names = await kept(() => readMetricNames(client, more), null)
   /** `also`: more of the same, never enough on its own. */
@@ -109,11 +113,11 @@ export async function readJourneyEvents(
     (...keys: SignalKey[]) =>
     (m: NamedMetric) =>
       keys.some((key) => key === signalOf(m))
-  return {
-    orders,
-    subStarted: await events(signal('subStarted'), subscriptionDays, cameBack),
-    subEnded: await events(signal('subCancelled'), subscriptionDays),
-    left: await events(signal('checkout', 'cart'), leftDays),
-    signedUp: await events(joins, signedUpDays)
-  }
+  const [subStarted, subEnded, left, signedUp] = await Promise.all([
+    events(signal('subStarted'), subscriptionDays, cameBack),
+    events(signal('subCancelled'), subscriptionDays),
+    events(signal('checkout', 'cart'), leftDays),
+    events(joins, signedUpDays)
+  ])
+  return { orders, subStarted, subEnded, left, signedUp }
 }

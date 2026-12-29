@@ -35,7 +35,7 @@ const messageRow = z.object({
   channel: z.enum(['email', 'text']).default('email'),
   wait_minutes: z.int().default(0),
   text: z.string().nullish(),
-  // FLOW-120: the owner added it, and what they said it is about.
+  // FLOW-121: the owner added it, and what they said it is about.
   added: z.boolean().default(false),
   about: z.string().nullish(),
   job: z.uuid(),
@@ -83,7 +83,7 @@ export type BuiltEmail = {
   /**
    * Its number, which never changes: its place in the plan of the flow. One
    * the owner took out leaves a gap (FLOW-118) and an added one comes after
-   * the plan (FLOW-120), so it is never the same as "the second one".
+   * the plan (FLOW-121), so it is never the same as "the second one".
    */
   position: number
   /** Not set: an email. */
@@ -94,7 +94,7 @@ export type BuiltEmail = {
   job: string
   state: EmailState
   title: string
-  /** The owner added it by chat, so no plan knows it (FLOW-120). */
+  /** The owner added it by chat, so no plan knows it (FLOW-121). */
   added?: true
   subject: string | null
   preview: string | null

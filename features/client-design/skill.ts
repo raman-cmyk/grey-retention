@@ -15,6 +15,11 @@ export const flowTextClaudeUrl = (jobId: string) =>
     `Write one text message with GROS, job ${jobId}. Use the GROS connector: claim_job, then get_design_playbook with this job ID and job type sequence_step, then get_job. Follow the playbook and text_step, with any changes I asked for in text_step.changes. Finish with submit_text so the words are saved, then show me the words. No design skill, reference email or picture is needed. If submit_text is not in your GROS tools, tell me to reconnect GROS in Claude.`
   )
 
-/** FLOW-102: the same skill, told that this job is one email of a flow. */
+/**
+ * FLOW-DESIGN-001: a flow email copies no reference, so it needs no skill.
+ * GROS gives Claude the whole way of working in the playbook.
+ */
 export const flowClaudeUrl = (jobId: string) =>
-  `https://claude.ai/new?${new URLSearchParams({ q: `${runStealSkill(jobId)} This job is one email of an automated flow: read flow_step in get_job first and follow it, with any changes I asked for in flow_step.changes.` })}`
+  claudeUrl(
+    `Write and design one email of my automated flow with GROS, job ${jobId}. Use the GROS connector: claim_job, then get_design_playbook with this job ID and job type sequence_step, then get_job. Follow the playbook: first write the copy for this moment in the flow, then design the email in the look of my design pack (flow_step.design_pack), with any changes I asked for in flow_step.changes. The playbook is complete, so do not load a design skill. Check the full preview and finish with submit_design so a draft is saved. Then tell me in plain words what the email says and what I should check.`
+  )

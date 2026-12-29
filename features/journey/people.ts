@@ -122,6 +122,9 @@ export const countedWho: Partial<Record<CountedStage, string>> = {
   lost: 'Last order 180 days to two years ago'
 }
 
+/** The group the owner last looked at, until the browser closes. */
+export const lastStageCookie = 'gros-journey-stage'
+
 /** 640, 2.4k, 13k: short enough for a circle. */
 export const shortCount = (n: number) =>
   n < 1000

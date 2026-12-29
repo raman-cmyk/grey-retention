@@ -654,7 +654,7 @@ export const flowStepSchema = z.object({
   /** FLOW-118: the places of messages the owner took out of the flow. */
   removed: z.array(z.int()).optional(),
   /**
-   * FLOW-120: the owner added this message by chat, so it is in no plan;
+   * FLOW-121: the owner added this message by chat, so it is in no plan;
    * `about` is what they said it is about.
    */
   added: z
@@ -689,7 +689,7 @@ export const addedTitle = (channel: Channel, about: string | null) =>
       : 'An email you added'
 
 /**
- * FLOW-120: what Claude is told about a message no plan knows. The owner's
+ * FLOW-121: what Claude is told about a message no plan knows. The owner's
  * own words go beside it as `owner_wish`.
  */
 function addedStep({
@@ -711,7 +711,7 @@ const plannedMessage = (step: FlowStep) =>
   step.added
     ? { channel: step.added.channel, step: addedStep(step.added) }
     : (messagesOf(step.kind, step.texts)[step.position - 1] ?? null)
-/** The owner chose the time, and not the plan (FLOW-118, FLOW-120). */
+/** The owner chose the time, and not the plan (FLOW-118, FLOW-121). */
 export const timeChanged = (step: FlowStep) => {
   if (step.added) return true
   const plan = messagesOf(step.kind, step.texts)[step.position - 1]
@@ -723,7 +723,7 @@ export const timeChanged = (step: FlowStep) => {
 }
 export const recipeStep = (step: FlowStep) => plannedMessage(step)?.step ?? null
 /**
- * FLOW-120: what an added message has to say more, in get_job. What the
+ * FLOW-121: what an added message has to say more, in get_job. What the
  * other messages are about, so that it is not about the same again.
  */
 export const addedBrief = (step: FlowStep) =>
@@ -782,7 +782,7 @@ export function pickLooks(kind: FlowKind, looks: Look[]): string[] | null {
 }
 
 /**
- * The look of an email the owner added (FLOW-120): one that no email of the
+ * The look of an email the owner added (FLOW-121): one that no email of the
  * flow has, when the library has enough.
  */
 export const pickAddedLook = (

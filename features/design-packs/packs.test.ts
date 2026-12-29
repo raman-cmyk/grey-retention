@@ -39,8 +39,7 @@ vi.mock('@/lib/supabase/service', () => ({
 }))
 
 import { emptyCatalogLabels } from '@/features/admin-email-catalog/contracts'
-import { packPictures } from '@/features/journey/pack-picks'
-import { templates } from '@/features/journey/templates'
+import { pickLooks } from '@/features/journey/recipes'
 import { emailInShownPack } from './access'
 import { addPackEmail, saveDesignPack, showDesignPack } from './actions'
 import { adminPacks, designPack, publishedPacks } from './data'
@@ -222,24 +221,17 @@ describe('design packs (PACK-001)', () => {
   })
 })
 
-describe('a pack’s emails on the flow templates', () => {
+describe('a pack’s emails for a flow', () => {
   const email = (key: string, emailType: string) =>
     ({ id: key, emailType, role: 'single', quality: 3 }) as PackEmail
-  const of = (key: string) => templates.find((t) => t.key === key)!
-  it('puts the emails that suit the flow first, and none on a text', () => {
+  it('puts the emails that suit the flow first', () => {
     const emails = [
       email('sale', 'sale'),
       email('hi', 'welcome'),
       email('cart', 'abandoned_cart')
     ]
-    expect(
-      packPictures(of('welcome-text'), emails).map((e) => e?.id ?? null)
-    ).toEqual(['hi', null, 'cart', null])
-    // The same choice Build makes.
-    expect(packPictures(of('cart'), emails).map((e) => e?.id)).toEqual([
-      'cart',
-      expect.any(String)
-    ])
-    expect(packPictures(of('cart'), [])).toEqual([null, null])
+    expect(pickLooks('welcome', emails)?.[0]).toBe('hi')
+    expect(pickLooks('cart', emails)?.[0]).toBe('cart')
+    expect(pickLooks('cart', [])).toBeNull()
   })
 })

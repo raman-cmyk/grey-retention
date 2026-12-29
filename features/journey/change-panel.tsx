@@ -39,7 +39,7 @@ const doneWords = ({ message, from, to }: NonNullable<FlowChange['time']>) =>
  * FLOW-107: talk to GROS about the open email. The owner's own Claude makes
  * each change, so GROS never answers as if it was done before it is. When a
  * message goes out, or that it goes out at all, GROS changes at once
- * (FLOW-118), and so does one more message (FLOW-120); that is about the
+ * (FLOW-118), and so does one more message (FLOW-121); that is about the
  * flow, so it shows beside every message.
  */
 export function ChangePanel({

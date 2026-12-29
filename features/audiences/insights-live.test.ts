@@ -36,6 +36,16 @@ const order = (profile: string, days: number, value: number) => ({
   relationships: { profile: { data: { type: 'profile', id: profile } } }
 })
 
+/** Only the events of the days an address asks for, as Klaviyo answers. */
+const asked = (url: string, events: ReturnType<typeof order>[]) => {
+  const since = /greater-than\(datetime,([^)]+)\)/.exec(url)?.[1]
+  const until = /less-or-equal\(datetime,([^)]+)\)/.exec(url)?.[1]
+  return events.filter(({ attributes: { datetime } }) => {
+    const at = Date.parse(datetime)
+    return at > Date.parse(since ?? '') && (!until || at <= Date.parse(until))
+  })
+}
+
 /** A Klaviyo account with orders, clicks, segments and lists (GET only). */
 const account: KlaviyoTransport = async (request) => {
   if (request.method !== 'GET') throw new Error('not a read')
@@ -50,7 +60,11 @@ const account: KlaviyoTransport = async (request) => {
     })
   if (url.includes('metric_id,"PO"'))
     return json({
-      data: [order('a', 10, 50), order('a', 40, 70), order('b', 5, 30)],
+      data: asked(url, [
+        order('a', 10, 50),
+        order('a', 40, 70),
+        order('b', 5, 30)
+      ]),
       links: { next: null }
     })
   if (url.includes('metric_id,"CE"'))
@@ -167,6 +181,31 @@ describe('the customer insights read (AUD-INSIGHTS-001)', () => {
     expect(data.ordersComplete).toBe(false)
     expect(data.clicks).toBeNull()
     expect(data.segments).toHaveLength(1)
+  })
+
+  it('still reads the clicks after slow events for the Flows page', async () => {
+    let clock = 0
+    const slow: KlaviyoTransport = async (request) => {
+      const url = decodeURIComponent(request.url)
+      if (url.includes('/api/metrics')) {
+        const names = await account(request)
+        const body = JSON.parse(names.body) as { data: unknown[] }
+        body.data.push(metric('JO', 'Subscribed to List', 'Klaviyo'))
+        return json(body)
+      }
+      if (!url.includes('metric_id,"JO"')) return account(request)
+      clock += 10_000
+      return json({ data: [], links: { next: request.url } })
+    }
+    const data = await readCustomerData(
+      klaviyoClient(key, { transport: slow, maxWaits: 0 }),
+      'USD',
+      now,
+      60_000,
+      () => clock
+    )
+    expect(data.journey?.signedUp.complete).toBe(false)
+    expect(data.clicks).toHaveLength(1)
   })
 
   it('stores the segments alone when the store has no orders', () => {

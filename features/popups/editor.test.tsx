@@ -31,6 +31,8 @@ import { popupCodeChoice, popupTeaserChoice } from './editor-chat'
 import { compileTemplate } from './compile'
 import { parseContent } from './content'
 import type { PopupEditorView } from './page-model'
+import { splitStyles } from './samples/split'
+import { parseSchema } from './compile'
 import {
   keepPopupDraft,
   popupDraftKey,
@@ -1144,5 +1146,30 @@ describe('who sees it (POP-VISIT-301)', () => {
     expect(
       screen.queryByRole('group', { name: 'Who sees it' })
     ).not.toBeInTheDocument()
+  })
+})
+
+describe('the split layout (POP-SPLIT-001)', () => {
+  it('lists its pages, each with its own settings', () => {
+    const style = splitStyles[0]!
+    const v = view()
+    v.template.compiled = compileTemplate({
+      html: style.html,
+      css: style.css,
+      schema: parseSchema(style.schema)
+    }).compiled
+    v.popup.content = parseContent({ sms: { enabled: true } }).content
+    render(<PopupEditor view={v} />)
+    expect(
+      screen
+        .getAllByRole('tab')
+        .map((t) => t.textContent)
+        .filter((t) => t !== 'Button')
+    ).toEqual(['Game', 'Reward', 'Email', 'Phone', 'Thanks'])
+    fireEvent.click(screen.getByRole('tab', { name: 'Phone' }))
+    expect(screen.getByRole('tab', { name: 'Phone' })).toHaveAttribute(
+      'aria-selected',
+      'true'
+    )
   })
 })

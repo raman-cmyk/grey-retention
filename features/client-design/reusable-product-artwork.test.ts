@@ -128,6 +128,15 @@ describe('product artwork reuse', () => {
     expect(inspectedProductAssets({ design: earlier, qa: earlier.qa })).toEqual(
       [assetId]
     )
+    // A flow email keeps its review under another name (FLOW-DESIGN-001).
+    const flow = {
+      ...earlier,
+      skill_review: null,
+      flow_review: earlier.skill_review
+    }
+    expect(inspectedProductAssets({ design: flow, qa: earlier.qa })).toEqual([
+      assetId
+    ])
     expect(
       inspectedProductAssets({
         design: earlier,

@@ -687,7 +687,7 @@ const turnsOf = (value?: string) => {
   }
 }
 /**
- * FLOW-120: one more message in the flow, and its task for the owner's own
+ * FLOW-121: one more message in the flow, and its task for the owner's own
  * Claude. No AI runs here and nothing goes to Klaviyo.
  */
 async function addMessage(
@@ -773,7 +773,7 @@ export type FlowAnswer = ActionResult & { reply?: string; note?: string }
 /**
  * FLOW-107: the owner asks for a change to one email. GROS keeps the words
  * and opens the email again; their own Claude makes the change. FLOW-118:
- * another time, a message to take out, or one more (FLOW-120), GROS does
+ * another time, a message to take out, or one more (FLOW-121), GROS does
  * itself at once.
  * FLOW-119: a question gets an answer, and changes nothing.
  */

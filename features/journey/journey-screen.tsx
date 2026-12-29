@@ -1,5 +1,4 @@
 import type { Route } from 'next'
-import { MessageCircle, Users } from 'lucide-react'
 import { ActionButton } from '@/components/gros/action'
 import { ButtonLink } from '@/components/gros/button'
 import { Card } from '@/components/gros/card'
@@ -20,12 +19,14 @@ import {
 import styles from './journey.module.css'
 import {
   ChannelIcon,
+  FlowArrow,
   flowHref,
   messageWords,
   Row,
   setupHref,
   templatesHref
 } from './parts'
+import { RememberStage } from './last-stage'
 import {
   countedWho,
   shortCount,
@@ -37,9 +38,7 @@ import { crossSellMissing, missingFlows, type CrossSell } from './missing'
 import { recipes, type FlowKind } from './recipes'
 import type { SitePopups } from './site-popups'
 import { templateFor } from './templates'
-import type { FlowLook } from './pack-store'
-import { slotIcons } from './slot-icons'
-import { TemplateStrip } from './templates-screen'
+import { slotIcons, stageIcons } from './slot-icons'
 import { popupsCaption, Visitors } from './visitors'
 
 const stageHref = (key: string) => `/journey?stage=${key}` as Route
@@ -63,28 +62,27 @@ export type Building = {
   /** Said where Build is not offered: who can build, or that it is off. */
   why?: string
 }
-const plainLook: FlowLook = { pack: null, emails: [] }
 const kindOf = (slot: SlotView) =>
   (Object.keys(recipes) as FlowKind[]).find(
     (kind) => recipes[kind].slot === slot.key
   )
 
-/** What is live in a stage; null while its popups are not known. */
-const dotNumber = (stage: StageView, popups: SitePopups | null) =>
-  stage.slots.length
-    ? stage.live
-    : popups?.live.length || (popups && !popups.unread && !popups.tools.length)
-      ? popups.live.length
-      : null
+/** Flows that are on, said as flows: never a number that looks like people. */
+const liveWords = (n: number, complete: boolean) =>
+  complete
+    ? n
+      ? `${n} flow${n === 1 ? '' : 's'} live`
+      : 'No flows live'
+    : `${n} live found`
 
 export function JourneyScreen({
   journey,
   stage,
   popups = null,
   building = { flows: [], request: null },
-  look = plainLook,
   people = null,
   counting = false,
+  uncounted = null,
   crossSell = null
 }: {
   journey: JourneyRead
@@ -92,12 +90,12 @@ export function JourneyScreen({
   /** FLOW-110: the popups on the store's website; null when not read. */
   popups?: SitePopups | null
   building?: Building
-  /** FLOW-LOOK-001: the look of the flows that are not built yet. */
-  look?: FlowLook
   /** FLOW-112: how many people are in each group; null: not counted. */
   people?: JourneyPeople | null
   /** The first count is under way. */
   counting?: boolean
+  /** Why the people are not counted, in the owner's words. */
+  uncounted?: string | null
   /** CAMP-NEXT-001: two products whose one campaign was already made. */
   crossSell?: CrossSell | null
 }) {
@@ -113,8 +111,6 @@ export function JourneyScreen({
     (pair && s.key === 'first' ? 1 : 0)
   const peopleIn = (key: StageView['key']) =>
     key === 'visitors' ? null : (people?.[key] ?? null)
-  // Without any number of people the circles count the live flows.
-  const counted = stages.some((s) => peopleIn(s.key) !== null)
   const open =
     stages.find((s) => s.key === stage) ??
     stages.find((s) => s.key === 'left') ??
@@ -128,12 +124,12 @@ export function JourneyScreen({
     return {
       key,
       from: Math.max(0, at(mine[0]!) - half),
-      to: Math.min(1, at(mine.at(-1)!) + half),
-      middle: (at(mine[0]!) + at(mine.at(-1)!)) / 2
+      to: Math.min(1, at(mine.at(-1)!) + half)
     }
   })
   return (
     <>
+      <RememberStage stage={open.key} />
       <Card label="Customer journey">
         <div className={styles.arch}>
           <svg
@@ -162,11 +158,6 @@ export function JourneyScreen({
                 'type-label font-semibold text-[var(--stone)]'
               )}
               data-part={part.key}
-              style={
-                part.key === 'bought'
-                  ? { left: `${across(part.middle)}%` }
-                  : undefined
-              }
             >
               {parts[part.key]}
             </p>
@@ -185,20 +176,13 @@ export function JourneyScreen({
                 }}
               >
                 <span className={cn(styles.dot, 'type-heading')}>
-                  <InCircle
-                    visitors={!s.slots.length}
-                    live={dotNumber(s, popups)}
-                    people={peopleIn(s.key)}
-                    counted={counted}
-                  />
+                  <InCircle stage={s.key} people={peopleIn(s.key)} />
                 </span>
                 <span className="type-body-strong">{s.name}</span>
                 <span className="type-caption text-[var(--stone)]">
                   {!s.slots.length
                     ? popupsCaption(popups)
-                    : journey.complete
-                      ? `${s.live} of ${s.slots.length} live`
-                      : `${s.live} live found`}
+                    : liveWords(s.live, journey.complete)}
                 </span>
                 {missingIn(s) ? (
                   <span className="type-caption text-[var(--ink)]">
@@ -212,17 +196,13 @@ export function JourneyScreen({
             {openPeople !== null ? (
               <p className="type-number-xl">{count(openPeople)}</p>
             ) : open.slots.length ? (
-              <p className="type-number-xl">
-                {journey.complete
-                  ? `${open.live} of ${open.slots.length}`
-                  : open.live}
-              </p>
+              <p className="type-number-xl">{open.live}</p>
             ) : null}
             <p className="type-heading mt-[var(--space-3)] text-[20px]">
               {!open.slots.length || openPeople !== null
                 ? open.name
                 : journey.complete
-                  ? `flows live for ${open.people}`
+                  ? `${open.live === 1 ? 'flow' : 'flows'} live for ${open.people}`
                   : `live found for ${open.people}`}
             </p>
             <p className="type-body text-[var(--stone)]">
@@ -237,6 +217,8 @@ export function JourneyScreen({
         <p className="type-caption text-[var(--stone)]">
           Counting your customers. Open this page again in a minute
         </p>
+      ) : uncounted ? (
+        <p className="type-caption text-[var(--stone)]">{uncounted}</p>
       ) : null}
       {open.slots.length ? (
         <Stage
@@ -247,7 +229,6 @@ export function JourneyScreen({
           building={building}
           missing={missing}
           crossSell={open.key === 'first' ? pair : null}
-          look={look}
         />
       ) : (
         <Visitors popups={popups} />
@@ -261,31 +242,24 @@ export function JourneyScreen({
   )
 }
 
-/** A group's people, or its live flows; a mark where neither is known. */
+/** How many people are in a group; its icon where they are not counted. */
 function InCircle({
-  visitors,
-  live,
-  people,
-  counted
+  stage,
+  people
 }: {
-  visitors: boolean
-  live: number | null
+  stage: StageView['key']
   people: number | null
-  /** The other circles show people, so a number of flows would mislead. */
-  counted: boolean
 }) {
-  if (people !== null)
-    return (
-      <>
-        <span aria-hidden>{shortCount(people)}</span>
-        <span className="sr-only">
-          {people === 1 ? '1 person' : `${count(people)} people`},{' '}
-        </span>
-      </>
-    )
-  if (live !== null && !counted) return <span aria-hidden>{live}</span>
-  const Mark = visitors ? MessageCircle : Users
-  return <Mark aria-hidden size={24} strokeWidth={2} />
+  const Mark = stageIcons[stage]
+  if (people === null) return <Mark aria-hidden size={24} strokeWidth={2} />
+  return (
+    <>
+      <span aria-hidden>{shortCount(people)}</span>
+      <span className="sr-only">
+        {people === 1 ? '1 person' : `${count(people)} people`},{' '}
+      </span>
+    </>
+  )
 }
 
 function Stage({
@@ -294,8 +268,7 @@ function Stage({
   placedAll,
   building,
   missing,
-  crossSell,
-  look
+  crossSell
 }: {
   stage: StageView
   complete: boolean
@@ -303,7 +276,6 @@ function Stage({
   building: Building
   missing: ReadonlySet<SlotView['key']>
   crossSell: CrossSell | null
-  look: FlowLook
 }) {
   const nextOrder = templateFor('again')
   // One kind of template fits the whole stage: open the page on it.
@@ -335,12 +307,7 @@ function Stage({
           status={f.status}
           sends={<Sends channels={f.channels} />}
         >
-          <ButtonLink
-            href={flowHref(f.id)}
-            label="See flow"
-            kind="outline"
-            size="row"
-          />
+          <FlowArrow href={flowHref(f.id)} name={f.name} />
         </Row>
       )),
       ...built.map((f) => {
@@ -356,12 +323,7 @@ function Stage({
             // flow was read and it is not among them.
             line={builtLine(f, now ?? (complete ? null : undefined))}
           >
-            <ButtonLink
-              href={builtHref(f.id)}
-              label="Open"
-              kind="outline"
-              size="row"
-            />
+            <FlowArrow href={builtHref(f.id)} name={slot.name} />
           </Row>
         )
       })
@@ -376,12 +338,7 @@ function Stage({
           line={slot.when}
           sends={`Your flow “${beside.name}” starts the same way`}
         >
-          <ButtonLink
-            href={flowHref(beside.id)}
-            label="See flow"
-            kind="outline"
-            size="row"
-          />
+          <FlowArrow href={flowHref(beside.id)} name={beside.name} />
         </Row>
       )
     else empty.push({ slot, kind })
@@ -433,13 +390,12 @@ function Stage({
           <h3 id="not-built" className="type-heading">
             {complete ? 'Not built yet' : 'Not found yet'}
           </h3>
-          <ul className={cn(styles.cards, 'mt-[var(--space-5)]')}>
+          <ul className="gros-rows mt-[var(--space-5)] flex flex-col">
             {empty.map(({ slot, kind }) => (
               <EmptySlot
                 key={slot.key}
                 slot={slot}
                 gap={missing.has(slot.key)}
-                look={look}
                 complete={complete}
                 placedAll={placedAll}
                 build={
@@ -482,10 +438,9 @@ const missingWords = 'You’re missing this flow'
 /** Stores often start these from a segment, which GROS cannot place. */
 const oftenElsewhere: SlotView['key'][] = ['firstProduct', 'second', 'best']
 
-/** A place with no flow: the messages GROS would make, and Build it. */
+/** A place with no flow: what GROS would send, as icons, and Build it. */
 function EmptySlot({
   slot,
-  look,
   complete,
   placedAll,
   gap,
@@ -493,7 +448,6 @@ function EmptySlot({
   why
 }: {
   slot: SlotView
-  look: FlowLook
   complete: boolean
   placedAll: boolean
   /** One of the flows every store needs, and no live one does its job. */
@@ -513,35 +467,33 @@ function EmptySlot({
           ? 'You may already have this one'
           : null
   return (
-    <li className={styles.unbuilt}>
-      {plan ? <TemplateStrip template={plan} {...look} /> : null}
-      <div className={styles.unbuiltEnd}>
-        <div className="min-w-0">
-          <h4 className="type-body-strong">{slot.name}</h4>
-          <p className="type-caption mt-0.5 text-[var(--stone)]">{slot.when}</p>
-          {note ? (
-            <p className="type-caption mt-0.5 text-[var(--ink)]">{note}</p>
-          ) : null}
-        </div>
-        {missing ? (
-          <ButtonLink
-            href={`${setupHref}?signal=${slot.signal}` as Route}
-            label="Connect"
-            kind="outline"
-            size="row"
-          />
-        ) : build ? (
-          <ActionButton
-            action={buildFlow}
-            label="Build it"
-            size="row"
-            spokenLabel={`Build it: ${slot.name}`}
-            fields={build}
-          />
-        ) : complete && why ? (
-          <p className="type-caption text-right text-[var(--stone)]">{why}</p>
-        ) : null}
-      </div>
-    </li>
+    <Row
+      icon={slotIcons[slot.key]}
+      title={slot.name}
+      line={slot.when}
+      note={note}
+      sends={
+        plan ? <Sends channels={plan.messages.map((m) => m.channel)} /> : null
+      }
+    >
+      {missing ? (
+        <ButtonLink
+          href={`${setupHref}?signal=${slot.signal}` as Route}
+          label="Connect"
+          kind="outline"
+          size="row"
+        />
+      ) : build ? (
+        <ActionButton
+          action={buildFlow}
+          label="Build it"
+          size="row"
+          spokenLabel={`Build it: ${slot.name}`}
+          fields={build}
+        />
+      ) : complete && why ? (
+        <p className="type-caption text-right text-[var(--stone)]">{why}</p>
+      ) : null}
+    </Row>
   )
 }

@@ -687,7 +687,9 @@ describe('the screens', () => {
     )
     expect(screen.getByText('Checkout reminder (Jan)')).toBeVisible()
     expect(
-      screen.getAllByRole('link', { name: 'See flow' })[0]
+      screen.getAllByRole('link', {
+        name: 'See flow Checkout reminder (Jan)'
+      })[0]
     ).toHaveAttribute('href', '/journey/FlwChk')
     // Back in stock never reached Klaviyo; Added to cart did.
     expect(screen.getByRole('link', { name: 'Connect' })).toHaveAttribute(
@@ -697,13 +699,20 @@ describe('the screens', () => {
     // The places without a flow stand apart, and are the owner's to build.
     const empty = within(screen.getByRole('region', { name: 'Not built yet' }))
     expect(
-      empty.getAllByRole('heading', { level: 4 }).map((h) => h.textContent)
+      empty
+        .getAllByRole('listitem')
+        .map((row) => row.querySelector('p')?.textContent)
     ).toEqual([
       'Left a cart',
       'Browsed and left',
       'Visited and left',
       'Back in stock'
     ])
+    // FLOW-ICONS-001: icons and a count, never a picture of a design.
+    const [cart] = empty.getAllByRole('listitem')
+    expect(cart).toHaveTextContent('2 emails')
+    expect(cart!.querySelectorAll('.lucide-mail')).toHaveLength(2)
+    expect(cart!.querySelector('img, iframe')).toBeNull()
     expect(empty.queryByText('Live')).toBeNull()
     expect(empty.getAllByText('The workspace owner can build it')).toHaveLength(
       3

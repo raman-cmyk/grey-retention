@@ -187,6 +187,7 @@ export async function popupsPage(context: ClientRequestContext) {
     preview: libraryPreview(version.compiled, brand, {
       askFirst: asksFirst(template)
     }),
+    ...(version.compiled.layout === 'split' ? { wide: true } : {}),
     code: null,
     missing: []
   }))
@@ -239,6 +240,9 @@ function seesOf(
     ...(compiled?.interaction?.kind === 'reveal' ? (['game'] as const) : []),
     ...(content.questions.length ? (['ask'] as const) : []),
     'email',
+    ...(compiled?.layout === 'split' && content.sms.enabled
+      ? (['phone'] as const)
+      : []),
     ...(offerCode(content.offer) ? (['reward'] as const) : [])
   ]
 }

@@ -285,3 +285,15 @@ describe('the offer promised to this shopper', () => {
     expect(properties({ label: null, code: null })).toBeUndefined()
   })
 })
+
+describe('only the phone number is new (POP-SPLIT-001)', () => {
+  it('asks Klaviyo for the text consent alone, so no second confirmation email goes out', () => {
+    const body = JSON.stringify(
+      subscribeBody({ ...signup, phoneOnly: true }, true)
+    )
+    expect(body).toContain('"phone_number":"+15555550123"')
+    expect(body).toContain(
+      '"subscriptions":{"sms":{"marketing":{"consent":"SUBSCRIBED"}}}'
+    )
+  })
+})

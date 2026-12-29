@@ -1,5 +1,11 @@
 import type { Route } from 'next'
-import { Bell, Mail, MessageSquare, type LucideIcon } from 'lucide-react'
+import {
+  ArrowRight,
+  Bell,
+  Mail,
+  MessageSquare,
+  type LucideIcon
+} from 'lucide-react'
 import { buttonClasses } from '@/components/gros/button'
 import { NavigationLink as Link } from '@/components/gros/navigation-link'
 import { EmptyState, ErrorState } from '@/components/gros/states'
@@ -13,6 +19,7 @@ export const journeyHref: Route = '/journey'
 export const setupHref: Route = '/journey/setup'
 export const liveHref: Route = '/journey/live'
 export const templatesHref: Route = '/journey/templates'
+export const templateHref = (key: string) => `${templatesHref}/${key}` as Route
 export const designHref: Route = '/journey/design'
 export const packHref = (id: string) => `${designHref}/${id}` as Route
 export const flowHref = (id: string) => `/journey/${id}` as Route
@@ -179,11 +186,21 @@ export function RowStatus({ status }: { status: FlowDefinition['status'] }) {
   )
 }
 
+/** Opens a flow from its row: an arrow, with the flow's name for screen readers. */
+export function FlowArrow({ href, name }: { href: Route; name: string }) {
+  return (
+    <Link href={href} aria-label={`See flow ${name}`} className={styles.arrow}>
+      <ArrowRight aria-hidden size={20} strokeWidth={2} />
+    </Link>
+  )
+}
+
 /** One flow: what it is, whether it is on, what it sends, and the button. */
 export function Row({
   icon,
   title,
   line,
+  note,
   status,
   sends,
   children
@@ -191,6 +208,8 @@ export function Row({
   icon: LucideIcon
   title: string
   line?: string
+  /** What the owner should know about it, in dark text. */
+  note?: string | null
   status?: FlowDefinition['status']
   sends?: React.ReactNode
   children?: React.ReactNode
@@ -203,6 +222,11 @@ export function Row({
         {line ? (
           <p className="type-caption mt-0.5 break-words text-[var(--stone)]">
             {line}
+          </p>
+        ) : null}
+        {note ? (
+          <p className="type-caption mt-0.5 break-words text-[var(--ink)]">
+            {note}
           </p>
         ) : null}
       </div>
