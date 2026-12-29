@@ -2,7 +2,7 @@
 
 - **Status:** built, waiting for the owner's OK to merge
 - **Task:** a Do's and don'ts part per brand, fed by what the owner says in chat. A wish for one email stays with that email. A lasting one ("never use this wording") can become a hard rule: GROS offers it, rarely, and only the owner's yes saves it.
-- **Owned paths:** `features/brand-rules/`, `app/(gros)/brand/rules/`, `supabase/migrations/20261231220000_owner_rules.sql`, `supabase/tests/owner_rules.test.sql`, `tests/e2e/brand-rules.spec.ts`
+- **Owned paths:** `features/brand-rules/`, `app/(gros)/brand/rules/`, `supabase/migrations/20261231230000_owner_rules.sql`, `supabase/tests/owner_rules.test.sql`, `tests/e2e/brand-rules.spec.ts`
 
 ## How it works
 
