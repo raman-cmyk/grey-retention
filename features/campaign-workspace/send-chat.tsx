@@ -787,7 +787,8 @@ function SendCard({
       <>
         {asked ? (
           <span role="alert">
-            “{asked}” can’t be used here. GROS sends to engaged audiences only.
+            “{asked}” is not one of your segments here. Describe it and GROS
+            makes it.
           </span>
         ) : null}
         <Choices label="Audience">

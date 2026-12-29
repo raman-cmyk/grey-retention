@@ -3,7 +3,6 @@ import type { Database } from '@/lib/supabase/database.types'
 import type { PlanInput } from '@/features/strategy/plan'
 import { historySnapshot, sendParts, type HistorySnapshot } from './facts'
 import { readHistoryMirror } from '@/features/klaviyo-mirror/read'
-import { isSpecialName } from '@/features/segments/rules'
 import { withMadeSegments } from '@/features/segments/made'
 import { mergeMirror } from '@/features/klaviyo-mirror/merge'
 
@@ -171,7 +170,7 @@ export function planFromHistory(
     ? Number(history.usualSendTime.slice(0, 2))
     : null
   const audiences = history.audiences
-    .filter((a) => a.active && !a.excludedOnly && !isSpecialName(a.name))
+    .filter((a) => a.active && !a.excludedOnly && !a.made)
     .sort(
       (a, b) =>
         Number(b.starred) - Number(a.starred) ||

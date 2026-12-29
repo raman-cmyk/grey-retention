@@ -1,7 +1,16 @@
-import { describedMark } from '@/features/segments/rules'
 import type { SetupInput } from './setup-contract'
 
-export type SetupProduct = { id: string; title: string; unitsSold90d?: number }
+export type SetupProduct = {
+  id: string
+  title: string
+  unitsSold90d?: number
+  /** The owner pushes it first on Brand, whatever it sold. */
+  pushedFirst?: boolean
+  /** Its catalog photo, small. */
+  image?: string
+}
+/** As many as `setupInputSchema` takes. */
+export const mostSetupProducts = 3
 export function setupProducts(products: SetupProduct[]) {
   const seen = new Set<string>()
   return products.filter((product) => {
@@ -15,13 +24,29 @@ export function setupProducts(products: SetupProduct[]) {
     return true
   })
 }
-/** The store's own Engaged 90 segment, never one described for one purpose. */
-export const isEngaged90 = (label: string) =>
-  /engaged/i.test(label) &&
-  /(?:^|[^0-9])90(?![0-9])/.test(label) &&
-  !describedMark.test(label)
+/** Without a picked product the store no longer shows: nobody could untick it. */
+export function keepListed(input: SetupInput, products: SetupProduct[]) {
+  const productIds = input.productIds.filter((id) =>
+    products.some((p) => p.id === id)
+  )
+  return productIds.length === input.productIds.length
+    ? input
+    : { ...input, productIds }
+}
+/** What a campaign can be about: pushed first by the owner, then best sellers. */
+export function bestSellers(products: SetupProduct[]) {
+  return [...setupProducts(products)].sort(
+    (a, b) =>
+      Number(!!b.pushedFirst) - Number(!!a.pushedFirst) ||
+      (b.unitsSold90d ?? 0) - (a.unitsSold90d ?? 0)
+  )
+}
 export function defaultAudience(audiences: { id: string; label: string }[]) {
-  return audiences.find((a) => isEngaged90(a.label))?.id ?? ''
+  return (
+    audiences.find(
+      (a) => /engaged/i.test(a.label) && /(?:^|[^0-9])90(?![0-9])/.test(a.label)
+    )?.id ?? ''
+  )
 }
 export function defaultProducts(products: SetupProduct[], subject: string) {
   const words = subject.toLowerCase().match(/[a-z]{4,}/g) ?? []

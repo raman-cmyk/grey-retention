@@ -21,7 +21,7 @@ vi.mock('@/features/offers/source', async (actual) => ({
 }))
 vi.mock('@/features/email-replica/campaign-checks', () => ({
   campaignAudiences: m.audiences,
-  sendableName: (name: string) => /engaged.*(?:90|180)/i.test(name)
+  sendable: ({ name }: { name: string }) => /engaged.*(?:90|180)/i.test(name)
 }))
 vi.mock('@/features/connections/klaviyo-reader', () => ({
   klaviyoReader: m.client

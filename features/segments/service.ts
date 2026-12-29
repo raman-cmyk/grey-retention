@@ -42,9 +42,7 @@ export const segmentRequest = z.discriminatedUnion('op', [
     op: z.literal('create'),
     channel,
     words,
-    segment: segmentDefinition,
-    /** News about an order these people placed (owner decision, 29 Dec). */
-    orderUpdate: z.boolean().default(false)
+    segment: segmentDefinition
   }),
   z.strictObject({
     op: z.literal('people'),
@@ -186,20 +184,12 @@ async function create(
     channel: 'email' | 'sms'
     words: string
     segment: SegmentDefinition
-    orderUpdate: boolean
   }
 ): Promise<SegmentAnswer> {
   if (!client.createDescribedSegment)
     throw new SegmentProblem('Connect live Klaviyo first.')
   // What he saw comes back from the browser: GROS's own rule is set again.
-  const suffix = / · (?:Engaged (?:90|180) days|SMS|Order update)$/
-  const checked = checkSegment(
-    safeSegment(
-      { ...x.segment, name: x.segment.name.replace(suffix, '') },
-      x.channel,
-      x.orderUpdate
-    ).segment
-  )
+  const checked = checkSegment(safeSegment(x.segment, x.channel))
   if (!checked.ok)
     throw new SegmentProblem('Describe this segment again, then make it.')
   const deadline = Date.now() + 20_000
@@ -214,12 +204,11 @@ async function create(
     throw new SegmentProblem(
       `Your Klaviyo has no “${missing.join('” or “')}” data yet, so it cannot find these people.`
     )
-  const end = checked.segment.name.match(suffix)?.[0] ?? ''
-  const base = checked.segment.name.slice(0, -end.length || undefined)
+  const { name } = checked.segment
   for (let n = 1; n <= 5; n++) {
     const segment = {
       ...checked.segment,
-      name: `${base}${n > 1 ? ` ${n}` : ''}${end}`
+      name: n > 1 ? `${name} ${n}` : name
     }
     const input = {
       channel: x.channel,
@@ -249,6 +238,7 @@ async function create(
       actor: ctx.userId,
       p_segment: id,
       p_name: segment.name,
+      p_channel: x.channel,
       p_description: x.words,
       p_definition: segment as unknown as Json
     })
@@ -259,7 +249,7 @@ async function create(
     return { made: { id, label: segment.name } }
   }
   throw new SegmentProblem(
-    `Klaviyo already has several segments named “${base}”. Describe it with another name.`
+    `Klaviyo already has several segments named “${name}”. Describe it with another name.`
   )
 }
 

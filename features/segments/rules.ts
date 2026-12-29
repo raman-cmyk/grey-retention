@@ -105,23 +105,14 @@ export const segmentDefinition = z.object({
 export type SegmentDefinition = z.infer<typeof segmentDefinition>
 
 /**
- * Owner decision, 29 Dec 2026: news about an order (a late delivery) may
- * reach people who never open emails, when they ordered in the last 60 days.
- * Such a segment always carries that rule, and its name ends with this mark.
+ * Owner decision, 29 Dec 2026: people who bought get his emails whether or
+ * not they open them. A rule that only a buyer can match.
  */
-export const orderUpdateMark = ' · Order update'
-export const orderUpdateDays = 60
-export const isOrderUpdateName = (name: string) =>
-  name.trimEnd().endsWith(orderUpdateMark)
-/** The end of every described segment's name; it was made for one purpose. */
-export const describedMark = / · (?:Engaged (?:90|180) days|SMS|Order update)$/
-/** Segments GROS must not plan an ordinary email for by itself. */
-export const isSpecialName = (name: string) =>
-  / · (?:SMS|Order update)$/.test(name.trimEnd())
-export const isRecentBuyer = (rule: SegmentRule) =>
-  rule.kind === 'purchased' &&
-  rule.withinDays !== null &&
-  rule.withinDays <= orderUpdateDays
+export const isBuyerRule = (rule: SegmentRule) =>
+  rule.kind === 'purchased' ||
+  rule.kind === 'purchased_between' ||
+  rule.kind === 'bought_product' ||
+  rule.kind === 'spent'
 
 /** The Klaviyo data a rule reads, so a store missing it is told first. */
 export type SegmentData =

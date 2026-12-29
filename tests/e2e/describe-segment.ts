@@ -3,7 +3,7 @@ import { expect, type Locator, type Page } from '@playwright/test'
 /** GROS's answers about segments, made up: no AI and no Klaviyo. */
 export async function mockSegments(page: Page) {
   const asked: { op: string }[] = []
-  const name = 'Christmas buyers · Engaged 90 days'
+  const name = 'Christmas buyers'
   await page.route('**/api/v1/campaign-segments', (route) => {
     const request = route.request().postDataJSON()
     asked.push(request)
@@ -18,11 +18,6 @@ export async function mockSegments(page: Page) {
                   kind: 'purchased_between',
                   from: '2026-12-20',
                   to: '2026-12-27'
-                },
-                {
-                  kind: 'engaged',
-                  action: 'opened_or_clicked',
-                  withinDays: 90
                 }
               ],
               exclude: [{ kind: 'country', countries: ['CA'] }]
@@ -31,16 +26,6 @@ export async function mockSegments(page: Page) {
               'placed an order from December 20, 2026 to December 27, 2026'
             ],
             not: ['live in Canada'],
-            added: 'opened or clicked an email in the last 90 days',
-            order: {
-              on: false,
-              only: false,
-              segment: {
-                name: 'Christmas buyers · Order update',
-                include: [{ kind: 'purchased', atLeast: 1, withinDays: 60 }],
-                exclude: [{ kind: 'country', countries: ['CA'] }]
-              }
-            },
             leftOut: null
           }
         }
@@ -84,17 +69,9 @@ export async function describeSegment(
     .getByLabel('Describe the people')
     .fill('Everyone who bought during Christmas, but not in Canada')
   await box.getByRole('button', { name: 'Show the rules' }).click()
-  await expect(box.getByText('GROS also adds:')).toBeVisible()
+  await expect(box.getByText('live in Canada')).toBeVisible()
   await seen(box, 'Make segment')
   await shot('rules')
-  // Enter here must not submit the window underneath.
-  await box.getByLabel(/news about their order/).press('Enter')
-  await expect(box).toBeVisible()
-  await box.getByLabel(/news about their order/).check()
-  await expect(box.getByText(/even if they never open/)).toBeVisible()
-  await seen(box, 'Make segment')
-  await shot('order')
-  await box.getByLabel(/news about their order/).uncheck()
   await box.getByRole('button', { name: 'Make segment' }).click()
   const ready = page.getByRole('dialog', { name: 'Segment ready' })
   await expect(ready.getByText(/1,240 people/)).toBeVisible()

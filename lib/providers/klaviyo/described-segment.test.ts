@@ -102,24 +102,17 @@ it('filters products by name and fixed days by the store’s midnight', () => {
   ])
 })
 
-it('refuses an email segment that is not engaged; SMS needs the opt-in', () => {
-  const buyers: SegmentRule = {
+it('takes buyers as they are, anyone else only when engaged', () => {
+  const bought: SegmentRule = {
     kind: 'purchased',
     atLeast: 1,
     withinDays: null
   }
-  expect(() => groups([buyers])).toThrow()
-  expect(() => groups([{ ...engaged, withinDays: 365 }])).toThrow()
-  const named = (rule: SegmentRule) =>
-    describedSegmentBody({
-      channel: 'email',
-      segment: { name: 'Late · Order update', include: [rule], exclude: [] },
-      metrics,
-      timezone: 'America/New_York'
-    })
-  expect(() => named(buyers)).toThrow()
-  expect(() => named({ ...buyers, withinDays: 60 })).not.toThrow()
-  expect(groups([buyers], [], 'sms')[0]).toMatchObject([
+  const viewed: SegmentRule = { kind: 'viewed', withinDays: 30 }
+  expect(groups([bought])).toHaveLength(2)
+  expect(() => groups([viewed])).toThrow()
+  expect(() => groups([viewed, { ...engaged, withinDays: 365 }])).toThrow()
+  expect(groups([viewed], [], 'sms')[0]).toMatchObject([
     {
       consent: {
         channel: 'sms',

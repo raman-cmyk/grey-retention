@@ -1,8 +1,4 @@
 import { describe, expect, it, vi } from 'vitest'
-import {
-  safeEngagedName,
-  sendableName
-} from '@/features/email-replica/campaign-checks'
 import { defaultAudience } from '@/features/campaign-workspace/setup-defaults'
 import { proposeSegment, safeSegment } from './describe'
 
@@ -37,38 +33,44 @@ const read = (
 }
 
 describe('a described segment (SEG-DESCRIBE-001)', () => {
-  it('adds an engaged rule to an email segment and says so in its name', () => {
+  it('takes people who bought as he says, readers or not', () => {
     const p = read({ include: [rule('purchased', { at_least: 2 })] })
     expect(p.who).toEqual(['have ever placed at least 2 orders'])
-    expect(p.added).toBe('opened or clicked an email in the last 90 days')
-    expect(p.segment.name).toBe('Repeat buyers · Engaged 90 days')
-    expect(p.segment.include).toHaveLength(2)
-    expect(safeEngagedName(p.segment.name)).toBe(true)
-  })
-
-  it('looks back 180 days for people who went quiet', () => {
-    const p = read({
-      include: [rule('purchased', { at_least: 1 })],
-      exclude: [
-        rule('engaged', { action: 'opened_or_clicked', within_days: 90 })
-      ]
+    expect(p.segment.name).toBe('Repeat buyers')
+    expect(p.segment.include).toHaveLength(1)
+    for (const bought of [
+      rule('purchased_between', { from: '2026-12-20', to: '2026-12-27' }),
+      rule('bought_product', { products: ['Clay Mask'] }),
+      rule('spent', { at_least: 100 })
+    ])
+      expect(read({ include: [bought] }).segment.include).toHaveLength(1)
+    const quiet = rule('engaged', {
+      action: 'opened_or_clicked',
+      within_days: 365
     })
-    expect(p.segment.name).toBe('Repeat buyers · Engaged 180 days')
-    expect(p.added).toContain('180 days')
+    expect(
+      read({ include: [rule('purchased')], exclude: [quiet] }).not
+    ).toHaveLength(1)
   })
 
-  it('refuses a group that stopped reading long ago', () => {
-    const answer = proposeSegment(
+  it('shows the engaged rule it adds for anyone else', () => {
+    const viewed = rule('viewed', { within_days: 30 })
+    const p = read({ include: [viewed] })
+    expect(p.who.at(-1)).toBe('opened or clicked an email in the last 90 days')
+    expect(p.segment.name).toBe('Repeat buyers')
+    const quiet = (days: number) =>
       heard({
-        include: [rule('purchased', { at_least: 1 })],
+        include: [viewed],
         exclude: [
-          rule('engaged', { action: 'opened_or_clicked', within_days: 365 })
+          rule('engaged', { action: 'opened_or_clicked', within_days: days })
         ]
-      }),
-      'email',
-      []
-    )
-    expect(answer).toEqual({ error: expect.stringContaining('180 days') })
+      })
+    expect(proposeSegment(quiet(90), 'email', [])).toMatchObject({
+      who: [expect.anything(), expect.stringContaining('180 days')]
+    })
+    expect(proposeSegment(quiet(365), 'email', [])).toEqual({
+      error: expect.stringContaining('180 days')
+    })
   })
 
   it('keeps his own engaged rule and adds none', () => {
@@ -131,75 +133,22 @@ describe('a described segment (SEG-DESCRIBE-001)', () => {
     expect(proposeSegment('words', 'email', [])).toHaveProperty('error')
   })
 
-  it('lets news about an order reach recent buyers who never open', () => {
-    const p = read({
-      include: [
-        rule('purchased_between', { from: '2026-12-20', to: '2026-12-27' })
-      ],
-      order_update: true
-    })
-    expect(p.order).toMatchObject({
-      on: true,
-      segment: {
-        name: 'Repeat buyers · Order update',
-        include: [
-          { kind: 'purchased_between' },
-          { kind: 'purchased', atLeast: 1, withinDays: 60 }
-        ]
-      }
-    })
-    expect(sendableName(p.order!.segment.name)).toBe(true)
-    expect(safeEngagedName(p.order!.segment.name)).toBe(false)
-    // The rule stays on unless he says so.
-    expect(read({ include: [rule('purchased')] }).order?.on).toBe(false)
-  })
-
-  it('makes only the order segment for buyers who never open', () => {
-    const p = read({
-      include: [rule('purchased', { within_days: 30 })],
-      exclude: [
-        rule('engaged', { action: 'opened_or_clicked', within_days: 365 })
-      ],
-      order_update: true
-    })
-    expect(p.order).toMatchObject({ on: true, only: true })
-    expect(p.segment.name).toBe('Repeat buyers · Order update')
-    expect(p.not).toHaveLength(1)
-  })
-
   it('never becomes the default of another campaign', () => {
-    const p = read({ include: [rule('purchased')] })
-    const made = [
-      { id: 'Made', label: p.segment.name },
-      { id: 'Order', label: p.order!.segment.name }
-    ]
-    expect(defaultAudience(made)).toBe('')
-    expect(
-      defaultAudience([...made, { id: 'Own', label: 'G | Engaged 90 Days' }])
-    ).toBe('Own')
-  })
-
-  it('offers it to buyers only', () => {
-    expect(read({ include: [rule('viewed', { within_days: 30 })] }).order).toBe(
-      null
-    )
-    expect(
-      read({
-        include: [rule('purchased')],
-        exclude: [rule('purchased', { within_days: 90 })]
-      }).order
-    ).toBe(null)
-    expect(read({ include: [rule('purchased')] }, 'sms').order).toBe(null)
+    const p = read({
+      name: 'Engaged 90 days buyers',
+      include: [rule('purchased')]
+    })
+    expect(p.segment.name).toBe('Engaged buyers')
+    expect(defaultAudience([{ id: 'Made', label: p.segment.name }])).toBe('')
   })
 
   it('leaves an SMS segment without email rules', () => {
-    const p = read({ include: [rule('purchased')] }, 'sms')
-    expect(p.added).toBeNull()
-    expect(p.segment.name).toBe('Repeat buyers · SMS')
+    const p = read({ include: [rule('viewed', { within_days: 30 })] }, 'sms')
+    expect(p.who).toHaveLength(1)
   })
 
   it('keeps every name short and free of quotes', () => {
-    const { segment } = safeSegment(
+    const segment = safeSegment(
       {
         name: `“"VIP" \\ ${'long '.repeat(30)}`.slice(0, 60),
         include: [{ kind: 'purchased', atLeast: 1, withinDays: null }],

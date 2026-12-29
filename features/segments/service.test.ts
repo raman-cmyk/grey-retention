@@ -70,7 +70,7 @@ const create = (more: object = {}) =>
       channel: 'email',
       words: 'people who bought twice',
       segment: {
-        name: 'Repeat buyers · Engaged 90 days',
+        name: 'Repeat buyers',
         include: [
           { kind: 'purchased', atLeast: 2, withinDays: null },
           { kind: 'engaged', action: 'opened_or_clicked', withinDays: 90 }
@@ -125,13 +125,17 @@ it('reads his words into rules without touching Klaviyo', async () => {
 })
 
 it('makes the segment once, also when it is asked again', async () => {
-  const made = { id: 'Seg1', label: 'Repeat buyers · Engaged 90 days' }
+  const made = { id: 'Seg1', label: 'Repeat buyers' }
   expect(await create()).toEqual({ made })
   expect(await create()).toEqual({ made })
   expect(posts).toBe(1)
   expect(rpc).toHaveBeenCalledWith(
     'save_described_segment',
-    expect.objectContaining({ p_segment: 'Seg1', p_name: made.label })
+    expect.objectContaining({
+      p_segment: 'Seg1',
+      p_name: made.label,
+      p_channel: 'email'
+    })
   )
 })
 
@@ -146,14 +150,14 @@ it('gives another group of the same name its own number', async () => {
       }
     })
   ).toEqual({
-    made: { id: 'Seg2', label: 'Repeat buyers 2 · Engaged 90 days' }
+    made: { id: 'Seg2', label: 'Repeat buyers 2' }
   })
 })
 
 it('never makes an email segment without its engaged rule', async () => {
   await create({
     segment: {
-      name: 'Everyone · Engaged 90 days',
+      name: 'Everyone',
       include: [{ kind: 'joined', withinDays: 30 }],
       exclude: []
     }
@@ -164,7 +168,7 @@ it('never makes an email segment without its engaged rule', async () => {
 it('finds its own segment when Klaviyo writes the days differently', async () => {
   const christmas = {
     segment: {
-      name: 'Christmas buyers · Engaged 90 days',
+      name: 'Christmas buyers',
       include: [
         { kind: 'purchased_between', from: '2026-12-20', to: '2026-12-27' }
       ],
@@ -174,23 +178,6 @@ it('finds its own segment when Klaviyo writes the days differently', async () =>
   await create(christmas)
   await create(christmas)
   expect(posts).toBe(1)
-})
-
-it('adds the recent order itself to news about an order', async () => {
-  await create({
-    orderUpdate: true,
-    segment: {
-      name: 'Christmas buyers · Order update',
-      include: [
-        { kind: 'purchased_between', from: '2026-12-20', to: '2026-12-27' }
-      ],
-      exclude: []
-    }
-  })
-  const made = JSON.stringify(segments[0])
-  expect(segments[0]!.attributes.name).toBe('Christmas buyers · Order update')
-  expect(made).toContain('"quantity":60')
-  expect(made).not.toContain('"metric_id":"Opn"')
 })
 
 it('says so when the store has no such data, or writing is off', async () => {

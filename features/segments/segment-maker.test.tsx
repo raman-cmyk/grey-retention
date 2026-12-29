@@ -8,22 +8,12 @@ const ask = vi.fn()
 let answers: { ok: boolean; body: unknown }[]
 const proposal = {
   segment: {
-    name: 'Repeat buyers · Engaged 90 days',
+    name: 'Repeat buyers',
     include: [{ kind: 'purchased', atLeast: 2, withinDays: null }],
     exclude: []
   },
   who: ['have ever placed at least 2 orders'],
   not: [],
-  added: 'opened or clicked an email in the last 90 days',
-  order: {
-    on: false,
-    only: false,
-    segment: {
-      name: 'Repeat buyers · Order update',
-      include: [{ kind: 'purchased', atLeast: 1, withinDays: 60 }],
-      exclude: []
-    }
-  },
   leftOut: null
 }
 const made = { id: 'New', label: proposal.segment.name }
@@ -79,10 +69,8 @@ it('describes, shows the rules, makes the segment and chooses it', async () => {
   type('people who bought twice')
   press('Show the rules')
   await screen.findByText('have ever placed at least 2 orders')
-  // He reads what GROS adds, and who that leaves out, before it is made.
-  expect(
-    screen.getByText(/Everyone else in this group is left out/)
-  ).toBeTruthy()
+  // Nothing but the rules: no box to tick.
+  expect(screen.queryByRole('checkbox')).toBeNull()
   expect(ask).toHaveBeenCalledTimes(1)
   press('Make segment')
   await screen.findByText(/1,240 people/)
@@ -92,26 +80,6 @@ it('describes, shows the rules, makes the segment and chooses it', async () => {
   })
   press('Done')
   expect((screen.getByLabelText('Who') as HTMLSelectElement).value).toBe('New')
-})
-
-it('makes the order segment when he says it is about their order', async () => {
-  answers = [
-    { ok: true, body: { proposal } },
-    { ok: true, body: { made } },
-    { ok: true, body: { people: 5 } }
-  ]
-  render(<Who />)
-  press('Describe a segment')
-  type('people who bought twice')
-  press('Show the rules')
-  fireEvent.click(await screen.findByLabelText(/news about their order/))
-  expect(screen.getByText(/even if they never open/)).toBeTruthy()
-  press('Make segment')
-  await screen.findByText(/5 people/)
-  expect(ask.mock.calls[1]![0]).toMatchObject({
-    orderUpdate: true,
-    segment: proposal.order.segment
-  })
 })
 
 it('asks for the rules again when his words change', async () => {

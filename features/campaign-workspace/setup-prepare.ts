@@ -8,7 +8,7 @@ import { readAudiences } from '@/lib/providers/klaviyo/history'
 import { readKlaviyoHistory } from '@/features/onboarding/history/read'
 import {
   campaignAudiences,
-  sendableName
+  sendable
 } from '@/features/email-replica/campaign-checks'
 import { readReferenceOriginal } from './reference-layout'
 import {
@@ -17,7 +17,6 @@ import {
   type SetupInput,
   type SetupPreview
 } from './setup-contract'
-import { isEngaged90 } from './setup-defaults'
 import type { SetupDb } from './setup-store'
 
 /** Recover missing cached segments with a bounded read; never create or invent a segment. */
@@ -27,7 +26,7 @@ export async function setupAudiences(
   service?: () => SetupDb | null
 ) {
   const cached = await campaignAudiences(db, tenant)
-  if (cached.some((a) => isEngaged90(a.label))) return cached
+  if (cached.some((a) => /(?:^|[^0-9])90(?![0-9])/.test(a.label))) return cached
   try {
     // The member client cannot decrypt provider credentials. The caller
     // supplies worker access only after authenticating the workspace owner.
@@ -46,7 +45,7 @@ export async function setupAudiences(
         []
     )
     return fresh.records
-      .filter((a) => a.active && !excluded.has(a.id) && sendableName(a.name))
+      .filter((a) => a.active && !excluded.has(a.id) && sendable(a, saved))
       .map((a) => ({ id: a.id, label: a.name }))
   } catch {
     return cached

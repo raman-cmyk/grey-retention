@@ -95,7 +95,9 @@ export const audience = z.object({
   active: z.boolean(),
   starred: z.boolean(),
   /** Used by scheduled emails only to leave people out (a suppression list). */
-  excludedOnly: z.boolean()
+  excludedOnly: z.boolean(),
+  /** The owner described it in GROS, for email or SMS (SEG-DESCRIBE-001). */
+  made: z.enum(['email', 'sms']).optional()
 })
 
 /**

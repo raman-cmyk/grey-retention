@@ -1,7 +1,6 @@
 'use client'
 import { useEffect, useId, useRef, useState } from 'react'
 import { Check, Sparkles, X } from 'lucide-react'
-import { orderUpdateDays } from './rules'
 import type { SegmentChannel, SegmentProposal } from './describe'
 import type { MadeSegment, SegmentAnswer } from './service'
 import styles from './segment-maker.module.css'
@@ -22,12 +21,6 @@ const words = (error: unknown) =>
   error instanceof TypeError || !(error instanceof Error)
     ? 'The connection was interrupted. Try again.'
     : error.message
-
-const examples = [
-  'Bought twice or more, but not in the last 60 days',
-  'Looked at a product this month and never ordered',
-  'My best customers in the United States'
-]
 
 /** The list a "who" field shows, with the segments made in this window. */
 export function useMadeSegments<T extends MadeSegment>(listed: readonly T[]) {
@@ -107,8 +100,6 @@ function MakerDialog({
     proposal: SegmentProposal
   } | null>(null)
   const [busy, setBusy] = useState<'reading' | 'making' | null>(null)
-  /** It is news about their order: openers or not. */
-  const [order, setOrder] = useState(false)
   const [error, setError] = useState('')
   const [made, setMade] = useState<MadeSegment | null>(null)
   /** Undefined while Klaviyo counts; null when it took too long. */
@@ -159,7 +150,6 @@ function MakerDialog({
         words: said
       })
       setRead({ text: said, proposal: answer.proposal })
-      setOrder(!!answer.proposal.order?.on)
     } catch (e) {
       setError(words(e))
     } finally {
@@ -175,9 +165,7 @@ function MakerDialog({
         op: 'create',
         channel,
         words: said,
-        ...(order && proposal.order
-          ? { segment: proposal.order.segment, orderUpdate: true }
-          : { segment: proposal.segment })
+        segment: proposal.segment
       })
       setMade(answer.made)
       onMade(answer.made)
@@ -233,7 +221,7 @@ function MakerDialog({
             // The window opens to be typed in.
             autoFocus
             aria-label="Describe the people"
-            placeholder="People who…"
+            placeholder="For example: everyone who bought during Christmas"
             rows={3}
             maxLength={500}
             value={text}
@@ -253,25 +241,8 @@ function MakerDialog({
               }
             }}
           />
-          {!said ? (
-            <div className={styles.examples} role="group" aria-label="Examples">
-              {examples.map((example) => (
-                <button
-                  key={example}
-                  type="button"
-                  onClick={() => setText(example)}
-                >
-                  {example}
-                </button>
-              ))}
-            </div>
-          ) : null}
           {proposal ? (
-            <Rules
-              proposal={proposal}
-              order={order}
-              setOrder={busy ? undefined : setOrder}
-            />
+            <Rules proposal={proposal} />
           ) : busy === 'reading' ? (
             <p role="status">Reading it…</p>
           ) : null}
@@ -311,30 +282,16 @@ function MakerDialog({
   )
 }
 
-function Rules({
-  proposal,
-  order,
-  setOrder
-}: {
-  proposal: SegmentProposal
-  order: boolean
-  /** Left out while the segment is being made. */
-  setOrder?: (on: boolean) => void
-}) {
-  const forOrder = order && proposal.order
+function Rules({ proposal }: { proposal: SegmentProposal }) {
   return (
     <div className={styles.rules} role="status">
-      <strong>{(forOrder || proposal).segment.name}</strong>
-      <p>
-        {proposal.who.length ? 'People who' : 'Everyone on your email list'}
-      </p>
-      {proposal.who.length ? (
-        <ul>
-          {proposal.who.map((rule) => (
-            <li key={rule}>{rule}</li>
-          ))}
-        </ul>
-      ) : null}
+      <strong>{proposal.segment.name}</strong>
+      <p>People who</p>
+      <ul>
+        {proposal.who.map((rule) => (
+          <li key={rule}>{rule}</li>
+        ))}
+      </ul>
       {proposal.not.length ? (
         <>
           <p>Not people who</p>
@@ -344,31 +301,6 @@ function Rules({
             ))}
           </ul>
         </>
-      ) : null}
-      {proposal.order ? (
-        <label className={styles.order}>
-          <input
-            type="checkbox"
-            // Of no form: Enter here must not submit the window underneath.
-            form="none"
-            checked={order}
-            disabled={!setOrder || proposal.order.only}
-            onChange={(event) => setOrder?.(event.target.checked)}
-          />
-          This email is news about their order, like a late delivery
-        </label>
-      ) : null}
-      {forOrder ? (
-        <p className={styles.added}>
-          <strong>GROS also adds:</strong> only people who ordered in the last{' '}
-          {orderUpdateDays} days. They get it even if they never open emails.
-          Use this segment only for news about an order.
-        </p>
-      ) : proposal.added ? (
-        <p className={styles.added}>
-          <strong>GROS also adds:</strong> only people who {proposal.added}.
-          Everyone else in this group is left out and will not get the email.
-        </p>
       ) : null}
       {proposal.leftOut ? (
         <p className={styles.error}>Not included: {proposal.leftOut}</p>

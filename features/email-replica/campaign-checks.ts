@@ -2,7 +2,6 @@ import { withoutFooter } from '@/features/brand-footer/render'
 import { assertUnchangedDraft } from '@/lib/providers/klaviyo/unchanged-draft'
 import { assertDraftAudience } from '@/lib/providers/klaviyo/draft-audience'
 import 'server-only'
-import { isOrderUpdateName } from '@/features/segments/rules'
 import { checkCopy } from '@/features/copy-qa/check'
 import {
   hardProblems,
@@ -46,10 +45,15 @@ export const safeEngagedName = (name: string) =>
   /\bengaged(?=[\s_(-]|90|180)[^\n]*(?:90|180)(?!\d)|(?:\b90\b|\b180\b)[^\n]*\bengaged\b/i.test(
     name
   )
-/** Also the described segments for news about an order: recent buyers only,
- * openers or not (owner decision, 29 Dec 2026). GROS never picks one itself. */
-export const sendableName = (name: string) =>
-  safeEngagedName(name) || isOrderUpdateName(name)
+/** Also every email segment the owner described in GROS (SEG-DESCRIBE-001):
+ * GROS wrote its rules, buyers or people who still read emails. */
+export function sendable(
+  segment: { id: string; name: string },
+  saved: Awaited<ReturnType<typeof readKlaviyoHistory>>
+) {
+  const made = saved?.history.audiences.find((a) => a.id === segment.id)?.made
+  return made ? made === 'email' : safeEngagedName(segment.name)
+}
 export async function campaignAudiences(db: CampaignDb, tenant: string) {
   return engagedAudiences(await readKlaviyoHistory(db, tenant))
 }
@@ -69,7 +73,7 @@ export function engagedAudiences(
         a.active &&
         !a.excludedOnly &&
         a.kind === 'segment' &&
-        sendableName(a.name)
+        sendable(a, saved)
     )
     .map((a) => ({ id: a.id, label: a.name }))
 }
@@ -335,9 +339,9 @@ export async function checkSendWindow(
       'GROS has not read your past campaigns yet. Open Brand, choose Refresh brand, then try again.'
     )
   const audience = audiences.records.find((a) => a.id === audienceId)
-  if (!audience || !sendableName(audience.name))
+  if (!audience || !sendable(audience, saved))
     throw new Error(
-      'Choose a current Engaged 90 or 180 day segment for this campaign.'
+      'Choose an Engaged 90 or 180 day segment, or one you described in GROS.'
     )
   if (
     scheduled.records.some(

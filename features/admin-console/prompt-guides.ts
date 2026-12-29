@@ -89,7 +89,7 @@ export const promptGuides: Record<string, PromptGuide> = {
       'Up to 200 product names, best sellers first'
     ],
     'A name, up to four rules for who is in, up to four for who is left out, and the part no rule can express.',
-    'Code checks every rule, drops product names the store does not have, and adds “opened or clicked in the last 90 days” (180 for people who went quiet) to every email segment. When the owner says the email is news about an order these people placed, code adds “ordered in the last 60 days” instead. The owner reads the rules in plain words and presses Make segment before anything is written to Klaviyo. No AI answer means no segment.',
+    'Code checks every rule, drops product names the store does not have, and adds “opened or clicked in the last 90 days” (180 for people who went quiet) to an email segment of people who are not described as buyers. Buyers always get his emails. The owner reads the rules in plain words and presses Make segment before anything is written to Klaviyo. No AI answer means no segment.',
     'features/segments/describe.ts',
     'features/segments/service.ts',
     'features/segments/rules.ts'

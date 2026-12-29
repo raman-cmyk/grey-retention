@@ -1,6 +1,5 @@
 import {
-  isOrderUpdateName,
-  isRecentBuyer,
+  isBuyerRule,
   type SegmentDefinition,
   type SegmentRule
 } from '@/features/segments/rules'
@@ -210,8 +209,8 @@ function groups(
   }
 }
 
-/** Throws on a metric the store lacks, or an email segment that is neither
- * engaged nor, for news about an order, made of recent buyers. */
+/** Throws on a metric the store lacks, or an email segment of people who
+ * neither bought nor read emails. */
 export function describedSegmentBody({
   channel,
   segment,
@@ -221,12 +220,12 @@ export function describedSegmentBody({
   if (
     channel === 'email' &&
     !segment.include.some(
-      isOrderUpdateName(segment.name)
-        ? isRecentBuyer
-        : (r) => r.kind === 'engaged' && r.withinDays <= engagedLimitDays
+      (r) =>
+        isBuyerRule(r) ||
+        (r.kind === 'engaged' && r.withinDays <= engagedLimitDays)
     )
   )
-    throw new Error('An email segment needs people who open or click')
+    throw new Error('An email segment needs people who bought, open or click')
   return {
     data: {
       type: 'segment',
