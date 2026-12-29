@@ -1374,9 +1374,11 @@ function PlanningIntro({
           </div>
         </>
       ) : null}
-      <button type="submit" className="campaign-button">
-        Plan with GROS <ArrowRight size={18} />
-      </button>
+      <div className="campaign-modal-footer">
+        <button type="submit" className="campaign-button">
+          Plan with GROS <ArrowRight size={18} />
+        </button>
+      </div>
     </form>
   )
 }

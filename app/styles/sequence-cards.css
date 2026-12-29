@@ -269,7 +269,9 @@
   .sequence-main .sequence-cards {
     grid-template-columns: repeat(auto-fill, minmax(228px, 1fr));
     gap: 14px;
-    max-height: max(330px, calc(100dvh - 520px));
+    flex: 1;
+    align-content: start;
+    min-height: 160px;
     margin: 0 -8px;
     padding: 8px;
     overflow-y: auto;

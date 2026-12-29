@@ -927,7 +927,7 @@ export function Conversation({
                   hidden={chat?.paged}
                   className={
                     embedded?.compact
-                      ? 'campaign-conversation-input'
+                      ? 'campaign-conversation-input campaign-modal-footer'
                       : 'sticky bottom-0 z-10 bg-white px-6 pt-3 pb-5 sm:px-10'
                   }
                 >

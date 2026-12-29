@@ -71,7 +71,7 @@ export function Composer({
       }}
       className={
         compact
-          ? 'campaign-compact-composer'
+          ? 'campaign-compact-composer campaign-modal-footer'
           : `rounded-[18px] border-2 bg-white px-4 pt-3 pb-3 ${dragging ? 'border-[var(--forest)] bg-[var(--mist)]' : 'border-[var(--stone)]'} focus-within:border-[var(--forest)]`
       }
     >

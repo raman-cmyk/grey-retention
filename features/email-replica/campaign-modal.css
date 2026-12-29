@@ -256,6 +256,16 @@
   gap: 9px;
   margin-top: auto;
 }
+/* The window scrolls here, and Approve stays at its bottom edge. */
+.reference-campaign-modal:not(.reference-campaign-artboard)
+  .reference-campaign-settings
+  > .reference-campaign-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  padding-block: 12px;
+  background: var(--white);
+}
 .reference-primary,
 .reference-secondary {
   width: 100%;
@@ -861,8 +871,15 @@
   color: var(--ink);
   font-family: inherit;
 }
+.reference-artboard-section-dialog[open] {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+/* Only the middle scrolls, so "Add section" is always in view. */
 .reference-section-editor .reference-artboard-section-dialog > form {
   display: flex;
+  min-height: 0;
   flex-direction: column;
   gap: 24px;
 }
@@ -871,6 +888,11 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+}
+.reference-artboard-section-dialog footer .reference-primary {
+  width: auto;
+  flex: none;
+  padding-inline: 24px;
 }
 .reference-artboard-section-dialog h2 {
   font-size: 28px;
@@ -883,6 +905,8 @@
 }
 .reference-artboard-section-grid {
   display: grid;
+  min-height: 0;
+  overflow-y: auto;
   grid-template-columns: 200px minmax(0, 1fr) 236px;
   gap: 24px;
 }

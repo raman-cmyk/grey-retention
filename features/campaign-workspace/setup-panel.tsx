@@ -481,7 +481,7 @@ export function CampaignSetupPanel({
           {preview.warnings.map((w) => (
             <p key={w}>{w}</p>
           ))}
-          <div className="campaign-setup-actions">
+          <div className="campaign-setup-actions campaign-modal-footer">
             <button
               type="button"
               className="campaign-text-button"
@@ -784,7 +784,7 @@ export function CampaignSetupPanel({
                 </details>
               </div>
             </div>
-            <div className="campaign-compact-footer">
+            <div className="campaign-compact-footer campaign-modal-footer">
               <span role="status">
                 {saved
                   ? 'Draft saved'
@@ -1086,7 +1086,7 @@ export function CampaignSetupPanel({
                 creating a campaign.
               </p>
             ) : null}
-            <div className="campaign-setup-actions">
+            <div className="campaign-setup-actions campaign-modal-footer">
               {onBack ? (
                 <button
                   type="button"
