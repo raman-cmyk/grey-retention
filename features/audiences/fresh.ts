@@ -5,7 +5,7 @@ import type { AudiencesView } from './read-model'
 
 /**
  * Counts a live store's customers again after the page is sent, at most every
- * 12 hours (the claim in the database decides). GET only, this store only.
+ * 12 hours, or every hour until the people are counted (the claim in the database decides). GET only, this store only.
  */
 export function keepInsightsFresh(view: AudiencesView, tenantId: string) {
   if (

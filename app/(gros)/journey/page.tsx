@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import { cookies } from 'next/headers'
 import { AppPage } from '@/components/gros/nav'
 import { keepInsightsFresh } from '@/features/audiences/fresh'
 import { audiencesReadModel } from '@/features/audiences/read-model'
@@ -12,7 +13,9 @@ import {
 } from '@/features/journey/parts'
 import { madeCrossSell } from '@/features/journey/cross-sell-read'
 import { builtFlows, journeyBuildOn } from '@/features/journey/built'
+import { lastStageCookie } from '@/features/journey/people'
 import { journeyView } from '@/features/journey/read'
+import { uncounted } from '@/features/journey/uncounted'
 import { sitePopups } from '@/features/journey/site-popups-read'
 import { createClient } from '@/lib/supabase/server'
 
@@ -20,7 +23,7 @@ export const metadata: Metadata = { title: 'Flows' }
 /** One store's own data: never made at build time. */
 export const dynamic = 'force-dynamic'
 // The flows are read first; the customers may be counted after the page is
-// sent (`after`), which takes up to 45 seconds more.
+// sent (`after`), which takes up to 70 seconds more.
 export const maxDuration = 120
 
 /** FLOW-101: the customer journey with the store's own Klaviyo flows on it. */
@@ -30,7 +33,9 @@ export default async function JourneyPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>
 }) {
   const context = await requireRequestContext('client')
-  const { stage } = await searchParams
+  // Coming back without a group opens the one the owner left from.
+  const stage =
+    (await searchParams).stage ?? (await cookies()).get(lastStageCookie)?.value
   const [view, db, popups, audiences] = await Promise.all([
     journeyView(context),
     createClient(),
@@ -79,6 +84,7 @@ export default async function JourneyPage({
               : null
           }
           counting={audiences.state === 'reading'}
+          uncounted={uncounted(audiences, view.sample)}
           crossSell={crossSell}
         />
       ) : (

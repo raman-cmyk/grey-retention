@@ -12,8 +12,10 @@ import { KlaviyoError, type KlaviyoClient } from './client'
 
 /** Orders read per page (Klaviyo allows 1,000 events a page). */
 export const eventPageSize = 1000
-/** At most this many pages of orders (40,000 orders). */
+/** At most this many pages of orders for each part of the time asked for. */
 export const maxOrderPages = 40
+/** Orders are read in this many parts of the time at once. */
+export const orderParts = 4
 /** At most this many pages of clicks and of refunds. */
 export const maxClickPages = 15
 export const maxRefundPages = 3
@@ -29,18 +31,19 @@ export type CustomerEvent = {
 const kid = /^[A-Za-z0-9]{1,64}$/
 const after = (since: Date) => since.toISOString().replace(/\.\d{3}Z$/, 'Z')
 
-/** The address of one metric's events since `since`, newest first. */
+/** The address of one metric's events since `since` (and before `until`), newest first. */
 export function customerEventsPath(
   metricId: string,
   since: Date,
-  fields: readonly string[]
+  fields: readonly string[],
+  until?: Date
 ) {
   if (!kid.test(metricId))
     throw new KlaviyoError('invalid_response', { endpoint: '/api/metrics/' })
   const wanted = ['datetime', ...fields.map((f) => `event_properties.${f}`)]
   return (
     `/api/events?fields[event]=${encodeURIComponent(wanted.join(','))}` +
-    `&filter=${encodeURIComponent(`equals(metric_id,"${metricId}"),greater-than(datetime,${after(since)})`)}` +
+    `&filter=${encodeURIComponent(`equals(metric_id,"${metricId}"),greater-than(datetime,${after(since)})${until ? `,less-or-equal(datetime,${after(until)})` : ''}`)}` +
     `&sort=-datetime&page[size]=${eventPageSize}`
   )
 }
@@ -65,11 +68,12 @@ export function readCustomerEvents(
   since: Date,
   fields: readonly string[],
   maxPages: number,
-  more: MorePages
+  more: MorePages,
+  until?: Date
 ): Promise<PagedRead<CustomerEvent>> {
   return readPages(
     client,
-    customerEventsPath(metricId, since, fields),
+    customerEventsPath(metricId, since, fields, until),
     'events:read',
     maxPages,
     more,
@@ -93,6 +97,64 @@ export function readCustomerEvents(
       return { records, skipped }
     }
   )
+}
+
+/**
+ * FLOW-JOURNEY-001: the same events, read in `orderParts` parts of the time
+ * at once, so a long history fits in one read. Newest first and without a
+ * hole: past a part that was not read to its end, older ones are left out.
+ * An older part that Klaviyo is too busy for only shortens the history.
+ */
+export async function readLongHistory(
+  client: KlaviyoClient,
+  metricId: string,
+  since: Date,
+  now: number,
+  fields: readonly string[],
+  maxPages: number,
+  more: MorePages
+): Promise<PagedRead<CustomerEvent>> {
+  const from = since.getTime()
+  // Whole seconds: the address carries no smaller part.
+  const edge = (part: number) =>
+    new Date(
+      Math.floor((now - ((now - from) * part) / orderParts) / 1000) * 1000
+    )
+  /** The newest part that was not finished: older ones have no use now. */
+  let stopped = orderParts
+  const parts = await Promise.all(
+    Array.from({ length: orderParts }, (_, i) =>
+      readCustomerEvents(
+        client,
+        metricId,
+        i === orderParts - 1 ? since : edge(i + 1),
+        fields,
+        maxPages,
+        () => i <= stopped && more(),
+        i ? edge(i) : undefined
+      ).then(
+        (part) => {
+          if (!part.complete) stopped = Math.min(stopped, i)
+          return part
+        },
+        (error: unknown): PagedRead<CustomerEvent> => {
+          stopped = Math.min(stopped, i ? i : -1)
+          const busy =
+            error instanceof KlaviyoError &&
+            (error.kind === 'unavailable' || error.kind === 'rate_limited')
+          if (!i || !busy) throw error
+          return { records: [], complete: false, skipped: 0 }
+        }
+      )
+    )
+  )
+  const cut = parts.findIndex((part) => !part.complete)
+  const kept = cut < 0 ? parts : parts.slice(0, cut + 1)
+  return {
+    records: kept.flatMap((part) => part.records),
+    complete: cut < 0,
+    skipped: kept.reduce((sum, part) => sum + part.skipped, 0)
+  }
 }
 
 /** A number Klaviyo may send as text ("119.96"). */
