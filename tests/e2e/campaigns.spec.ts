@@ -307,6 +307,8 @@ test('Campaigns follows the reference calendar, List and New flows', async ({
       sequence.getByRole('radio', { name: /Light/ })
     ).toHaveAttribute('aria-checked', 'true')
     await sequence.getByRole('button', { name: 'Next', exact: true }).click()
+    // CAMP-SEQ-PRODUCT-001: products are real ones, or he reads why there are none.
+    await expect(sequence.getByPlaceholder('Enter a product')).toHaveCount(0)
     await expect(sequence.getByLabel(anchor, { exact: true })).not.toHaveValue(
       ''
     )
