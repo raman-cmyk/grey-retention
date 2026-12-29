@@ -1,5 +1,5 @@
 import type { z } from 'zod'
-import type { DesignIssue, stealSkillReview } from './contracts'
+import type { DesignIssue, flowReview, stealSkillReview } from './contracts'
 import { stealEmailDesignSkillName } from './skill'
 
 export const stealEmailDesignSkill = {
@@ -110,6 +110,48 @@ export function checkStealSkillReview(
         })
     }
   }
+  issues.push(...checkReviewedContent(review, input))
+  return issues
+}
+
+/** FLOW-DESIGN-001: the review of a flow email, which copies no reference. */
+export function checkFlowReview(
+  review: z.infer<typeof flowReview>,
+  input: {
+    previewSha256: string
+    imageIds: string[]
+    approvedClaims: readonly string[]
+    /** Asked for a better version before: style never holds a draft. */
+    improved?: boolean
+  }
+): DesignIssue[] {
+  const issues: DesignIssue[] = []
+  if (review.preview_sha256 !== input.previewSha256)
+    issues.push({
+      check: 'visual',
+      message: 'Review the exact GROS preview of this email.'
+    })
+  const score =
+    (30 * review.fits_the_moment +
+      30 * review.matches_the_pack +
+      25 * review.hierarchy_and_type +
+      15 * review.spacing_and_details) /
+    100
+  if (score < minimumEmailFidelity && !input.improved)
+    issues.push({
+      check: 'visual',
+      message: `The review scored ${score.toFixed(1)}/100. Improve what is weakest, preview it and submit the next version. GROS then takes it.`,
+      allowed: 'An email in the look of the design pack.'
+    })
+  issues.push(...checkReviewedContent(review, input))
+  return issues
+}
+
+function checkReviewedContent(
+  review: Pick<SkillReview, 'images' | 'content_flags'>,
+  input: { imageIds: string[]; approvedClaims: readonly string[] }
+): DesignIssue[] {
+  const issues: DesignIssue[] = []
   const inspected = new Map(
     review.images.map((image) => [image.asset_id, image])
   )

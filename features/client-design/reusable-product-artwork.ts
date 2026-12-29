@@ -25,18 +25,20 @@ export const productArtworkLookup = {
   rejected_asset_ids: z.array(z.uuid()).max(30).optional()
 }
 
+const savedReview = z.object({
+  content_flags: z.array(z.string()).default([]),
+  images: z.array(
+    z.object({
+      asset_id: z.uuid(),
+      inspected_at_render_size: z.boolean(),
+      promotional_text: z.array(z.string())
+    })
+  )
+})
 const savedArtwork = z.object({
   asset_ids: z.array(z.uuid()),
-  skill_review: z.object({
-    content_flags: z.array(z.string()).default([]),
-    images: z.array(
-      z.object({
-        asset_id: z.uuid(),
-        inspected_at_render_size: z.boolean(),
-        promotional_text: z.array(z.string())
-      })
-    )
-  })
+  skill_review: savedReview.nullish(),
+  flow_review: savedReview.nullish()
 })
 const savedQa = z.object({ issues: z.array(z.object({ check: z.string() })) })
 
@@ -50,10 +52,12 @@ export function inspectedProductAssets(
 ) {
   const design = savedArtwork.safeParse(submission.design)
   const qa = savedQa.safeParse(submission.qa)
+  const review = design.data?.skill_review ?? design.data?.flow_review
   if (
     !design.success ||
     !qa.success ||
-    design.data.skill_review.content_flags.length ||
+    !review ||
+    review.content_flags.length ||
     qa.data.issues.some(({ check }) =>
       ['images', 'claims', 'products'].includes(check)
     )
@@ -61,7 +65,7 @@ export function inspectedProductAssets(
     return []
   const used = new Set(design.data.asset_ids)
   const approved = new Set(approvedClaims.map(normalizeClaim))
-  return design.data.skill_review.images.flatMap((image) =>
+  return review.images.flatMap((image) =>
     used.has(image.asset_id) &&
     image.inspected_at_render_size &&
     (image.asset_id === reviewAssetId ||
@@ -250,7 +254,7 @@ export async function reuseProductArtwork(
     const submissions = await designDb(db)
       .from('client_design_submissions')
       .select(
-        'job_id,version,asset_ids:design->asset_ids,skill_review:design->skill_review,qa'
+        'job_id,version,asset_ids:design->asset_ids,skill_review:design->skill_review,flow_review:design->flow_review,qa'
       )
       .in('job_id', withAssets)
       .order('version', { ascending: false })

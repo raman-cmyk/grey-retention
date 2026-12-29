@@ -16,7 +16,8 @@ vi.mock('./assets', () => ({ saveClientAsset: f.save }))
 
 import {
   canGenerateClientBackground,
-  generateClientBackground
+  generateClientBackground,
+  requireImageSkill
 } from './background'
 
 const actor = { tenant_id: 'fixture-store', actor_id: 'fixture-owner' }
@@ -120,4 +121,10 @@ describe('GROS Gemini visual step', () => {
       expect.any(Object)
     )
   })
+})
+
+it('makes pictures for a flow email without an installed skill', () => {
+  const flow = { ...job, playbook: { flow_design: 1 } } as DesignJob
+  expect(() => requireImageSkill(flow, {})).not.toThrow()
+  expect(() => requireImageSkill(job, {})).toThrow('Steal email design')
 })

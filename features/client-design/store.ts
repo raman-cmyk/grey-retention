@@ -2,6 +2,7 @@ import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database, Json } from '@/lib/supabase/database.types'
 import type { BrandDesignSocial, DesignFact } from './brand-kit'
+import type { FlowPack } from '@/features/journey/flow-pack'
 import type { CampaignDirection } from './campaign-direction'
 
 export type ClientDesignDb = SupabaseClient<Database>
@@ -38,6 +39,13 @@ export type DesignJob = {
     reference_scale?: 2
     /** FLOW-102: the flow rules were added to this playbook. */
     flow_step?: 1
+    /**
+     * FLOW-DESIGN-001: a flow email made the flow way: words first, then the
+     * owner's design pack, with no installed skill and no reference to copy.
+     */
+    flow_design?: 1
+    /** The look of the flow; null when the owner has not chosen one. */
+    flow_pack?: FlowPack | null
   } | null
 }
 export type DesignAsset = {

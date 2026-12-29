@@ -107,6 +107,7 @@ import {
 } from './assets'
 import {
   checkEmailProportions,
+  checkFlowReview,
   checkStealSkillReview,
   minimumEmailFidelity,
   stealEmailDesignSkill
@@ -133,6 +134,11 @@ import {
 } from './reusable-product-artwork'
 import { grosImageGeneration, grosImageToolPolicy } from './image-tool-policy'
 import { readFlowChanges } from '@/features/journey/changes'
+import {
+  flowPackFor,
+  madeFlowEmails,
+  readFlowPack
+} from '@/features/journey/flow-pack'
 import { isNonProduct } from '@/features/onboarding/catalog/non-product'
 import {
   flowStepOf,
@@ -181,29 +187,16 @@ const claimOutput = (job: DesignJob) => ({
   lease_token: job.lease,
   lease_until: job.lease_until
 })
-/** FLOW-102: an email of a flow gets the flow rules after the playbook. */
-const preparePlaybook = async (db: ClientDesignDb, flowEmail = false) => {
+const preparePlaybook = async (db: ClientDesignDb) => {
   const edit = new SupabaseMemoryStore(db)
-  const [prompt, flow] = await Promise.all([
-    resolvePrompt(
-      { key: clientDesignPlaybookKey, version: clientDesignPlaybookVersion },
-      clientDesignInstructions,
-      edit.promptEdit.bind(edit)
-    ),
-    flowEmail
-      ? resolvePrompt(
-          { key: flowStepPromptKey, version: flowStepPromptVersion },
-          flowStepInstructions,
-          edit.promptEdit.bind(edit)
-        )
-      : null
-  ])
+  const prompt = await resolvePrompt(
+    { key: clientDesignPlaybookKey, version: clientDesignPlaybookVersion },
+    clientDesignInstructions,
+    edit.promptEdit.bind(edit)
+  )
   return {
-    text: flow
-      ? `${prompt.instructions}\n${flow.instructions}`
-      : prompt.instructions,
-    version: flow ? `${prompt.version}+flow.${flow.version}` : prompt.version,
-    ...(flow ? { flow_step: 1 as const } : {}),
+    text: prompt.instructions,
+    version: prompt.version,
     skill_pack: stealEmailDesignSkill.prompt_pack_sha256,
     copy_stage: 1,
     editorial_stage: 1,
@@ -211,6 +204,29 @@ const preparePlaybook = async (db: ClientDesignDb, flowEmail = false) => {
     creative_adaptation: 1,
     whole_email_review: 1,
     reference_scale: 2
+  }
+}
+
+/**
+ * FLOW-DESIGN-001: an email of a flow has its own whole playbook: the words
+ * for this moment first, then the owner's design pack. It clones nothing.
+ */
+const prepareFlowPlaybook = async (db: ClientDesignDb) => {
+  const edit = new SupabaseMemoryStore(db)
+  const prompt = await resolvePrompt(
+    { key: flowStepPromptKey, version: flowStepPromptVersion },
+    flowStepInstructions,
+    edit.promptEdit.bind(edit)
+  )
+  return {
+    text: prompt.instructions,
+    version: `flow.${prompt.version}`,
+    flow_step: 1 as const,
+    flow_design: 1 as const,
+    copy_stage: 1,
+    editorial_stage: 1 as const,
+    product_placements: 1 as const,
+    reference_scale: 2 as const
   }
 }
 
@@ -395,7 +411,10 @@ async function campaignInputs(
   })
   if (saved.error || !row.success || store.sample)
     throw new Error('The live campaign or connected catalog is unavailable.')
-  const campaign = row.data
+  // FLOW-DESIGN-001: the picture a flow email starts from is its pack's.
+  const pack = job.playbook?.flow_pack
+  const campaign =
+    pack && 'id' in pack ? { ...row.data, reference_id: pack.email } : row.data
   const reference = await db
     .from('competitor_emails')
     .select('subject')
@@ -635,6 +654,36 @@ async function prepareCampaignDirection(
   })
 }
 
+/** FLOW-DESIGN-001: the playbook, look and direction of a flow email. */
+async function prepareFlowEmail(
+  db: ClientDesignDb,
+  actor: DesignActor,
+  job: DesignJob
+) {
+  const row = await campaignTable(db)
+    .select('id,reference_id,checkpoint')
+    .eq('tenant_id', actor.tenant_id)
+    .eq('id', job.campaign_id)
+    .maybeSingle()
+  const step = flowStepOf(row.data?.checkpoint)
+  if (row.error || !row.data || !step)
+    throw new Error('The flow of this job could not be read.')
+  const [playbook, flow_pack] = await Promise.all([
+    prepareFlowPlaybook(db),
+    flowPackFor(db, actor.tenant_id, row.data, step)
+  ])
+  const prepared = { ...playbook, flow_pack }
+  // The lead product of an earlier claim stays, the look can be another.
+  const direction = await prepareCampaignDirection(db, actor, {
+    ...job,
+    playbook: {
+      ...prepared,
+      campaign_direction: job.playbook?.campaign_direction
+    }
+  })
+  return [prepared, direction] as const
+}
+
 export function clientDesignTools(
   db: ClientDesignDb,
   actor: DesignActor & { id: string },
@@ -757,7 +806,9 @@ export function clientDesignTools(
       assets: registered,
       socialLinks: socials.map(({ url }) => url),
       requireProductPlacements: job.playbook?.product_placements === 1,
-      requireBrandLogo: !!job.playbook?.skill_pack && logos.length > 0,
+      requireBrandLogo:
+        !!(job.playbook?.skill_pack || job.playbook?.flow_design) &&
+        logos.length > 0,
       brandLogoIds: registered
         .filter((asset) => logos.includes(asset.source_url))
         .map((asset) => asset.id)
@@ -915,6 +966,33 @@ export function clientDesignTools(
     store: Awaited<ReturnType<typeof assess>>['store'],
     path: string
   ): Promise<DesignIssue[]> => {
+    if (job.playbook?.flow_design) {
+      if (!input.flow_review)
+        return [
+          {
+            check: 'visual',
+            message:
+              'Call preview_design and attach the completed flow_review. If submit_design has no such field, submit the next version with review_note and ask the owner to reconnect GROS in Claude.'
+          }
+        ]
+      const saved = await db.storage.from('reference-campaigns').download(path)
+      if (saved.error || !saved.data)
+        return [
+          {
+            check: 'visual',
+            message:
+              'Call preview_design for this exact email before submitting.'
+          }
+        ]
+      return checkFlowReview(input.flow_review, {
+        previewSha256: visualDigest(
+          new Uint8Array(await saved.data.arrayBuffer())
+        ),
+        imageIds: input.asset_ids,
+        approvedClaims: store.facts.approvedClaims,
+        improved: job.try_count > 0
+      })
+    }
     if (!input.skill_review)
       return [
         {
@@ -1090,10 +1168,12 @@ export function clientDesignTools(
             ? [job.playbook, job.playbook.campaign_direction]
             : text
               ? [await prepareTextPlaybook(db), null]
-              : await Promise.all([
-                  preparePlaybook(db, job.type === 'sequence_step'),
-                  prepareCampaignDirection(db, actor, job)
-                ])
+              : job.type === 'sequence_step'
+                ? await prepareFlowEmail(db, actor, job)
+                : await Promise.all([
+                    preparePlaybook(db),
+                    prepareCampaignDirection(db, actor, job)
+                  ])
         const claimed = (await designRpc(db, 'client_design_claim', {
           t: actor.tenant_id,
           actor: actor.actor_id,
@@ -1155,7 +1235,21 @@ export function clientDesignTools(
           productPhotos,
           socials
         } = context
-        const changes = await flowEmailChanges(db, actor, campaign)
+        const flowDesign = !!step && !!job.playbook?.flow_design
+        const [changes, packEmails, made] = await Promise.all([
+          flowEmailChanges(db, actor, campaign),
+          readFlowPack(db, job.playbook?.flow_pack),
+          flowDesign ? madeFlowEmails(db, actor.tenant_id, step.flow) : []
+        ])
+        const pinned = job.playbook?.flow_pack
+        // A claim from before FLOW-DESIGN-001 keeps the look of its build.
+        const looked =
+          step && flowDesign
+            ? {
+                ...step,
+                pack: pinned && 'style' in pinned ? pinned.style : null
+              }
+            : step
         const assets = await Promise.all([
           readReferenceVisual(
             db,
@@ -1268,20 +1362,53 @@ export function clientDesignTools(
             ),
             gros_gemini_background_available: geminiBackgroundAvailable,
             gros_gemini_product_artwork_available: geminiProductAvailable,
-            required_skill: {
-              name: stealEmailDesignSkill.name,
-              entry: 'SKILL.md',
-              prompt_pack: 'references/prompt-pack-v9.md'
-            },
-            visual_review: {
-              whole_email_required: !!job.playbook?.whole_email_review,
-              minimum_score: minimumEmailFidelity
-            },
+            ...(flowDesign
+              ? {
+                  required_skill: null,
+                  visual_review: {
+                    submit_with: 'flow_review',
+                    minimum_score: minimumEmailFidelity
+                  }
+                }
+              : {
+                  required_skill: {
+                    name: stealEmailDesignSkill.name,
+                    entry: 'SKILL.md',
+                    prompt_pack: 'references/prompt-pack-v9.md'
+                  },
+                  visual_review: {
+                    whole_email_required: !!job.playbook?.whole_email_review,
+                    minimum_score: minimumEmailFidelity
+                  }
+                }),
             goal: direction?.goal ?? originalCampaignBrief(setup?.goal),
             brief: originalCampaignBrief(setup?.brief),
             campaign_direction: direction,
-            ...(step
-              ? { flow_step: flowStepBrief(step, products[0]!, changes) }
+            ...(looked
+              ? {
+                  flow_step: {
+                    ...flowStepBrief(looked, products[0]!, changes, packEmails),
+                    ...(flowDesign
+                      ? {
+                          other_emails: made
+                            .filter(
+                              (email) =>
+                                email.campaign !== campaign.id &&
+                                !step?.removed?.includes(email.position)
+                            )
+                            .toSorted((a, b) => a.position - b.position)
+                            .map(({ position, subject, preview }) => ({
+                              reader_gets_it:
+                                position < step.position
+                                  ? 'before this email'
+                                  : 'after this email',
+                              subject,
+                              preview
+                            }))
+                        }
+                      : {})
+                  }
+                }
               : {}),
             product_count: products.length,
             campaign_context: campaignContext,
@@ -1351,16 +1478,34 @@ export function clientDesignTools(
               html_url: signedHtml.data.signedUrl,
               scale: captureSize.width / 375,
               subject: referenceSubject,
-              lead_artwork: keepsLeadArtwork(
-                flowStepOf(campaign.checkpoint),
-                visual,
-                changes
-              ),
+              ...(flowDesign
+                ? {}
+                : { lead_artwork: keepsLeadArtwork(step, visual, changes) }),
               untrusted: true
             }
           },
           750
         )
+      }
+    ),
+    open_pack_email: tool(
+      claimKey.extend({ email_id: z.uuid() }),
+      'Open one email of the design pack a flow is designed in, as a full picture. Use the IDs in flow_step.design_pack.emails. It shows the look to design in: never reuse its pictures, logo, words or offers.',
+      async ({ job_id, lease_token, email_id }) => {
+        const job = await ownDesignJob(db, actor, job_id)
+        checkLease(job, actor, lease_token)
+        const pack = await readFlowPack(db, job.playbook?.flow_pack)
+        const email = pack?.emails.find(({ id }) => id === email_id)
+        if (!email)
+          throw new Error('This email is not in the design pack of this flow.')
+        const { campaign } = await campaignInputs(db, actor, job)
+        const visual = await readReferenceVisual(
+          db,
+          { ...campaign, reference_id: email.id },
+          actor.tenant_id,
+          job.playbook?.reference_scale
+        )
+        return designVisual(visual.bytes, { ...email, untrusted: true }, 750)
       }
     ),
     get_campaign_context: tool(
@@ -1454,10 +1599,10 @@ export function clientDesignTools(
       'Load the editable playbook for a Steal job or a flow email (sequence_step). Pass the job ID for its pinned version.',
       async ({ job_id, job_type }) => {
         if (!job_id) {
-          const { text, version } = await preparePlaybook(
-            db,
+          const { text, version } =
             job_type === 'sequence_step'
-          )
+              ? await prepareFlowPlaybook(db)
+              : await preparePlaybook(db)
           return { text, version, image_tool_policy: grosImageToolPolicy }
         }
         const job = await ownDesignJob(db, actor, job_id)
@@ -1770,7 +1915,7 @@ export function clientDesignTools(
     ),
     preview_design: tool(
       designCandidate,
-      'Render the full email with GROS, which adds the store’s own footer. Leave the footer out of your HTML. Compare this whole screenshot with the whole reference from get_job.',
+      'Render the full email with GROS, which adds the store’s own footer. Leave the footer out of your HTML. Compare this whole screenshot with the whole reference from get_job, or for a flow email with the look of its design pack.',
       async (candidate) => {
         const input = {
           ...candidate,
@@ -1805,13 +1950,16 @@ export function clientDesignTools(
               ' '
             )
           }).catch(() => null)
-        const reference = await readReferenceVisual(
-          db,
-          campaign,
-          actor.tenant_id,
-          job.playbook?.reference_scale
-        ).catch(() => null)
-        if (!reference)
+        // A flow email is designed in a pack's look, not next to one email.
+        const reference = job.playbook?.flow_design
+          ? null
+          : await readReferenceVisual(
+              db,
+              campaign,
+              actor.tenant_id,
+              job.playbook?.reference_scale
+            ).catch(() => null)
+        if (!reference && !job.playbook?.flow_design)
           issues.push({
             check: 'visual',
             message: 'The reference could not be loaded for comparison.'
@@ -1950,7 +2098,7 @@ export function clientDesignTools(
         let phone: string | null = null
         if (checked && !issues.length) {
           const { campaign, store } = checked
-          if (job.playbook?.skill_pack) {
+          if (job.playbook?.skill_pack || job.playbook?.flow_design) {
             const path = `${actor.tenant_id}/${campaign.id}/${candidateFile(input, store.brand.name)}`
             try {
               issues.push(
@@ -1960,7 +2108,7 @@ export function clientDesignTools(
               issues.push({
                 check: 'visual',
                 message:
-                  'GROS could not compare this draft with the reference. Call preview_design again, then submit the next version.'
+                  'GROS could not check the preview of this draft. Call preview_design again, then submit the next version.'
               })
             }
             if (!issues.length) phone = path

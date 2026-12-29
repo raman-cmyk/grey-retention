@@ -50,14 +50,16 @@ export const promptGuides: Record<string, PromptGuide> = {
     [
       'The flow, which email this is, when it is sent and what stops the flow',
       'What the reader did, where the marked links lead, and words that are true for every reader',
-      'The design pack the owner chose, when the flow was built with one',
+      'The design pack the owner chose: its name and emails with the closest one as a picture (open_pack_email shows the others), or the guide of a simple style',
+      'The subject and preview of the emails already made for this flow',
       'The changes the owner asked for in their own words, open and earlier ones',
       'The stand-in catalog product and the data-gros-cart markers for the parts that change per reader. None for flows that know no product, such as Welcome, Visited and left, Next order, Win back and every subscription flow: those are about the brand',
-      'Everything the reference design playbook already supplies'
+      'Brand facts, voice, photos, products and the image tool policy, as for a reference design'
     ],
-    'The same reviewed copy, email HTML and skill review as a reference design, with the reader’s product marked, or about the brand for a flow that knows no product.',
-    'GROS appends this text to the reference design playbook on the claim and returns flow_step in get_job. The direction is fixed by the flow’s recipe: no offer, the stand-in product as lead. For a flow that knows no product, GROS gives the store’s own products without prices and checks that nothing is marked. For the other flows, GROS checks the markers and that the stand-in product is named nowhere else. In every flow, GROS checks that the copy carries no date or deadline. At send time GROS fills the marked parts from the store event that starts the flow (such as Added to Cart, Placed Order, Fulfilled Order or Subscribed to Back in Stock), with a plain version when the event has no product details. Checkout, Back in stock and every email about an order carry no price, and GROS checks that. Each flow has its own list of things that are not true for its reader, and GROS checks the copy for them: a thank you never says the order has shipped or arrived, an On its way email never says it arrived or when, a subscription email names no day, price or box content, and no flow promises a code or a gift it does not have.',
+    'Reviewed copy, email HTML and a flow_review of the full preview, with the reader’s product marked, or about the brand for a flow that knows no product.',
+    'This text is the whole playbook of a flow email: Claude loads no installed skill and copies no reference. It writes the copy first, then designs it in the look of the design pack. The first email made fixes the look of the flow; until then the pack the owner has now is used. Edits to the reference design playbook do not change flow emails. The direction is fixed by the flow’s recipe: no offer, the stand-in product as lead. For a flow that knows no product, GROS gives the store’s own products without prices and checks that nothing is marked. For the other flows, GROS checks the markers and that the stand-in product is named nowhere else. In every flow, GROS checks that the copy carries no date or deadline. At send time GROS fills the marked parts from the store event that starts the flow (such as Added to Cart, Placed Order, Fulfilled Order or Subscribed to Back in Stock), with a plain version when the event has no product details. Checkout, Back in stock and every email about an order carry no price, and GROS checks that. Each flow has its own list of things that are not true for its reader, and GROS checks the copy for them: a thank you never says the order has shipped or arrived, an On its way email never says it arrived or when, a subscription email names no day, price or box content, and no flow promises a code or a gift it does not have.',
     'features/journey/step.ts',
+    'features/journey/flow-pack.ts',
     'features/journey/recipes.ts',
     'features/journey/recipes-more.ts',
     'features/journey/untrue.ts',

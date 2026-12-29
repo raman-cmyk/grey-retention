@@ -1,6 +1,6 @@
 // Send this on every job read, including jobs pinned to an older playbook.
 export const grosImageToolPolicy = [
-  'For GROS design jobs, this image tool policy takes precedence over the installed Steal email design skill and saved playbook.',
+  'For GROS design jobs, this image tool policy takes precedence over any installed skill and the saved playbook.',
   'For each product, call use_product_artwork to reuse an inspected image from the newest eligible saved draft first, then a clean synced photo or cutout.',
   'Inspect the selected image against the current packaging and approved claims. If it fails, retry use_product_artwork with all rejected registered asset IDs in rejected_asset_ids. Check the next existing option before requesting new artwork. Carry the same rejected_asset_ids into generate_product_artwork when the lookup runs out of usable choices. Refresh the GROS tool list if rejection is missing from the schema.',
   'If use_product_artwork is missing but generate_product_artwork is listed, call the existing tool with the exact synced source. GROS runs the same reuse and catalog checks before it can generate. If both tools are missing, refresh the GROS tool list.',
