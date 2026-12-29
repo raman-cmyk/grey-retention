@@ -320,29 +320,41 @@ export function settleFonts(html: string, rule: Rule) {
   }
 }
 
+/** Where a list starts for this design: another one starts elsewhere, so that
+ * the first names on the list are not in every email. */
+const turned = <X>(list: readonly X[], seed: string) => {
+  let sum = 0
+  for (const letter of seed) sum = (sum * 31 + letter.charCodeAt(0)) % 99991
+  const at = list.length ? sum % list.length : 0
+  return [...list.slice(at), ...list.slice(0, at)]
+}
+
 /**
- * What get_job tells Claude about fonts. `creative` is the whole list; the
- * fonts the flow already uses come in `already_in_this_flow`.
+ * What get_job tells Claude about fonts: the whole list by feel. The fonts the
+ * flow already uses come in `already_in_this_flow`.
  */
-export const fontBrief = (
+export function fontBrief(
   store: readonly string[],
-  kept: readonly string[] | null
-) => ({
-  brand: store,
-  creative: creativeFonts
-    .filter(
-      ({ family }) =>
-        !store.some((f) => f.toLowerCase() === family.toLowerCase())
-    )
-    .map(({ family, kind, feel, files }) => ({
-      family,
-      kind,
+  kept: readonly string[] | null,
+  seed = ''
+) {
+  const own = new Set(store.map((f) => f.toLowerCase()))
+  const moods = Map.groupBy(
+    creativeFonts.filter(({ family }) => !own.has(family.toLowerCase())),
+    ({ mood }) => mood
+  )
+  return {
+    brand: store,
+    creative: turned([...moods], seed).map(([feel, fonts]) => ({
       feel,
-      weights: [...new Set(files.map(([weight]) => weight))],
-      italic: files.some(([, italic]) => italic),
-      font_family: creativeStack({ family, kind, feel, files })
+      fonts: turned(fonts, seed).map(({ family, feel: letters, files }) => {
+        const weights = [...new Set(files.map(([weight]) => weight))]
+        const italic = files.some(([, slanted]) => slanted)
+        return `${family} (${weights.join(', ')}${italic ? ', italic' : ''}): ${letters}`
+      })
     })),
-  most_creative_fonts: mostCreative,
-  ...(kept ? { already_in_this_flow: kept.slice(0, mostCreative) } : {}),
-  rule: 'Reading text and buttons: the brand font. Headlines and small accents: up to two creative fonts from this list, the ones nearest to the letters of the design. Copy font_family as it is: it holds the backup for Gmail and Outlook, which load no fonts.'
-})
+    most_creative_fonts: mostCreative,
+    ...(kept ? { already_in_this_flow: kept.slice(0, mostCreative) } : {}),
+    rule: 'Reading text and buttons: the brand font. Headlines and small accents: up to two creative fonts from this list. First find the feel of the design, then the font nearest to its letters. The order of the list means nothing. Name only the family in font-family: GROS loads it and adds the backup for Gmail and Outlook, which load no fonts.'
+  }
+}

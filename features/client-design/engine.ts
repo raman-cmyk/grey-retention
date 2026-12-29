@@ -1575,7 +1575,8 @@ export function clientDesignTools(
                         brand_look: flowBrandLook(store.brand, kitColours),
                         fonts: fontBrief(
                           families,
-                          keptFonts(made, campaign.id, step!, families)
+                          keptFonts(made, campaign.id, step!, families),
+                          step!.flow
                         ),
                         other_emails: made
                           .filter(
@@ -1597,7 +1598,7 @@ export function clientDesignTools(
                 }
               }
             : {}),
-          ...(flowDesign ? {} : { fonts: fontBrief(families, null) }),
+          ...(flowDesign ? {} : { fonts: fontBrief(families, null, job.id) }),
           product_count: products.length,
           campaign_context: campaignContext,
           editorial_context: editorialContext,
