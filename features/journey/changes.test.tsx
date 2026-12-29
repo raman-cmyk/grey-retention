@@ -1,4 +1,10 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor
+} from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('server-only', () => ({}))
@@ -330,8 +336,17 @@ describe('the panel', () => {
       fireEvent.keyDown(box, { key: 'Enter' })
     }
     mocks.talk.mockResolvedValue({ kind: 'answer', reply: 'It is short.' })
+    // Not even for a moment does the question stand there twice.
+    let most = 0
+    const watch = new MutationObserver(() => {
+      most = Math.max(most, screen.queryAllByText('Is this too long?').length)
+    })
+    watch.observe(document.body, { childList: true, subtree: true })
     send('Is this too long?')
     expect(await screen.findByText('It is short.')).toBeVisible()
+    await waitFor(() => expect(screen.queryByText(/is reading/)).toBeNull())
+    watch.disconnect()
+    expect(most).toBe(1)
     expect(screen.getByText('Is this too long?')).toBeVisible()
     expect(box).toHaveValue('')
     send('Send it on Monday')

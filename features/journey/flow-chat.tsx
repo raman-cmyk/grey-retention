@@ -1,6 +1,7 @@
 'use client'
 import { ArrowUp } from 'lucide-react'
 import {
+  startTransition,
   useEffect,
   useRef,
   useState,
@@ -82,19 +83,22 @@ export function FlowChat({
       } catch {
         answer = { error: 'GROS could not be reached. Try again.' }
       }
-      if (answer.error) {
-        // The owner's words go back in the box, to fix or to send again.
-        setWords((typed) => typed || sent)
-        say(items.length, { who: 'gros', words: answer.error })
-      } else if (answer.reply)
-        say(
-          items.length,
-          { who: 'owner', words: sent },
-          { who: 'gros', words: answer.reply }
-        )
-      else if (answer.note)
-        // After the change it is about, which the page shows by now.
-        say(items.length + 1, { who: 'gros', words: answer.note })
+      // With the end of `pending`, so the question never shows twice.
+      startTransition(() => {
+        if (answer.error) {
+          // The owner's words go back in the box, to fix or to send again.
+          setWords((typed) => typed || sent)
+          say(items.length, { who: 'gros', words: answer.error })
+        } else if (answer.reply)
+          say(
+            items.length,
+            { who: 'owner', words: sent },
+            { who: 'gros', words: answer.reply }
+          )
+        else if (answer.note)
+          // After the change it is about, which the page shows by now.
+          say(items.length + 1, { who: 'gros', words: answer.note })
+      })
     })
   }
   const between = (at: number, last: boolean) =>
