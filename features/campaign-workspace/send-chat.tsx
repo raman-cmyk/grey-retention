@@ -37,6 +37,7 @@ import {
   typedMessage,
   usableAnswers,
   withoutProducts,
+  asText,
   type SendAnswers,
   type SendLine,
   type SendQuestion
@@ -1037,13 +1038,24 @@ function SendCard({
           {picked.length > 1 ? 'Use these products' : 'Use this product'}
         </Confirm>
         {!answers.topic && !answers.sequence ? (
-          <button
-            type="button"
-            className="campaign-text-button"
-            onClick={() => answer(withoutProducts(answers))}
-          >
-            Send a text email, without products
-          </button>
+          <>
+            <button
+              type="button"
+              className="campaign-text-button"
+              onClick={() => answer(withoutProducts(answers))}
+            >
+              No products
+            </button>
+            {answers.channel === 'email_design' ? (
+              <button
+                type="button"
+                className="campaign-text-button"
+                onClick={() => answer(asText(withoutProducts(answers)))}
+              >
+                Send a text email, without products
+              </button>
+            ) : null}
+          </>
         ) : null}
       </div>
     )

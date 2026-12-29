@@ -84,6 +84,25 @@ const comparable = (text: string) =>
     .replace(/\s+/g, ' ')
     .trim()
 
+/**
+ * GROS-ASK-005: in an email about no product a discount of his own words
+ * passes within his max; any other discount still needs the code.
+ */
+export const ownDiscountRules = (input: {
+  offer: { percent: number } | null
+  ownerMessage?: string
+  maxDiscountPercent?: number
+}) =>
+  input.ownerMessage === undefined
+    ? { maxDiscountPercent: input.offer?.percent ?? 0 }
+    : {
+        ownerMessage: input.ownerMessage,
+        maxDiscountPercent: Math.max(
+          input.offer?.percent ?? 0,
+          input.maxDiscountPercent ?? 0
+        )
+      }
+
 export function checkCampaignCopy(
   copy: CampaignCopy,
   input: {
@@ -95,6 +114,10 @@ export function checkCampaignCopy(
     omitPrices: boolean
     /** A flow email: facts need no approval (FLOW-OFFER-001). */
     factsOpen?: boolean
+    /** GROS-ASK-005: his own words, for an email about no product. */
+    ownerMessage?: string
+    /** The most he allows, for a discount he words himself. */
+    maxDiscountPercent?: number
   }
 ): DesignIssue[] {
   const { store, products, offer, sendAt, referenceSubject, omitPrices } = input
@@ -147,6 +170,7 @@ export function checkCampaignCopy(
     )
   ])
   if (
+    input.ownerMessage === undefined &&
     priceCaps.some(([, symbol, cap]) =>
       products.some(({ price }) => {
         const amount = price.match(/([$€£])\s*(\d[\d,]*(?:\.\d+)?)/)
@@ -182,7 +206,7 @@ export function checkCampaignCopy(
     },
     facts: store.facts,
     codes: offer ? [offer] : [],
-    maxDiscountPercent: offer?.percent ?? 0,
+    ...ownDiscountRules(input),
     productNames: products.map((product) => product.title),
     sendAt
   }).failures)

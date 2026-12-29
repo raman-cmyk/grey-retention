@@ -830,7 +830,7 @@ describe('Campaigns workspace', () => {
       })
       // A look at the designs never forces a product on his message.
       act(() => mocks.setup.mock.lastCall![0].guided.toDesigns())
-      expect(dialog).toHaveTextContent('Which products should it show?')
+      expect(dialog).not.toHaveTextContent('Which products should it show?')
       expect(
         await within(dialog).findByText(/Late orders · 214 people/)
       ).toBeVisible()
@@ -844,7 +844,7 @@ describe('Campaigns workspace', () => {
       ).toBeNull()
       expect(described).toHaveLength(1)
       await press('Late orders')
-      await press('Send a text email, without products')
+      await press('Send a text email, without a design')
       expect(mocks.setup.mock.lastCall![0].seed).toMatchObject({
         channel: 'email_text',
         productIds: [],

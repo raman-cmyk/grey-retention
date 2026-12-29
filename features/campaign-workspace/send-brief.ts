@@ -93,9 +93,9 @@ export const asText = (answers: SendAnswers): SendAnswers => ({
   ...answers,
   channel: 'email_text'
 })
-/** It shows no product, so it is a text email and none is asked for. */
+/** GROS-ASK-005: it is about no product, text or designed: none is asked for. */
 export const withoutProducts = (answers: SendAnswers): SendAnswers => ({
-  ...asText(answers),
+  ...answers,
   productIds: [],
   plan: answers.plan.filter(({ about }) => about !== 'products')
 })
@@ -171,7 +171,7 @@ const withAsk = (answers: SendAnswers, question: SendQuestion): SendAnswers =>
 /**
  * What this email needs, in order. An idea and a sequence have their own list.
  * For anything else GROS's questions come first, then only what no email can go
- * without: what it says, a product when it is designed, and who gets it.
+ * without: what it says and who gets it.
  */
 function needed(answers: SendAnswers): SendQuestion[] {
   if (answers.sequence)
@@ -182,13 +182,7 @@ function needed(answers: SendAnswers): SendQuestion[] {
   // Not clear yet what he wants: only what GROS asks about that.
   if (!isAnswered('topic', answers)) return [...plan, 'topic']
   const list: SendQuestion[] = [
-    ...new Set<SendQuestion>([
-      'topic',
-      ...plan,
-      'message',
-      ...(answers.channel === 'email_design' ? (['products'] as const) : []),
-      'audience'
-    ])
+    ...new Set<SendQuestion>(['topic', ...plan, 'message', 'audience'])
   ]
   // GROS is making that segment: he answers the others meanwhile.
   return answers.who && !answers.audience
@@ -605,17 +599,24 @@ export function usableAnswers(
 ): SendAnswers {
   const lost =
     !!answers.offer && !options.offers.some((o) => o.code === answers.offer)
+  const productIds = answers.productIds.filter((id) =>
+    options.products.some((p) => p.id === id)
+  )
+  // The products he chose are gone: he is asked, it never becomes an email
+  // about none by itself.
+  const asked =
+    answers.productIds.length && !productIds.length
+      ? withAsk(answers, 'products')
+      : answers
   return {
     ...answers,
-    productIds: answers.productIds.filter((id) =>
-      options.products.some((p) => p.id === id)
-    ),
+    productIds,
     audience: options.audiences.some((a) => a.id === answers.audience)
       ? answers.audience
       : '',
     offer: lost ? undefined : answers.offer,
     // A code that is gone is asked about, never dropped.
-    plan: lost ? withAsk(answers, 'offer').plan : answers.plan
+    plan: lost ? withAsk(asked, 'offer').plan : asked.plan
   }
 }
 

@@ -1,8 +1,16 @@
 import type { ApprovedAngle } from '@/features/angles/pick'
-import type { BrandFacts, DiscountCode } from '@/features/copy-qa/check'
+import {
+  ownNumbers,
+  type BrandFacts,
+  type DiscountCode
+} from '@/features/copy-qa/check'
+import { moneyIn } from '@/features/email-build/inspect'
 import type { Store } from '@/features/email-build/ports'
 import { angleOf } from '@/features/inbox/facts'
-import { discoverOffers } from '@/features/offers/discovery'
+import {
+  discoverOffers,
+  type DiscoveredOffer
+} from '@/features/offers/discovery'
 import type { CampaignCopy, DesignIssue } from './contracts'
 import type { EditorialPlan } from './editorial-contract'
 
@@ -21,6 +29,8 @@ export type CampaignDirection = {
   /** ANGLE-002: the owner's approved angle this email uses, with its proof. */
   approved_angle?: ApprovedAngle
   lead_product_id: string
+  /** GROS-ASK-005: the email is about no product. The lead only fills its field. */
+  no_product?: true
   /** FLOW-109: the products a brand email of a flow may show, kept for the job. */
   product_ids?: string[]
   offer: OfferDirection
@@ -103,6 +113,8 @@ export type DirectionEvidence = {
   audience: string | null
   noOffer: boolean
   selectedOffer: boolean
+  /** GROS-ASK-005: his own words, for an email about no product. */
+  ownerMessage?: string
   selected: DiscountCode | null
   eligible: DiscountCode[]
   shipping: BrandFacts['freeShipping']
@@ -169,7 +181,10 @@ function offerDirection(
   if (input.planned)
     return {
       kind: 'none',
-      reason: 'The campaign plan has no offer for this send.'
+      reason:
+        input.ownerMessage === undefined
+          ? 'The campaign plan has no offer for this send.'
+          : 'There is no discount code. State a discount, a gift or free shipping only when the owner’s brief does, in exactly those terms.'
     }
   const kind =
     input.ref.offerKind ?? (offerRequested.test(owner) ? 'percent' : null)
@@ -310,6 +325,7 @@ export function chooseCampaignDirection(
       `Show where ${lead.title} fits in the reader’s day and lead with one verified reason to choose it.`,
     ...(approved ? { approved_angle: approved } : {}),
     lead_product_id: lead.id,
+    ...(input.ownerMessage === undefined ? {} : { no_product: true as const }),
     offer
   }
 }
@@ -333,9 +349,23 @@ export function campaignDirectionIssues(
   offer: DiscountCode | null,
   shipping: BrandFacts['freeShipping'],
   /** The owner asked for changes: the offer may stay out or move. */
-  offerOptional = false
+  offerOptional = false,
+  /** GROS-ASK-005: what he offers in his own words is no other promotion. */
+  ownerMessage?: string
 ): DesignIssue[] {
   const issues: DesignIssue[] = []
+  // His brief as short lines: the reader of offers skips a long one.
+  const his = discoverOffers(
+    (ownerMessage ?? '').replace(/([.!?])\s+/g, '$1\n')
+  )
+  const own = ownNumbers(ownerMessage)
+  const saidByHim = ({ kind, label, value }: DiscoveredOffer) =>
+    kind === 'percent'
+      ? own.discounts.has(Number(value.percent))
+      : kind === 'amount'
+        ? moneyIn(label).some((amount) => own.moneyOff.has(amount))
+        : his.some((offer) => offer.kind === kind) ||
+          (kind === 'sale' && own.discounts.size + own.moneyOff.size > 0)
   const add = (message: string) => issues.push({ check: 'brief', message })
   if (objective && objective !== direction.objective)
     add(
@@ -404,11 +434,12 @@ export function campaignDirectionIssues(
   } else if (
     copy.offer_code ||
     discoverOffers(everything).some(
-      ({ kind }) =>
-        kind !== 'code' &&
+      (found) =>
+        found.kind !== 'code' &&
+        !saidByHim(found) &&
         // A flow email answers doubts: shipping terms are a fact there, and
         // facts need no approval in a flow (FLOW-OFFER-001).
-        !(direction.source === 'journey_flow' && kind === 'shipping')
+        !(direction.source === 'journey_flow' && found.kind === 'shipping')
     )
   ) {
     add('Keep this campaign free of promotional offers as directed by GROS.')

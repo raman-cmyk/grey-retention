@@ -35,7 +35,9 @@ const normalized = (href: string) => {
 export function editedCampaign(
   draft: NonNullable<ReferenceCampaign['draft']>,
   edits: CampaignEdits,
-  site: string
+  site: string,
+  /** GROS-ASK-005: pages the owner named himself, also on another site. */
+  ownPages: readonly string[] = []
 ) {
   const own = new URL(site)
   const destinations = new Map<string, string>()
@@ -48,7 +50,9 @@ export function editedCampaign(
       url.username ||
       url.password ||
       (url.port && url.port !== '443') ||
-      url.hostname.replace(/^www\./, '') !== own.hostname.replace(/^www\./, '')
+      (url.hostname.replace(/^www\./, '') !==
+        own.hostname.replace(/^www\./, '') &&
+        !ownPages.includes(url.href))
     )
       throw new Error(
         'Each link must use your brand website and match an existing design link.'

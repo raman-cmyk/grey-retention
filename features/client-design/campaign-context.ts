@@ -159,6 +159,8 @@ export async function readCampaignContext(
     eligibleOffers: DiscountCode[]
     offer: DiscountCode | null
     planningAt: string
+    /** GROS-ASK-005: set for an email about no product. */
+    ownerMessage?: string
   },
   offerOffset = 0
 ) {
@@ -210,7 +212,8 @@ export async function readCampaignContext(
   const learned = findPatterns(sent, now).filter(
     (pattern) => pattern.kind === 'do' && pattern.dimension === 'email_type'
   )
-  const selected = input.products.map(({ id }) => id)
+  const none = input.ownerMessage !== undefined
+  const selected = none ? [] : input.products.map(({ id }) => id)
   const available = input.store.products.flatMap(({ id, featurable, image }) =>
     featurable && image ? [id] : []
   )
@@ -218,7 +221,7 @@ export async function readCampaignContext(
   return {
     selected_product_ids: selected,
     winning_products: rankedCampaignProducts(
-      catalog ?? [],
+      none ? [] : (catalog ?? []),
       new Set(available),
       new Set(selected)
     ),

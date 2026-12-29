@@ -10,7 +10,7 @@ import type { MadeSegment } from '@/features/segments/service'
 import { runStealSkill, stealClaudeUrl } from '@/features/client-design/skill'
 import { CampaignPreview } from './preview'
 import { referenceBrief, type SetupProduct } from './setup-defaults'
-import type { SetupInput } from './setup-contract'
+import { needsProduct, type SetupInput } from './setup-contract'
 
 export function StealSteps({
   stage,
@@ -91,10 +91,12 @@ export function StealCheck({
 }) {
   const [search, setSearch] = useState('')
   const selected = products.filter(({ id }) => input.productIds.includes(id))
+  /** GROS-ASK-005: an email in his own words may show none. */
+  const noProduct = !selected.length && !needsProduct(input)
   const title = reference?.subject ?? 'Selected email'
   const canBuild =
     !!reference &&
-    input.productIds.length > 0 &&
+    (input.productIds.length > 0 || !needsProduct(input)) &&
     !!input.audience &&
     (!occurrence || !!input.occurrence)
   return (
@@ -148,7 +150,9 @@ export function StealCheck({
               <div>
                 <strong>Yet to be built</strong>
                 <p>
-                  Claude uses this layout with your words, products and colors.
+                  {noProduct
+                    ? 'Claude uses this layout with your words and colors.'
+                    : 'Claude uses this layout with your words, products and colors.'}
                 </p>
               </div>
             </div>
@@ -162,7 +166,11 @@ export function StealCheck({
               rows={3}
               maxLength={300}
               value={input.brief === referenceBrief ? '' : input.brief}
-              placeholder={`Adapt “${title}” for your brand with ${selected.map(({ title: name }) => name).join(', ') || 'your selected products'}.`}
+              placeholder={
+                noProduct
+                  ? `Adapt “${title}” for your brand.`
+                  : `Adapt “${title}” for your brand with ${selected.map(({ title: name }) => name).join(', ') || 'your selected products'}.`
+              }
               onChange={(event) =>
                 change({ brief: event.target.value || referenceBrief })
               }
@@ -173,7 +181,7 @@ export function StealCheck({
               <strong>Product</strong>{' '}
               <span>
                 {selected.map(({ title: name }) => name).join(', ') ||
-                  'Choose up to 3 products'}
+                  (noProduct ? 'None' : 'Choose up to 3 products')}
               </span>
             </summary>
             <input
@@ -298,7 +306,9 @@ export function StealCheck({
       <footer className="campaign-steal-actions">
         <span>
           <CreditNote emails={1}>
-            Happy with the brief, product and timing?
+            {noProduct
+              ? 'Happy with the brief and timing?'
+              : 'Happy with the brief, product and timing?'}
           </CreditNote>
         </span>
         <button
