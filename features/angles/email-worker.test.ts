@@ -605,7 +605,8 @@ describe('the words on the pictures of past emails (ANGLE-009)', () => {
     const { db } = fakeDb(tables)
     const ask = reader()
     const client = klaviyo()
-    expect(await readAll(db, ask, {}, client)).toEqual({
+    const open = { deadline: start + 240_000 }
+    expect(await readAll(db, ask, open, client)).toEqual({
       state: 'read',
       emails: 7,
       left: false
@@ -766,6 +767,30 @@ describe('the words on the pictures of past emails (ANGLE-009)', () => {
     }
     expect(run).toBeLessThan(12)
     expect(tables.klaviyo_campaigns[1]!.angle_read_at).toBe('now')
+  })
+
+  it('reads the ready emails first when there is no time for both', async () => {
+    pictures.mockReset().mockResolvedValue({ words: null })
+    const tables = {
+      klaviyo_campaigns: [
+        ...sent(1),
+        ...sent(4)
+          .slice(1)
+          .map((r) => ({ ...r, pictures_read_at: 'before' }))
+      ]
+    }
+    const { db } = fakeDb(tables)
+    let at = start
+    const slow = vi.fn(async (d: unknown, input: { emails?: [] }) => {
+      at += 10_000
+      return reader()(d, input as never)
+    })
+    // An hourly run with a new email: the three that wait get their angle.
+    expect(await readAll(db, slow as never, { now: () => at })).toMatchObject({
+      state: 'read',
+      emails: 3
+    })
+    expect(pictures).not.toHaveBeenCalled()
   })
 
   it('counts nothing while Klaviyo is down', async () => {

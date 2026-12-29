@@ -34,14 +34,20 @@ const sheet = {
 }
 const longest = sheet.most * (sheet.height - sheet.overlap) + sheet.overlap
 
+/** The host asks to come back, or has trouble of its own. */
+const later = (status: number) =>
+  status >= 500 || status === 408 || status === 425 || status === 429
+
 /**
  * The pictures that opened, in the order of the email. `late`: one did not
- * open that may open later. One that is gone, too big or no picture never
- * will, so nothing waits for it.
+ * open that may open later. One that is refused, gone, too big or no picture
+ * never will, so nothing waits for it: stores keep a dead icon in every
+ * email. A host that is not there counts only when nothing opened at all.
  */
 async function open(urls: readonly string[], fetcher: ImageFetcher) {
   const found: Uint8Array[] = []
   let late = false
+  let lost = false
   for (let i = 0; i < urls.length; i += limits.atOnce) {
     const read = await Promise.all(
       urls.slice(i, i + limits.atOnce).map((url) =>
@@ -53,15 +59,12 @@ async function open(urls: readonly string[], fetcher: ImageFetcher) {
     )
     for (const picture of read)
       if (picture.ok) found.push(picture.bytes)
-      else if (
-        picture.failure === 'timeout' ||
-        (picture.failure === 'broken' &&
-          picture.status !== 404 &&
-          picture.status !== 410)
-      )
-        late = true
+      else if (picture.failure === 'timeout') late = true
+      else if (picture.failure === 'broken')
+        if (picture.status === undefined) lost = true
+        else if (later(picture.status)) late = true
   }
-  return { found, late }
+  return { found, late: late || (lost && !found.length) }
 }
 
 /** The pictures under each other as sheets; none when none is big enough. */

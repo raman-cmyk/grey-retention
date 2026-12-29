@@ -149,8 +149,28 @@ describe('the words on the pictures of a sent email (ANGLE-009)', () => {
   })
 
   it.each<FetchedImage>([
-    { ok: false, failure: 'timeout' },
+    { ok: false, failure: 'broken', status: 403 },
+    { ok: false, failure: 'broken', status: 204 },
     { ok: false, failure: 'broken' },
+    { ok: false, failure: 'blocked' },
+    { ok: false, failure: 'too_large' }
+  ])('never waits for a dead icon in every email (%o)', async (dead) => {
+    const one = { 'https://cdn.example/b.png': await picture(600, 300) }
+    expect(
+      await read(html, host(one, dead), says({ lines: ['Built to last.'] }))
+    ).toEqual({ words: 'Built to last.' })
+  })
+
+  it('tries again when no picture could be reached at all', async () => {
+    const lost = host({}, { ok: false, failure: 'broken' })
+    expect(await read(html, lost, says({ lines: [] }))).toEqual({
+      failed: 'pictures_not_opened'
+    })
+  })
+
+  it.each<FetchedImage>([
+    { ok: false, failure: 'timeout' },
+    { ok: false, failure: 'broken', status: 429 },
     { ok: false, failure: 'broken', status: 503 }
   ])('pays for no email while a picture may still open (%o)', async (late) => {
     const ask = says({ lines: ['Built to last.'] })

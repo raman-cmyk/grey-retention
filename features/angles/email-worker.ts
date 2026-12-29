@@ -16,6 +16,8 @@ import type { ImageFetcher } from '@/lib/providers/image-fetch'
 import { logger } from '@/lib/logger'
 import {
   emailsPerRead,
+  maxOfPictures,
+  maxOwn,
   readEmailAngles,
   type EmailToRead,
   type KnownAngle
@@ -51,8 +53,6 @@ export const angleTiming = {
 const picturesAtOnce = 5
 /** An email waits for its pictures this often, then its text is enough. */
 const pictureTries = 3
-/** The characters of an email's text, and at least of its pictures. */
-const share = { text: 1_800, pictures: 1_500 }
 
 export type AngleReadDeps = {
   sourceFor: (tenantId: string) => Promise<ResultsSource>
@@ -269,10 +269,7 @@ async function withWords(
     const text = emailWords(body.html, body.text)
     if (!row.picture_words) return text
     // First, and only so much that the text keeps its own share.
-    const room = Math.max(
-      share.pictures,
-      share.pictures + share.text - text.length
-    )
+    const room = maxOfPictures + Math.max(0, maxOwn - text.length)
     return [cut(row.picture_words, room), text].filter(Boolean).join('\n')
   }
   for (let i = 0; i < rows.length; i += 4) {
@@ -316,7 +313,8 @@ async function withWords(
               campaign: row.campaign_name ?? row.name,
               subject: row.subject,
               preview: row.preview,
-              words: says
+              words: says,
+              ...(row.picture_words ? { pictures: true } : {})
             }
           ]
     }),
@@ -495,7 +493,15 @@ export async function readTenantAngles(
             .toSorted((a, b) => a.picture_tries - b.picture_tries)
             .slice(0, picturesAtOnce)
         : []
-      if (look && unseen.length) {
+      const ready = open.filter((r) => !waits(r))
+      // Without time for both, the emails that are ready go first: a new one
+      // every hour would keep them waiting.
+      const time = deps.deadline - now()
+      const readyFirst =
+        ready.length > 0 &&
+        time >= angleTiming.batchMs &&
+        time < angleTiming.batchMs + angleTiming.picturesMs
+      if (look && unseen.length && !readyFirst) {
         if (now() + angleTiming.picturesMs > deps.deadline) break
         const { stop } = await lookAt(unseen, look)
         if (stop && noBudget.has(stop)) {
@@ -506,7 +512,6 @@ export async function readTenantAngles(
         if (stop) looking = false
         continue
       }
-      const ready = open.filter((r) => !waits(r))
       if (!ready.length) break
       if (now() + angleTiming.batchMs > deps.deadline) break
       // Only emails that failed as often: a good one never pays for a bad one.
