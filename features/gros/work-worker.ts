@@ -5,6 +5,7 @@ import type { Database, Json } from '@/lib/supabase/database.types'
 import { klaviyoWritesUnlocked } from '@/lib/env/server'
 import { connectedMcp } from './mcp-connection'
 import { checkedWork } from './work-contract'
+import { ownerDeliveryWords } from './owner-words'
 import { workRpc, workCheckpointSchema } from './work-store'
 import {
   checkDraftStep,
@@ -59,15 +60,18 @@ export function createdObjectId(value: unknown): string | null {
 export async function workPreflight(
   db: SupabaseClient<Database>,
   tenant: string,
-  steps: DraftStep[]
+  steps: DraftStep[],
+  /** The saved work, to read what the owner said in its conversation. */
+  work?: string
 ) {
   if (steps.every((step) => step.tool === 'create_or_update_segment')) {
     for (const step of steps) checkDraftStep(step)
     return
   }
-  const [store, offers] = await Promise.all([
+  const [store, offers, said] = await Promise.all([
     ownStoreSource(db).read(tenant),
-    new SupabaseOfferSource(db).offers(tenant)
+    new SupabaseOfferSource(db).offers(tenant),
+    work ? ownerDeliveryWords(db, tenant, work).catch(() => '') : ''
   ])
   if (store.sample || !offers)
     throw new Error(
@@ -107,7 +111,8 @@ export async function workPreflight(
     maxDiscountPercent: offers.maxDiscountPercent,
     codes: offers.codes,
     productNames: store.products.map((p) => p.title),
-    sendAt: new Date().toISOString()
+    sendAt: new Date().toISOString(),
+    ...(said ? { ownerDelivery: said } : {})
   })
   if (!qa.pass)
     throw new Error(
@@ -169,7 +174,8 @@ export async function runGrosWork(
     preflight?: (
       db: SupabaseClient<Database>,
       tenant: string,
-      steps: DraftStep[]
+      steps: DraftStep[],
+      work?: string
     ) => Promise<void>
     enabled?: () => boolean
     now?: () => number
@@ -209,7 +215,7 @@ export async function runGrosWork(
       )
       return
     }
-    await (deps.preflight ?? workPreflight)(db, w.tenant, proposal.steps)
+    await (deps.preflight ?? workPreflight)(db, w.tenant, proposal.steps, id)
     for (let i = cp.next; i < proposal.steps.length; i++) {
       if ((deps.now ?? Date.now)() + 45000 >= until) {
         await save('queued', 'Continuing draft creation from saved progress')

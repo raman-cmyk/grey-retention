@@ -1367,7 +1367,12 @@ export function CampaignScreen({
                               planned.date < data.today
                                 ? data.today
                                 : planned.date,
-                            reference: planned.reference
+                            reference: planned.reference,
+                            // News for customers: no product to choose.
+                            ...(planned.update &&
+                            planned.channel === 'email_text'
+                              ? { messageOnly: true as const }
+                              : {})
                           })
                           setDirect(true)
                           open('single', planned.date, opening.chat, {

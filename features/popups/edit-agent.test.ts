@@ -39,6 +39,18 @@ describe('popup AI edit boundary', () => {
       )
     ).toBe(JSON.stringify(before))
   })
+  it('names the control to open when only the owner can do it', () => {
+    const assets = { photos: [], fonts: [] }
+    expect(
+      applyPopupEdit(current(), patch({ tool: 'offer' }), assets)
+    ).toMatchObject({ tool: 'offer' })
+    expect(
+      applyPopupEdit(current(), patch({ tool: null }), assets)
+    ).not.toHaveProperty('tool')
+    expect(
+      applyPopupEdit(current(), patch({ tool: 'publish' }), assets)
+    ).toHaveProperty('error')
+  })
   it('updates only the requested values and preserves the offer, list and origins', () => {
     const before = current()
     const result = applyPopupEdit(

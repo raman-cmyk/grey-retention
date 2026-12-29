@@ -447,8 +447,8 @@ export const promptGuides: Record<string, PromptGuide> = {
       'Recent conversation',
       'Real brand photos and fonts'
     ],
-    'A validated, undoable draft patch and explanation; no save or publish action.',
-    'Runtime adds the brand book and learned rules. Code protects offers, list destinations, consent and asset provenance.',
+    'A validated, undoable draft patch and explanation, and the control to open when only the owner can make the change; no save or publish action.',
+    'Runtime adds the brand book and learned rules. The chat opens a control by itself only for a request that names nothing else (“change the photo”). Code protects offers, list destinations, consent and asset provenance.',
     'features/popups/edit-agent.ts',
     'features/popups/edit-action.ts'
   ),
