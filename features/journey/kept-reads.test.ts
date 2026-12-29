@@ -170,9 +170,9 @@ beforeEach(() => {
   world.rows = []
   world.later = []
   world.since = 'one'
-  calls = 0
   forgetJourneys()
   store()
+  calls = 0
 })
 
 describe('the kept reads of the Flows pages (FLOW-SPEED-001)', () => {
@@ -269,27 +269,35 @@ describe('the kept reads of the Flows pages (FLOW-SPEED-001)', () => {
     expect(JSON.stringify(view)).toContain('Renamed')
   })
 
-  it('a flow turned on is not brought back by an older read', async () => {
-    await names()
-    hoursAgo(5)
-    otherServer()
-    await names()
-    await forgetFlows('a')
-    expect(kept()).toBeNull()
-    await sent()
-    expect(kept()).toBeNull()
-  })
-
   /** Holds every answer of Klaviyo until `go`. */
   const held = (name: string) => {
     let go = () => {}
     const gate = new Promise<void>((done) => (go = done))
+    calls = 0
     store(name, async (r) => {
       await gate
       return recorded(r)
     })
     return () => go()
   }
+
+  it('a flow turned on is not brought back by an older read', async () => {
+    await names()
+    hoursAgo(5)
+    otherServer()
+    const go = held('Old')
+    await names()
+    // The read behind the page is under way when the flow is turned on.
+    const behind = sent()
+    await vi.waitFor(() => expect(calls).toBeGreaterThan(0))
+    await new Promise((done) => setTimeout(done, 5))
+    await forgetFlows('a')
+    go()
+    await behind
+    expect(kept()).toBeNull()
+    store('New')
+    expect((await names()).text).toContain('New')
+  })
 
   it('another server turns a flow on during a first read', async () => {
     const go = held('Old')

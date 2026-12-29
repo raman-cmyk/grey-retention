@@ -8,7 +8,6 @@ import {
   templatesHref,
   Updating
 } from '@/features/journey/parts'
-import { isTemplateGroup } from '@/features/journey/templates'
 import {
   templateNext,
   TemplatesScreen
@@ -21,27 +20,25 @@ export const dynamic = 'force-dynamic'
 export const maxDuration = 60
 
 /** FLOW-105: the flows an owner can browse and start. */
-export default async function FlowTemplatesPage({
-  searchParams
-}: {
-  searchParams: Promise<Record<string, string | string[] | undefined>>
-}) {
+export default async function FlowTemplatesPage() {
   const context = await requireRequestContext('client')
-  const { kind } = await searchParams
   const state = await templateState(context)
   const { view } = state
   return (
     <AppPage current="flows" title="Flow templates">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <Tabs current="templates" />
-        <SampleNote sample={view.state === 'ready' && view.sample} />
-        <Updating view={view} />
-      </div>
-      {view.state === 'reconnect' || view.state === 'unavailable' ? (
-        <Problem problem={view} here={templatesHref} />
-      ) : null}
       <TemplatesScreen
-        group={isTemplateGroup(kind) ? kind : null}
+        head={
+          <>
+            <Tabs current="templates" />
+            <SampleNote sample={view.state === 'ready' && view.sample} />
+            <Updating view={view} />
+          </>
+        }
+        problem={
+          view.state === 'reconnect' || view.state === 'unavailable' ? (
+            <Problem problem={view} here={templatesHref} />
+          ) : null
+        }
         next={(template) => templateNext(template, state)}
       />
     </AppPage>

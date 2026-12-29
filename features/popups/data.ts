@@ -655,7 +655,7 @@ export async function readPhotoChecks(
       const { data, error } = await untyped(db)
         .from('brand_photo_checks')
         .select(
-          'url,status,attempts,checked_by,has_text,text_coverage,photo_type,has_badges_or_arrows,has_watermark,focal_x,focal_y,kind,people,plain_background,crop_safe,width,height,promotional_words'
+          'url,status,attempts,checked_by,has_text,text_coverage,photo_type,has_badges_or_arrows,has_watermark,focal_x,focal_y,kind,people,plain_background,crop_safe,width,height,promotional:catalog_label->promotionalWords'
         )
         .eq('tenant_id', tenantId)
         .in('url', group)
@@ -692,8 +692,10 @@ export async function readPhotoChecks(
         row.url,
         labelIsNotText(check.data, {
           kind: typeof row.kind === 'string' ? row.kind : null,
-          promotionalWords: Array.isArray(row.promotional_words)
-            ? row.promotional_words
+          // From the label: members may not read `promotional_words` itself,
+          // and one refused column fails the whole read (POP-PHOTO-304).
+          promotionalWords: Array.isArray(row.promotional)
+            ? row.promotional
             : null
         })
       )
