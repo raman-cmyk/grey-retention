@@ -187,6 +187,28 @@ describe('GROS credits (GROS-CREDITS-001)', () => {
     ).toHaveValue('2.00')
   })
 
+  it('puts the real AI cost of each kind of work beside its credits', () => {
+    render(
+      <PlansScreen
+        plans={plans()}
+        payments="live"
+        editing={null}
+        costs={[
+          {
+            kind: 'email',
+            jobs: 4,
+            creditsMicro: 8_000_000,
+            costMicro: 4_000_000
+          }
+        ]}
+      />
+    )
+    const row = screen
+      .getByRole('table', { name: 'What work costs, last 30 days' })
+      .querySelectorAll('[role=row]')[1]!
+    expect(row).toHaveTextContent('Emails420$2.00$1.00$1.00')
+  })
+
   it('says how buying is set up, and lets only super admins change credits', () => {
     for (const [payments, words] of [
       ['off', /Buying is off until Stripe is set up/],

@@ -8,6 +8,7 @@ import { AppPage, CardRow, defaultAssistant } from '@/components/gros/nav'
 import { Progress } from '@/components/gros/progress'
 import { Status } from '@/components/gros/status'
 import { EmptyState, ErrorState } from '@/components/gros/states'
+import { CreditNote } from '@/features/credits/note'
 import { createAllEmails, createEmail } from '@/features/email-build/actions'
 import { progressWords } from '@/features/email-build/create-all'
 import { startPlan } from './actions'
@@ -42,7 +43,10 @@ const ownerOnly = (
   </p>
 )
 const planButton = (label: string, kind: 'main' | 'outline' = 'main') => (
-  <ActionButton action={startPlan} label={label} kind={kind} />
+  <div className="flex flex-col items-start gap-[var(--space-2)]">
+    <ActionButton action={startPlan} label={label} kind={kind} />
+    <CreditNote plans={1} className="type-caption text-[var(--stone)]" />
+  </div>
 )
 
 function Body({ view, assistant }: { view: View; assistant: string }) {
@@ -242,6 +246,12 @@ function Plan({
                   Makes every email not started yet, designed ones from scratch.
                   Each lands in Klaviyo as a draft.
                 </p>
+              )}
+              {view.toCreate > 0 && (
+                <CreditNote
+                  emails={view.toCreate}
+                  className="type-caption text-[var(--stone)]"
+                />
               )}
             </ActionAnswers>
           </div>

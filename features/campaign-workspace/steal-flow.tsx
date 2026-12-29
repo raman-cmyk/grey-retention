@@ -4,6 +4,7 @@ import { useState, type ReactNode } from 'react'
 import type { Route } from 'next'
 import { ArrowUpRight, Check } from 'lucide-react'
 import { NavigationLink as Link } from '@/components/gros/navigation-link'
+import { CreditNote } from '@/features/credits/note'
 import { runStealSkill, stealClaudeUrl } from '@/features/client-design/skill'
 import { CampaignPreview } from './preview'
 import { referenceBrief, type SetupProduct } from './setup-defaults'
@@ -293,7 +294,11 @@ export function StealCheck({
         </div>
       </fieldset>
       <footer className="campaign-steal-actions">
-        <span>Happy with the brief, product and timing?</span>
+        <span>
+          <CreditNote emails={1}>
+            Happy with the brief, product and timing?
+          </CreditNote>
+        </span>
         <button
           className="campaign-button secondary"
           type="button"

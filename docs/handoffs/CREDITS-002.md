@@ -1,0 +1,22 @@
+# CREDITS-002 — Credits follow what each job really used
+
+- Status: review
+- Branch/worktree: `claude/project-thread-6cfdpd`
+- Owned paths: `features/credits/`, `app/api/v1/credit-use/`, `supabase/migrations/20261231040000_credit_usage.sql`, `supabase/tests/credit_usage.test.sql`, `tests/e2e/credits.spec.ts`; small changes in Settings (`features/settings/workspace.tsx`), Plan, the campaign windows and `/admin/plans`
+- Owner request (29 Dec): the credit system needs a massive rework. He approved the design, then corrected its fixed job prices: "why is it fixed, the credit used, tie it to that".
+- Decision: no job has a fixed price. Every AI call is charged by its real cost, as D28 already did (the charging code is unchanged). What changes is what people see.
+- Delivered:
+  - Stores see whole credits, not dollars. 1 credit is $0.10 of the ledger's credits: $30 a month is 300, $20 buys 200.
+  - Settings, Credits: what is left, two bars (this month, bought), and every job of this month with the credits its AI used. The list adds up to the total, with chat on one line and background work (reading the brand, photo checks) on one line. More than 100 jobs: the newest 100.
+  - "What work usually uses": the middle of the store's own last 10 finished emails or plans, and nothing at all under 3.
+  - Buy credits is a window with three packs. Buying itself is unchanged.
+  - The same usual use and what is left stand beside the buttons that start an email or a plan on Plan, in the campaign windows and in "use this email" (`CreditNote`). Buttons GROS puts in a chat answer do not have it.
+  - `/admin/plans` shows, per kind of work, the average credits, their worth, the real AI cost and what GROS keeps, over 30 days.
+- Changed contracts: none. New read functions: `credit_usage(t)` (owner and managers; never the real cost or the rate) and `admin_credit_costs(days)` (platform admins).
+- Migrations: `20261231040000_credit_usage.sql`. It adds functions, and the notice after a payment counts credits (`complete_credit_purchase`, otherwise unchanged). The code before it keeps working.
+- How a call finds its job: `private.credit_calls` reads the id in `usage_reservations.operation_id`, or the design in `private.reference_design_usage`. A new AI feature whose caller key holds no known id lands in Background work; add its prefix there to give it a line.
+- Known limits: a reference design is private to who started it, so a teammate's one shows as "Email" without its subject. Work that failed is still charged for the AI it used, and so are chat and background work. Some Figma copy steps have a hashed caller key and count as Background work unless the design budget recorded them. The admin table's worth counts free monthly credits too, so "You keep" is not income.
+- Not built: buying automatically. It needs a saved card and Stripe, and Stripe has no keys in Vercel yet.
+- AI prompts: none added or changed.
+- Tests: `credit_usage.test.sql`, `features/credits/section.test.tsx`, `plans-screen.test.tsx`, `tests/e2e/credits.spec.ts`.
+- Next consumer: automatic buying, once the Stripe keys exist.
