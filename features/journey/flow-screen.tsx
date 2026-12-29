@@ -9,6 +9,7 @@ import type {
   FlowDefinition,
   NamedMetric
 } from '@/lib/providers/klaviyo/flow-definitions'
+import { BackLink } from './back-to-list'
 import { FlowSteps } from './flow-steps'
 import { signalOf, signals } from './map'
 import styles from './journey.module.css'
@@ -90,12 +91,12 @@ export function FlowScreen({
           <FlowStatus status={flow.status} />
         </div>
         <div className="flex flex-wrap gap-[var(--space-2)]">
-          <ButtonLink
+          <BackLink
             href={journeyHref}
-            label="Back"
-            kind="outline"
-            size="row"
-          />
+            className={buttonClasses('outline', 'row')}
+          >
+            Back
+          </BackLink>
           <a
             href={`https://www.klaviyo.com/flow/${flow.id}/edit`}
             target="_blank"

@@ -10,6 +10,7 @@ import {
 } from 'react'
 import { ArrowRight, Undo2, X } from 'lucide-react'
 import { editPopup } from './edit-action'
+import { popupTools } from './tools'
 import { takeFirstRequest } from './first-request'
 import {
   offerCode,
@@ -20,8 +21,7 @@ import {
 } from './content'
 import styles from './editor.module.css'
 
-export type ChatTool =
-  'text' | 'photo' | 'offer' | 'style' | 'setup' | 'teaser' | 'success'
+export type ChatTool = (typeof popupTools)[number]
 export type PopupChatHandle = { openTool: (tool: ChatTool) => void }
 type Message = { role: 'user' | 'assistant'; text: string; tool?: ChatTool }
 const toolLabels: Record<ChatTool, string> = {
@@ -83,45 +83,63 @@ export function popupTeaserChoice(request: string): boolean | null {
   return null
 }
 
-/** Deterministic tool requests open controls immediately without spending AI. */
+/**
+ * Opens a control at once, without spending AI, only when he asks for nothing
+ * else ("change the photo"). Any other words are a request GROS reads whole
+ * (GROS-ASK-002): "change the offer text to…" is about the text.
+ */
 export function popupChatTool(request: string): ChatTool | null {
+  const text = request
+    .trim()
+    .replace(/[.!]+$/, '')
+    .replace(
+      /^(?:(?:please|hey|hi|can you|could you|i want to|i wanna|let me|open)\s+)+/i,
+      ''
+    )
+    .replace(/\s+please$/i, '')
+  const only = (verbs: string, things: string) =>
+    new RegExp(
+      `^(?:(?:${verbs})\\s+)?(?:(?:the|my|a|an|another|different|new)\\s+)*(?:${things})$`,
+      'i'
+    ).test(text)
   if (
-    /\b(change|replace|swap|choose|pick|upload|add|remove|edit|update)\b.*\b(photo|image|picture|logo)\b/i.test(
-      request
+    only(
+      'change|replace|swap|choose|pick|upload|add|edit|update',
+      'photo|image|picture'
     )
   )
     return 'photo'
-  if (
-    /\b(choose|change|edit|update)\b.*\b(offer|discount|coupon)\b/i.test(
-      request
-    )
-  )
+  if (only('choose|change|edit|update|pick', 'offer|discount|coupon'))
     return 'offer'
   if (
-    /\b(privacy|consent|klaviyo list|signup setup|publishing setup)\b/i.test(
-      request
+    only(
+      'choose|change|edit|update',
+      'klaviyo list|signup setup|publishing setup|privacy|privacy link|consent|consent text'
     )
   )
     return 'setup'
-  if (/^(teaser settings|edit teaser)$/i.test(request.trim())) return 'teaser'
-  if (
-    /^(success settings|edit success|edit success message)$/i.test(
-      request.trim()
-    )
-  )
+  if (/^(teaser settings|edit teaser)$/i.test(text)) return 'teaser'
+  if (/^(success settings|edit success|edit success message)$/i.test(text))
     return 'success'
-  if (/^(edit text|edit words|text settings)$/i.test(request.trim()))
-    return 'text'
+  if (/^(edit text|edit words|text settings)$/i.test(text)) return 'text'
   if (
     /^(brand style|style settings|change fonts|change colours|change colors)$/i.test(
-      request.trim()
+      text
     )
   )
     return 'style'
   return null
 }
 
-/** "your 15% off code", "free shipping"; null for no offer. */
+/** The control to offer when the AI could not make the change. */
+export function popupToolHint(request: string): ChatTool | null {
+  if (/\b(photo|image|picture|logo)\b/i.test(request)) return 'photo'
+  if (/\b(offer|discount|coupon)\b/i.test(request)) return 'offer'
+  if (/\b(privacy|consent|klaviyo list|setup)\b/i.test(request)) return 'setup'
+  return null
+}
+
+/** "your 15% off code, "free shipping"; null for no offer. */
 function offerWords(offer: PopupOffer) {
   const label = offerLabel(offer)
   if (!label) return null
@@ -317,12 +335,24 @@ export const PopupChat = forwardRef<
         setUndo({ before, after: JSON.stringify(result.content) })
         onChange(result.content)
       }
+      const opens = result.error ? popupToolHint(asked) : result.tool
       setMessages((m) => [
-        ...m,
+        ...(opens ? withoutTools(m) : m),
         {
           role: 'assistant',
           text: result.error ?? result.message ?? 'No changes needed.'
-        }
+        },
+        // What he asked needs a control only he can use: it opens under the
+        // answer.
+        ...(opens
+          ? [
+              {
+                role: 'assistant' as const,
+                text: toolLabels[opens],
+                tool: opens
+              }
+            ]
+          : [])
       ])
     } catch {
       if (mounted.current)

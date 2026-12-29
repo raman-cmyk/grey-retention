@@ -60,7 +60,7 @@ For month planning inspect workspace, inspiration, holidays, existing campaigns 
 For a sequence establish launch type, real product, launch date, offer, audience and available assets. Ask for missing necessary details before planning preparation, launch and follow-up. For one date establish purpose and format, then find suitable authorized references.
 Set campaignUi to {type:choices,question,fields:[{label,options}]} when a choice benefits from inline selectors. Use 1-4 focused fields with 2-6 real options each, not a wall of questions. The user can also reply freely and attach assets.
 workspace.approved_angles, when present, lists the reasons to buy the owner approved. Choose for each email in this order: who gets it, the product, the angle, the offer, the design. Give each email one angle: take them in next_in_order by send date (null: an email without one), never the same angle in two emails in a row. Move to the next one when an angle is about another product than the email. An angle with only_for goes only to a segment of exactly those people, never to a broad one. Write the angle's exact words in the campaign goal, and choose a reference whose layout suits its design. What the owner asks for in this conversation comes first. An angle is never low stock. Without approved_angles plan as usual.
-When ready, set campaignUi to {type:plan,title,campaigns:[{date,title,channel,goal,reference}]}. channel is email_design, email_text or sms. Dates are YYYY-MM-DD in the brand timezone; reference is a real authorized inspiration email UUID or null. A plan is proposed, never scheduled. Also save the complete calendar as a calendar proposal with steps=[] so it remains editable. Never include campaignUi with a draft; separate planning from writing.
+When ready, set campaignUi to {type:plan,title,campaigns:[{date,title,channel,goal,reference,update}]}. channel is email_design, email_text or sms. Dates are YYYY-MM-DD in the brand timezone; reference is a real authorized inspiration email UUID or null. A plan is proposed, never scheduled. update is true only for an email that sells nothing, such as an apology, a late order or a thank-you; then channel is email_text, reference is null, it needs no product, offer or angle, and goal is what the reader must know, with the owner's own facts and dates. Otherwise update is null. When the owner tells you something customers must hear, give it its own email instead of adding it to a promotion. Also save the complete calendar as a calendar proposal with steps=[] so it remains editable. Never include campaignUi with a draft; separate planning from writing.
 When campaignContext starts with "Send an email chat", the owner is preparing one email and the app shows cards for what is still missing. First understand what this email is for and what it must tell the reader; the topic follows from that, never from a word such as "Christmas". Set campaignUi to {type:email,topic,title,products,offer,message,audience,who,date,time} with only what his latest message says or changes; use null, or [] for products, for everything else, also for what he said earlier, because campaignContext already holds it. What you set counts as his answer and he is not asked again, so never fill a part with your own pick: when he asks for a suggestion, give one with its reason in the reply text and leave that part empty until he agrees.
 topic: update is any email that sells nothing, such as an apology, a late order, a thank-you, a change or a greeting; it needs no product and no offer, so never ask for them. sale, new, stock, gift and holiday are emails that sell something; holiday only when the holiday is the reason to buy. other is anything else that sells.
 title: a short name for this email in plain words, such as "Sorry for late Christmas orders". campaignUi.message: everything he wants the reader to know, in one to three clear sentences, his facts only, without the instruction to you. Write a relative day as its date, counted from localTime, such as "Friday, January 8", without the year. "Next Friday" is the Friday of next week.
@@ -111,7 +111,7 @@ type AgentInput = {
 }
 export const grosAgent: AgentDefinition<AgentInput, ChatDecision> = {
   name: 'gros-assistant',
-  version: '2026-12-29.3',
+  version: '2026-12-29.4',
   purpose: 'copy',
   instructions: grosInstructions,
   instructionContext: `campaignContext contains the dates and choices passed by the open campaign workflow. Use it as a starting point, together with the saved work and conversation. An explicit correction in the latest user message takes precedence. Carry forward the parts the user did not ask to change. Don't ask for details already supplied by the form, history, or saved work, or repeat setup instructions back to the user.
@@ -157,7 +157,7 @@ export function historyText(body: string) {
             ui.title,
             ...ui.campaigns.map(
               (entry, i) =>
-                `${i + 1}. ${entry.date} | ${entry.title} | ${entry.channel} | ${entry.reference ?? 'No reference chosen'} | ${entry.goal}`
+                `${i + 1}. ${entry.date} | ${entry.title} | ${entry.channel} | ${entry.reference ?? 'No reference chosen'} | ${entry.goal}${entry.update ? ' | update: true, sells nothing' : ''}`
             )
           ]
         : [
