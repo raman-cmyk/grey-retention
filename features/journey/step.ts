@@ -37,7 +37,7 @@ export const wait = (step: FlowStep) => {
   const minutes = minutesOf(step)
   return minutes ? lasting(minutes) : 'Right away'
 }
-/** Said beside `sent` when the owner chose the time (FLOW-117). */
+/** Said beside `sent` when the owner chose the time (FLOW-118). */
 export const newTime = (step: FlowStep) =>
   timeChanged(step)
     ? {

@@ -50,7 +50,7 @@ const flow = (over: Partial<BuiltFlow> = {}) =>
     save: null,
     ...over
   }) as BuiltFlow
-/** A change of time, or a message taken out (FLOW-117). */
+/** A change of time, or a message taken out (FLOW-118). */
 const timed = (n: number, to: number | null, over: object = {}) => ({
   ...row(n, 'done', null, id(2)),
   what: to === null ? 'remove' : 'time',
@@ -122,7 +122,7 @@ describe('the changes of a flow email (FLOW-107)', () => {
     expect(undo([row(1, 'open', null)])).toEqual(['Change 1'])
   })
 
-  it('takes a time back apart from a design (FLOW-117)', () => {
+  it('takes a time back apart from a design (FLOW-118)', () => {
     const changes = flowChangesOf([
       row(1, 'done', 1, id(2)),
       timed(2, 2880),
@@ -262,7 +262,7 @@ describe('the panel', () => {
     expect(box).toHaveValue('Say hello first\nShorter words')
   })
 
-  it('shows a change of time beside every message, with what it was (FLOW-117)', () => {
+  it('shows a change of time beside every message, with what it was (FLOW-118)', () => {
     show({
       changes: flowChangesOf([
         timed(1, 2880),
@@ -358,7 +358,7 @@ describe('asking and undoing', () => {
     })
   })
 
-  it('moves a message itself, from the flow the owner sees (FLOW-117)', async () => {
+  it('moves a message itself, from the flow the owner sees (FLOW-118)', async () => {
     expect(await ask('Send the second email after 2 days')).toEqual({
       message:
         'Email 2 goes out after 2 days now. Its words stay the same: read them once more.'

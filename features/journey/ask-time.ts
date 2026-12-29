@@ -3,7 +3,7 @@ import { recipes, type FlowKind } from './recipes'
 import { goesOut, messageName, minutesOf, type Timed } from './times'
 
 /**
- * FLOW-117: what the owner asks for in the chat of a message. A time, or a
+ * FLOW-118: what the owner asks for in the chat of a message. A time, or a
  * message to take out, GROS does at once; everything else is for their own
  * Claude. Only a sentence GROS understands from its first word to its last
  * is a request about time: "say that delivery takes 2 days" never is.

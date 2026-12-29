@@ -617,7 +617,7 @@ test('FLOW-115 a flow with texts shows each text as a phone does', async ({
     page.getByRole('link', { name: 'Open this text in Claude' })
   ).toBeVisible()
 
-  // FLOW-117: another time, and a message out of the flow, at once.
+  // FLOW-118: another time, and a message out of the flow, at once.
   const box = page.getByLabel('Tell GROS what to change')
   const ask = page.getByRole('button', { name: 'Ask', exact: true })
   await box.fill('Send the second text after 1 day')

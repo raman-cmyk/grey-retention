@@ -1,7 +1,7 @@
 begin;
 select no_plan();
 
--- FLOW-117: the owner changes when a message goes out, or takes it out of
+-- FLOW-118: the owner changes when a message goes out, or takes it out of
 -- the flow, and can undo it. Workspace 101: owner ...01, staff ...05.
 -- Workspace 102: owner ...04.
 create temp table jt(k text primary key,v uuid) on commit drop;

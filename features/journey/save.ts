@@ -398,7 +398,7 @@ export async function saveFlowToKlaviyo(input: {
         now.preview !== e.preview ||
         now.html !== e.html ||
         (now.text ?? null) !== (e.text ?? null) ||
-        // Moved to another time in the same moment (FLOW-117).
+        // Moved to another time in the same moment (FLOW-118).
         minutesOf(now) !== minutesOf(e)
       )
     })

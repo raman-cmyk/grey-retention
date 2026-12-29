@@ -17,7 +17,7 @@ The owner clicks **Build** on "Left a cart". The client's own Claude designs the
 | Coming back in | At most once every 30 days for one person (proposed; Klaviyo support to be proved)                     |
 | Discount       | None in the first version                                                                              |
 | Smart Sending  | From brand settings, on by default                                                                     |
-| Not included   | Texts (added later in FLOW-115), chat changes (FLOW-107, times in FLOW-117), flow results, other flows |
+| Not included   | Texts (added later in FLOW-115), chat changes (FLOW-107, times in FLOW-118), flow results, other flows |
 
 ## What exists and what is missing
 

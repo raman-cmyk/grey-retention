@@ -5,7 +5,7 @@ import { lasting } from './words'
 export { lasting }
 
 /**
- * FLOW-117: when the messages of a flow go out, and what the owner may
+ * FLOW-118: when the messages of a flow go out, and what the owner may
  * change about it. All times are minutes after the start of the flow.
  */
 export type Timed = {

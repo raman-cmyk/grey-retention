@@ -154,7 +154,7 @@ describe('a text job (FLOW-115)', () => {
     expect(got).not.toMatch(/"reference"|campaign_direction|<html/)
   })
 
-  it('does not read a text the owner took out of the flow (FLOW-117)', async () => {
+  it('does not read a text the owner took out of the flow (FLOW-118)', async () => {
     campaign.checkpoint = { journeyFlow: { ...text, removed: [3] } }
     others = [1, 3].map((position) => ({
       id: `x${position}`,

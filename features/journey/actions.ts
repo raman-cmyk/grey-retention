@@ -653,14 +653,14 @@ const askForm = z.object({
   request: z.uuid(),
   flow: z.uuid(),
   email: z.coerce.number().int().min(1).max(6),
-  /** Each message and its time, as the page showed them (FLOW-117). */
+  /** Each message and its time, as the page showed them (FLOW-118). */
   seen: z.string().max(200),
   words: z.string().trim().min(1).max(500)
 })
 
 /**
  * FLOW-107: the owner asks for a change to one email. GROS keeps the words
- * and opens the email again; their own Claude makes the change. FLOW-117:
+ * and opens the email again; their own Claude makes the change. FLOW-118:
  * another time, or a message to take out, GROS does itself at once.
  */
 export async function askFlowChange(

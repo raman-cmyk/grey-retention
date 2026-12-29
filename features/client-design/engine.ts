@@ -1015,7 +1015,7 @@ export function clientDesignTools(
       text_step: flowTextBrief(
         step,
         changes,
-        // Not one the owner took out (FLOW-117): nobody gets it.
+        // Not one the owner took out (FLOW-118): nobody gets it.
         others.data.flatMap(({ draft, checkpoint }) =>
           step.removed?.includes(flowStepOf(checkpoint)?.position ?? 0)
             ? []

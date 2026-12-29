@@ -34,7 +34,7 @@ const at = (position: number, minutes: number) => ({
 })
 const out = (position: number) => ({ do: 'remove', position })
 
-describe('what the owner asks for (FLOW-117)', () => {
+describe('what the owner asks for (FLOW-118)', () => {
   it.each([
     ['send the second email after 2 days', at(2, days(2))],
     ['Send this email after 2 days.', at(1, days(2))],

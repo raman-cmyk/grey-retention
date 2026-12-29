@@ -7,7 +7,7 @@ import type { Database } from '@/lib/supabase/database.types'
 /**
  * FLOW-107: what the owner asked to change in the emails of a flow, oldest
  * first. The owner's own Claude makes each change; GROS keeps the request
- * and the design from before it. FLOW-117: a change of time, or a message
+ * and the design from before it. FLOW-118: a change of time, or a message
  * taken out of the flow, GROS made itself.
  */
 const row = z.object({
@@ -29,7 +29,7 @@ export type FlowChange = {
   state: 'open' | 'done' | 'undone'
   /** It is the newest one that still counts, and can be taken back. */
   undo: boolean
-  /** Not about the words or look: when a message goes out (FLOW-117). */
+  /** Not about the words or look: when a message goes out (FLOW-118). */
   time?: {
     /** What the message was called then: "Email 2". */
     message: string

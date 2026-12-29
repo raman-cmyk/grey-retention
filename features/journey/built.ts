@@ -44,7 +44,7 @@ const flowRow = z.object({
   id: z.uuid(),
   kind: z.enum(flowKinds),
   created_at: z.string(),
-  // FLOW-117; not there while the database is one step behind.
+  // FLOW-118; not there while the database is one step behind.
   texts: z.boolean().default(false),
   mine: z.boolean(),
   save: z
@@ -73,7 +73,7 @@ export type EmailState = 'waiting' | 'designing' | 'stopped' | 'look' | 'ready'
 export type BuiltEmail = {
   /**
    * Its place in the plan of the flow. A message the owner took out leaves
-   * a gap (FLOW-117), so it is never the same as "the second one".
+   * a gap (FLOW-118), so it is never the same as "the second one".
    */
   position: number
   /** Not set: an email. */
@@ -97,7 +97,7 @@ export type BuiltFlow = {
   name: string
   /** It has texts beside its emails (FLOW-115). */
   texts?: boolean
-  /** It was built with texts, also when none is left (FLOW-117). */
+  /** It was built with texts, also when none is left (FLOW-118). */
   withTexts?: boolean
   /** Its messages in the order they are sent. */
   emails: BuiltEmail[]

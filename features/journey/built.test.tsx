@@ -1494,7 +1494,7 @@ describe('a flow with texts on its page (FLOW-115)', () => {
       />
     )
 
-  it('keeps the titles of its plan when messages were taken out (FLOW-117)', async () => {
+  it('keeps the titles of its plan when messages were taken out (FLOW-118)', async () => {
     const left = text()
     left.messages = [{ ...row().messages[1]!, position: 3, wait_minutes: 30 }]
     const flow = (await builtFlow(

@@ -1,4 +1,4 @@
--- FLOW-117. The owner changes when a message of a flow is sent, or takes a
+-- FLOW-118. The owner changes when a message of a flow is sent, or takes a
 -- message out of the flow, by saying so in the same chat as its other
 -- changes. No Claude is needed: GROS does it at once, and it can be undone.
 -- Nothing here writes to Klaviyo, and a flow that is in Klaviyo is not
