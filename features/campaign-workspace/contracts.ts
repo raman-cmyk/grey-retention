@@ -10,7 +10,9 @@ export const campaignPlanSchema = z.object({
         title: z.string().min(2).max(80),
         channel: z.enum(campaignFormats),
         goal: z.string().min(1).max(180),
-        reference: z.uuid().nullable()
+        reference: z.uuid().nullable(),
+        /** GROS-ASK-002: only news for customers (a late order): it sells nothing. */
+        update: z.boolean().nullish()
       })
     )
     .min(1)

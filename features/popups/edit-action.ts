@@ -19,6 +19,7 @@ import { parseContent, type PopupContent } from './content'
 import { applyPopupEdit, popupEditorAgent } from './edit-agent'
 import { popupDisplayAgent, displayOnlyPatch } from './display-agent'
 import { popupStepNames } from './steps'
+import type { popupTools } from './tools'
 import {
   popupOptimizationAgent,
   optimizationAreas,
@@ -55,7 +56,12 @@ export async function editPopup(input: {
   step: string
   history?: { role: 'user' | 'assistant'; text: string }[]
   content: unknown
-}): Promise<{ error?: string; message?: string; content?: PopupContent }> {
+}): Promise<{
+  error?: string
+  message?: string
+  content?: PopupContent
+  tool?: (typeof popupTools)[number]
+}> {
   const context = await requireRequestContext('client')
   if (context.tenantRole !== 'owner' && context.tenantRole !== 'admin')
     return { error: 'Only the owner or an admin can edit this popup.' }
