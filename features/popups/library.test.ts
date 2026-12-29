@@ -59,7 +59,7 @@ const open = (slug: string) => {
 }
 
 const sql = readFileSync(
-  join(process.cwd(), 'supabase/migrations/20261231130000_popup_library.sql'),
+  join(process.cwd(), 'supabase/migrations/20261231190000_popup_library.sql'),
   'utf8'
 )
 const quoted = [...sql.matchAll(/\$seed\$([\s\S]*?)\$seed\$/g)].map(
