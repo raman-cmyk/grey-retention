@@ -15,9 +15,14 @@ import type { Message } from './sequence'
 /** `cut`: longer than we read, so its end is not shown. `retry`: ask again. */
 export type Design =
   { html: string; cut: boolean } | { missing: string; retry?: true }
+const noAnswer: Design = {
+  missing: 'Klaviyo did not answer just now.',
+  retry: true
+}
 
-/** No new try starts after this; one try may still take ten seconds. */
-const budgetMs = 20_000
+/** No new try starts after `budgetMs`; after `limitMs` nobody waits for one. */
+const budgetMs = 15_000
+const limitMs = 25_000
 const pauses = [400, 1200]
 const sleep = (ms: number) => new Promise<void>((done) => setTimeout(done, ms))
 
@@ -58,6 +63,25 @@ export async function emailDesign(
   message: Message,
   wait = sleep
 ): Promise<Design> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const late = new Promise<Design>((done) => {
+    timer = setTimeout(() => {
+      logger.warn('journey.design_read_late', { limitMs })
+      done(noAnswer)
+    }, limitMs)
+  })
+  try {
+    return await Promise.race([readDesign(client, message, wait), late])
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+async function readDesign(
+  client: KlaviyoClient,
+  message: Message,
+  wait: (ms: number) => Promise<void>
+): Promise<Design> {
   const until = Date.now() + budgetMs
   const { templateId, messageId } = message
   const ways = [
@@ -67,6 +91,7 @@ export async function emailDesign(
   const failures: unknown[] = []
   let body: MessageBody | null = null
   for (const by of ways) {
+    if (failures.length && Date.now() > until) break
     try {
       body = await steady(() => readFlowEmailBody(client, by), until, wait)
       break
@@ -115,5 +140,9 @@ export async function emailDesign(
       missing: 'Klaviyo is busy. Try again in a minute.',
       retry: true
     }
-  return { missing: 'Klaviyo did not answer just now.', retry: true }
+  if (kinds.includes('unavailable')) return noAnswer
+  return {
+    missing:
+      'Klaviyo could not give GROS this design. Open the email in Klaviyo.'
+  }
 }

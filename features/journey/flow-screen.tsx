@@ -319,7 +319,7 @@ async function EmailDesign({
     <div className="flex flex-col items-center gap-[var(--space-3)] text-center">
       <p className="type-body text-[var(--stone)]">{design.missing}</p>
       {design.retry ? (
-        <Link href={here} className={buttonClasses('quiet')}>
+        <Link href={here} scroll={false} className={buttonClasses('quiet')}>
           Try again
         </Link>
       ) : null}

@@ -833,7 +833,14 @@ export async function readFlowEmailBody(
   const template = 'templateId' in by
   const id = template ? by.templateId : by.messageId
   const path = template ? templateBodyPath(id) : flowMessageTemplatePath(id)
-  const body = bodyOf(id, await client.get(path, 'templates:read'))
+  const answer = await client.get(path, 'templates:read')
+  // A message without a template: the same as one Klaviyo does not have.
+  if (z.object({ data: z.null() }).safeParse(answer).success)
+    throw new KlaviyoError('rejected', {
+      endpoint: path.split('?')[0]!,
+      status: 404
+    })
+  const body = bodyOf(id, answer)
   if (!body || (template && body.templateId !== id))
     throw new KlaviyoError('invalid_response', {
       endpoint: path.split('?')[0]!

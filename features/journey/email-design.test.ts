@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { klaviyoClient } from '@/lib/providers/klaviyo/client'
+import { readFlowDefinition } from '@/lib/providers/klaviyo/flow-definitions'
 import { emailDesign } from './email-design'
 import type { Message } from './sequence'
 
@@ -111,5 +112,76 @@ describe('an email’s design', () => {
       missing: 'Klaviyo did not answer just now.',
       retry: true
     })
+    // Klaviyo did answer: asking again would not help.
+    expect(await say(refused(400))).toEqual({
+      missing: expect.stringContaining('Open the email in Klaviyo')
+    })
+    expect(
+      await open(
+        klaviyo({ [byMessage]: [{ status: 200, body: { data: null } }] }).client
+      )
+    ).toEqual({ missing: 'This email has no design in Klaviyo yet.' })
+  })
+
+  it('stops waiting when Klaviyo never answers', async () => {
+    vi.useFakeTimers()
+    try {
+      const silent = klaviyoClient(`pk_${'0'.repeat(34)}`, {
+        transport: () => new Promise(() => {})
+      })
+      const design = emailDesign(silent, message)
+      await vi.advanceTimersByTimeAsync(25_000)
+      expect(await design).toMatchObject({ retry: true })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('finds the message in a flow as Klaviyo gives it, also in a test', async () => {
+    const send = {
+      id: '1',
+      type: 'send-email',
+      data: {
+        status: 'draft',
+        message: { subject_line: 'Hi', template_id: 'Tpl', id: 'Msg' }
+      },
+      links: { next: null }
+    }
+    const test = {
+      id: '1',
+      type: 'ab-test',
+      data: { status: 'draft', main_action: { ...send, id: '9' } },
+      links: { next: null }
+    }
+    for (const action of [send, test]) {
+      const { client } = klaviyo({
+        '/api/flows/Flow': [
+          {
+            status: 200,
+            body: {
+              data: {
+                type: 'flow',
+                id: 'Flow',
+                attributes: {
+                  name: 'Welcome',
+                  status: 'live',
+                  archived: false,
+                  definition: {
+                    triggers: [{ type: 'list', id: 'L' }],
+                    profile_filter: null,
+                    entry_action_id: '1',
+                    actions: [action]
+                  }
+                }
+              }
+            }
+          }
+        ],
+        [byMessage]: [found({ html: '<p>New</p>' }, 'Other')]
+      })
+      const flow = await readFlowDefinition(client, 'Flow')
+      const design = await open(client, flow.actions.get('1') as Message)
+      expect('html' in design && design.html).toContain('New')
+    }
   })
 })

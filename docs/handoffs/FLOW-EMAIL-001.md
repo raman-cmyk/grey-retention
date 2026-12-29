@@ -10,8 +10,8 @@ Status: review. Claude Code, 29 Dec 2026. Owner request: an opened live flow sai
 
 - A read that fails for a moment is asked again, up to three times within a time limit.
 - When the template is gone, unknown or refused, GROS asks Klaviyo for the template the message has now (`GET /api/flow-messages/{id}/template`, read only, same `templates:read` scope).
-- What is left says its real reason: no design yet, still empty, plain text, key cannot read templates, key no longer works, busy, no answer. The last two have **Try again**.
-- Each failed read writes `journey.design_read_failed` to the server log, with the kind, status and address (no content, no key).
+- What is left says its real reason: no design yet, still empty, plain text, key cannot read templates, key no longer works, busy, no answer, or refused. Busy and no answer have **Try again**. After 25 seconds it stops waiting and says so.
+- When a way to read it finally fails, GROS writes `journey.design_read_failed` to the server log, with the kind, status and address (no content, no key).
 
 ## Owned paths
 
