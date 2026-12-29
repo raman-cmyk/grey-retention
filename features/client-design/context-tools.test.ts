@@ -88,7 +88,10 @@ describe('campaign and photo MCP tools require a fresh tenant-scoped claim', () 
         await expect(client.tools[tool].call(args)).rejects.toThrow(
           'Claim this design job'
         )
-        expect(client.from.mock.calls).toEqual([['client_design_jobs']])
+        // The job alone: FLOW-115 asks first whether it is a text.
+        expect(new Set(client.from.mock.calls.flat())).toEqual(
+          new Set(['client_design_jobs'])
+        )
       }
     )
   }

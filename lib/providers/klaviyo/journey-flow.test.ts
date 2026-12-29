@@ -6,6 +6,7 @@ import {
 } from './client'
 import { readFlowDefinition } from './flow-definitions'
 import {
+  flowTextBody,
   flowsStartedByPath,
   journeyFlowBody,
   journeyFlowByNamePath,
@@ -529,5 +530,187 @@ describe('turning a journey flow on or off (FLOW-104)', () => {
       )
     ).rejects.toMatchObject({ kind: 'rejected' })
     expect(sent).toEqual([])
+  })
+})
+
+describe('texts in a journey flow (FLOW-115)', () => {
+  const body = flowTextBody(
+    'Your cart is still here',
+    "{{ event.URL|default:'https://store.example' }}"
+  )
+  const mixed: JourneyFlowInput = {
+    ...input,
+    emails: [
+      { ...input.emails[0]!, afterHours: 0 },
+      { ...input.emails[1]!, afterHours: 24 }
+    ],
+    texts: [
+      { afterHours: 0, afterMinutes: 30, body },
+      { afterHours: 25, afterMinutes: 15, body }
+    ]
+  }
+  const actions = (over: Partial<JourneyFlowInput> = {}) =>
+    journeyFlowBody({ ...mixed, ...over }).data.attributes.definition.actions
+
+  it('puts each text at its own time between the emails', () => {
+    expect(
+      actions().map((a) => [
+        a.temporary_id,
+        a.type,
+        (a.links as { next: string | null }).next
+      ])
+    ).toEqual([
+      ['gros-email-1', 'send-email', 'gros-wait-2'],
+      ['gros-wait-2', 'time-delay', 'gros-text-1'],
+      ['gros-text-1', 'send-sms', 'gros-wait-3'],
+      ['gros-wait-3', 'time-delay', 'gros-email-2'],
+      ['gros-email-2', 'send-email', 'gros-wait-4'],
+      ['gros-wait-4', 'time-delay', 'gros-text-2'],
+      ['gros-text-2', 'send-sms', null]
+    ])
+    expect(
+      actions()
+        .filter((a) => a.type === 'time-delay')
+        .map((a) => a.data)
+    ).toEqual([
+      { unit: 'minutes', value: 30 },
+      { unit: 'hours', value: 23, secondary_value: 30 },
+      { unit: 'hours', value: 1, secondary_value: 15 }
+    ])
+  })
+
+  it('is a draft for people who agreed to texts, with quiet hours and the way out', () => {
+    const sms = actions({
+      textSmartSending: false,
+      recentStops: { metricIds: ['MtrNew'], days: 3 }
+    }).find((a) => a.type === 'send-sms')!
+    expect(sms.data).toMatchObject({
+      status: 'draft',
+      message: {
+        name: 'Text 1',
+        body: "Your cart is still here\n{{ event.URL|default:'https://store.example' }}",
+        add_org_prefix: true,
+        add_opt_out_language: true,
+        sms_quiet_hours_enabled: true,
+        smart_sending_enabled: false,
+        transactional: false,
+        additional_filters: {
+          condition_groups: [
+            {
+              conditions: [
+                {
+                  consent: {
+                    ...agreed.conditions[0]!.consent,
+                    channel: 'sms'
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    })
+    // Klaviyo refuses an id on a new text.
+    expect(sms.data).not.toHaveProperty('message.id')
+    // The emails keep their own rule and their own Smart Sending.
+    expect(actions({ textSmartSending: false })[0]!.data).toMatchObject({
+      message: {
+        smart_sending_enabled: true,
+        additional_filters: { condition_groups: [agreed] }
+      }
+    })
+  })
+
+  it('leaves a flow of emails exactly as it was', () => {
+    expect(journeyFlowBody({ ...input, texts: [] })).toEqual(
+      journeyFlowBody(input)
+    )
+    expect(JSON.stringify(journeyFlowBody(input))).not.toMatch(/sms|gros-text/)
+  })
+
+  it.each([
+    ['a text at the time of an email', [{ afterHours: 24, body }]],
+    ['a whole hour in minutes', [{ afterHours: 1, afterMinutes: 60, body }]],
+    ['half a minute', [{ afterHours: 1, afterMinutes: 0.5, body }]],
+    ['less than no time', [{ afterHours: -1, body }]],
+    ['a text without a link', [{ afterHours: 1, body: 'Hi there' }]],
+    [
+      'words with a tag',
+      [{ afterHours: 1, body: `{{ x }}\nhttps://a.example` }]
+    ],
+    [
+      'a link that is not https',
+      [{ afterHours: 1, body: 'Hi\nhttp://a.example' }]
+    ],
+    [
+      'another tag as the link',
+      [{ afterHours: 1, body: 'Hi\n{{ person.email }}' }]
+    ],
+    [
+      'more than six messages',
+      [1, 2, 3, 4, 5].map((afterHours) => ({ afterHours, body }))
+    ],
+    [
+      'recent days that end before the last text',
+      [{ afterHours: 80, body }],
+      { recentStops: { metricIds: ['MtrNew'], days: 3 } }
+    ],
+    [
+      'a text before the product is back',
+      [{ afterHours: 0, body }],
+      {
+        restock: true,
+        emails: [{ ...input.emails[0]!, afterHours: 1 }]
+      }
+    ]
+  ] as [string, JourneyFlowInput['texts'], Partial<JourneyFlowInput>?][])(
+    'refuses %s',
+    (_what, texts, over = {}) => {
+      expect(() => journeyFlowBody({ ...mixed, ...over, texts })).toThrow(
+        'Not a journey flow'
+      )
+    }
+  )
+
+  const readBack = (change: (definition: string) => string = (d) => d) => {
+    const { definition } = journeyFlowBody(mixed).data.attributes
+    const text = JSON.stringify(definition).replaceAll('temporary_id', 'id')
+    return readFlowDefinition(
+      {
+        get: async () => ({
+          data: {
+            type: 'flow',
+            id: 'Flw1',
+            attributes: { name: 'x', definition: JSON.parse(change(text)) }
+          }
+        })
+      } as unknown as KlaviyoClient,
+      'Flw1'
+    )
+  }
+  it('asks each text for its own consent before a flow is turned on', async () => {
+    expect(onlyWhoAgreed(await readBack())).toBe(true)
+    // Agreeing to emails is not agreeing to texts, and the other way round.
+    expect(
+      onlyWhoAgreed(
+        await readBack((d) => d.replace('"channel":"sms"', '"channel":"email"'))
+      )
+    ).toBe(false)
+    expect(
+      onlyWhoAgreed(
+        await readBack((d) => d.replace('"channel":"email"', '"channel":"sms"'))
+      )
+    ).toBe(false)
+    expect(
+      onlyWhoAgreed(
+        await readBack((d) => {
+          const flow = JSON.parse(d)
+          flow.profile_filter.condition_groups.push(agreed)
+          for (const a of flow.actions)
+            delete a.data.message?.additional_filters
+          return JSON.stringify(flow)
+        })
+      )
+    ).toBe(false)
   })
 })

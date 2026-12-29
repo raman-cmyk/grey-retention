@@ -30,6 +30,7 @@ import {
   readMetricNames
 } from '@/lib/providers/klaviyo/flow-definitions'
 import {
+  flowTextBody,
   flowsStartedByPath,
   journeyFlowByNamePath,
   journeyFlowName,
@@ -43,8 +44,12 @@ import {
   triggeredFlowsOf
 } from '@/lib/providers/klaviyo/popup-setup'
 import { listByIdPath, parseLists } from '@/features/popups/lists'
+import {
+  readSmsReadiness,
+  type SmsReadiness
+} from '@/lib/providers/klaviyo/sms-readiness'
 import type { Database } from '@/lib/supabase/database.types'
-import { builtFlow, type BuiltFlow } from './built'
+import { builtFlow, messageName, type BuiltFlow } from './built'
 import { inTheWay } from './same-place'
 import {
   isEventKey,
@@ -52,12 +57,14 @@ import {
   strangeTags,
   tagCartBlock,
   tagLink,
+  textLinkTag,
   type CartTags
 } from './cart-block'
 import { cartEventFields, cartSample } from './cart-fields'
 import { signalOf, type SignalKey } from './map'
 import { needsOrders, ordersFor, recipes } from './recipes'
 import { fallbackName } from './step'
+import { plainText } from './text-step'
 
 /**
  * FLOW-103: the owner's "Save in Klaviyo". One complete draft flow in the
@@ -124,7 +131,7 @@ export type SavePorts = {
   current(): Promise<
     | Pick<
         BuiltFlow['emails'][number],
-        'position' | 'state' | 'subject' | 'preview' | 'html'
+        'position' | 'state' | 'subject' | 'preview' | 'html' | 'text'
       >[]
     | null
   >
@@ -155,7 +162,8 @@ const scopeNames: Record<string, string> = {
   events: 'Events',
   metrics: 'Metrics',
   accounts: 'Accounts',
-  lists: 'Lists'
+  lists: 'Lists',
+  'sender-config': 'Text messaging'
 }
 export function scopeWords(scope: string | undefined) {
   const [what, how] = (scope ?? '').split(':')
@@ -163,6 +171,26 @@ export function scopeWords(scope: string | undefined) {
   return name && (how === 'read' || how === 'write')
     ? `It lacks ${how} permission for ${name}. `
     : ''
+}
+
+/** Why this store cannot send a text yet, in the owner's words (FLOW-115). */
+const noAnswer = ['rate_limited', 'unavailable', 'bad_key']
+export const textsNotReady = (
+  ready: Pick<SmsReadiness, 'configured' | 'complete' | 'failure'>,
+  /** What the owner clicked, and what else they can do. */
+  click: string,
+  instead: string
+) => {
+  if (ready.configured) return null
+  // Not about texts at all: never a reason to give up a flow with texts.
+  if (ready.failure && noAnswer.includes(ready.failure))
+    return ready.failure === 'bad_key'
+      ? 'Your Klaviyo key no longer works. Connect Klaviyo again.'
+      : `Klaviyo is busy and did not answer. Click ${click} again in a minute.`
+  const why = ready.complete
+    ? 'Your Klaviyo is not set up to send texts yet. Set up text messaging there first.'
+    : 'GROS could not see in Klaviyo that your store can send texts. Check that text messaging is set up there, and that your Klaviyo key has read permission for Accounts and Text messaging.'
+  return `${why} Then click ${click} again. ${instead}`
 }
 
 /** A Klaviyo failure in the owner's words. */
@@ -213,17 +241,32 @@ function fixedPictures(html: string) {
   return all ? all.filter((src) => !swapped.has(src)) : null
 }
 
+/**
+ * How far back a recent stop counts: Klaviyo asks again before each message,
+ * so the days must reach past the last one, a text too (FLOW-115).
+ */
+const recentDaysFor = (days: number, lastWaitHours: number) =>
+  Math.max(days, Math.min(30, Math.floor(lastWaitHours / 24) + 1))
+
 /** What stops a save before anything is claimed, in the owner's words. */
 export function saveProblem(
   flow: BuiltFlow,
   store: { site: string | null }
 ): string | null {
   if (!flow.emails.length || flow.ready !== flow.emails.length)
-    return 'Not every email is ready yet.'
+    return flow.texts
+      ? 'Not every email and text is ready yet.'
+      : 'Not every email is ready yet.'
   if (!store.site || !tagLink(store.site))
     return 'Add your store’s website in your brand settings first. The emails link back to it.'
   for (const e of flow.emails) {
-    const cannot = `Email ${e.position} cannot be saved in Klaviyo`
+    if (e.channel === 'text') {
+      // Written by Claude and checked then; read again before it is code.
+      if (!plainText(e.text ?? null))
+        return `${messageName(e, flow.emails)} cannot be saved in Klaviyo: ${e.text ? 'it holds a character Klaviyo reads as code, or is too long.' : 'it has no words.'}`
+      continue
+    }
+    const cannot = `${messageName(e, flow.emails)} cannot be saved in Klaviyo`
     if (!e.html || !e.subject?.trim()) return `${cannot}: it has no design.`
     if (/[{}<>\r\n]/.test(`${e.subject}${e.preview ?? ''}`))
       return `${cannot}: its subject or preview holds a character Klaviyo reads as code.`
@@ -262,8 +305,9 @@ export async function saveFlowToKlaviyo(input: {
   ports: SavePorts
   /** The list the owner chose, for a flow that starts from one (FLOW-109). */
   list?: string | null
-  /** Email Smart Sending, from brand settings once they have it. */
+  /** Smart Sending for the emails and for the texts, from brand settings. */
   smartSending?: boolean
+  textSmartSending?: boolean
   now?: () => number
   budgetMs?: number
 }): Promise<SaveResult> {
@@ -342,16 +386,20 @@ export async function saveFlowToKlaviyo(input: {
         now?.state !== 'ready' ||
         now.subject !== e.subject ||
         now.preview !== e.preview ||
-        now.html !== e.html
+        now.html !== e.html ||
+        (now.text ?? null) !== (e.text ?? null)
       )
     })
   )
     return end({
       outcome: 'paused',
       flowId: null,
-      words: 'An email changed while you clicked. Click Save again.'
+      words: `${flow.texts ? 'A message' : 'An email'} changed while you clicked. Click Save again.`
     })
 
+  const letters = flow.emails.filter((e) => e.channel !== 'text')
+  const texts = flow.emails.filter((e) => e.channel === 'text')
+  const lastWait = flow.emails.at(-1)?.waitHours ?? 0
   const until = now() + (input.budgetMs ?? saveBudgetMs)
   const more = () => now() < until
   /** Stops before a call that may not end in time; what is made stays. */
@@ -590,6 +638,17 @@ export async function saveFlowToKlaviyo(input: {
         `GROS could not read everything your Klaviyo flow “${there.unread.name.slice(0, 80)}” does. It starts when ${recipe.startWords} too, so people could get both. Nothing was made. Check that flow in Klaviyo, then click Save again.`
       )
 
+    // FLOW-115: a text Klaviyo cannot send would leave a gap in the flow.
+    if (texts.length) {
+      fits()
+      const cannot = textsNotReady(
+        await readSmsReadiness(client),
+        'Save',
+        'Or delete this flow and build the one with emails only.'
+      )
+      if (cannot) throw new Pause(cannot)
+    }
+
     // 3. The event's newest ones say which product fields this store sends,
     //    also chosen once. A list carries no event, so no fields either.
     if (list && progress.list?.id !== list.id)
@@ -627,7 +686,7 @@ export async function saveFlowToKlaviyo(input: {
     // 4. The pictures, into Klaviyo's library.
     let n = Object.keys(progress.images).length
     for (const src of new Set(
-      flow.emails.flatMap((e) => fixedPictures(e.html!) ?? [])
+      letters.flatMap((e) => fixedPictures(e.html!) ?? [])
     )) {
       if (progress.images[src]) continue
       fits()
@@ -640,7 +699,7 @@ export async function saveFlowToKlaviyo(input: {
     //    goes out under an older template.
     const moved = new Set(Object.values(progress.images))
     const templates: string[] = []
-    for (const e of flow.emails) {
+    for (const e of letters) {
       const inKlaviyo = withBackgrounds(
         withImages(e.html!, progress.images),
         progress.images
@@ -670,7 +729,7 @@ export async function saveFlowToKlaviyo(input: {
         return {
           outcome: 'failed',
           flowId: null,
-          words: `Email ${e.position} could not be prepared for Klaviyo. Tell us: this is ours to fix.`
+          words: `${messageName(e, flow.emails)} could not be prepared for Klaviyo. Tell us: this is ours to fix.`
         }
       const key = `${e.position}:${print}`
       let id: string | null = progress.templates[key] ?? null
@@ -699,6 +758,16 @@ export async function saveFlowToKlaviyo(input: {
       }
       templates.push(id)
     }
+
+    // The words of each text, with the reader's own link under them.
+    const link = textLinkTag(fields, site)
+    if (texts.length && !link)
+      return {
+        outcome: 'failed',
+        flowId: null,
+        words:
+          'The link of a text could not be prepared for Klaviyo. Tell us: this is ours to fix.'
+      }
 
     // 6. The flow, as a draft, with the account's own sender.
     fits()
@@ -733,7 +802,10 @@ export async function saveFlowToKlaviyo(input: {
             ? { type: 'list', id: list.id }
             : { type: 'metric', id: start!.id },
           stopMetricIds: stops,
-          recentStops: { metricIds: recent, days: recipe.recentStops.days },
+          recentStops: {
+            metricIds: recent,
+            days: recentDaysFor(recipe.recentStops.days, lastWait)
+          },
           subscription,
           ...(range
             ? {
@@ -753,7 +825,17 @@ export async function saveFlowToKlaviyo(input: {
                 ? null
                 : reentryDays,
           smartSending: input.smartSending ?? true,
-          emails: flow.emails.map((e, i) => ({
+          ...(texts.length
+            ? {
+                textSmartSending: input.textSmartSending ?? true,
+                texts: texts.map((e) => ({
+                  afterHours: e.waitHours,
+                  afterMinutes: e.waitMinutes ?? 0,
+                  body: flowTextBody(e.text!, link!)
+                }))
+              }
+            : {}),
+          emails: letters.map((e, i) => ({
             afterHours: e.waitHours,
             templateId: templates[i]!,
             subject: e.subject!.trim(),

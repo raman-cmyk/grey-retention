@@ -1,12 +1,18 @@
 import 'server-only'
 import { z } from 'zod'
-import { KlaviyoError, type KlaviyoClient } from './client'
+import {
+  KlaviyoError,
+  type KlaviyoClient,
+  type KlaviyoFailureKind
+} from './client'
 const kid = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/)
 export type SmsReadiness = {
   configured: boolean
   countries: string[]
   complete: boolean
   reason: string | null
+  /** Why Klaviyo did not answer, when that is what went wrong. */
+  failure?: KlaviyoFailureKind
 }
 /** Read-only SMS enablement check. Never provisions numbers, enables SMS or changes consent. */
 export async function readSmsReadiness(
@@ -72,6 +78,7 @@ export async function readSmsReadiness(
               id: kid,
               attributes: z.object({
                 status: z.string(),
+                sender_type: z.string().optional(),
                 sender_details: z.object({ country: z.string() }),
                 sender_identifier: z.string().nullable().optional()
               }),
@@ -101,12 +108,22 @@ export async function readSmsReadiness(
       for (const sender of page.data) {
         const registration =
           sender.relationships?.['text-messaging-sender-registration']?.data?.id
+        // Klaviyo registers toll-free numbers; another kind of sender can be
+        // active with a registration of null (FLOW-115). One that is there
+        // must be approved, and one Klaviyo does not speak of is not known.
+        const none =
+          sender.relationships?.['text-messaging-sender-registration']?.data ===
+            null &&
+          ['alpha', 'long_code', 'short_code', 'vanity_short_code'].includes(
+            sender.attributes.sender_type ?? ''
+          )
         if (
           sender.attributes.status === 'active' &&
           sender.attributes.sender_identifier &&
-          page.included.some(
-            (r) => r.id === registration && r.attributes.status === 'approved'
-          )
+          (none ||
+            page.included.some(
+              (r) => r.id === registration && r.attributes.status === 'approved'
+            ))
         )
           countries.add(sender.attributes.sender_details.country.toUpperCase())
       }
@@ -130,6 +147,12 @@ export async function readSmsReadiness(
             e.details.status === 404
           ? 'SMS is not configured in this Klaviyo account.'
           : 'SMS sender readiness could not be verified completely.'
-    return { configured: false, countries: [], complete: false, reason }
+    return {
+      configured: false,
+      countries: [],
+      complete: false,
+      reason,
+      ...(e instanceof KlaviyoError ? { failure: e.kind } : {})
+    }
   }
 }

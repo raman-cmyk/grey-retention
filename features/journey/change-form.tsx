@@ -45,10 +45,13 @@ export function FreshOnReturn() {
 /** FLOW-107: the owner's request about the open email, in their own words. */
 export function ChangeForm({
   fields,
-  ideas
+  ideas,
+  example
 }: {
   fields: Record<string, string>
   ideas: readonly string[]
+  /** What the empty box shows. */
+  example: string
 }) {
   const words = useRef<HTMLTextAreaElement>(null)
   return (
@@ -85,7 +88,7 @@ export function ChangeForm({
         maxLength={500}
         rows={3}
         aria-label="Tell GROS what to change"
-        placeholder="Make the photo bigger"
+        placeholder={example}
         className="type-body w-full resize-y rounded-[var(--radius-md)] border border-[var(--forest)] bg-[var(--white)] px-4 py-3 text-[var(--ink)]"
       />
     </ActionButton>

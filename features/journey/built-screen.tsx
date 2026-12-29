@@ -13,6 +13,7 @@ import {
   turnBuiltFlow
 } from './actions'
 import {
+  builtChannels,
   builtPreview,
   type BuiltEmail,
   type BuiltFlow,
@@ -22,7 +23,8 @@ import { cartMarker } from './cart-block'
 import { ChangePanel } from './change-panel'
 import type { FlowChange } from './changes'
 import styles from './journey.module.css'
-import { ChannelIcon, FlowStatus, journeyHref } from './parts'
+import { messageClaudeUrl } from './message-link'
+import { ChannelIcon, FlowStatus, journeyHref, messageWords } from './parts'
 import { emailAt, recipes, sendsWhen } from './recipes'
 import type { StartLists } from './start-lists'
 import type { FlowNow } from './sending'
@@ -57,6 +59,10 @@ const shortState: Record<EmailState, string> = {
   ready: 'Ready'
 }
 
+/** Its messages in words: "2 emails", or "2 emails, 1 text" (FLOW-115). */
+const counted = (flow: BuiltFlow) => messageWords(builtChannels(flow))
+const kinds = (flow: BuiltFlow) => (flow.texts ? 'emails and texts' : 'emails')
+
 /**
  * Where the whole flow stands, for its row on the journey. `inKlaviyo` is
  * the saved flow as Klaviyo shows it now: its status there, null when a
@@ -68,7 +74,7 @@ export function builtLine(
 ) {
   const n = flow.emails.length
   if (flow.save?.state === 'saved') {
-    const built = `GROS built this: ${n} emails`
+    const built = `GROS built this: ${counted(flow)}`
     if (inKlaviyo === null)
       return `${built}, saved in Klaviyo. GROS does not see it there right now`
     if (inKlaviyo?.status === 'live') return `${built}. Live in Klaviyo`
@@ -86,8 +92,8 @@ export function builtLine(
   }
   if (flow.save?.state === 'saving') return 'GROS is saving this in Klaviyo'
   return flow.ready === n
-    ? `GROS built this: ${n} emails ready. Not in Klaviyo yet`
-    : `GROS is building this: ${flow.ready} of ${n} emails ready`
+    ? `GROS built this: ${counted(flow)} ready. Not in Klaviyo yet`
+    : `GROS is building this: ${flow.ready} of ${n} ${kinds(flow)} ready`
 }
 
 /** The draft flow's own page in Klaviyo. */
@@ -135,7 +141,7 @@ function savedWords(flow: BuiltFlow, now: SavedNow) {
         ? `On in Klaviyo. Its first email goes out ${late} days after ${starts}.`
         : `On in Klaviyo. It sends when ${starts}.`
     case 'manual':
-      return 'Set to manual in Klaviyo: each email waits there until you send it.'
+      return `Set to manual in Klaviyo: each ${flow.texts ? 'message' : 'email'} waits there until you send it.`
     case 'off':
       return 'Saved in Klaviyo as a draft. It sends nothing until it is turned on.'
     case 'archived':
@@ -166,14 +172,21 @@ function standing(flow: BuiltFlow, now: SavedNow | null) {
   if (save && flow.ready === n)
     return save.note || 'Not in Klaviyo yet: the last save did not finish'
   return flow.ready === n
-    ? 'All emails are ready. This flow is saved in GROS only, not in Klaviyo yet'
-    : `${flow.ready} of ${n} emails ready. Your Claude designs them one by one`
+    ? `All ${kinds(flow)} are ready. This flow is saved in GROS only, not in Klaviyo yet`
+    : `${flow.ready} of ${n} ${kinds(flow)} ready. Your Claude ${flow.texts ? 'makes' : 'designs'} them one by one`
 }
 
-/** The email Claude should work on next: the first one that is not ready. */
+/** The message Claude should work on next: the first one that is not ready. */
 export const nextEmail = (flow: BuiltFlow) =>
   flow.emails.find((e) => e.state !== 'ready' && e.state !== 'designing') ??
   null
+
+/** What the narrow list says a message is. */
+const lineOf = (m: BuiltEmail) => m.text ?? m.subject ?? m.title
+const wordsFor = (m: BuiltEmail) =>
+  m.channel === 'text' && m.state === 'designing'
+    ? 'Claude is writing this'
+    : stateWords[m.state]
 
 /**
  * FLOW-102: a flow GROS is building, in the same two panes as a Klaviyo
@@ -297,12 +310,12 @@ export function BuiltFlowScreen({
               kind="outline"
               size="row"
               fields={{ flow: flow.id }}
-              confirm="Delete this flow and its emails?"
+              confirm={`Delete this flow and its ${kinds(flow)}?`}
             />
           ) : null}
           {owner && next ? (
             <a
-              href={flowClaudeUrl(next.job)}
+              href={messageClaudeUrl(next)}
               target="_blank"
               rel="noreferrer"
               className={buttonClasses('main', 'row')}
@@ -348,7 +361,7 @@ export function BuiltFlowScreen({
               kind="outline"
               size="row"
               fields={{ flow: flow.id }}
-              confirm="Remove this flow from GROS? Its emails here are deleted. You can build it again."
+              confirm={`Remove this flow from GROS? Its ${kinds(flow)} here are deleted. You can build it again.`}
             />
           ) : null}
           {owner && canTurnOn && now && !gone && now !== 'archived' ? (
@@ -405,14 +418,14 @@ export function BuiltFlowScreen({
                   href={builtHref(flow.id, e.position)}
                   scroll={false}
                   aria-current={e === open ? 'true' : undefined}
-                  aria-label={`Email, ${emailAt(flow.kind, e.waitHours)}: ${e.subject ?? e.title}, ${stateWords[e.state]}`}
+                  aria-label={`${e.channel === 'text' ? 'Text' : 'Email'}, ${emailAt(flow.kind, e.waitHours, e.waitMinutes)}: ${lineOf(e)}, ${wordsFor(e)}`}
                   className={styles.message}
                 >
-                  <ChannelIcon channel="email" />
+                  <ChannelIcon channel={e.channel ?? 'email'} />
                   <span className="min-w-0 flex-1">
                     <span className="type-label flex justify-between gap-2 font-semibold">
                       <span className="whitespace-nowrap">
-                        {emailAt(flow.kind, e.waitHours)}
+                        {emailAt(flow.kind, e.waitHours, e.waitMinutes)}
                       </span>
                       <span
                         className={
@@ -421,11 +434,13 @@ export function BuiltFlowScreen({
                             : 'text-[var(--stone)]'
                         }
                       >
-                        {shortState[e.state]}
+                        {e.channel === 'text' && e.state === 'designing'
+                          ? 'Writing'
+                          : shortState[e.state]}
                       </span>
                     </span>
                     <span className="type-caption block truncate text-[var(--stone)]">
-                      {e.subject ?? e.title}
+                      {lineOf(e)}
                     </span>
                   </span>
                 </Link>
@@ -437,19 +452,29 @@ export function BuiltFlowScreen({
               </li>
             ) : null}
             <li className="type-label px-3 py-2 text-[var(--stone)]">
-              Only for people who agreed to marketing emails
-              {recipe.noSubscribers ? ', and not for subscribers' : ''}
+              {flow.texts
+                ? 'Emails only for people who agreed to emails, texts only for people who agreed to texts'
+                : 'Only for people who agreed to marketing emails'}
+              {recipe.noSubscribers
+                ? flow.texts
+                  ? '. Not for subscribers'
+                  : ', and not for subscribers'
+                : ''}
             </li>
           </ol>
         </Card>
         <Card size="small">
-          <OpenEmail
-            flow={flow}
-            email={open}
-            plain={version === 'plain'}
-            owner={owner}
-            store={store}
-          />
+          {open.channel === 'text' ? (
+            <OpenText flow={flow} text={open} owner={owner} store={store} />
+          ) : (
+            <OpenEmail
+              flow={flow}
+              email={open}
+              plain={version === 'plain'}
+              owner={owner}
+              store={store}
+            />
+          )}
         </Card>
         <ChangePanel
           flow={flow.id}
@@ -460,6 +485,72 @@ export function BuiltFlowScreen({
           gone={gone}
           request={request}
         />
+      </div>
+    </>
+  )
+}
+
+/**
+ * FLOW-115: the open text as a phone shows it. The store's name in front and
+ * the way to opt out are Klaviyo's, and the link is the reader's own.
+ */
+function OpenText({
+  flow,
+  text,
+  owner,
+  store
+}: {
+  flow: BuiltFlow
+  text: BuiltEmail
+  owner: boolean
+  store: { name: string | null }
+}) {
+  return (
+    <>
+      <h2 className="type-page-title">
+        {emailAt(flow.kind, text.waitHours, text.waitMinutes)}, text
+      </h2>
+      <p className="type-label mt-1 text-[var(--stone)]">{text.title}</p>
+      {text.state === 'look' || text.state === 'stopped' ? (
+        <p className="type-body mt-[var(--space-3)] break-words">
+          {text.state === 'look'
+            ? (text.problem ?? 'Claude could not finish this text.')
+            : 'Claude stopped before this text was finished. Continue to pick it up where it stopped.'}
+        </p>
+      ) : null}
+      <div className={cn(styles.stagePreview, 'mt-[var(--space-4)]')}>
+        {text.text ? (
+          <div className="flex w-full flex-col items-center gap-2">
+            <p className={cn(styles.text, 'type-body')}>
+              {`${store.name ? `${store.name}: ` : ''}${text.text}\n[link]\n\nReply STOP to opt out`}
+            </p>
+            <p className="type-caption max-w-[420px] text-center text-[var(--stone)]">
+              The link opens {recipes[flow.kind].reader.link}. Klaviyo adds your
+              store’s name and the opt out line, so they can look a little
+              different.
+            </p>
+          </div>
+        ) : (
+          <div className="flex max-w-[420px] flex-col items-start gap-[var(--space-3)]">
+            <p className="type-body">
+              {text.state === 'designing'
+                ? 'Claude is writing this text now. It shows here when it is saved.'
+                : owner
+                  ? 'This text is written in your own Claude. Open it there to start.'
+                  : 'The workspace owner starts this text in their Claude.'}
+            </p>
+            {owner && text.state !== 'designing' ? (
+              <a
+                href={messageClaudeUrl(text)}
+                target="_blank"
+                rel="noreferrer"
+                className={buttonClasses('outline', 'row')}
+              >
+                Open this text in Claude
+              </a>
+            ) : null}
+          </div>
+        )}
       </div>
     </>
   )

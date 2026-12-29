@@ -128,6 +128,10 @@ function account(
       /** Who gets it. */
       profile_filter?: unknown
     }[]
+    /** Text messaging in this account: set up, switched off, or not readable. */
+    sms?: 'active' | 'disabled'
+    /** What Klaviyo answers about text messaging instead: busy, or a dead key. */
+    smsFails?: 401 | 429 | 503
     /** Events the store does not send. */
     without?: string[]
     /** More events the store sends. */
@@ -293,12 +297,49 @@ function account(
         return json(200, {
           data: [
             {
+              id: 'Acc1',
               attributes: {
                 contact_information: {
                   default_sender_email: 'hello@shop.example.com',
                   default_sender_name: 'Sample Store'
                 }
               }
+            }
+          ]
+        })
+      if (at.startsWith('GET /api/text-messaging') && over.smsFails)
+        return json(over.smsFails, { errors: [{ code: 'no' }] })
+      if (at === 'GET /api/text-messaging-configurations/Acc1' && over.sms)
+        return json(200, {
+          data: {
+            id: 'Acc1',
+            attributes: {
+              status: over.sms,
+              org_prefix: 'Sample Store',
+              opt_out_language: 'Reply STOP to opt out'
+            }
+          }
+        })
+      if (at === 'GET /api/text-messaging-senders')
+        return json(200, {
+          data: [
+            {
+              id: 'Snd1',
+              attributes: {
+                status: 'active',
+                sender_details: { country: 'US' },
+                sender_identifier: '+15550100'
+              },
+              relationships: {
+                'text-messaging-sender-registration': { data: { id: 'Reg1' } }
+              }
+            }
+          ],
+          included: [
+            {
+              type: 'text-messaging-sender-registration',
+              id: 'Reg1',
+              attributes: { status: 'approved' }
             }
           ]
         })
@@ -2343,5 +2384,147 @@ describe('the flows for every other place (FLOW-114)', () => {
     ]
     for (const kind of ['subfailed', 'subcancelled'] as const)
       expect((await go(kind, { more: [both] })).state).not.toBe('paused')
+  })
+})
+
+describe('saving a flow with texts (FLOW-115)', () => {
+  const words = 'You left something in your cart. It is still there.'
+  const withTexts = (over: object = {}): BuiltFlow => {
+    const [first, second] = built().emails
+    return built({
+      texts: true,
+      ready: 3,
+      emails: [
+        first!,
+        {
+          position: 2,
+          channel: 'text',
+          waitHours: 4,
+          waitMinutes: 0,
+          job: '00000000-0000-4000-8000-000000000919',
+          state: 'ready',
+          title: 'A short reminder',
+          subject: null,
+          preview: null,
+          problem: null,
+          html: null,
+          text: words,
+          ...over
+        },
+        { ...second!, position: 3 }
+      ]
+    })
+  }
+  const flowMade = (a: ReturnType<typeof account>) =>
+    (
+      a.sent.find((s) => s.method === 'POST' && s.path === '/api/flows')!
+        .body as {
+        data: {
+          attributes: {
+            definition: {
+              actions: { type: string; data: { message: never } }[]
+            }
+          }
+        }
+      }
+    ).data.attributes.definition.actions
+
+  it('makes one template per email, and the text with the reader’s own link', async () => {
+    const a = account({ sms: 'active' })
+    expect(
+      await save(a, row(), { flow: withTexts(), textSmartSending: false })
+    ).toMatchObject({ state: 'saved' })
+    expect(a.made.templates).toHaveLength(2)
+    const actions = flowMade(a)
+    expect(actions.map((x) => x.type)).toEqual([
+      'time-delay',
+      'send-email',
+      'time-delay',
+      'send-sms',
+      'time-delay',
+      'send-email'
+    ])
+    expect(actions[3]!.data.message).toMatchObject({
+      body: `${words}\n{{ event|lookup:'AddedItemURL'|default:'https://store.example' }}`,
+      smart_sending_enabled: false
+    })
+    expect(actions[1]!.data.message).toMatchObject({
+      smart_sending_enabled: true
+    })
+  })
+
+  it('asks about recent stops up to the last text', async () => {
+    const a = account({ sms: 'active' })
+    const text = withTexts({ waitHours: 120 })
+    const flow = {
+      ...text,
+      emails: [
+        text.emails[0]!,
+        { ...text.emails[2]!, position: 2 },
+        { ...text.emails[1]!, position: 3 }
+      ]
+    }
+    expect((await save(a, row(), { flow })).state).toBe('saved')
+    expect(
+      JSON.stringify(a.sent.find((s) => s.path === '/api/flows' && s.body))
+    ).toContain('"quantity":6')
+  })
+
+  it.each([
+    ['switched off', 'disabled' as const, 'not set up to send texts yet'],
+    ['not readable', undefined, 'could not see in Klaviyo']
+  ])('makes nothing when text messaging is %s', async (_what, sms, why) => {
+    const a = account({ sms })
+    const result = await save(a, row(), { flow: withTexts() })
+    expect(result).toMatchObject({
+      state: 'paused',
+      note: expect.stringContaining(why)
+    })
+    expect(a.writes()).toEqual([])
+  })
+
+  it.each([
+    [429 as const, 'Klaviyo is busy'],
+    [503 as const, 'Klaviyo is busy'],
+    [401 as const, 'key no longer works']
+  ])('never says to delete the flow after a %s', async (smsFails, why) => {
+    const a = account({ sms: 'active', smsFails })
+    const result = await save(a, row(), { flow: withTexts() })
+    expect(result).toMatchObject({
+      state: 'paused',
+      note: expect.stringContaining(why)
+    })
+    expect(JSON.stringify(result)).not.toMatch(/delete|set up/i)
+    expect(a.writes()).toEqual([])
+  })
+
+  it('never asks about texts for a flow of emails', async () => {
+    const a = account()
+    expect((await save(a, row())).state).toBe('saved')
+    expect(a.sent.some((s) => s.path.includes('text-messaging'))).toBe(false)
+  })
+
+  it.each([
+    ['code', { text: 'Hi {{ first_name }}' }],
+    ['no words', { text: null }]
+  ])('refuses a text with %s before anything is claimed', async (_w, over) => {
+    const r = row()
+    const result = await save(account({ sms: 'active' }), r, {
+      flow: withTexts(over)
+    })
+    expect(result).toMatchObject({ state: 'refused' })
+    expect(JSON.stringify(result)).toContain('Text 1 cannot be saved')
+    expect(r.state.claims).toBe(0)
+  })
+
+  it('writes nothing when the words changed after the click', async () => {
+    const a = account({ sms: 'active' })
+    const r = row()
+    r.state.changed = withTexts({ text: 'Other words' }).emails
+    expect(await save(a, r, { flow: withTexts() })).toMatchObject({
+      state: 'paused',
+      note: 'A message changed while you clicked. Click Save again.'
+    })
+    expect(a.writes()).toEqual([])
   })
 })

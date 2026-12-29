@@ -259,8 +259,6 @@ describe('flow templates (FLOW-105)', () => {
       do: 'build',
       request: 'key'
     })
-    for (const t of templates.filter((x) => !x.kind))
-      expect(templateNext(t, context(view)).do).toBe('later')
     // Never an empty card: someone else, the switch off, a read with holes.
     expect(templateNext(cart, context(view, null))).toEqual({
       do: 'wait',
@@ -279,6 +277,44 @@ describe('flow templates (FLOW-105)', () => {
         flows: [{ id: 'f1', kind: 'cart' } as never]
       })
     ).toMatchObject({ label: 'Open', href: '/journey/built/f1' })
+  })
+
+  it('has a version with texts, and one flow of a kind (FLOW-115)', async () => {
+    const view = await ready()
+    const texts = templates.filter((t) => t.texts)
+    expect(texts.map((t) => [t.key, t.messages.map((m) => m.at)])).toEqual([
+      ['welcome-text', ['Now', '10 min', 'Day 2', 'Day 5']],
+      ['checkout-text', ['30 min', '3 hours', 'Day 1']],
+      ['cart-text', ['1 hour', '4 hours', 'Day 1']],
+      ['again-text', ['Day 30', 'Day 33', 'Day 37']],
+      ['substart-text', ['Day 1', 'Day 5', 'Day 27']],
+      ['subfailed-text', ['Now', 'Day 1', 'Day 3', 'Day 5']],
+      ['winback-text', ['Day 90', 'Day 97', 'Day 104']]
+    ])
+    const withTexts = texts.find((t) => t.kind === 'cart')!
+    expect(withTexts.messages.map((m) => m.channel)).toEqual([
+      'email',
+      'text',
+      'email'
+    ])
+    expect(templateNext(withTexts, context(view))).toMatchObject({
+      do: 'build'
+    })
+    const has = (over: object) => ({
+      ...context(view),
+      flows: [{ id: 'f1', kind: 'cart', ...over } as never]
+    })
+    expect(templateNext(withTexts, has({}))).toEqual({
+      do: 'wait',
+      why: 'Built with emails only'
+    })
+    expect(templateNext(cart, has({ texts: true }))).toEqual({
+      do: 'wait',
+      why: 'Built with texts'
+    })
+    expect(templateNext(withTexts, has({ texts: true }))).toMatchObject({
+      label: 'Open'
+    })
   })
 
   it('never offers a flow the store has, or cannot start', async () => {

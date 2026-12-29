@@ -241,7 +241,7 @@ describe('asking and undoing', () => {
     no('PT409', 'klaviyo')
     expect((await undo()).error).toContain('in Klaviyo')
     no('PT409', 'first')
-    expect((await undo()).error).toContain('first design')
+    expect((await undo()).error).toContain('first version')
     no('PT409', 'again')
     expect((await ask()).error).toContain('earlier words were saved')
     no('PT409', 'full')

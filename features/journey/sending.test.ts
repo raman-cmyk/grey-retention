@@ -49,6 +49,8 @@ type Flow = {
   stop?: string | null
   /** Who agreed; GROS's own flows ask for it (FLOW-113). */
   agreed?: false
+  /** The owner added a text in Klaviyo that asks nobody (FLOW-115). */
+  openText?: true
   /** Days until its first email; none: only its trigger is known. */
   firstDay?: number
   /** Only people with this many orders: an operator and a number. */
@@ -165,8 +167,18 @@ function account(
                 ...(f.agreed === false ? {} : { additional_filters: agreed })
               }
             },
-            links: { next: null }
-          }
+            links: { next: f.openText ? 't' : null }
+          },
+          ...(f.openText
+            ? [
+                {
+                  id: 't',
+                  type: 'send-sms',
+                  data: { status: 'live', message: { name: 'My text' } },
+                  links: { next: null }
+                }
+              ]
+            : [])
         ]
       }
     }
@@ -784,13 +796,26 @@ describe('the record and the setting in the database', () => {
       }) as never
     expect(
       await journeySettings(db({ data: null, error: null }), tenant)
-    ).toEqual({ smartSending: true })
+    ).toEqual({ smartSending: true, textSmartSending: true })
     expect(
       await journeySettings(
-        db({ data: { smart_sending: false }, error: null }),
+        db({
+          data: { smart_sending: false, text_smart_sending: true },
+          error: null
+        }),
         tenant
       )
-    ).toEqual({ smartSending: false })
+    ).toEqual({ smartSending: false, textSmartSending: true })
+    // The texts have their own (FLOW-115).
+    expect(
+      await journeySettings(
+        db({
+          data: { smart_sending: true, text_smart_sending: false },
+          error: null
+        }),
+        tenant
+      )
+    ).toEqual({ smartSending: true, textSmartSending: false })
     // Not read: never a guess.
     expect(
       await journeySettings(db({ data: null, error: { code: 'x' } }), tenant)
@@ -945,10 +970,21 @@ describe('a flow for people who never agreed to marketing (FLOW-113)', () => {
       note: expect.stringContaining('only for people who agreed to marketing')
     })
     expect(a.sent.every((s) => s.method === 'GET')).toBe(true)
+    expect(JSON.stringify(await turn(a, record(), 'live'))).not.toContain(
+      'texts'
+    )
     const on = account({
       flows: [{ ...mine(), agreed: false, status: 'live' }]
     })
     expect(await turn(on, record(), 'off')).toMatchObject({ state: 'off' })
+  })
+})
+
+it('names the texts when the owner added an open one in Klaviyo (FLOW-115)', async () => {
+  const a = account({ flows: [{ ...mine(), openText: true }] })
+  expect(await turn(a, record(), 'live')).toMatchObject({
+    state: 'refused',
+    note: expect.stringContaining('not every text only for people who agreed')
   })
 })
 

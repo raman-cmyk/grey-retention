@@ -70,9 +70,11 @@ export const onADay = [
   `leaves (?:us |our \\w+ |the \\w+ )?(?:by |in |on |within )?${time}\\b`
 ]
 
-/** Of a sold-out product that is back: how many there are, or that one waits. */
-export const stockClaims = [
-  '(?:saved|reserved|held|kept|put aside|set aside) (?:one |it )?(?:aside )?for you\\b',
+const keptAside = [
+  '(?:saved|reserved|held|kept|put aside|set aside) (?:one |it )?(?:aside )?for you\\b'
+]
+/** That it is about to be gone: no flow knows (FLOW-115 checks it in texts). */
+export const scarce = [
   '(?:only|just) (?:a few|a handful|\\d+) (?:left|remain|in stock)',
   '(?:selling|going|sells|goes) (?:out )?(?:fast|quickly)\\b',
   'almost (?:gone|sold out)\\b',
@@ -81,3 +83,5 @@ export const stockClaims = [
   'limited (?:stock|quantit(?:y|ies)|supply|supplies|numbers?)\\b',
   'while (?:supplies|supply|stocks?|it|they) lasts?\\b'
 ]
+/** Of a sold-out product that is back: how many there are, or that one waits. */
+export const stockClaims = [...keptAside, ...scarce]
