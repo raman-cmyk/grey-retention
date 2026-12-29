@@ -96,6 +96,7 @@ export const ruleWords: Record<QaRule, string> = {
   unknown_code: 'a code that is not one of the brand’s codes',
   expired_code: 'a code that is expired at the send time',
   code_over_max: 'a code worth more than the maximum discount',
+  percent_offer: 'a percentage worded as an offer the brand does not have',
   unsupported_percent: 'a percentage the brand does not offer',
   shipping_claim: 'a shipping claim the brand facts do not support',
   delivery_promise: 'a delivery promise the brand facts do not support',

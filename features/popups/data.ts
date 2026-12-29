@@ -28,6 +28,7 @@ import {
 } from './compile'
 import { parseContent, type PopupContent } from './content'
 import {
+  labelIsNotText,
   photoCheckSchema,
   samplesAllowed,
   type PhotoCheck
@@ -654,7 +655,7 @@ export async function readPhotoChecks(
       const { data, error } = await untyped(db)
         .from('brand_photo_checks')
         .select(
-          'url,status,attempts,checked_by,has_text,text_coverage,photo_type,has_badges_or_arrows,has_watermark,focal_x,focal_y,kind,people,plain_background,crop_safe,width,height'
+          'url,status,attempts,checked_by,has_text,text_coverage,photo_type,has_badges_or_arrows,has_watermark,focal_x,focal_y,kind,people,plain_background,crop_safe,width,height,promotional_words'
         )
         .eq('tenant_id', tenantId)
         .in('url', group)
@@ -687,7 +688,15 @@ export async function readPhotoChecks(
       focalY: Number(row.focal_y)
     })
     if (check.success) {
-      done.set(row.url, check.data)
+      done.set(
+        row.url,
+        labelIsNotText(check.data, {
+          kind: typeof row.kind === 'string' ? row.kind : null,
+          promotionalWords: Array.isArray(row.promotional_words)
+            ? row.promotional_words
+            : null
+        })
+      )
       const n = (v: unknown) =>
         typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null
       looks.set(row.url, {

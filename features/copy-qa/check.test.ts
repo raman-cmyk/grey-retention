@@ -284,3 +284,25 @@ describe('gaps found by the assembly reviewer', () => {
     expect(result.errors).toHaveLength(3)
   })
 })
+
+describe('a percent: an offer or a fact (FLOW-OFFER-001)', () => {
+  const rule = (text: string) => rules(check(draft(text)))
+  it.each([
+    'Your 20% is waiting',
+    'Here is 20% on us',
+    'A little 20% for you',
+    'Here is your 20%.'
+  ])('"%s" is an offer', (text) =>
+    expect(rule(text)).toContain('percent_offer')
+  )
+  it.each([
+    'Your 97% natural balm',
+    'Natural oils: 97%.',
+    'Pure cotton, 100%.',
+    'You have 100% natural care',
+    'Made with 30% less plastic',
+    'Cocoa content: 70%.'
+  ])('"%s" is a fact', (text) =>
+    expect(rule(text)).not.toContain('percent_offer')
+  )
+})

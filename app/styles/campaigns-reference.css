@@ -1119,7 +1119,6 @@
   color: var(--ink-soft);
   font-size: 17px;
 }
-.sequence-product,
 .sequence-info-date label,
 .sequence-info-brief {
   display: grid;
@@ -1127,14 +1126,69 @@
   font-size: 16px;
   font-weight: 500;
 }
-.sequence-product {
-  padding: 12px 18px;
-  border-radius: 18px;
+/* CAMP-SEQ-PRODUCT-001: what the sequence is about, from the store's own products. */
+.campaign-page .sequence-products {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.sequence-products legend {
+  margin-bottom: 10px;
+  font-size: 16px;
+  font-weight: 500;
+}
+.campaign-page .sequence-products input {
   background: var(--mist);
 }
-.sequence-product input {
+.sequence-product-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.campaign-page .sequence-product-grid button {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr) 16px;
+  align-items: center;
+  gap: 12px;
+  min-height: 68px;
+  padding: 8px 14px 8px 8px;
+  border-radius: 16px;
+  background: var(--mist);
   color: var(--ink);
-  padding: 6px 8px;
+  font-size: 15px;
+  text-align: left;
+}
+.campaign-page .sequence-product-grid button[aria-pressed='true'] {
+  background: var(--lime-soft);
+  box-shadow: inset 0 0 0 2px var(--forest);
+}
+.campaign-page .sequence-product-grid button:disabled {
+  opacity: 0.5;
+}
+.sequence-product-photo {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  overflow: hidden;
+  border-radius: 10px;
+  background: var(--white);
+  color: var(--stone);
+}
+.sequence-product-photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.sequence-product-title {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-height: 1.3;
 }
 .sequence-info-date {
   display: grid;
@@ -1618,11 +1672,6 @@
 .campaign-page .sequence-when strong {
   font-weight: 500;
   color: var(--stone);
-}
-.sequence-product {
-  grid-template-columns: 100px minmax(0, 1fr);
-  align-items: center;
-  min-height: 58px;
 }
 
 .campaign-panel-progress {

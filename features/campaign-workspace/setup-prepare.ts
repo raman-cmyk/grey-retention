@@ -1,5 +1,6 @@
 import { localTimeCandidates } from '@/lib/local-time'
 import 'server-only'
+import { smallPhoto } from './sequence-cards'
 import { listCatalog } from '@/features/onboarding/catalog/read'
 import { ownStoreSource } from '@/features/onboarding/store-source'
 import { SupabaseOfferSource, usableNow } from '@/features/offers/source'
@@ -92,19 +93,20 @@ export async function setupOptions(
       'Connect your real brand and Klaviyo catalog before creating campaigns.',
       'klaviyo'
     )
-  const sales = new Map(
-    catalog.map((product) => [product.id, product.unitsSold90d])
-  )
+  const listed = new Map(catalog.map((product) => [product.id, product]))
   return {
     timezone: store.timezone,
     products: store.products
       .filter((p) => p.featurable)
       .map((p) => {
-        const unitsSold90d = sales.get(p.id)
+        const { unitsSold90d, image, pushedFirst } = listed.get(p.id) ?? {}
+        const photo = image ? smallPhoto(image) : null
         return {
           id: p.id,
           title: p.title,
-          ...(unitsSold90d ? { unitsSold90d } : {})
+          ...(unitsSold90d ? { unitsSold90d } : {}),
+          ...(pushedFirst ? { pushedFirst } : {}),
+          ...(photo ? { image: photo } : {})
         }
       }),
     /** Offers that could not be read are not "no offers". */

@@ -47,6 +47,8 @@ export function ChangePanel({
   const isText = email.channel === 'text'
   const mine = (changes ?? []).filter((c) => c.time || c.job === email.job)
   const working = email.state === 'designing'
+  /** Nothing to talk about yet. A draft that shows can always be discussed. */
+  const unseen = working && !(isText ? email.text : email.html)
   const open = mine.some((c) => c.state === 'open')
   const it = isText ? 'text' : 'email'
   const later = laterTime(flow.kind, flow.emails, email.position)
@@ -64,8 +66,8 @@ export function ChangePanel({
         : save.state === 'saved'
           ? 'This flow is in Klaviyo. GROS cannot change it from here yet: change it in Klaviyo.'
           : 'This flow is being saved in Klaviyo. Finish that first.'
-      : working
-        ? `Claude is working on this ${isText ? 'text' : 'email'}. You can ask again when it is saved.`
+      : unseen
+        ? `Claude is working on this ${it}. We can talk about it here when there is something to see.`
         : null
   const waiting = owner && open && !working && !inKlaviyo
   return (
@@ -84,9 +86,11 @@ export function ChangePanel({
           // Another message is another conversation.
           key={email.position}
           intro={
-            changes
-              ? `What do you think of this ${it}? Ask me anything about it, or tell me what to change.`
-              : 'Your earlier changes could not be read just now.'
+            working
+              ? `Claude is still working on this ${it}. Ask me anything about what you see. You can ask for changes once it is saved.`
+              : changes
+                ? `What do you think of this ${it}? Ask me anything about it, or tell me what to change.`
+                : 'Your earlier changes could not be read just now.'
           }
           items={mine.map((change) => ({
             id: change.id,
@@ -105,7 +109,9 @@ export function ChangePanel({
                           ? 'Taken back.'
                           : working
                             ? 'Your Claude is on it.'
-                            : 'Got it. Your Claude makes this change.'}
+                            : email.state === 'look'
+                              ? `Claude saved a new version, but it did not pass every check. The reason is above the ${it}.`
+                              : 'Got it. Your Claude makes this change.'}
                   </p>
                   {change.undo &&
                   owner &&
@@ -133,13 +139,15 @@ export function ChangePanel({
                 rel="noreferrer"
                 className={cn(buttonClasses('lime', 'row'), 'mt-3')}
               >
-                Make the change in Claude
+                {email.state === 'look'
+                  ? 'Continue in Claude'
+                  : 'Make the change in Claude'}
               </a>
             ) : null
           }
           stop={stop}
           ideas={
-            mine.some((c) => c.job === email.job)
+            working || mine.some((c) => c.job === email.job)
               ? []
               : [
                   ...(isText ? textIdeas : ideas),

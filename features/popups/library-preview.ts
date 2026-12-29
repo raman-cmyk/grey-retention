@@ -59,10 +59,18 @@ export function previewBrand(brand: BrandInputs | null): BrandInputs {
 export function libraryPreview(
   compiled: CompiledTemplate,
   brand: BrandInputs | null,
-  options: { askFirst?: boolean } = {}
+  options: {
+    askFirst?: boolean
+    /** Pictures the cards before it show; its own is added (POP-PHOTO-303). */
+    used?: Set<string>
+  } = {}
 ): string {
   const inputs = previewBrand(brand)
-  const { content } = generateContent(compiled, inputs, options)
+  const { content } = generateContent(compiled, inputs, {
+    askFirst: options.askFirst,
+    usedImages: [...(options.used ?? [])]
+  })
+  if (content.values.image) options.used?.add(content.values.image)
   const values = content.values.image
     ? content.values
     : { ...content.values, image: samplePhoto }

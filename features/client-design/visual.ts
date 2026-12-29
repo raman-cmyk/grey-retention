@@ -66,6 +66,53 @@ export async function designVisual(
   )
 }
 
+/**
+ * A long email next to its details: the whole picture first, then the same
+ * email in parts from top to bottom. Alone, a tall picture reaches Claude so
+ * small that type, spacing and pictures cannot be seen.
+ */
+export async function designDetailVisual(
+  bytes: Uint8Array,
+  brief: Record<string, unknown>
+) {
+  const full = await designVisual(bytes, brief, 450)
+  const source = sharp(bytes, { limitInputPixels: 24_000_000 })
+  const { width, height } = await source.metadata()
+  if (!width || !height || height <= width * 2)
+    return designVisual(bytes, { ...brief, parts: 0 }, 750)
+  const count = Math.min(8, Math.ceil(height / (width * 1.8)))
+  const parts = await Promise.all(
+    Array.from({ length: count }, async (_, i): Promise<VisualImage> => {
+      const top = Math.floor((height * i) / count)
+      const part = await source
+        .clone()
+        .extract({
+          left: 0,
+          top,
+          width,
+          height: Math.floor((height * (i + 1)) / count) - top
+        })
+        .resize({
+          width: 750,
+          height: 1500,
+          fit: 'inside',
+          withoutEnlargement: true
+        })
+        .jpeg({ quality: 74 })
+        .toBuffer()
+      return {
+        type: 'image',
+        mimeType: 'image/jpeg',
+        data: part.toString('base64')
+      }
+    })
+  )
+  const images = [...full.images, ...parts]
+  return images.reduce((total, img) => total + img.data.length, 0) > 4_000_000
+    ? full
+    : new DesignToolVisual({ ...full.brief, parts: count }, images)
+}
+
 /** Keep the full draft first, with detail tiles when there are QA repairs. */
 export async function designDiagnosticVisual(
   bytes: Uint8Array,
