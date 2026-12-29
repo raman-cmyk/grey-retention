@@ -87,7 +87,13 @@ export function ChangePanel({
         : null
   const waiting = owner && open && !working && !inKlaviyo
   return (
-    <section aria-label="Talk to GROS" className={styles.pane}>
+    <section
+      aria-label="Talk to GROS"
+      className={cn(
+        styles.pane,
+        '[&>p:not(:empty)]:px-5 [&>p:not(:empty)]:pb-4'
+      )}
+    >
       <header className={styles.chatHead}>
         <Mark size={36} decorative />
         <div className="min-w-0">
