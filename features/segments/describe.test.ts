@@ -113,6 +113,16 @@ describe('a described segment (SEG-DESCRIBE-001)', () => {
     ).toHaveProperty('error')
   })
 
+  it('keeps “bought from the 20th” open for orders still to come', () => {
+    const p = read({
+      include: [rule('purchased_between', { from: '2026-12-20' })]
+    })
+    expect(p.segment.include).toEqual([
+      { kind: 'purchased_between', from: '2026-12-20', to: null }
+    ])
+    expect(p.who).toEqual(['placed an order on or after December 20, 2026'])
+  })
+
   it('says what no rule can express, and never makes the rest of it', () => {
     expect(
       proposeSegment(

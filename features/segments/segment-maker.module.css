@@ -141,3 +141,26 @@
   cursor: default;
   opacity: 0.45;
 }
+/* The group GROS already understood in the chat: the main choice there. */
+.heard {
+  display: inline-flex;
+  min-height: 48px;
+  align-items: center;
+  align-self: flex-start;
+  gap: 8px;
+  padding: 0 22px;
+  border-radius: 999px;
+  background: var(--forest);
+  color: var(--white);
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.heard:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+.heard:focus-visible {
+  outline: 2px solid var(--forest);
+  outline-offset: 3px;
+}

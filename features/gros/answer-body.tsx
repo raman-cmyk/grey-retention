@@ -6,11 +6,21 @@ import { readAnswer } from './answer'
 import { WorkflowActions } from './workflow-actions'
 import { CampaignChatUi } from '@/features/campaign-workspace/chat-ui'
 
+/** GROS sometimes writes that&#39;s: he reads that's. */
+const marks: Record<string, string> = {
+  '&#39;': "'",
+  '&apos;': "'",
+  '&quot;': '"',
+  '&amp;': '&'
+}
+const unescaped = (text: string) =>
+  text.replace(/&(?:#39|apos|quot|amp);/g, (mark) => marks[mark]!)
+
 /** Plain React text only: neither stored answers nor Markdown can inject HTML. */
 function inline(text: string): ReactNode {
   return text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g).map((part, i) =>
     part.startsWith('**') ? (
-      <strong key={i}>{part.slice(2, -2)}</strong>
+      <strong key={i}>{unescaped(part.slice(2, -2))}</strong>
     ) : part.startsWith('`') ? (
       <code
         key={i}
@@ -19,7 +29,7 @@ function inline(text: string): ReactNode {
         {part.slice(1, -1)}
       </code>
     ) : (
-      part
+      unescaped(part)
     )
   )
 }

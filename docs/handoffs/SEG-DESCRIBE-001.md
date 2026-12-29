@@ -23,3 +23,12 @@ The Launch a sequence chat uses the same chat, so it has the icon too. The
 window around it keeps its own copy of the store's audiences: `onStore` now
 also runs after a segment is made, or Next would stay off. The browser journey
 in `modal-buttons.spec.ts` covers it.
+
+## SEG-DESCRIBE-002: GROS makes the segment itself
+
+- Owner request (29 Dec, 17:46 UTC): "lemme make a segment foe that specific group of customers done". Before, the Send an email chat understood the group but only said that no segment matches.
+- When he names a group himself and no segment is that group, the chat makes it in Klaviyo without a press, says what it made with its rules, shows how many people match and goes on. When it fails, the reason shows with Make this segment to try again. A group that is only an idea of GROS, or that he only asked about, waits for that press.
+- `purchased_between` may have no last day (`to: null`): "bought from the 20th" also takes orders still to come. Klaviyo gets its documented static `after` filter.
+- GROS's answers show `&#39;` as an apostrophe.
+- No migration. Not tried with the real Klaviyo or the live AI.
+- The rest of the Send an email conversation (discount question, text or design, skipped steps) belongs to the GROS-ASK thread.

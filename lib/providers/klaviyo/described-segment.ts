@@ -62,6 +62,7 @@ const metric = (
     measurement?: 'sum'
     products?: string[]
     between?: { start: string; end: string }
+    after?: string
   } = {}
 ): Condition => {
   if (!id || !metricId.test(id)) throw new Error('Not a Klaviyo metric id')
@@ -72,7 +73,9 @@ const metric = (
     measurement_filter: { type: 'numeric', operator, value },
     timeframe_filter: more.between
       ? { type: 'date', operator: 'between-static', ...more.between }
-      : timeframe(days),
+      : more.after
+        ? { type: 'date', operator: 'after', date: more.after }
+        : timeframe(days),
     ...(more.products
       ? {
           metric_filters: [
@@ -166,12 +169,14 @@ function groups(
             null,
             leaveOut ? 'less-than' : 'greater-than-or-equal',
             1,
-            {
-              between: {
-                start: midnight(rule.from, timezone),
-                end: midnight(nextDay(rule.to), timezone)
-              }
-            }
+            rule.to === null
+              ? { after: midnight(rule.from, timezone) }
+              : {
+                  between: {
+                    start: midnight(rule.from, timezone),
+                    end: midnight(nextDay(rule.to), timezone)
+                  }
+                }
           )
         ]
       ]

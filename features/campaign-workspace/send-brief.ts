@@ -148,11 +148,14 @@ export function questionText(question: SendQuestion, answers: SendAnswers) {
     message: messageQuestion(answers).label,
     audience:
       answers.who && !answers.audience
-        ? `No segment matches “${answers.who}” yet. Who gets it?`
+        ? `No segment matches “${answers.who}” yet. Shall I make it?`
         : 'Who gets it?',
     date: answers.sequence?.text.date ?? 'When should it go out?'
   }[question]
 }
+
+/** SEG-DESCRIBE-002: he named a group himself, so GROS makes its segment. */
+export const makingText = (who: string) => `Let me make a segment for “${who}”.`
 
 /** Whether an answer is good enough to go on. */
 export function isAnswered(question: SendQuestion, answers: SendAnswers) {

@@ -8,13 +8,18 @@ import { askAssistant } from '@/features/gros/agent-action'
 import type { TurnStatus } from '@/features/gros/agent-contract'
 import { readAnswer } from '@/features/gros/answer'
 import { MarkdownText } from '@/features/gros/answer-body'
-import { SegmentMaker } from '@/features/segments/segment-maker'
+import {
+  MakeHeardSegment,
+  SegmentMaker,
+  useSegmentPeople
+} from '@/features/segments/segment-maker'
 import type { MadeSegment } from '@/features/segments/service'
 import {
   applyHeard,
   asText,
   confirmed,
   fullLog,
+  makingText,
   messageLimit,
   messageQuestion,
   neededLog,
@@ -121,6 +126,11 @@ export function SendChat({
   const [text, setText] = useState('')
   const [error, setError] = useState('')
   const [progress, setProgress] = useState('')
+  /** The segment made in this chat: its people are counted while he goes on. */
+  const [madeId, setMadeId] = useState<string>()
+  const people = useSegmentPeople(madeId)
+  /** The group he just asked for: GROS makes its segment by itself. */
+  const [wanted, setWanted] = useState<string>()
   const told = useRef(onStore)
   useEffect(() => {
     told.current = onStore
@@ -201,19 +211,27 @@ export function SendChat({
   const locked = built || building
   const thinking = talk.ask
 
-  function answer(asking: SendQuestion, patch: Partial<SendAnswers>) {
+  function answer(
+    asking: SendQuestion,
+    patch: Partial<SendAnswers>,
+    /** What GROS did for this answer. */
+    note?: string
+  ) {
     setError('')
     const next = {
       ...(patch.topic ? withTopic(answers, patch.topic) : answers),
       ...patch
     }
     // Words that did not move to another kind of email are asked again.
-    const lines = confirmed(
+    const settled = confirmed(
       next.message === answers.message || patch.message !== undefined
         ? log
         : reopened(log, 'message'),
       asking
     )
+    const lines: SendLine[] = note
+      ? [...settled, { from: 'gros', text: note }]
+      : settled
     change(() => ({ step: 1, answers: next, log: lines }))
     if (!nextQuestion(lines, usable(next))) ready?.(next, products)
   }
@@ -269,6 +287,8 @@ export function SendChat({
           ]
           const open = nextQuestion(lines, now.usable(heard.answers))
           setProgress('')
+          if (!asking && heard.changed.includes('audience'))
+            setWanted(heard.answers.who)
           change((t) => ({
             ask: null,
             log: lines,
@@ -396,12 +416,18 @@ export function SendChat({
       case 'message':
         return answers.message.trim() || 'Nothing special'
       case 'audience':
-        return (
+        return `${
           options?.audiences.find(({ id }) => id === answers.audience)?.label ??
           asked ??
           answers.who ??
           'Your audience'
-        )
+        }${
+          !madeId || madeId !== answers.audience || people == null
+            ? ''
+            : people === 0
+              ? ' · nobody matches right now'
+              : ` · ${people.toLocaleString('en-US')} ${people === 1 ? 'person' : 'people'}`
+        }`
       case 'date':
         return `${dayLabel(answers.date)}, ${answers.time}`
     }
@@ -420,8 +446,11 @@ export function SendChat({
       today={today}
       asked={given.audience && !answers.audience ? asked : undefined}
       fixLink={fixLink}
-      answer={(patch) => answer(question, patch)}
-      onMade={(segment) =>
+      answer={(patch, note) => answer(question, patch, note)}
+      auto={!!wanted && wanted === answers.who}
+      onFailed={() => setWanted(undefined)}
+      onMade={(segment) => {
+        setMadeId(segment.id)
         setOptions((now) =>
           now
             ? {
@@ -433,7 +462,7 @@ export function SendChat({
               }
             : now
         )
-      }
+      }}
     />
   ) : null
   return (
@@ -520,7 +549,12 @@ export function SendChat({
             <>
               <p className="campaign-conversation-bubble">
                 {lostOffer ? `${given.offer} can’t be used on that day. ` : ''}
-                {questionText(question, answers)}
+                {question === 'audience' &&
+                answers.who &&
+                answers.who === wanted &&
+                !answers.audience
+                  ? makingText(answers.who)
+                  : questionText(question, answers)}
               </p>
               {unread && question !== 'topic' ? (
                 <p role="alert" className="campaign-modal-error">
@@ -687,7 +721,9 @@ function SendCard({
   asked,
   fixLink,
   answer,
-  onMade
+  onMade,
+  auto,
+  onFailed
 }: {
   question: SendQuestion
   answers: SendAnswers
@@ -698,9 +734,12 @@ function SendCard({
   /** The segment he came from, when GROS can't send to it. */
   asked?: string
   fixLink: (href: string, label: string) => ReactNode
-  answer: (patch: Partial<SendAnswers>) => void
+  answer: (patch: Partial<SendAnswers>, note?: string) => void
   /** A segment he just described joins the choices. */
   onMade: (segment: MadeSegment) => void
+  /** He asked for this group himself, so its segment is made at once. */
+  auto: boolean
+  onFailed: () => void
 }) {
   const [picked, setPicked] = useState(answers.productIds)
   const [search, setSearch] = useState('')
@@ -843,6 +882,20 @@ function SendCard({
             “{asked}” is not one of your segments here. Describe it and GROS
             makes it.
           </span>
+        ) : null}
+        {!asked && answers.who ? (
+          <MakeHeardSegment
+            who={answers.who}
+            auto={auto}
+            onFailed={onFailed}
+            onMade={onMade}
+            onDone={(segment, { who, not }) =>
+              answer(
+                { audience: segment.id },
+                `I made “${segment.label}” in Klaviyo: people who ${who.join(' and ')}${not.length ? `, but not people who ${not.join(' or ')}` : ''}.`
+              )
+            }
+          />
         ) : null}
         <Choices label="Audience">
           {options?.audiences.map(({ id, label }) => (

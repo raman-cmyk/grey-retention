@@ -22,6 +22,152 @@ const words = (error: unknown) =>
     ? 'The connection was interrupted. Try again.'
     : error.message
 
+/** Undefined while Klaviyo counts; null when it took too long. */
+export function useSegmentPeople(id: string | undefined) {
+  const [counted, setCounted] = useState<{
+    id: string
+    people: number | null
+  }>()
+  useEffect(() => {
+    if (!id) return
+    let live = true
+    let timer: ReturnType<typeof setTimeout>
+    let tries = 0
+    async function count() {
+      const answer = await call<{ people: number | null }>({
+        op: 'people',
+        id
+      }).catch(() => ({ people: null }))
+      if (!live) return
+      if (answer.people !== null) setCounted({ id: id!, people: answer.people })
+      else if (++tries >= 15) setCounted({ id: id!, people: null })
+      else timer = setTimeout(() => void count(), 3000)
+    }
+    void count()
+    return () => {
+      live = false
+      clearTimeout(timer)
+    }
+  }, [id])
+  return counted?.id === id ? counted?.people : undefined
+}
+
+type Read = { text: string; proposal: SegmentProposal }
+
+/** One press: GROS reads the words and makes the segment in Klaviyo. */
+function useMaking(
+  channel: SegmentChannel,
+  onMade: (segment: MadeSegment) => void
+) {
+  const [read, setRead] = useState<Read | null>(null)
+  const [busy, setBusy] = useState<'reading' | 'making' | null>(null)
+  const [error, setError] = useState('')
+  const [made, setMade] = useState<MadeSegment | null>(null)
+  const open = useRef(true)
+  useEffect(() => {
+    open.current = true
+    return () => {
+      open.current = false
+    }
+  }, [])
+  async function make(said: string) {
+    if (busy || said.length < 3) return
+    setBusy('reading')
+    setError('')
+    try {
+      // Kept for a second try, so the same words never make two segments.
+      const proposal =
+        read?.text === said
+          ? read.proposal
+          : (
+              await call<{ proposal: SegmentProposal }>({
+                op: 'describe',
+                channel,
+                words: said
+              })
+            ).proposal
+      // He went on while GROS was reading: nothing is made.
+      if (!open.current) return
+      setRead({ text: said, proposal })
+      setBusy('making')
+      const answer = await call<{ made: MadeSegment }>({
+        op: 'create',
+        channel,
+        words: said,
+        segment: proposal.segment
+      })
+      setMade(answer.made)
+      onMade(answer.made)
+    } catch (e) {
+      setError(words(e))
+    } finally {
+      setBusy(null)
+    }
+  }
+  return { read, busy, error, setError, made, make }
+}
+
+/**
+ * The people GROS already understood in the chat become a segment without the
+ * window to describe them in: by itself when he just asked for them, or with
+ * one press when the group was only an idea or the first try failed.
+ */
+export function MakeHeardSegment({
+  who,
+  auto,
+  onFailed,
+  onMade,
+  onDone
+}: {
+  who: string
+  /** He asked for these people himself: it starts without a press. */
+  auto: boolean
+  onFailed: () => void
+  onMade: (segment: MadeSegment) => void
+  onDone: (segment: MadeSegment, proposal: SegmentProposal) => void
+}) {
+  const { read, busy, error, made, make } = useMaking('email', onMade)
+  // After the chat's list has the new segment, so its answer is known there.
+  const done = useRef(onDone)
+  useEffect(() => {
+    done.current = onDone
+  })
+  useEffect(() => {
+    if (made && read) done.current(made, read.proposal)
+  }, [made, read])
+  const said = who.trim().slice(0, 500)
+  const started = useRef(false)
+  useEffect(() => {
+    if (!auto || started.current) return
+    started.current = true
+    void make(said)
+    // Once, when the card opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+  useEffect(() => {
+    if (error) onFailed()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [error])
+  return (
+    <>
+      <button
+        type="button"
+        className={styles.heard}
+        disabled={!!busy || !!made}
+        onClick={() => void make(said)}
+      >
+        <Sparkles size={18} aria-hidden="true" />
+        {busy ? 'Making it in Klaviyo…' : 'Make this segment'}
+      </button>
+      {error ? (
+        <p role="alert" className={styles.error}>
+          {error}
+        </p>
+      ) : null}
+    </>
+  )
+}
+
 /** The list a "who" field shows, with the segments made in this window. */
 export function useMadeSegments<T extends MadeSegment>(listed: readonly T[]) {
   const [made, setMade] = useState<MadeSegment[]>([])
@@ -101,15 +247,7 @@ function MakerDialog({
   const dialog = useRef<HTMLDialogElement>(null)
   const title = useId()
   const [text, setText] = useState(start.slice(0, 500))
-  const [read, setRead] = useState<{
-    text: string
-    proposal: SegmentProposal
-  } | null>(null)
-  const [busy, setBusy] = useState<'reading' | 'making' | null>(null)
-  const [error, setError] = useState('')
-  const [made, setMade] = useState<MadeSegment | null>(null)
-  /** Undefined while Klaviyo counts; null when it took too long. */
-  const [people, setPeople] = useState<number | null>()
+  const { read, busy, error, setError, made, make } = useMaking(channel, onMade)
   useEffect(() => {
     const el = dialog.current
     const origin = document.activeElement as HTMLElement | null
@@ -119,65 +257,9 @@ function MakerDialog({
       origin?.focus()
     }
   }, [])
-  const id = made?.id
-  useEffect(() => {
-    if (!id) return
-    let live = true
-    let timer: ReturnType<typeof setTimeout>
-    let tries = 0
-    async function count() {
-      const answer = await call<{ people: number | null }>({
-        op: 'people',
-        id
-      }).catch(() => ({ people: null }))
-      if (!live) return
-      if (answer.people !== null) setPeople(answer.people)
-      else if (++tries >= 15) setPeople(null)
-      else timer = setTimeout(() => void count(), 3000)
-    }
-    void count()
-    return () => {
-      live = false
-      clearTimeout(timer)
-    }
-  }, [id])
+  const people = useSegmentPeople(made?.id)
 
   const said = text.trim()
-  /** One press: GROS reads his words and makes the segment. */
-  async function make() {
-    if (busy || said.length < 3) return
-    setBusy('reading')
-    setError('')
-    try {
-      // Kept for a second try, so the same words never make two segments.
-      const proposal =
-        read?.text === said
-          ? read.proposal
-          : (
-              await call<{ proposal: SegmentProposal }>({
-                op: 'describe',
-                channel,
-                words: said
-              })
-            ).proposal
-      // He closed the window while GROS was reading: nothing is made.
-      if (!dialog.current) return
-      setRead({ text: said, proposal })
-      setBusy('making')
-      const answer = await call<{ made: MadeSegment }>({
-        op: 'create',
-        channel,
-        words: said,
-        segment: proposal.segment
-      })
-      setMade(answer.made)
-      onMade(answer.made)
-    } catch (e) {
-      setError(words(e))
-    } finally {
-      setBusy(null)
-    }
-  }
   function leave() {
     if (busy === 'making') return
     close()
@@ -246,7 +328,7 @@ function MakerDialog({
                 !event.nativeEvent.isComposing
               ) {
                 event.preventDefault()
-                void make()
+                void make(said)
               }
             }}
           />
@@ -267,7 +349,7 @@ function MakerDialog({
             type="button"
             className={styles.main}
             disabled={!!busy || said.length < 3}
-            onClick={() => void make()}
+            onClick={() => void make(said)}
           >
             {busy ? 'Making it in Klaviyo…' : 'Make segment'}
           </button>

@@ -102,6 +102,22 @@ it('filters products by name and fixed days by the store’s midnight', () => {
   ])
 })
 
+it('takes every order since a day when no last day is given', () => {
+  const [, since] = groups([
+    { kind: 'purchased_between', from: '2026-12-20', to: null }
+  ])
+  expect(since).toMatchObject([
+    {
+      measurement_filter: { operator: 'greater-than-or-equal', value: 1 },
+      timeframe_filter: {
+        type: 'date',
+        operator: 'after',
+        date: '2026-12-20T05:00:00.000Z'
+      }
+    }
+  ])
+})
+
 it('takes buyers as they are, anyone else only when engaged', () => {
   const bought: SegmentRule = {
     kind: 'purchased',

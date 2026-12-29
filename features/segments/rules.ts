@@ -65,11 +65,14 @@ export const segmentRule = z.discriminatedUnion('kind', [
     products: z.array(z.string().trim().min(1).max(200)).min(1).max(10),
     withinDays: days(730).nullable()
   }),
-  /** Placed an order from one day to another, both included, store time. */
+  /**
+   * Placed an order from one day to another, both included, store time.
+   * Without a last day: from the first day on, also orders still to come.
+   */
   z.object({
     kind: z.literal('purchased_between'),
     from: z.iso.date(),
-    to: z.iso.date()
+    to: z.iso.date().nullable()
   }),
   /** Looked at a product page in the store. */
   z.object({ kind: z.literal('viewed'), withinDays: days(365) }),
@@ -183,7 +186,8 @@ function emptiedBy(included: SegmentRule, excluded: SegmentRule) {
         excluded.withinDays === null) ||
       (excluded.kind === 'purchased_between' &&
         excluded.from <= included.from &&
-        excluded.to >= included.to)
+        (excluded.to === null ||
+          (included.to !== null && excluded.to >= included.to)))
     )
   if (included.kind === 'viewed' && excluded.kind === 'viewed')
     return excluded.withinDays >= included.withinDays
@@ -241,7 +245,7 @@ export function checkSegment(
   const quote = (r: SegmentRule) => `“people who ${ruleWords(r)}”`
   if (
     [...include, ...exclude].some(
-      (r) => r.kind === 'purchased_between' && r.from > r.to
+      (r) => r.kind === 'purchased_between' && r.to !== null && r.from > r.to
     )
   )
     problems.push('The first day is after the last day.')
@@ -353,9 +357,11 @@ export function ruleWords(rule: SegmentRule, currency?: string): string {
         ? `have bought ${list(rule.products)}`
         : `bought ${list(rule.products)} ${span(rule.withinDays)}`
     case 'purchased_between':
-      return rule.from === rule.to
-        ? `placed an order on ${dayWords(rule.from)}`
-        : `placed an order from ${dayWords(rule.from)} to ${dayWords(rule.to)}`
+      return rule.to === null
+        ? `placed an order on or after ${dayWords(rule.from)}`
+        : rule.from === rule.to
+          ? `placed an order on ${dayWords(rule.from)}`
+          : `placed an order from ${dayWords(rule.from)} to ${dayWords(rule.to)}`
     case 'viewed':
       return `looked at a product in your store ${span(rule.withinDays)}`
     case 'joined':

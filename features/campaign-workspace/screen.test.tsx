@@ -644,10 +644,31 @@ describe('Campaigns workspace', () => {
       }
     })
     mocks.ask.mockResolvedValue({ chat: 'chat-1', turn: 'turn-1' })
+    const described: string[] = []
+    let down = true
     const fetching = vi
       .spyOn(globalThis, 'fetch')
-      .mockImplementation(async () =>
-        Response.json({
+      .mockImplementation(async (url, init) => {
+        if (String(url).endsWith('/campaign-segments')) {
+          const { op, words } = JSON.parse(String(init?.body))
+          if (op === 'describe') described.push(words)
+          return Response.json(
+            op === 'describe'
+              ? {
+                  proposal: {
+                    segment: { name: 'Late orders', include: [], exclude: [] },
+                    who: ['placed an order on or after December 20, 2026'],
+                    not: []
+                  }
+                }
+              : op === 'create' && down
+                ? ((down = false), { error: 'Klaviyo did not answer.' })
+                : op === 'create'
+                  ? { made: { id: 'Late1', label: 'Late orders' } }
+                  : { people: 214 }
+          )
+        }
+        return Response.json({
           id: 'turn-1',
           chat: 'chat-1',
           status: 'succeeded',
@@ -656,7 +677,12 @@ describe('Campaigns workspace', () => {
           body: JSON.stringify({
             format: 'gros-answer-v1',
             source: '',
-            blocks: [{ type: 'text', text: 'An apology for late orders.' }],
+            blocks: [
+              {
+                type: 'text',
+                text: 'An apology for late orders, if that&#39;s right.'
+              }
+            ],
             campaignUi: {
               type: 'email',
               topic: 'update',
@@ -671,7 +697,7 @@ describe('Campaigns workspace', () => {
             }
           })
         })
-      )
+      })
     try {
       render(
         <CampaignScreen
@@ -693,20 +719,35 @@ describe('Campaigns workspace', () => {
       )
       await press('Send')
       expect(
-        await within(dialog).findByText('An apology for late orders.')
+        await within(dialog).findByText(
+          "An apology for late orders, if that's right."
+        )
       ).toBeVisible()
       expect(dialog).toHaveTextContent('Sorry for late Christmas orders')
       expect(dialog).toHaveTextContent('until Friday, January 8.')
+      // SEG-DESCRIBE-002: GROS makes the group he asked for by itself. When
+      // Klaviyo does not answer, one press tries again.
+      expect(
+        await within(dialog).findByText('Klaviyo did not answer.')
+      ).toBeVisible()
       expect(dialog).toHaveTextContent(
         'No segment matches “Bought between December 20 and 27, 2026” yet.'
       )
-      await press('Engaged 90 days')
+      await press('Make this segment')
+      expect(
+        await within(dialog).findByText(/Late orders · 214 people/)
+      ).toBeVisible()
+      expect(described).toEqual(['Bought between December 20 and 27, 2026'])
+      expect(dialog).toHaveTextContent(
+        'I made “Late orders” in Klaviyo: people who placed an order on or after December 20, 2026.'
+      )
       await press('Use this date')
       expect(dialog).not.toHaveTextContent('Which products')
       expect(dialog).not.toHaveTextContent('Which offer?')
       expect(mocks.setup.mock.lastCall![0].seed).toMatchObject({
         title: 'Sorry for late Christmas orders',
         brief: 'Your order can take until Friday, January 8.',
+        audience: 'Late1',
         channel: 'email_text',
         productIds: [],
         offerCode: null,
