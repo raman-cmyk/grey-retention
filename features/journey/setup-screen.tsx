@@ -6,7 +6,7 @@ import { relativeTime } from '@/lib/brand-time'
 import { cn } from '@/lib/utils'
 import { checkSignal } from './actions'
 import styles from './journey.module.css'
-import { signals, startsFlows, type SignalState } from './map'
+import { signals, startsFlows, subscription, type SignalState } from './map'
 import { setupHref } from './parts'
 import type { JourneyRead } from './read'
 
@@ -98,19 +98,25 @@ export function SetupScreen({
                   <div className="px-[var(--space-4)] pb-[var(--space-4)]">
                     <div className="flex flex-wrap items-center justify-between gap-[var(--space-5)] rounded-[var(--radius-sm)] bg-[var(--white)] p-[var(--space-5)]">
                       <ol className="type-body flex list-inside list-decimal flex-col gap-[var(--space-2)]">
-                        <li>Open Integrations in Klaviyo</li>
+                        <li>
+                          {subscription(key)
+                            ? 'Open the Klaviyo page in your subscription app'
+                            : 'Open Integrations in Klaviyo'}
+                        </li>
                         <li>{fix}</li>
                         <li>Come back and check</li>
                       </ol>
                       <div className="flex flex-wrap items-start gap-[var(--space-2)]">
-                        <a
-                          href="https://www.klaviyo.com/integrations"
-                          target="_blank"
-                          rel="noreferrer"
-                          className={buttonClasses('outline', 'row')}
-                        >
-                          Open Klaviyo
-                        </a>
+                        {subscription(key) ? null : (
+                          <a
+                            href="https://www.klaviyo.com/integrations"
+                            target="_blank"
+                            rel="noreferrer"
+                            className={buttonClasses('outline', 'row')}
+                          >
+                            Open Klaviyo
+                          </a>
+                        )}
                         <ActionButton
                           action={checkSignal}
                           label="Check now"
