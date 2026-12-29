@@ -15,6 +15,7 @@
 }
 .part[data-part='bought'] {
   top: 0;
+  left: 50%;
   transform: translateX(-50%);
 }
 .part[data-part='leaving'] {
@@ -46,9 +47,20 @@
   align-items: center;
   justify-content: center;
 }
-.stage[aria-current] .dot {
+.stage[aria-current] .dot,
+.stage:has([data-navigation-pending]) .dot {
   background: var(--forest);
   color: var(--white);
+}
+/* The circle answers a click and shows the keyboard's place, not a box
+   around the circle and its words. */
+.stage:focus-visible,
+.stage:has([data-navigation-pending]) {
+  outline: none;
+}
+.stage:focus-visible .dot {
+  outline: 2px solid var(--forest);
+  outline-offset: 3px;
 }
 /* What the open stage has, under the arch. */
 .now {

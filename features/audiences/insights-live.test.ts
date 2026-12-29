@@ -36,6 +36,16 @@ const order = (profile: string, days: number, value: number) => ({
   relationships: { profile: { data: { type: 'profile', id: profile } } }
 })
 
+/** Only the events of the days an address asks for, as Klaviyo answers. */
+const asked = (url: string, events: ReturnType<typeof order>[]) => {
+  const since = /greater-than\(datetime,([^)]+)\)/.exec(url)?.[1]
+  const until = /less-or-equal\(datetime,([^)]+)\)/.exec(url)?.[1]
+  return events.filter(({ attributes: { datetime } }) => {
+    const at = Date.parse(datetime)
+    return at > Date.parse(since ?? '') && (!until || at <= Date.parse(until))
+  })
+}
+
 /** A Klaviyo account with orders, clicks, segments and lists (GET only). */
 const account: KlaviyoTransport = async (request) => {
   if (request.method !== 'GET') throw new Error('not a read')
@@ -50,7 +60,11 @@ const account: KlaviyoTransport = async (request) => {
     })
   if (url.includes('metric_id,"PO"'))
     return json({
-      data: [order('a', 10, 50), order('a', 40, 70), order('b', 5, 30)],
+      data: asked(url, [
+        order('a', 10, 50),
+        order('a', 40, 70),
+        order('b', 5, 30)
+      ]),
       links: { next: null }
     })
   if (url.includes('metric_id,"CE"'))

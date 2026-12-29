@@ -59,6 +59,12 @@ select is((select reading_since from public.customer_insights where tenant_id='0
 select throws_ok($$select public.record_customer_insights('00000000-0000-4000-8000-000000000101',
   current_setting('test.token')::uuid,'{"v":1}')$$,'PT409',null,'a finished claim cannot record again');
 select is(pg_temp.claim('00000000-0000-4000-8000-000000000101'),null,'a fresh read is kept');
+-- FLOW-JOURNEY-001: only a read that counted people is kept for 12 hours.
+update public.customer_insights set read_at=now()-interval '2 hours',insights='{"v":1,"people":{"first":0,"left":null}}' where tenant_id='00000000-0000-4000-8000-000000000101';
+select is(pg_temp.claim('00000000-0000-4000-8000-000000000101'),null,'a read that counted people is kept');
+update public.customer_insights set insights='{"v":1,"people":{"first":null,"left":null}}' where tenant_id='00000000-0000-4000-8000-000000000101';
+select isnt(pg_temp.claim('00000000-0000-4000-8000-000000000101'),null,'a read that counted nobody is done again after an hour');
+update public.customer_insights set reading_since=null,claim_token=null,insights='{"v":1,"people":{"first":0}}' where tenant_id='00000000-0000-4000-8000-000000000101';
 update public.customer_insights set read_at=now()-interval '13 hours' where tenant_id='00000000-0000-4000-8000-000000000101';
 select set_config('test.token2',pg_temp.claim('00000000-0000-4000-8000-000000000101')::text,true);
 select isnt(current_setting('test.token2'),'','an old read is read again');
