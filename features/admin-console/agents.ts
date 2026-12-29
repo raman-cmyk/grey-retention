@@ -14,6 +14,12 @@ import {
   flowTextPromptVersion
 } from '@/features/journey/text-step'
 import {
+  liveFlowEditInstructions,
+  liveFlowEditOutput,
+  liveFlowEditPromptKey,
+  liveFlowEditPromptVersion
+} from '@/features/journey/live-edit/talk'
+import {
   flowTalkInstructions,
   flowTalkOutput,
   flowTalkPromptKey,
@@ -45,6 +51,7 @@ import {
   emailAngleMatcher,
   emailAngleReader
 } from '@/features/angles/email-reader'
+import { emailPictureReader } from '@/features/angles/email-picture-reader'
 import { cloneObjectSegmenter } from '@/features/figma-design/clone-object-segmenter'
 import { measuredFigmaDesigner } from '@/features/figma-design/clone-designer-agent'
 import {
@@ -197,6 +204,7 @@ const tierSetPerCall = new Set([
   'reviews-reader',
   'ads-analyst',
   'klaviyo-historian',
+  'email-picture-reader',
   'email-angle-reader',
   'email-angle-matcher',
   'variant-maker',
@@ -265,6 +273,18 @@ const entries: AgentEntry[] = [
     codeVersion: flowTextPromptVersion,
     purpose: 'copy',
     instructions: flowTextInstructions,
+    locked: null,
+    tierFixed: true
+  },
+  {
+    key: liveFlowEditPromptKey,
+    label: 'Edit a live flow by chat',
+    does: 'Answers questions about a flow in Klaviyo, and turns the owner’s wishes into changes to check and push.',
+    stage: 'Building an email',
+    codeVersion: liveFlowEditPromptVersion,
+    purpose: 'copy',
+    instructions: liveFlowEditInstructions,
+    schema: liveFlowEditOutput,
     locked: null,
     tierFixed: true
   },
@@ -399,6 +419,12 @@ const entries: AgentEntry[] = [
     d(adsAnalyst),
     'Ads analyst',
     'Reads the store’s ads for angles and offers.',
+    'Learning the brand'
+  ),
+  from(
+    d(emailPictureReader),
+    'Past email picture reader',
+    'Copies the words on the pictures of each sent email, once, so its angle can be found.',
     'Learning the brand'
   ),
   from(

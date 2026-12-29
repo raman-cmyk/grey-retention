@@ -41,6 +41,11 @@ export default async function JourneyFlowPage({
             client={view.client}
             choices={parseChoices(path)}
             asked={message}
+            edit={
+              context.tenantRole === 'owner'
+                ? (`/journey/${flowId}/edit` as Route)
+                : null
+            }
           />
         </>
       ) : (

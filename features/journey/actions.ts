@@ -647,7 +647,7 @@ const changeRefused = (
     case 'working':
       return 'Claude is working on this one. Try again when it is saved.'
     case 'klaviyo':
-      return 'This flow is in Klaviyo, or being saved there. Change it in Klaviyo.'
+      return 'This flow is in Klaviyo, or being saved there. Reload the page to go on.'
     case 'again':
       return 'Your earlier words were saved. Reload the page to see them.'
     case 'full':

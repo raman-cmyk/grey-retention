@@ -71,6 +71,20 @@ export const promptGuides: Record<string, PromptGuide> = {
     'features/journey/cart-fields.ts',
     'features/client-design/engine.ts'
   ),
+  'live-flow-edit': guide(
+    'When the workspace owner writes to GROS on the edit page of a flow that is already in their Klaviyo.',
+    [
+      'The owner’s latest message, up to eight earlier turns, and the part of the email they clicked',
+      'The flow with the draft’s changes in it: each step with its id, time, wait, status, subject, preview text or words',
+      'The open email: its texts, pictures (alt text and file name), links and colors, each with a number'
+    ],
+    'A short answer, and when the owner wants a change: typed changes to steps and numbered edits to the open email.',
+    'Code checks every change before it is kept: the step or piece exists, the tags Klaviyo fills in stay the same, the unsubscribe link stays, a link is https, a wait is between 1 minute and 1 year. Changes wait in live_flow_drafts. Nothing reaches Klaviyo before the owner checks them and clicks Push. Without an answer (no AI, no credits, more than 40 seconds) nothing changes and the owner is told.',
+    'features/journey/live-edit/talk.ts',
+    'features/journey/live-edit/draft.ts',
+    'features/journey/live-edit/email-edit.ts',
+    'features/journey/live-edit/actions.ts'
+  ),
   'flow-talk': guide(
     'When the workspace owner writes to GROS beside a flow GROS built, and the words are not about when a message goes out, taking one out or adding one (GROS handles those by fixed rules, without AI).',
     [
@@ -521,10 +535,21 @@ export const promptGuides: Record<string, PromptGuide> = {
     'The reader supplies ad creative and landing-page evidence; this prompt does not receive ad-account performance metrics.',
     'features/onboarding/ads/analyst.ts'
   ),
+  'email-picture-reader': guide(
+    'Once for each sent email with pictures, before its angle is looked for.',
+    [
+      'The pictures of one sent email under each other, cut in at most 8 sheets'
+    ],
+    'The words the email shows on its pictures, line by line. GROS keeps them with the email and gives them to the past email angle reader.',
+    'GROS leaves out icons and pictures it cannot open. When reading them fails three times, the email is read from its text alone.',
+    'features/angles/email-picture-reader.ts',
+    'features/angles/email-pictures.ts',
+    'features/angles/email-worker.ts'
+  ),
   'email-angle-reader': guide(
     'Every hour, and when Angles is opened, while a sent email has no angle yet.',
     [
-      'Campaign name, subject, preview and words of up to 20 sent emails, with the lines several of them repeat kept apart'
+      'Campaign name, subject, preview and words of up to 20 sent emails, also those on their pictures, with the lines several of them repeat kept apart'
     ],
     'First each email’s own reason to buy with the line it rests on, then one angle or none for each email, with its offer and holiday apart. New angles are suggestions the owner approves.',
     'GROS drops an angle that is a discount, a holiday, low stock or a medical claim, or that rests on a line many emails repeat, and adds the sales numbers itself.',

@@ -10,7 +10,19 @@ const desktop = 660
  * pane it is drawn at full width and made smaller, never squeezed into its
  * phone layout.
  */
-export function EmailFrame({ title, html }: { title: string; html: string }) {
+export function EmailFrame({
+  title,
+  html,
+  onPick
+}: {
+  title: string
+  html: string
+  /**
+   * The owner clicked something in the email. The page can then look into
+   * the frame; scripts, forms and links stay off in it all the same.
+   */
+  onPick?: (target: Element) => void
+}) {
   const pane = useRef<HTMLDivElement>(null)
   const [scale, setScale] = useState(1)
   useEffect(() => {
@@ -25,8 +37,22 @@ export function EmailFrame({ title, html }: { title: string; html: string }) {
   return (
     <div ref={pane} className={styles.frame}>
       <iframe
+        key={onPick ? 'pick' : 'look'}
         title={title}
-        sandbox=""
+        sandbox={onPick ? 'allow-same-origin' : ''}
+        onLoad={
+          onPick
+            ? (event) => {
+                const inside = event.currentTarget.contentDocument
+                inside?.addEventListener('click', (click) => {
+                  click.preventDefault()
+                  // Elements of a frame are of another window's Element.
+                  const at = click.target as Element | null
+                  if (at?.closest) onPick(at)
+                })
+              }
+            : undefined
+        }
         referrerPolicy="no-referrer"
         srcDoc={html}
         style={{

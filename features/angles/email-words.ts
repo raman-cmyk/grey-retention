@@ -71,7 +71,8 @@ export function emailWords(html: string, plain: string | null = null) {
     .trim()
 }
 
-const clean = (lines: string[]) =>
+/** Plain lines, without tags, links and addresses. */
+export const clean = (lines: readonly string[]) =>
   lines.map(cleanLine).filter(Boolean).join('\n')
 const cleanLine = (text: string) =>
   text

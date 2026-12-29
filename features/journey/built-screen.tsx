@@ -513,6 +513,7 @@ export function BuiltFlowScreen({
           changes={changes}
           owner={owner}
           gone={gone}
+          archived={now === 'archived'}
           request={request}
         />
       </div>

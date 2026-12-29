@@ -10,9 +10,9 @@ import { needsPage } from '@/features/needs/page-read'
 import { logger } from '@/lib/logger'
 import { createServiceClient } from '@/lib/supabase/service'
 
-// ANGLE-001: past emails without an angle are read after the reply, within
-// 60 s and under the reader's own lease.
-export const maxDuration = 60
+// ANGLE-001: past emails without an angle are read after the reply, under the
+// reader's own lease. Their pictures take most of the time (ANGLE-009).
+export const maxDuration = 300
 
 export const metadata: Metadata = { title: 'Angles' }
 

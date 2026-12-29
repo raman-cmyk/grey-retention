@@ -15,7 +15,8 @@ import type { Message } from './sequence'
 /** `cut`: longer than we read, so its end is not shown. `retry`: ask again. */
 export type Design =
   { html: string; cut: boolean } | { missing: string; retry?: true }
-const noAnswer: Design = {
+type Missing = { missing: string; retry?: true }
+const noAnswer: Missing = {
   missing: 'Klaviyo did not answer just now.',
   retry: true
 }
@@ -63,8 +64,20 @@ export async function emailDesign(
   message: Message,
   wait = sleep
 ): Promise<Design> {
+  const read = await emailBody(client, message, wait)
+  return 'missing' in read
+    ? read
+    : { html: originalPreviewHtml(read.html), cut: read.truncated }
+}
+
+/** The same as Klaviyo keeps it, to change (FLOW-EDIT-001); never to show. */
+export async function emailBody(
+  client: KlaviyoClient,
+  message: Message,
+  wait = sleep
+): Promise<MessageBody | Missing> {
   let timer: ReturnType<typeof setTimeout> | undefined
-  const late = new Promise<Design>((done) => {
+  const late = new Promise<Missing>((done) => {
     timer = setTimeout(() => {
       logger.warn('journey.design_read_late', { limitMs })
       done(noAnswer)
@@ -81,7 +94,7 @@ async function readDesign(
   client: KlaviyoClient,
   message: Message,
   wait: (ms: number) => Promise<void>
-): Promise<Design> {
+): Promise<MessageBody | Missing> {
   const until = Date.now() + budgetMs
   const { templateId, messageId } = message
   const ways = [
@@ -115,8 +128,7 @@ async function readDesign(
         )
         .join(', ')
     })
-  if (body?.html.trim())
-    return { html: originalPreviewHtml(body.html), cut: body.truncated }
+  if (body?.html.trim()) return body
   if (body)
     return {
       missing: body.text
