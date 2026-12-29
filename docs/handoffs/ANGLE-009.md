@@ -9,7 +9,7 @@
 - To read an email's pictures again: set `pictures_read_at` to null and `picture_tries` to 0, next to `angle_read_at` and `angle_tries`.
 - Time: opening Brand → Angles may now work for 240 s (page limit 300 s, as Plan has), enough for about 35 emails. The scheduled run keeps its 54 s: it reads the angles of emails that are ready first, and pictures when there is time. The workflow file is unchanged.
 - Changed contracts: `AngleReadDeps.lookFor` (optional). New prompt library entry `email-picture-reader` with its guide and owner words.
-- Migrations: `20261231140000_sent_email_picture_words.sql` (three columns on `klaviyo_campaigns`, additive).
+- Migrations: `20261231150000_sent_email_picture_words.sql` (three columns on `klaviyo_campaigns`, additive).
 - Verification run: see the pull request. A made-up picture email of 1200 px wide stays easy to read on its sheet.
 - Known issues: not tried on the live AI before the deploy. A long AI outage (three tries over two hours or more) leaves the emails tried in it to their text alone; they are the ones with `picture_tries = 3` and no `pictures_read_at`. Emails read before this change are read again only when they are marked for it. Klaviyo's dynamic product blocks have no picture address and are skipped.
 - Next consumer: none.
