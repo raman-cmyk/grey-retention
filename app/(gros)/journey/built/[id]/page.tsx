@@ -7,13 +7,15 @@ import {
   builtFlow,
   builtStore,
   journeySaveOn,
-  journeyTurnOnOn
+  journeyTurnOnOn,
+  reportedProblems
 } from '@/features/journey/built'
 import { BuiltFlowScreen, nextEmail } from '@/features/journey/built-screen'
 import { readFlowChanges } from '@/features/journey/changes'
 import { savedFlowNow } from '@/features/journey/sending'
 import { startLists } from '@/features/journey/start-lists'
 import { createClient } from '@/lib/supabase/server'
+import { createServiceClient } from '@/lib/supabase/service'
 
 export const metadata: Metadata = { title: 'Flow' }
 /** One store's own data: never made at build time. */
@@ -55,9 +57,10 @@ export default async function BuiltFlowPage({
   // A saved flow shows what Klaviyo says about it now (FLOW-104): one short
   // read. Null when Klaviyo cannot say; the page then says so.
   const owner = context.tenantRole === 'owner'
-  const [klaviyo, lists] = await Promise.all([
+  const [klaviyo, lists, reported] = await Promise.all([
     savedFlowNow(db, context.tenantId, flow),
-    owner && journeySaveOn() ? startLists(db, context.tenantId, flow) : null
+    owner && journeySaveOn() ? startLists(db, context.tenantId, flow) : null,
+    reportedProblems(createServiceClient(), context.tenantId, flow)
   ])
   return (
     <PageFrame
@@ -75,6 +78,7 @@ export default async function BuiltFlowPage({
         canTurnOn={journeyTurnOnOn()}
         klaviyo={klaviyo}
         changes={changes}
+        reported={reported}
         request={crypto.randomUUID()}
       />
     </PageFrame>

@@ -475,7 +475,7 @@ describe('the panel', () => {
     cleanup()
     // The change was tried, and a check failed: never "Claude makes this".
     show({ email: email('look'), changes: flowChangesOf([row(1, 'open')]) })
-    expect(screen.getByText(/did not pass every check/)).toBeVisible()
+    expect(screen.getByText(/is not finished yet/)).toBeVisible()
     expect(
       screen.getByRole('link', { name: 'Continue in Claude' })
     ).toHaveAttribute('href', expect.stringContaining(id(1)))

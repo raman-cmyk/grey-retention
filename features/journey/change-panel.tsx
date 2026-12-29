@@ -145,7 +145,7 @@ export function ChangePanel({
                             : working
                               ? 'Your Claude is on it.'
                               : email.state === 'look'
-                                ? `Claude saved a new version, but it did not pass every check. The reason is above the ${it}.`
+                                ? `Claude saved a new version, but this ${it} is not finished yet. Continue in Claude to finish it.`
                                 : 'Got it. Your Claude makes this change.'}
                     </p>
                     {added || undo ? (
