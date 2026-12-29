@@ -6,7 +6,8 @@ import { flowReportPath, reportRows } from './history'
  * FLOW-106: what each flow did over a date range, emails and texts
  * together. A question Klaviyo takes as a POST; nothing is written. Klaviyo
  * allows it 2 times a minute and 225 times a day, so the answer is
- * remembered (features/journey/read.ts).
+ * remembered (features/journey/read.ts). The answer is per message, so the
+ * same question also says what each message did (FLOW-123).
  */
 export const flowRanges = {
   7: 'last_7_days',
@@ -30,17 +31,21 @@ export type FlowTotal = {
   sales: number
 }
 
-export async function readFlowTotals(
-  client: KlaviyoClient,
-  placedOrderMetricId: string,
-  range: FlowRange
-): Promise<{
+export type FlowTotals = {
   flows: Map<string, FlowTotal>
   /** Flows with a number Klaviyo left out: unknown, never zero. */
   unknown: Set<string>
   /** False: an answer is missing that may belong to any flow. */
   complete: boolean
-}> {
+  /** By the message's own id. Not in a copy kept before FLOW-123. */
+  messages?: Map<string, FlowTotal>
+}
+
+export async function readFlowTotals(
+  client: KlaviyoClient,
+  placedOrderMetricId: string,
+  range: FlowRange
+): Promise<FlowTotals> {
   if (!/^[A-Za-z0-9]{1,64}$/.test(placedOrderMetricId))
     throw new KlaviyoError('invalid_response', { endpoint: flowReportPath })
   const { rows, complete } = reportRows(
@@ -62,6 +67,7 @@ export async function readFlowTotals(
     flowReportPath
   )
   const flows = new Map<string, FlowTotal>()
+  const messages = new Map<string, FlowTotal>()
   const unknown = new Set<string>()
   let whole = complete
   for (const { groupings, statistics } of rows) {
@@ -73,15 +79,19 @@ export async function readFlowTotals(
     }
     if (flowTotalStatistics.some((key) => statistics[key] === undefined))
       unknown.add(id)
-    const was = flows.get(id)
     const add = (key: (typeof flowTotalStatistics)[number], old = 0) =>
       old + (statistics[key] ?? 0)
-    flows.set(id, {
-      sent: add('recipients', was?.sent),
-      delivered: add('delivered', was?.delivered),
-      clicked: add('clicks_unique', was?.clicked),
-      sales: add('conversion_value', was?.sales)
-    })
+    const addTo = (all: Map<string, FlowTotal>, to: string) => {
+      const was = all.get(to)
+      all.set(to, {
+        sent: add('recipients', was?.sent),
+        delivered: add('delivered', was?.delivered),
+        clicked: add('clicks_unique', was?.clicked),
+        sales: add('conversion_value', was?.sales)
+      })
+    }
+    addTo(flows, id)
+    if (groupings.flow_message_id) addTo(messages, groupings.flow_message_id)
   }
-  return { flows, unknown, complete: whole }
+  return { flows, unknown, complete: whole, messages }
 }

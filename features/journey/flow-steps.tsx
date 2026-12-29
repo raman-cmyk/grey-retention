@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import type { Route } from 'next'
 import { GitFork } from 'lucide-react'
 import { NavigationLink as Link } from '@/components/gros/navigation-link'
@@ -29,7 +30,8 @@ export function FlowSteps({
   choices,
   metricName,
   href,
-  changed
+  changed,
+  numbers
 }: {
   flow: FlowDefinition
   rows: Row[]
@@ -39,6 +41,8 @@ export function FlowSteps({
   href: (choices: Choices, message: string | null) => Route
   /** What the draft changes about a message, in a word or two. */
   changed?: (message: Message, at: string) => string | null
+  /** What a message did, in one line (FLOW-123). */
+  numbers?: (message: Message) => ReactNode
 }) {
   return (
     <ol
@@ -57,6 +61,7 @@ export function FlowSteps({
                 scroll={false}
                 aria-current={m === open ? 'true' : undefined}
                 aria-label={`${channelNames[m.channel]}, ${row.at}: ${titleOf(m)}${mark ? `, ${mark}` : ''}`}
+                aria-describedby={numbers ? `did-${m.id}` : undefined}
                 className={styles.message}
               >
                 <ChannelIcon channel={m.channel} />
@@ -72,6 +77,14 @@ export function FlowSteps({
                   <span className="type-caption block truncate text-[var(--stone)]">
                     {titleOf(m)}
                   </span>
+                  {numbers ? (
+                    <span
+                      id={`did-${m.id}`}
+                      className="type-caption block min-h-[1lh] truncate"
+                    >
+                      {numbers(m)}
+                    </span>
+                  ) : null}
                 </span>
               </Link>
             </li>

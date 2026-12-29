@@ -121,6 +121,7 @@ vi.mock('@/features/popups/lists', () => ({
 }))
 import { pack, unpack } from './kept-reads'
 import {
+  flowResults,
   flowView,
   forgetFlows,
   forgetJourneys,
@@ -196,6 +197,55 @@ describe('the kept reads of the Flows pages (FLOW-SPEED-001)', () => {
     })
     expect(calls).toBe(0)
     expect(world.later).toHaveLength(0)
+  })
+
+  it('reads numbers again that were kept before each message had its own', async () => {
+    await liveView(owner(), 30)
+    const row = world.rows.find((r) => String(r.name).startsWith('totals:'))!
+    const { messages, ...old } = unpack(row.value as never) as {
+      messages: Map<string, unknown>
+    }
+    expect(messages.size).toBeGreaterThan(0)
+    row.value = pack(old)
+    otherServer()
+    // The flow's own numbers show at once; its messages after the new read.
+    expect(await flowResults(owner(), 'FlwChk', 30)).toMatchObject({
+      total: { sent: 675 },
+      messages: null,
+      updating: true,
+      at: expect.any(Number)
+    })
+    expect(world.later).toHaveLength(1)
+    await sent()
+    const now = await flowResults(owner(), 'FlwChk', 30)
+    expect(now.state === 'ready' && now.messages?.get('MC4')?.sent).toBe(264)
+    expect(world.later).toHaveLength(0)
+  })
+
+  it('keeps looking after a kept answer that was not whole', async () => {
+    await liveView(owner(), 30)
+    const row = world.rows.find((r) => String(r.name).startsWith('totals:'))!
+    const whole = unpack(row.value as never) as object
+    Object.assign(row, {
+      value: pack({ ...whole, complete: false }),
+      whole: false,
+      read_at: new Date(Date.now() - 11 * 60_000).toISOString()
+    })
+    otherServer()
+    const why = 'No numbers right now. Klaviyo did not give all of them.'
+    // The page says so, and looks again by itself.
+    expect(await liveView(owner(), 30)).toMatchObject({
+      notes: [why],
+      updating: true,
+      at: expect.any(Number)
+    })
+    expect(await flowResults(owner(), 'FlwChk', 30)).toMatchObject({
+      state: 'none',
+      note: why,
+      updating: true
+    })
+    await sent()
+    expect((await flowResults(owner(), 'FlwChk', 30)).state).toBe('ready')
   })
 
   it('shows an older read at once and reads anew after the page', async () => {

@@ -40,14 +40,14 @@ const email = (id: string, subject: string, next: string | null) => ({
   links: { next },
   data: {
     status: 'live',
-    message: { subject_line: subject, template_id: `T${id}` }
+    message: { id: `M${id}`, subject_line: subject, template_id: `T${id}` }
   }
 })
 const sms = (id: string, body: string, next: string | null) => ({
   id,
   type: 'send-sms',
   links: { next },
-  data: { status: 'live', message: { body } }
+  data: { status: 'live', message: { id: `M${id}`, body } }
 })
 const event = (metricId: string, operator: string) => ({
   type: 'profile-metric',
@@ -229,7 +229,7 @@ function report(body: string | undefined) {
           ? results.map(([flow, message, channel, sent, clicked, sales]) => ({
               groupings: {
                 flow_id: flow,
-                flow_message_id: message,
+                flow_message_id: `M${message}`,
                 send_channel: channel
               },
               statistics: {

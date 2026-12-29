@@ -12,7 +12,8 @@ import { keptReadsDb } from './kept-reads-db'
  * the database a read is made as before.
  *
  * Raise `shape` when what is kept changes (JourneyParts, FlowDefinition,
- * flow totals, KlaviyoPopups): an older copy is then not used.
+ * flow totals, KlaviyoPopups): an older copy is then not used. Totals from
+ * before FLOW-123 lack `messages`; read.ts knows that and reads them again.
  */
 const shape = 1
 /** A new read that never ended may be started again after this long. */

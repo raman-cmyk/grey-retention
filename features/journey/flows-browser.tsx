@@ -19,17 +19,28 @@ export type FoundFlow = {
 }
 
 /** This page's address with `changes`; the rest of what is chosen stays. */
-function addressWith(now: string, changes: Record<string, string | null>) {
+function addressWith(
+  now: string,
+  changes: Record<string, string | null>,
+  path: string = '/journey/live'
+) {
   const query = new URLSearchParams(now)
   for (const [key, value] of Object.entries(changes))
     if (value) query.set(key, value)
     else query.delete(key)
   const text = query.toString()
-  return `/journey/live${text ? `?${text}` : ''}` as Route
+  return `${path}${text ? `?${text}` : ''}` as Route
 }
 
 /** The days the numbers are for. Live or Draft and the search stay. */
-export function RangeLinks({ range }: { range: FlowRange }) {
+export function RangeLinks({
+  range,
+  path
+}: {
+  range: FlowRange
+  /** The page it is on; the list of live flows by default. */
+  path?: string
+}) {
   const query = useSearchParams().toString()
   return (
     <nav
@@ -39,7 +50,7 @@ export function RangeLinks({ range }: { range: FlowRange }) {
       {ranges.map((days) => (
         <Link
           key={days}
-          href={addressWith(query, { days: String(days) })}
+          href={addressWith(query, { days: String(days) }, path)}
           // A click on each one costs a question Klaviyo allows few of.
           prefetch={false}
           scroll={false}
