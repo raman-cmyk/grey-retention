@@ -113,12 +113,14 @@ const withoutFounder = (
 const briefOf = (
   store: Store,
   locked: LockedContent,
-  kind?: LetterKind
+  kind?: LetterKind,
+  message?: string
 ): LetterBrief => ({
   locked: withoutFounder(locked, store.letter?.signer === 'founder'),
   brandName: store.brand.name,
   site: store.brand.site,
   ...(kind ? { kind } : {}),
+  ...(message ? { message } : {}),
   // PIC-23 part 3b: the founder's voice, when their emails show it.
   ...(store.founderVoice ? { voice: store.founderVoice } : {}),
   ...(store.letter ? { choice: store.letter } : {})
@@ -157,6 +159,8 @@ export async function letterCopyStep(
     taken?: readonly string[]
     /** DST-PIC #24: the planned kind of letter. */
     kind?: LetterKind
+    /** GROS-ASK-001: the owner's own message, when it is all it says. */
+    message?: string
   },
   ctx: BuildCtx
 ): Promise<
@@ -164,7 +168,7 @@ export async function letterCopyStep(
   | { ok: false; code: 'copy_failed' | 'subject_taken' }
 > {
   const { store, locked } = input
-  const brief = briefOf(store, locked, input.kind)
+  const brief = briefOf(store, locked, input.kind, input.message)
   // A planned kind that does not fit is a short letter of no kind, logged
   // (only the Letter writer reads a kind).
   const unfit = input.kind && ctx.agents ? kindFits(input.kind, brief) : null
@@ -229,6 +233,21 @@ export async function letterCopyStep(
     }
     if (made.status === 'failed') return { ok: false, code: 'copy_failed' }
     plain = made.letter
+  } else if (input.message) {
+    // A plain note would say something else than the owner's message.
+    await ctx.fallbacks.record({
+      tenantId: ctx.tenantId,
+      campaignId: ctx.campaignId ?? null,
+      agent: 'email-build',
+      reasonCode: 'copy_failed',
+      reason:
+        'The owner’s message needs a written letter, and the writer is off.',
+      fallback: 'No email was built; the owner can create it again.',
+      attempts: 1,
+      detail: {},
+      dedupeKey: `email-build:${keyPart(ctx.callerKey)}`
+    })
+    return { ok: false, code: 'copy_failed' }
   } else {
     plain = plainLetter(brief)
     const rules = [...new Set(letterFindings(plain, brief).map((f) => f.rule))]
@@ -340,6 +359,9 @@ export function letterDesignStep(input: {
       html: drawn.html,
       text: drawn.text,
       format: 'text',
+      ...(input.planned.ownerMessage
+        ? { ownerMessage: input.planned.ownerMessage }
+        : {}),
       approach: 'A',
       copy: copy.written ? 'written' : 'plain',
       plannedSendAt: input.sendAt,

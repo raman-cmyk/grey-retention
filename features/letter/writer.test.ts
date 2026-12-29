@@ -723,3 +723,139 @@ describe('the facts in a written letter (TXT-001 part 2)', () => {
     expect(rulesOf(ended, {})).toContain('expired_code')
   })
 })
+
+describe('GROS-ASK-001: the owner’s own message', () => {
+  const message =
+    'We are sorry: orders placed over Christmas are running late. They can take until Friday, January 8 to arrive.'
+  const sorry: LetterAnswer = {
+    subject: 'Your Christmas order is running late',
+    preheader: 'We are sorry, and here is when to expect it.',
+    greeting: 'Hi there,',
+    body: [
+      'We are sorry. Your Christmas order is taking longer than it should.',
+      'It will be delivered by Friday, January 8 at the latest. You do not need to do anything.',
+      'If you have a question about your order, just reply to this email and a person will answer.'
+    ],
+    signoff: 'Warmly,',
+    ps: ''
+  }
+  const briefWith = async (words?: string): Promise<LetterBrief> => {
+    const brief = await briefFor({ offer: false })
+    return {
+      ...brief,
+      locked: {
+        ...brief.locked,
+        input: { ...brief.locked.input, products: [] }
+      },
+      ...(words ? { message: words } : {})
+    }
+  }
+  const rules = (answer: LetterAnswer, brief: LetterBrief) => {
+    const letter = letterFrom(answer, brief)
+    if (!letter.success) throw new Error('not a letter')
+    return letterFindings(letter.data, brief).map((f) => f.rule)
+  }
+  it('lets the letter say when late orders arrive, in his own dates only', async () => {
+    const brief = await briefWith(message)
+    expect(rules(sorry, brief)).toEqual([])
+    // Without his message it stays a promise GROS made up.
+    expect(rules(sorry, await briefWith())).toContain('delivery_promise')
+    const other = {
+      ...sorry,
+      body: [sorry.body[0]!, 'It will be delivered by Monday, January 4.']
+    }
+    expect(rules(other, brief)).toEqual(
+      expect.arrayContaining(['message_changed', 'delivery_promise'])
+    )
+  })
+  it('finds an invented promise next to his own date', async () => {
+    const with2 = (line: string) => ({
+      ...sorry,
+      body: [sorry.body[0]!, sorry.body[1]!, line]
+    })
+    const brief = await briefWith(message)
+    expect(
+      rules(with2('We are sending it with express shipping.'), brief)
+    ).toContain('delivery_promise')
+    expect(
+      rules(
+        with2('It arrives by Friday, January 8 with next-day delivery.'),
+        brief
+      )
+    ).toContain('delivery_promise')
+  })
+  it('accepts the ways he says when orders arrive, and his refund', async () => {
+    const said = async (words: string, line: string) =>
+      rules(
+        {
+          ...sorry,
+          preheader: 'We are sorry about the wait.',
+          body: [
+            'We are sorry. Your order is taking longer than it should, and that is on us.',
+            line,
+            'If you have a question about your order, just reply to this email and a person will answer.'
+          ]
+        },
+        await briefWith(words)
+      )
+    expect(
+      await said(
+        'Orders are late. They arrive by the end of January.',
+        'It will be delivered by the end of January at the latest.'
+      )
+    ).toEqual([])
+    expect(
+      await said(
+        'Orders are late. They arrive by the end of January.',
+        'It will be delivered by the end of February at the latest.'
+      )
+    ).toContain('message_changed')
+    expect(
+      await said(
+        'Orders are late. They will be delivered before New Year.',
+        'It will be delivered before New Year at the latest.'
+      )
+    ).toEqual([])
+    expect(
+      await said(
+        'Orders are late, they come by 1/8.',
+        'It will be delivered by January 8 at the latest.'
+      )
+    ).toEqual([])
+    const refund = 'You can have a full refund if you prefer not to wait.'
+    expect(
+      await said('Orders are late. We give a full refund if you ask.', refund)
+    ).toEqual([])
+    expect(await said('Orders are late.', refund)).toContain('returns_claim')
+  })
+  it('never replaces his message with a plain note about the shop', async () => {
+    const result = await writeLetter(await briefWith(message), {
+      tenantId,
+      industry: null,
+      callerKey: 'message',
+      memory: new InMemoryMemoryStore(),
+      log: new InMemoryRunLog(),
+      ai: vi.fn(async () =>
+        ok({ ...sorry, body: ['Take a look at the shop.'] })
+      ),
+      fallbacks: memoryFallbackLog()
+    })
+    expect(result.status).toBe('failed')
+  })
+  it('tells the writer his message and leaves out the shop', async () => {
+    const ai = vi.fn<AiCall>(async () => ok(sorry))
+    const result = await writeLetter(await briefWith(message), {
+      tenantId,
+      industry: null,
+      callerKey: 'message-2',
+      memory: new InMemoryMemoryStore(),
+      log: new InMemoryRunLog(),
+      ai,
+      fallbacks: memoryFallbackLog()
+    })
+    expect(result).toMatchObject({ status: 'written', tries: 1 })
+    const sent = JSON.stringify(ai.mock.calls[0])
+    expect(sent).toContain('January 8')
+    expect(sent).toContain('Sell nothing')
+  })
+})
