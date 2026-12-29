@@ -1,3 +1,5 @@
+import type { SendTopic } from './send-brief'
+
 /**
  * CAMP-HOLIDAY-001: which real emails belong to a holiday on the calendar.
  * A term is plain words without punctuation. One pattern is made from it for
@@ -36,6 +38,21 @@ export const anyHolidayTerms = [
   'hanukkah',
   'holiday',
   'festive'
+]
+
+/** CAMP-SEND-001: the words of each kind of email "Send an email" makes. */
+export const topicTerms: Record<SendTopic, string[]> = {
+  sale: ['sale', 'off', 'discount', 'save', 'deal', 'deals'],
+  new: ['new', 'introducing', 'just dropped', 'just landed', 'launch'],
+  stock: ['back in stock', 'restock', 'restocked', 'is back', 'are back'],
+  gift: ['gift card', 'gift cards', 'egift', 'gift', 'gifts'],
+  holiday: anyHolidayTerms,
+  other: []
+}
+/** Common subject words, for when a kind has too few emails of its own. */
+export const anyEmailTerms = [
+  ...['your', 'you', 'the', 'our', 'new', 'now', 'for', 'this', 'free'],
+  ...['sale', 'off', 'gift', 'best', 'shop']
 ]
 
 /** The words that name these holidays ("Christmas Eve, Hanukkah begins"). */

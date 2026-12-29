@@ -71,6 +71,167 @@
   min-height: 0;
 }
 
+/* CAMP-SEND-001: "Send an email" is one chat. The box to write in stays at the
+   bottom and only the chat above it scrolls, with every card inside it. */
+.campaign-page .campaign-dialog.campaign-send-dialog {
+  width: min(1080px, calc(100vw - 48px));
+  padding-bottom: var(--modal-space);
+  overflow: hidden;
+}
+.campaign-page
+  .campaign-dialog.campaign-send-dialog:has(
+    .campaign-conversation-messages > li
+  ) {
+  height: min(860px, calc(100dvh - 48px));
+}
+.campaign-send-chat {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+  gap: 14px;
+}
+/* Relative, so nothing in the chat makes the window itself scroll. */
+.campaign-send-log {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+  gap: 14px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.campaign-send-log > ol:empty {
+  display: none;
+}
+.campaign-send-now {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+  font-size: 15px;
+}
+.campaign-send-log li.campaign-conversation-bubble > p {
+  margin: 0;
+}
+.campaign-send-said {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 14px;
+}
+.campaign-send-now a {
+  text-decoration: underline;
+}
+.campaign-send-now .campaign-conversation-ideas button:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+.campaign-page .campaign-send-now .campaign-chat-card {
+  display: flex;
+  margin: 0;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px;
+  border: 1.5px solid var(--forest);
+  border-radius: 20px;
+  background: var(--white);
+}
+.campaign-send-card {
+  width: min(640px, 100%);
+}
+.campaign-page .campaign-send-now .campaign-send-wide {
+  width: 100%;
+  padding-bottom: 0;
+}
+.campaign-send-wide > .campaign-text-button {
+  align-self: flex-start;
+  margin-bottom: 14px;
+}
+.campaign-page .campaign-send-card .campaign-input {
+  width: 100%;
+  min-width: 0;
+  min-height: 46px;
+  padding: 10px 16px;
+  background: var(--mist);
+  font-size: 16px;
+}
+.campaign-send-confirm {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: -18px;
+  padding-block: 10px 14px;
+  border-radius: 0 0 20px 20px;
+  background: var(--white);
+  color: var(--stone);
+}
+/* The card's own main button stays in view while the chat scrolls. */
+.campaign-page
+  .campaign-send-dialog
+  .campaign-send-wide
+  :is(.campaign-modal-footer, .campaign-steal-actions) {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  padding-block: 12px;
+  background: var(--white);
+}
+.campaign-page
+  .campaign-dialog
+  .campaign-send-wide
+  .campaign-setup-body:has(.campaign-steal-check),
+.campaign-page .campaign-send-dialog .campaign-setup-body,
+.campaign-send-wide .campaign-steal-check,
+.campaign-page .campaign-send-wide .campaign-steal-check-body {
+  overflow: visible;
+}
+.campaign-page .campaign-send-wide .campaign-steal-check-body {
+  contain: none;
+}
+.campaign-send-composer {
+  display: flex;
+  flex: none;
+  align-items: end;
+  gap: 8px;
+}
+.campaign-send-composer .campaign-text-button {
+  min-height: 52px;
+}
+.campaign-send-composer textarea {
+  flex: 1;
+  min-width: 0;
+  min-height: 52px;
+  padding: 14px 20px;
+  border-radius: 26px;
+  background: var(--mist);
+  font-size: 16px;
+  line-height: 24px;
+  resize: none;
+  field-sizing: content;
+  max-height: 148px;
+}
+.campaign-send-composer .campaign-send-submit {
+  display: flex;
+  width: 52px;
+  height: 52px;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  background: var(--forest);
+  color: var(--white);
+  cursor: pointer;
+}
+.campaign-send-composer .campaign-send-submit:disabled {
+  cursor: default;
+  background: var(--stone);
+}
+
 /* The sequence steps share one size, so Next never moves between them. */
 @media (min-width: 941px) {
   .campaign-page .campaign-sequence-dialog:has(.sequence-planner) {

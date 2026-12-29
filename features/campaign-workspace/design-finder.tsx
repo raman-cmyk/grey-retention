@@ -4,7 +4,12 @@ import { ArrowRight, Search } from 'lucide-react'
 import { NavigationLink as Link } from '@/components/gros/navigation-link'
 import { CampaignPreview } from './preview'
 import { formatLabel } from './contracts'
-import { searchCampaignDesigns, searchHolidayDesigns } from './design-search'
+import {
+  searchCampaignDesigns,
+  searchHolidayDesigns,
+  searchTopicDesigns
+} from './design-search'
+import type { SendTopic } from './send-brief'
 import type { CampaignDesign, DesignSearchResult } from './design-model'
 
 export function DesignFinder({
@@ -15,8 +20,14 @@ export function DesignFinder({
   shelf = false,
   holiday = '',
   holidayDate,
+  topic,
+  action = 'Steal this email',
   onBrowse
 }: {
+  /** Opens on designs for this kind of email ("A sale"). */
+  topic?: SendTopic
+  /** What the main button of the gallery says. */
+  action?: string
   /** Opens on this holiday's designs ("Christmas Day"). */
   holiday?: string
   holidayDate?: string
@@ -40,7 +51,9 @@ export function DesignFinder({
     try {
       const next = await (holiday && !value
         ? searchHolidayDesigns(holiday, holidayDate)
-        : searchCampaignDesigns(value))
+        : topic && !value
+          ? searchTopicDesigns(topic)
+          : searchCampaignDesigns(value))
       if (current === request.current) setResult(next)
     } catch {
       if (current === request.current)
@@ -59,7 +72,9 @@ export function DesignFinder({
     void (
       holiday && !initialQuery
         ? searchHolidayDesigns(holiday, holidayDate)
-        : searchCampaignDesigns(initialQuery)
+        : topic && !initialQuery
+          ? searchTopicDesigns(topic)
+          : searchCampaignDesigns(initialQuery)
     ).then(
       (next) => {
         if (!cancelled && request.current === current) {
@@ -80,7 +95,7 @@ export function DesignFinder({
     return () => {
       cancelled = true
     }
-  }, [initialQuery, autoBrowse, holiday, holidayDate])
+  }, [initialQuery, autoBrowse, holiday, holidayDate, topic])
   if (shelf || gallery) {
     const designs = result?.items.slice(0, shelf ? 5 : undefined) ?? []
     const tile = (design: CampaignDesign) => (
@@ -201,9 +216,9 @@ export function DesignFinder({
                 void search('')
               }}
             >
-              {holiday ? 'Holiday' : 'Your niche'}
+              {holiday ? 'Holiday' : topic ? 'For this email' : 'Your niche'}
             </button>
-            <Link href="/inspiration">All</Link>
+            {topic ? null : <Link href="/inspiration">All</Link>}
           </div>
         )}
         {busy ? (
@@ -220,8 +235,8 @@ export function DesignFinder({
           <p className="campaign-design-notice">
             {query
               ? 'No matching designs yet.'
-              : holiday
-                ? 'No holiday designs yet. Search for any email above.'
+              : holiday || topic
+                ? `No ${holiday ? 'holiday ' : ''}designs yet. Search for any email above.`
                 : 'Designs from your competitor library will appear here.'}
           </p>
         ) : null}
@@ -238,10 +253,10 @@ export function DesignFinder({
         {designs.some((d) => d.otherHoliday) ? (
           <section
             className="campaign-other-holidays"
-            aria-label="Other holidays"
+            aria-label={topic ? 'Other designs' : 'Other holidays'}
           >
             {designs.every((d) => d.otherHoliday) ? null : (
-              <h3>Other holidays</h3>
+              <h3>{topic ? 'Other designs' : 'Other holidays'}</h3>
             )}
             <div className="campaign-reference-tiles">
               {designs.filter((d) => d.otherHoliday).map(tile)}
@@ -258,7 +273,7 @@ export function DesignFinder({
                 if (selected) choose(selected)
               }}
             >
-              Steal this email
+              {action}
             </button>
           </footer>
         ) : null}

@@ -126,8 +126,10 @@ test('every step of the campaign windows shows its main button without scrolling
     )
   ])
     expect(error).toBeNull()
+  const setupCalls: string[] = []
   await page.route('**/api/v1/campaign-setups', async (route) => {
     const request = route.request().postDataJSON()
+    setupCalls.push(request.op)
     if (request.op === 'options')
       return route.fulfill({
         json: {
@@ -173,7 +175,7 @@ test('every step of the campaign windows shows its main button without scrolling
 
   for (const [option, button] of [
     ['Plan my month', 'Plan my month'],
-    ['Send an email', /^Send/]
+    ['Send an email', 'Send']
   ] as const) {
     await page.goto('/plan')
     await page.getByRole('button', { name: 'New', exact: true }).click()
@@ -186,6 +188,55 @@ test('every step of the campaign windows shows its main button without scrolling
     if (option === 'Send an email')
       expect((await dialog.boundingBox())!.height).toBeLessThan(520)
   }
+
+  // CAMP-SEND-001: GROS asks in the chat and every choice is a card in it.
+  setupCalls.length = 0
+  const press = (name: string) =>
+    dialog.getByRole('button', { name, exact: true }).click()
+  const seesCard = async (name: string) => {
+    for (const size of laptops) {
+      await page.setViewportSize(size)
+      await dialog
+        .locator('.campaign-send-now')
+        .evaluate((el) => el.scrollIntoView({ block: 'start' }))
+      for (const button of [name, 'Send', 'Close campaign planner'])
+        await inView(
+          dialog.getByRole('button', { name: button, exact: true }).last(),
+          `${button} at ${size.width}×${size.height}`
+        )
+    }
+    await page.setViewportSize(laptops[0]!)
+  }
+  await press('A sale')
+  await press('Fixture balm 1')
+  await seesCard('Use this product')
+  await press('Use this product')
+  await press('No code')
+  await expect(dialog.getByText('What is the deal?')).toBeVisible()
+  await dialog.getByLabel('Message to GROS').fill('Lower prices all week.')
+  await dialog.getByLabel('Message to GROS').press('Enter')
+  await press('Engaged 90 days')
+  await seesCard('Use this date')
+  await press('Use this date')
+  await expect(dialog.getByRole('article').first()).toBeAttached()
+  await seesCard('Use this design')
+  await dialog.getByRole('article').first().getByRole('button').first().click()
+  await press('Use this design')
+  await expect(dialog.getByLabel('Brief')).toHaveValue(
+    'A sale. Lower prices all week.'
+  )
+  await seesCard('Design it right now')
+  // An earlier answer can change, and the rest of the chat stays.
+  await press('Change: What’s on sale?')
+  await press('Fixture balm 2')
+  await press('Use these products')
+  await expect(dialog.getByLabel('Brief')).toHaveValue(
+    'A sale. Lower prices all week.'
+  )
+  await expect(
+    dialog.getByText('Fixture balm 1, Fixture balm 2').first()
+  ).toBeAttached()
+  expect(setupCalls.every((op) => op === 'options')).toBe(true)
 
   await page.goto('/plan')
   await page

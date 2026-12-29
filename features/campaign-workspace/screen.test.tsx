@@ -9,6 +9,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { CampaignReplyContext } from './reply-context'
 const mocks = vi.hoisted(() => ({
+  ask: vi.fn(),
   replace: vi.fn(),
   reply: vi.fn(),
   conversation: vi.fn(),
@@ -17,11 +18,17 @@ const mocks = vi.hoisted(() => ({
   remove: vi.fn(),
   refresh: vi.fn(),
   search: vi.fn(),
+  topic: vi.fn(),
   holiday: vi.fn()
 }))
 vi.mock('./design-search', () => ({
   searchCampaignDesigns: mocks.search,
-  searchHolidayDesigns: mocks.holiday
+  searchHolidayDesigns: mocks.holiday,
+  searchTopicDesigns: mocks.topic
+}))
+vi.mock('@/features/gros/agent-action', () => ({ askAssistant: mocks.ask }))
+vi.mock('@/features/gros/workflow-actions', () => ({
+  WorkflowActions: () => null
 }))
 vi.mock('./setup-client', () => ({ setupCall: mocks.setupCall }))
 vi.mock('./removal-actions', () => ({ campaignRemovalAction: mocks.remove }))
@@ -390,7 +397,7 @@ describe('Campaigns workspace', () => {
       screen.getByRole('heading', { name: 'G | The jar review', hidden: true })
     ).toBeInTheDocument()
   })
-  it('opens compact one-message planning from the New chooser', () => {
+  it('starts one email from the New chooser with GROS asking', () => {
     render(<CampaignScreen data={data} chat={chat} initial={null} />)
     fireEvent.click(screen.getByRole('button', { name: /^New$/ }))
     const choices = screen.getByRole('group', { name: 'New campaign options' })
@@ -407,11 +414,274 @@ describe('Campaigns workspace', () => {
       within(choices).getByRole('button', { name: 'Send an email' })
     )
     expect(screen.getByRole('dialog', { name: 'Send an email' })).toBeVisible()
-    expect(mocks.conversation).toHaveBeenCalledWith(
-      expect.objectContaining({
-        embedded: expect.objectContaining({ compact: true })
-      })
+    expect(mocks.conversation).not.toHaveBeenCalled()
+  })
+  it('asks about the email, shows designs, and only then opens Check', async () => {
+    const id = '11111111-1111-4111-8111-111111111111'
+    mocks.setupCall.mockResolvedValue({
+      options: {
+        timezone: 'UTC',
+        products: [{ id: 'balm', title: 'Tallow Balm' }],
+        offers: [{ code: 'WINTER10', percent: 10, expiresAt: '2027-01-31' }],
+        audiences: [{ id: 'Engaged90', label: 'Engaged 90 days' }]
+      }
+    })
+    mocks.topic.mockResolvedValue({
+      items: [
+        {
+          id,
+          subject: 'Sale inspiration',
+          source: 'Fixture brand',
+          channel: 'email_design',
+          html: '<h1>Original</h1>',
+          text: ''
+        }
+      ],
+      error: null
+    })
+    render(
+      <CampaignScreen
+        data={data}
+        chat={chat}
+        initial={{ mode: 'single', date: '2026-12-20' }}
+      />
     )
+    const dialog = screen.getByRole('dialog', { name: 'Send an email' })
+    const step = () =>
+      within(dialog)
+        .getByRole('list', { name: 'Send an email progress' })
+        .querySelector('[aria-current="step"]')
+    const press = async (name: string) =>
+      fireEvent.click(await within(dialog).findByRole('button', { name }))
+    expect(step()).toHaveTextContent('Describe')
+    expect(dialog).toHaveTextContent('What do you want to send?')
+    await press('A sale')
+    // One question at a time, and nothing is chosen for him.
+    const product = await within(dialog).findByRole('button', {
+      name: 'Tallow Balm'
+    })
+    expect(product).toHaveAttribute('aria-pressed', 'false')
+    expect(dialog).not.toHaveTextContent('Which offer?')
+    expect(
+      within(dialog).getByRole('button', { name: 'Use this product' })
+    ).toBeDisabled()
+    fireEvent.click(product)
+    await press('Use this product')
+    expect(
+      within(dialog).getByRole('button', { name: '10% off · WINTER10' })
+    ).toHaveAttribute('aria-pressed', 'false')
+    await press('10% off · WINTER10')
+    await press('Nothing special')
+    await press('Engaged 90 days')
+    expect(step()).toHaveTextContent('Describe')
+    await press('Use this date')
+    expect(step()).toHaveTextContent('Pick a design')
+    expect(mocks.topic).toHaveBeenCalledWith('sale')
+    const use = within(dialog).getByRole('button', { name: 'Use this design' })
+    expect(use).toBeDisabled()
+    fireEvent.click(
+      await within(dialog).findByRole('button', { name: 'Sale inspiration' })
+    )
+    expect(mocks.setup).not.toHaveBeenCalled()
+    fireEvent.click(use)
+    const check = mocks.setup.mock.lastCall![0]
+    expect(check.seed).toMatchObject({
+      mode: 'single',
+      title: 'A sale: Tallow Balm',
+      brief: 'A sale.',
+      productIds: ['balm'],
+      offerCode: 'WINTER10',
+      audience: 'Engaged90',
+      date: '2026-12-20',
+      reference: id
+    })
+    expect(check.references).toContainEqual(expect.objectContaining({ id }))
+    expect(
+      mocks.setupCall.mock.calls.every(([{ op }]) => op === 'options')
+    ).toBe(true)
+    // Closed after a save: his changes and the same campaign are kept.
+    const row = { id: 'saved' }
+    act(() => {
+      check.guided.onInput({
+        ...check.seed,
+        date: '2027-01-05',
+        offerCode: null,
+        brief: 'A sale. Ends Sunday.'
+      })
+      check.guided.onSaved(row)
+    })
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: 'Close campaign planner' })
+    )
+    fireEvent.click(screen.getByRole('button', { name: /^New$/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Send an email' }))
+    // The chat is still there; the sale without a code needs its deal.
+    expect(step()).toHaveTextContent('Pick a design')
+    expect(dialog).toHaveTextContent('Tuesday, January 5')
+    expect(dialog).toHaveTextContent('Ends Sunday.')
+    await press('Sale inspiration')
+    await press('Use this design')
+    const again = mocks.setup.mock.lastCall![0]
+    expect(again.guided.row).toBe(row)
+    expect(again.guided.request).toBe(check.guided.request)
+    // Nothing can change under a running build.
+    act(() => again.guided.onBuilding(true))
+    expect(within(dialog).queryByRole('button', { name: /^Change/ })).toBeNull()
+    expect(
+      within(dialog).queryByRole('button', { name: 'Start over' })
+    ).toBeNull()
+    act(() => again.guided.onBuilding(false))
+    // A later day than the code: GROS asks for the offer again.
+    act(() => again.guided.onInput({ ...again.seed, offerCode: 'WINTER10' }))
+    await press('Change: When should it go out?')
+    fireEvent.change(within(dialog).getByLabelText('Date'), {
+      target: { value: '2027-02-10' }
+    })
+    await press('Use this date')
+    expect(dialog).toHaveTextContent('WINTER10 can’t be used on that day.')
+    await press('No code')
+    expect(step()).toHaveTextContent('Check')
+    // Built: the next email starts empty.
+    act(() => again.guided.onBuilt(true))
+    act(() => again.onDone())
+    fireEvent.click(screen.getByRole('button', { name: /^New$/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Send an email' }))
+    expect(screen.getByRole('button', { name: 'A sale' })).toHaveAttribute(
+      'aria-pressed',
+      'false'
+    )
+    expect(dialog).not.toHaveTextContent('Tallow Balm')
+  })
+  it('lets him type to GROS, and shows what it understood for him to confirm', async () => {
+    mocks.setupCall.mockResolvedValue({
+      options: {
+        timezone: 'UTC',
+        products: [{ id: 'balm', title: 'Tallow Balm' }],
+        offers: [{ code: 'WINTER10', percent: 10 }],
+        audiences: [{ id: 'Engaged90', label: 'Engaged 90 days' }]
+      }
+    })
+    mocks.ask.mockResolvedValue({ chat: 'chat-1', turn: 'turn-1' })
+    const fetching = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation(async () =>
+        Response.json({
+          id: 'turn-1',
+          chat: 'chat-1',
+          status: 'succeeded',
+          progress: '',
+          canResume: false,
+          body: JSON.stringify({
+            format: 'gros-answer-v1',
+            source: '',
+            blocks: [{ type: 'text', text: 'A balm sale, good idea.' }],
+            campaignUi: {
+              type: 'email',
+              topic: 'sale',
+              products: ['Tallow Balm'],
+              offer: null,
+              message: null,
+              audience: null,
+              date: null,
+              time: null
+            }
+          })
+        })
+      )
+    try {
+      render(
+        <CampaignScreen
+          data={data}
+          chat={chat}
+          initial={{ mode: 'single', date: '2026-12-20' }}
+        />
+      )
+      const dialog = screen.getByRole('dialog', { name: 'Send an email' })
+      const box = within(dialog).getByLabelText('Message to GROS')
+      fireEvent.change(box, { target: { value: 'sale on the balm' } })
+      await vi.waitFor(() =>
+        expect(
+          within(dialog).getByRole('button', { name: 'Send' })
+        ).toBeEnabled()
+      )
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Send' }))
+      expect(
+        await within(dialog).findByText('A balm sale, good idea.')
+      ).toBeVisible()
+      expect(mocks.ask).toHaveBeenCalledWith(
+        expect.objectContaining({
+          question: 'sale on the balm',
+          context: expect.stringContaining('Send an email chat.')
+        })
+      )
+      expect(
+        within(dialog).getByRole('button', { name: 'Tallow Balm' })
+      ).toHaveAttribute('aria-pressed', 'true')
+      expect(
+        within(dialog).getByRole('button', { name: 'Use this product' })
+      ).toBeEnabled()
+      expect(dialog).not.toHaveTextContent('Which offer?')
+      // GROS can't answer: his words are back in the box.
+      mocks.ask.mockResolvedValue({ error: 'Wait a minute.' })
+      fireEvent.change(box, { target: { value: 'which one sells best?' } })
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Send' }))
+      expect(await within(dialog).findByText('Wait a minute.')).toBeVisible()
+      expect(box).toHaveValue('which one sells best?')
+    } finally {
+      fetching.mockRestore()
+    }
+  })
+  it('starts a new email for an audience link, and leaves an audience idea to the chat', async () => {
+    mocks.setupCall.mockResolvedValue({
+      options: {
+        timezone: 'UTC',
+        products: [],
+        offers: [],
+        audiences: [{ id: 'Engaged90', label: 'Engaged 90 days' }]
+      }
+    })
+    const audience = {
+      key: 'segment:Engaged90',
+      name: 'Engaged 90 days',
+      rule: null,
+      people: 10,
+      segmentId: 'Engaged90',
+      sample: false
+    }
+    const view = render(
+      <CampaignScreen
+        data={data}
+        chat={chat}
+        initial={{ mode: 'single', date: '2026-12-20' }}
+      />
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'A sale' }))
+    view.rerender(
+      <CampaignScreen
+        data={data}
+        chat={chat}
+        initial={{ mode: 'single', date: '2026-12-21', audience }}
+      />
+    )
+    expect(screen.getByRole('button', { name: 'A sale' })).toHaveAttribute(
+      'aria-pressed',
+      'false'
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'New product' }))
+    expect(await screen.findByText('What’s new?')).toBeVisible()
+    expect(mocks.conversation).not.toHaveBeenCalled()
+    view.rerender(
+      <CampaignScreen
+        data={data}
+        chat={chat}
+        initial={{
+          mode: 'single',
+          date: '2026-12-21',
+          audience: { ...audience, key: 'idea:x', segmentId: null }
+        }}
+      />
+    )
+    expect(mocks.conversation).toHaveBeenCalled()
   })
   it('shows Klaviyo, designed and unscheduled work in the artboard list and opens actual previews', () => {
     render(<CampaignScreen data={data} chat={chat} initial={null} />)

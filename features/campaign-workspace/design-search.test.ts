@@ -35,7 +35,11 @@ vi.mock('@/features/admin-email-catalog/references', () => ({
   readCatalogNiche: mocks.catalog,
   readCatalogReference: async () => null
 }))
-import { searchCampaignDesigns, searchHolidayDesigns } from './design-search'
+import {
+  searchCampaignDesigns,
+  searchHolidayDesigns,
+  searchTopicDesigns
+} from './design-search'
 import { designScore } from './design-model'
 import { openingContext, openingQuery } from './creation'
 import { originalReferenceLayout } from './reference-layout'
@@ -186,6 +190,23 @@ describe('holiday designs', () => {
     const { items, error } = await searchHolidayDesigns('New Year’s Eve')
     expect(error).toBeNull()
     expect(items.map((x) => x.id)).toEqual(['own'])
+  })
+  it('finds designs for the kind of email, then others when they are few', async () => {
+    mocks.rows.competitor_emails = [
+      email('plain', 'Meet the makers of your balm'),
+      email('sale', 'The winter sale: 20% off')
+    ]
+    const { items } = await searchTopicDesigns('sale')
+    expect(items.map((x) => [x.id, !!x.otherHoliday])).toEqual([
+      ['sale', false],
+      ['plain', true]
+    ])
+    expect((await searchTopicDesigns('other')).items).toHaveLength(2)
+    mocks.rows.competitor_emails = [email('odd', 'Tallow, explained')]
+    expect((await searchTopicDesigns('sale')).items).toMatchObject([
+      { id: 'odd', otherHoliday: true }
+    ])
+    expect((await searchTopicDesigns('nope')).error).toMatch(/what your email/)
   })
   it('refuses bad input and hides a failed read', async () => {
     expect((await searchHolidayDesigns({})).error).toMatch(/Choose a holiday/)

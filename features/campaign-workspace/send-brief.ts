@@ -1,0 +1,355 @@
+import type { SetupInput } from './setup-contract'
+import type { HeardEmail } from './contracts'
+import { referenceBrief, type SetupProduct } from './setup-defaults'
+
+/**
+ * CAMP-SEND-001: what "Send an email" asks before it shows a design. Every
+ * choice is the owner's: nothing about the email is picked for him.
+ */
+export const sendTopics = [
+  { id: 'sale', label: 'A sale', products: 'What’s on sale?' },
+  { id: 'new', label: 'New product', products: 'What’s new?' },
+  { id: 'stock', label: 'Back in stock', products: 'What’s back?' },
+  { id: 'gift', label: 'Gift cards', products: 'Which gift card?' },
+  {
+    id: 'holiday',
+    label: 'Holiday message',
+    products: 'Which products should it show?'
+  },
+  {
+    id: 'other',
+    label: 'Something else',
+    products: 'Which products should it show?'
+  }
+] as const
+export type SendTopic = (typeof sendTopics)[number]['id']
+
+export type SendAnswers = {
+  topic: SendTopic | null
+  productIds: string[]
+  /** undefined: not answered yet. null: no discount code. */
+  offer: string | null | undefined
+  audience: string
+  message: string
+  /** null: the day he opened the window on. */
+  date: string | null
+  time: string
+  channel: 'email_design' | 'email_text'
+}
+export const noAnswers: SendAnswers = {
+  topic: null,
+  productIds: [],
+  offer: undefined,
+  audience: '',
+  message: '',
+  date: null,
+  time: '10:00',
+  channel: 'email_design'
+}
+export const messageLimit = 280
+
+export const topicOf = (answers: Pick<SendAnswers, 'topic'>) =>
+  sendTopics.find(({ id }) => id === answers.topic)
+
+/** The question about the words, and whether GROS can go on without them. */
+export function messageQuestion({ topic, offer }: SendAnswers) {
+  if (topic === 'sale' && offer === null)
+    return { label: 'What is the deal?', required: true }
+  if (topic === 'holiday')
+    return { label: 'Which holiday, and what should it say?', required: true }
+  if (topic === 'other') return { label: 'What should it say?', required: true }
+  return { label: 'Anything it must say? (optional)', required: false }
+}
+
+/** What GROS asks, in this order, before it shows a design. */
+export const sendQuestions = [
+  'topic',
+  'products',
+  'offer',
+  'message',
+  'audience',
+  'date'
+] as const
+export type SendQuestion = (typeof sendQuestions)[number]
+
+/** The chat, in order: his confirmed answers and what was typed. */
+export type SendLine =
+  { answer: SendQuestion } | { from: 'you' | 'gros'; text: string }
+
+export function questionText(question: SendQuestion, answers: SendAnswers) {
+  return {
+    topic: 'What do you want to send?',
+    products: topicOf(answers)?.products ?? 'Which products?',
+    offer: 'Which offer?',
+    message: messageQuestion(answers).label,
+    audience: 'Who gets it?',
+    date: 'When should it go out?'
+  }[question]
+}
+
+/** Whether an answer is good enough to go on. */
+export function isAnswered(question: SendQuestion, answers: SendAnswers) {
+  switch (question) {
+    case 'topic':
+      return !!answers.topic
+    case 'products':
+      return answers.productIds.length > 0
+    case 'offer':
+      return answers.offer !== undefined
+    case 'message':
+      return (
+        !messageQuestion(answers).required || answers.message.trim().length > 1
+      )
+    case 'audience':
+      return !!answers.audience
+    case 'date':
+      return !!answers.date && !!answers.time
+  }
+}
+
+/** The next thing to ask. An answer counts once he confirmed it. */
+export function nextQuestion(log: SendLine[], answers: SendAnswers) {
+  return sendQuestions.find(
+    (question) =>
+      !isAnswered(question, answers) ||
+      !log.some((line) => 'answer' in line && line.answer === question)
+  )
+}
+
+/** The chat with every answer in it, for a brief that is already complete. */
+export function fullLog(log: SendLine[]): SendLine[] {
+  const missing = sendQuestions.filter(
+    (question) =>
+      !log.some((line) => 'answer' in line && line.answer === question)
+  )
+  return [...missing.map((answer) => ({ answer })), ...log]
+}
+
+/** Asks a question again. */
+export const reopened = (log: SendLine[], question: SendQuestion) =>
+  log.filter((line) => !('answer' in line && line.answer === question))
+export const confirmed = (
+  log: SendLine[],
+  question: SendQuestion
+): SendLine[] => [...reopened(log, question), { answer: question }]
+
+export type SendOptions = {
+  products: SetupProduct[]
+  audiences: { id: string; label: string }[]
+  offers: { code: string; percent: number }[]
+}
+const same = (a: string, b: string) =>
+  a.trim().toLowerCase() === b.trim().toLowerCase()
+
+/**
+ * What GROS understood from his words. It fills the cards in, and a part he
+ * had confirmed is asked again when his words change it. Only what the store
+ * really has is taken over.
+ */
+export function applyHeard(
+  answers: SendAnswers,
+  log: SendLine[],
+  heard: HeardEmail,
+  options: SendOptions,
+  today: string,
+  /** The question on screen: naming its answer is answering it. */
+  asked?: SendQuestion
+) {
+  const patch: Partial<SendAnswers> = {}
+  if (heard.topic) patch.topic = heard.topic
+  const productIds = heard.products.flatMap(
+    (name) => options.products.find((p) => same(p.title, name))?.id ?? []
+  )
+  if (productIds.length) patch.productIds = [...new Set(productIds)]
+  if (heard.offer) {
+    const offer = options.offers.find((o) => same(o.code, heard.offer!))
+    if (offer) patch.offer = offer.code
+    else if (same(heard.offer, 'none')) patch.offer = null
+  }
+  if (heard.message?.trim()) patch.message = heard.message.trim()
+  const audience = heard.audience
+    ? options.audiences.find((a) => same(a.label, heard.audience!))
+    : undefined
+  if (audience) patch.audience = audience.id
+  if (heard.date && heard.date >= today) patch.date = heard.date
+  if (heard.time) patch.time = heard.time
+  const next = { ...answers, ...patch }
+  const changed: SendQuestion[] = [
+    ...(next.topic === answers.topic ? [] : (['topic'] as const)),
+    ...([...next.productIds].sort().join() ===
+    [...answers.productIds].sort().join()
+      ? []
+      : (['products'] as const)),
+    ...(next.offer === answers.offer ? [] : (['offer'] as const)),
+    ...(next.message === answers.message ? [] : (['message'] as const)),
+    ...(next.audience === answers.audience ? [] : (['audience'] as const)),
+    ...(next.date === answers.date && next.time === answers.time
+      ? []
+      : (['date'] as const))
+  ]
+  const said: Record<SendQuestion, boolean> = {
+    topic: patch.topic !== undefined,
+    products: patch.productIds !== undefined,
+    offer: patch.offer !== undefined,
+    message: patch.message !== undefined,
+    audience: patch.audience !== undefined,
+    date: patch.date !== undefined || patch.time !== undefined
+  }
+  let lines = changed.reduce(reopened, log)
+  // What it is for, he said himself. The rest he confirms on its card.
+  if (changed.includes('topic') || (asked === 'topic' && said.topic))
+    lines = confirmed(lines, 'topic')
+  if (asked && asked !== 'topic' && said[asked]) lines = confirmed(lines, asked)
+  return { answers: next, log: lines, changed }
+}
+
+const sendMark = 'Send an email chat.'
+export const isSendChat = (context: string | undefined) =>
+  !!context?.startsWith(sendMark)
+
+/** What GROS knows when he types: the lists on the cards and his answers. */
+export function sendContext(
+  answers: SendAnswers,
+  options: SendOptions,
+  asking: string
+) {
+  const names = (list: string[], room: number) => {
+    const kept: string[] = []
+    for (const name of list) {
+      room -= name.length + 3
+      if (room < 0) return `${kept.join(' | ')} | (more in the app’s search)`
+      kept.push(name)
+    }
+    return kept.join(' | ') || 'none'
+  }
+  const chosen = {
+    topic: answers.topic,
+    products: options.products
+      .filter(({ id }) => answers.productIds.includes(id))
+      .map(({ title }) => title),
+    offer: answers.offer === null ? 'none' : (answers.offer ?? null),
+    message: answers.message || null,
+    audience:
+      options.audiences.find(({ id }) => id === answers.audience)?.label ??
+      null,
+    date: answers.date,
+    time: answers.time
+  }
+  return [
+    sendMark,
+    `The app is now asking: ${asking}`,
+    `On the cards so far: ${JSON.stringify(chosen)}`,
+    `Topics: ${sendTopics.map(({ id, label }) => `${id} = ${label}`).join(', ')}`,
+    `Offers: ${names(
+      options.offers.map(({ code, percent }) => `${code} (${percent}% off)`),
+      500
+    )}. Use the code without the percent.`,
+    `Audiences: ${names(
+      options.audiences.map(({ label }) => label),
+      700
+    )}`,
+    `Products: ${names(
+      options.products.map(({ title }) => title),
+      1600
+    )}`
+  ].join('\n')
+}
+
+const nothing = /^(no|nope|none|nothing|nothing special|no thanks)[.!]?$/i
+const request =
+  /\?$|^(change|make|move|switch|set|use|go back|can|could|should|what|which|who|when|how|why)\b/i
+/**
+ * Typed under the question about the words: usually the words themselves.
+ * Null: he asks GROS something or wants another part changed.
+ */
+export function typedMessage(words: string, required: boolean) {
+  if (request.test(words)) return null
+  return !required && nothing.test(words) ? '' : words
+}
+
+/** Drops an answer the store can no longer offer, so it is asked again. */
+export function usableAnswers(
+  answers: SendAnswers,
+  options: {
+    products: { id: string }[]
+    audiences: { id: string }[]
+    offers: { code: string }[]
+  }
+): SendAnswers {
+  return {
+    ...answers,
+    productIds: answers.productIds.filter((id) =>
+      options.products.some((p) => p.id === id)
+    ),
+    audience: options.audiences.some((a) => a.id === answers.audience)
+      ? answers.audience
+      : '',
+    offer:
+      answers.offer && !options.offers.some((o) => o.code === answers.offer)
+        ? undefined
+        : answers.offer
+  }
+}
+
+export function sendTitle(
+  topic: SendTopic | null,
+  productIds: string[],
+  products: { id: string; title: string }[]
+) {
+  const first = products.find((p) => p.id === productIds[0])?.title
+  const label = topicOf({ topic })?.label ?? 'Email'
+  const name = topic === 'other' ? 'Email' : label
+  return (first ? `${name}: ${first}` : name).slice(0, 120)
+}
+
+/** The confirmed answers, as the Check step starts with them. */
+export function sendSeed(
+  answers: SendAnswers,
+  products: { id: string; title: string }[],
+  reference: string | null
+): Partial<SetupInput> {
+  const topic = topicOf(answers)
+  const message = answers.message.trim()
+  return {
+    mode: 'single',
+    title: sendTitle(answers.topic, answers.productIds, products),
+    brief: (!topic || topic.id === 'other'
+      ? message
+      : `${topic.label}.${message ? ` ${message}` : ''}`
+    ).slice(0, 300),
+    productIds: answers.productIds,
+    offerCode: answers.offer ?? null,
+    audience: answers.audience,
+    ...(answers.date ? { date: answers.date } : {}),
+    time: answers.time,
+    channel: answers.channel,
+    reference: answers.channel === 'email_design' ? reference : null
+  }
+}
+
+/** Back from Check: what he changed there is what the questions now say. */
+export function answersFrom(
+  answers: SendAnswers,
+  input: SetupInput
+): SendAnswers {
+  const label = topicOf(answers)?.label
+  // An emptied brief is empty for him, not GROS's own words.
+  const brief = input.brief === referenceBrief ? '' : input.brief
+  return {
+    ...answers,
+    productIds: input.productIds,
+    offer: input.offerCode,
+    audience: input.audience,
+    date: input.date,
+    time: input.time,
+    channel: input.channel === 'email_text' ? 'email_text' : 'email_design',
+    message: (label &&
+    answers.topic !== 'other' &&
+    brief.startsWith(`${label}.`)
+      ? brief.slice(label.length + 1)
+      : brief
+    )
+      .trim()
+      .slice(0, messageLimit)
+  }
+}
