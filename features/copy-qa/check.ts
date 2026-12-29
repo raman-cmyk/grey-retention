@@ -273,6 +273,11 @@ export function checkCopy(input: {
   sendAt: string
   /** The owner's own message this email carries, when it has one. */
   ownerMessage?: string
+  /**
+   * GROS-ASK-002: only when orders arrive, in the owner's words. Unlike
+   * `ownerMessage` it confirms nothing else: no refund and no free shipping.
+   */
+  ownerDelivery?: string
 }): QaResult {
   const failures: QaFailure[] = []
   const max = input.maxDiscountPercent ?? 0
@@ -476,7 +481,10 @@ export function checkCopy(input: {
       ...scan.matchAll(
         /\b(arrives?|delivered|get it|ships?)\s+(by|before|in time for)\b|\bin time for (christmas|the holidays|valentine'?s|mother'?s day|father'?s day|black friday)\b|\b(next|same|one|two|2|1)[-\s]day (shipping|delivery)\b|\bexpress (shipping|delivery)\b/gi
       )
-    ].find((m) => !saidByOwner(scan, m.index, input.ownerMessage))
+    ].find(
+      (m) =>
+        !saidByOwner(scan, m.index, input.ownerMessage ?? input.ownerDelivery)
+    )
     if (promise)
       fail(
         'delivery_promise',
@@ -494,7 +502,10 @@ export function checkCopy(input: {
     for (const time of scan.matchAll(
       /\b(?:ships?|shipped|shipping|dispatch(?:es|ed)?|arrives?|arrival|delivered|delivery)\s+(?:with)?in\s+(?:(\d+)(?:\s*[-–]\s*(\d+))?|an?|one)\s*(?:business\s+|working\s+)?(hours?|days?|weeks?)\b|\b(?:ships?|arrives?)\s+(?:the\s+)?(?:same|next)\s+day\b/gi
     )) {
-      if (saidByOwner(scan, time.index, input.ownerMessage)) continue
+      if (
+        saidByOwner(scan, time.index, input.ownerMessage ?? input.ownerDelivery)
+      )
+        continue
       const unit = (time[3] ?? 'day').toLowerCase()
       const stated =
         Number(time[2] ?? time[1] ?? 1) *

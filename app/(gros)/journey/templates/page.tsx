@@ -5,7 +5,8 @@ import {
   Problem,
   SampleNote,
   Tabs,
-  templatesHref
+  templatesHref,
+  Updating
 } from '@/features/journey/parts'
 import {
   templateNext,
@@ -30,6 +31,7 @@ export default async function FlowTemplatesPage() {
           <>
             <Tabs current="templates" />
             <SampleNote sample={view.state === 'ready' && view.sample} />
+            <Updating view={view} />
           </>
         }
         problem={

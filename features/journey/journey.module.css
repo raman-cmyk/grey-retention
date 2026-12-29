@@ -198,6 +198,36 @@
   grid-template-columns: repeat(3, 112px);
   gap: var(--space-5);
 }
+.draftSends {
+  width: 200px;
+  color: var(--stone);
+}
+/* FLOW-FIND-001: the name, Live or Draft in the middle, the search. */
+.listHead {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  /* The same height with and without the line under the name. */
+  min-height: 60px;
+  gap: var(--space-4);
+}
+.switch {
+  display: flex;
+  padding: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--mist);
+}
+.switch > button {
+  min-width: 96px;
+  border-radius: var(--radius-pill);
+  color: var(--ink);
+  justify-content: center;
+  cursor: pointer;
+}
+.switch > button[aria-pressed='true'] {
+  background: var(--forest);
+  color: var(--white);
+}
 /* FLOW-105: templates and design packs, three cards in a row. */
 .cards {
   display: grid;
@@ -257,6 +287,13 @@
   background: transparent;
   color: var(--ink);
   outline: none;
+}
+.findFlow {
+  justify-self: end;
+  width: min(100%, 300px);
+  height: 52px;
+  border-radius: var(--radius-pill);
+  background: var(--mist);
 }
 @media (min-width: 1024px) {
   .library {
@@ -667,6 +704,14 @@
   }
   .liveNumbers {
     grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .listHead {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: start;
+  }
+  .findFlow {
+    justify-self: stretch;
+    width: 100%;
   }
   .rowEnd {
     justify-content: flex-start;
