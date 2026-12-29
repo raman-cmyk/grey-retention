@@ -47,6 +47,8 @@ export function ChangePanel({
   const isText = email.channel === 'text'
   const mine = (changes ?? []).filter((c) => c.time || c.job === email.job)
   const working = email.state === 'designing'
+  /** Nothing to talk about yet. A draft that shows can always be discussed. */
+  const unseen = working && !(isText ? email.text : email.html)
   const open = mine.some((c) => c.state === 'open')
   const it = isText ? 'text' : 'email'
   const later = laterTime(flow.kind, flow.emails, email.position)
@@ -64,8 +66,8 @@ export function ChangePanel({
         : save.state === 'saved'
           ? 'This flow is in Klaviyo. GROS cannot change it from here yet: change it in Klaviyo.'
           : 'This flow is being saved in Klaviyo. Finish that first.'
-      : working
-        ? `Claude is working on this ${isText ? 'text' : 'email'}. You can ask again when it is saved.`
+      : unseen
+        ? `Claude is working on this ${it}. We can talk about it here when there is something to see.`
         : null
   const waiting = owner && open && !working && !inKlaviyo
   return (
