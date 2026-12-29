@@ -136,7 +136,7 @@ describe('the brief of one email', () => {
     })
     expect(nextQuestion(heard.log, answers)).toBe('audience')
     expect(questionText('audience', answers)).toBe(
-      'No segment matches “Bought between December 20 and 27, 2026” yet. Who gets it?'
+      'No segment matches “Bought between December 20 and 27, 2026” yet. Shall I make it?'
     )
     expect(sendSeed(answers, products, null)).toMatchObject({
       title: 'Sorry for late Christmas orders',

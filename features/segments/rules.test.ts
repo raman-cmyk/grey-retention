@@ -140,6 +140,22 @@ describe('strategic segment rules (SEG-STRATEGY-001)', () => {
     ).toBe(true)
   })
 
+  it('knows an open end holds every later day', () => {
+    const between = (from: string, to: string | null) => ({
+      kind: 'purchased_between' as const,
+      from,
+      to
+    })
+    const left = (
+      a: ReturnType<typeof between>,
+      b: ReturnType<typeof between>
+    ) => checkSegment({ name: 'Late orders', include: [a], exclude: [b] }).ok
+    const december = between('2026-12-20', '2026-12-27')
+    const since = between('2026-12-20', null)
+    expect(left(december, since)).toBe(false)
+    expect(left(since, december)).toBe(true)
+  })
+
   it('warns when a segment is wider than engaged in the last 180 days', () => {
     const warning =
       'This segment has no rule for opening or clicking in the last 180 days, so it may reach people who have not read an email in a long time.'

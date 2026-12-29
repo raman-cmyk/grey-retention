@@ -8,13 +8,20 @@ import { askAssistant } from '@/features/gros/agent-action'
 import type { TurnStatus } from '@/features/gros/agent-contract'
 import { readAnswer } from '@/features/gros/answer'
 import { MarkdownText } from '@/features/gros/answer-body'
-import { SegmentMaker } from '@/features/segments/segment-maker'
+import {
+  MakeHeardSegment,
+  SegmentMaker,
+  useMaking,
+  useSegmentPeople,
+  type SegmentMaking
+} from '@/features/segments/segment-maker'
 import type { MadeSegment } from '@/features/segments/service'
 import {
   applyHeard,
   asText,
   confirmed,
   fullLog,
+  makingText,
   messageLimit,
   messageQuestion,
   neededLog,
@@ -51,6 +58,9 @@ type Options = SendStore
 const productsShown = 6
 /** Leaves room for the store's lists GROS needs with every message. */
 const typedLimit = 1000
+
+/** As much of his words as a segment can be described with. */
+const segmentWords = (who: string) => who.trim().slice(0, 500)
 
 /** The part of "Send an email" the chat reads and changes. */
 export type SendTalk = {
@@ -121,6 +131,26 @@ export function SendChat({
   const [text, setText] = useState('')
   const [error, setError] = useState('')
   const [progress, setProgress] = useState('')
+  /** The segment made in this chat: its people are counted while he goes on. */
+  const [madeId, setMadeId] = useState<string>()
+  const people = useSegmentPeople(madeId)
+  /** A segment made here joins the choices and gets counted. */
+  const madeHere = (segment: MadeSegment) => {
+    setMadeId(segment.id)
+    setOptions((now) =>
+      now
+        ? {
+            ...now,
+            audiences: [
+              ...now.audiences.filter(({ id }) => id !== segment.id),
+              segment
+            ]
+          }
+        : now
+    )
+  }
+  /** Held here, not on the card: he can type or change while it runs. */
+  const making = useMaking('email', madeHere)
   const told = useRef(onStore)
   useEffect(() => {
     told.current = onStore
@@ -201,27 +231,92 @@ export function SendChat({
   const locked = built || building
   const thinking = talk.ask
 
-  function answer(asking: SendQuestion, patch: Partial<SendAnswers>) {
+  function answer(
+    asking: SendQuestion,
+    patch: Partial<SendAnswers>,
+    /** What GROS did for this answer. */
+    note?: string
+  ) {
     setError('')
     const next = {
       ...(patch.topic ? withTopic(answers, patch.topic) : answers),
       ...patch
     }
     // Words that did not move to another kind of email are asked again.
-    const lines = confirmed(
+    const settled = confirmed(
       next.message === answers.message || patch.message !== undefined
         ? log
         : reopened(log, 'message'),
       asking
     )
+    const lines: SendLine[] = note
+      ? [...settled, { from: 'gros', text: note }]
+      : settled
     change(() => ({ step: 1, answers: next, log: lines }))
     if (!nextQuestion(lines, usable(next))) ready?.(next, products)
   }
 
-  // Follows a typed message until GROS answered it, also after a reopen.
-  const latest = useRef({ answers, log, store, question, usable })
+  const heardWho = segmentWords(answers.who ?? '')
+  const makeHeard = (who: string) => making.make(segmentWords(who))
+  // The segment of the group he asked for answers who, once and only when he
+  // did not choose another. One that matches nobody is asked again.
+  const settle = useRef(answer)
   useEffect(() => {
-    latest.current = { answers, log, store, question, usable }
+    settle.current = answer
+  })
+  const settled = useRef<{ chosen?: string; empty?: string }>({})
+  useEffect(() => {
+    const { made, read } = making
+    if (!made || !read || thinking || locked) return
+    if (settled.current.chosen !== made.id) {
+      if (!store.audiences.some(({ id }) => id === made.id)) return
+      settled.current.chosen = made.id
+      if (answers.audience || read.text !== heardWho) return
+      const { who, not } = read.proposal
+      settle.current(
+        'audience',
+        { audience: made.id },
+        `I made “${made.label}” in Klaviyo: people who ${who.join(' and ')}${not.length ? `, but not people who ${not.join(' or ')}` : ''}.`
+      )
+    } else if (
+      people === 0 &&
+      madeId === made.id &&
+      answers.audience === made.id &&
+      settled.current.empty !== made.id
+    ) {
+      settled.current.empty = made.id
+      change(() => ({
+        step: 1,
+        answers: { ...answers, audience: '' },
+        log: [
+          ...reopened(log, 'audience'),
+          {
+            from: 'gros',
+            text: `Nobody matches “${made.label}” right now. Choose another group, or tell me who.`
+          }
+        ]
+      }))
+    }
+  })
+
+  // Follows a typed message until GROS answered it, also after a reopen.
+  const latest = useRef({
+    answers,
+    log,
+    store,
+    question,
+    usable,
+    makeHeard
+  })
+  useEffect(() => {
+    latest.current = {
+      answers,
+      log,
+      store,
+      question,
+      usable,
+      makeHeard
+    }
   })
   const turn = thinking?.turn ?? null
   // A question to GROS is never his answer to the card.
@@ -269,6 +364,14 @@ export function SendChat({
           ]
           const open = nextQuestion(lines, now.usable(heard.answers))
           setProgress('')
+          // He named a group without a segment himself: GROS makes it now.
+          if (
+            !asking &&
+            heard.answers.who &&
+            !heard.answers.audience &&
+            heard.changed.includes('audience')
+          )
+            void now.makeHeard(heard.answers.who)
           change((t) => ({
             ask: null,
             log: lines,
@@ -396,12 +499,18 @@ export function SendChat({
       case 'message':
         return answers.message.trim() || 'Nothing special'
       case 'audience':
-        return (
+        return `${
           options?.audiences.find(({ id }) => id === answers.audience)?.label ??
           asked ??
           answers.who ??
           'Your audience'
-        )
+        }${
+          !madeId || madeId !== answers.audience || people == null
+            ? ''
+            : people === 0
+              ? ' · nobody matches right now'
+              : ` · ${people.toLocaleString('en-US')} ${people === 1 ? 'person' : 'people'}`
+        }`
       case 'date':
         return `${dayLabel(answers.date)}, ${answers.time}`
     }
@@ -420,20 +529,11 @@ export function SendChat({
       today={today}
       asked={given.audience && !answers.audience ? asked : undefined}
       fixLink={fixLink}
-      answer={(patch) => answer(question, patch)}
-      onMade={(segment) =>
-        setOptions((now) =>
-          now
-            ? {
-                ...now,
-                audiences: [
-                  ...now.audiences.filter(({ id }) => id !== segment.id),
-                  segment
-                ]
-              }
-            : now
-        )
-      }
+      answer={(patch, note) => answer(question, patch, note)}
+      onMade={madeHere}
+      making={making}
+      heard={making.read?.text === heardWho && !!making.made}
+      make={() => void makeHeard(answers.who ?? '')}
     />
   ) : null
   return (
@@ -520,7 +620,9 @@ export function SendChat({
             <>
               <p className="campaign-conversation-bubble">
                 {lostOffer ? `${given.offer} can’t be used on that day. ` : ''}
-                {questionText(question, answers)}
+                {question === 'audience' && answers.who && making.busy
+                  ? makingText(answers.who)
+                  : questionText(question, answers)}
               </p>
               {unread && question !== 'topic' ? (
                 <p role="alert" className="campaign-modal-error">
@@ -687,7 +789,10 @@ function SendCard({
   asked,
   fixLink,
   answer,
-  onMade
+  onMade,
+  making,
+  heard,
+  make
 }: {
   question: SendQuestion
   answers: SendAnswers
@@ -698,9 +803,13 @@ function SendCard({
   /** The segment he came from, when GROS can't send to it. */
   asked?: string
   fixLink: (href: string, label: string) => ReactNode
-  answer: (patch: Partial<SendAnswers>) => void
+  answer: (patch: Partial<SendAnswers>, note?: string) => void
   /** A segment he just described joins the choices. */
   onMade: (segment: MadeSegment) => void
+  /** The segment of the group GROS heard: running, failed or made. */
+  making: SegmentMaking
+  heard: boolean
+  make: () => void
 }) {
   const [picked, setPicked] = useState(answers.productIds)
   const [search, setSearch] = useState('')
@@ -844,6 +953,9 @@ function SendCard({
             makes it.
           </span>
         ) : null}
+        {!asked && answers.who && !heard ? (
+          <MakeHeardSegment making={making} press={make} />
+        ) : null}
         <Choices label="Audience">
           {options?.audiences.map(({ id, label }) => (
             <Choice
@@ -857,6 +969,7 @@ function SendCard({
           <SegmentMaker
             label="Describe a segment"
             start={asked ?? answers.who ?? ''}
+            disabled={!!making.busy}
             onMade={onMade}
             onDone={(segment) => answer({ audience: segment.id })}
           />

@@ -272,6 +272,53 @@ test('every step of the campaign windows shows its main button without scrolling
   ).toBeAttached()
   expect(setupCalls.every((op) => op === 'options')).toBe(true)
 
+  // SEG-DESCRIBE-002: he names a group without a segment. GROS makes it by
+  // itself and the chat goes on. GROS's answer is made up here.
+  await page.route('**/api/v1/gros/turns/*', (route) =>
+    route.fulfill({
+      json: {
+        id: 'turn',
+        chat: 'chat',
+        status: 'succeeded',
+        progress: '',
+        canResume: false,
+        body: JSON.stringify({
+          format: 'gros-answer-v1',
+          source: '',
+          blocks: [{ type: 'text', text: 'Got it: an apology email.' }],
+          campaignUi: {
+            type: 'email',
+            topic: 'update',
+            title: 'Sorry for late orders',
+            products: [],
+            offer: null,
+            message: 'We are sorry: your order is running late.',
+            audience: null,
+            who: 'Ordered on or after December 20, 2026',
+            date: null,
+            time: null
+          }
+        })
+      }
+    })
+  )
+  await page.goto('/plan')
+  await page.getByRole('button', { name: 'New', exact: true }).click()
+  await press('Send an email')
+  await dialog
+    .getByLabel('Message to GROS')
+    .fill('an apology to those who bought from the 20th')
+  await press('Send')
+  await expect(dialog.getByText(/I made “Christmas buyers”/)).toBeVisible()
+  await expect(
+    dialog.getByText('Christmas buyers · 1,240 people')
+  ).toBeAttached()
+  await seesCard('Use this date')
+  if (process.env.MODAL_SHOTS)
+    await page.screenshot({
+      path: `${process.env.MODAL_SHOTS}/chat-went-on.png`
+    })
+
   await page.goto('/plan')
   await page
     .getByRole('region', { name: 'Find a campaign design' })

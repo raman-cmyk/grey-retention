@@ -98,7 +98,7 @@ export const promptGuides: Record<string, PromptGuide> = {
     'features/journey/actions.ts'
   ),
   'segment-describe': guide(
-    'When the workspace owner presses the AI icon beside “Who” in a campaign window, describes the people and presses Make segment.',
+    'When the workspace owner presses the AI icon beside “Who” in a campaign window, describes the people and presses Make segment. Also by itself in the Send an email or Launch a sequence chat, when he names a group there that has no segment yet.',
     [
       'The owner’s description, up to 500 characters',
       'Today’s date in the store’s time zone and the store’s currency',

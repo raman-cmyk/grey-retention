@@ -14,13 +14,13 @@ import {
  */
 export type SegmentChannel = 'email' | 'sms'
 export const segmentDescribePromptKey = 'segment-describe'
-export const segmentDescribePromptVersion = '2026-12-29.1'
+export const segmentDescribePromptVersion = '2026-12-29.2'
 export const segmentDescribeInstructions = `You turn a store owner's description of a group of customers into segment rules. Return typed JSON with name, include, exclude and left_out.
 A person is in the segment when they match every rule in include and no rule in exclude. Use as few rules as the description needs, at most 4 in include and 4 in exclude. Owners write quickly, often in a second language: read what they mean.
 Rule kinds:
 - engaged: opened, clicked, or opened_or_clicked (action) an email in the last within_days, up to 365.
 - purchased: placed at_least orders in the last within_days, up to 730, or ever when within_days is null.
-- purchased_between: placed an order from one day to another, both included, as from and to in YYYY-MM-DD. Use it for a named time such as Christmas or last June. Work the days out from today, and take the most recent such time that has started.
+- purchased_between: placed an order from one day to another, both included, as from and to in YYYY-MM-DD. Use it for a named time such as Christmas or last June. Work the days out from today, and take the most recent such time that has started. When no last day is given, such as "since December 20" or "bought from the 20th", to is null: orders still to come count too. For one single day, to is the same day as from.
 - not_purchased: placed no order in the last within_days, or never ordered when null.
 - spent: spent at_least money in the store's currency in the last within_days, or in all when null.
 - bought_product: bought any of products in the last within_days, or ever when null. Copy product names exactly from the store's products given to you, and take every product the owner's words clearly mean. Never write a name that is not in that list.
@@ -120,7 +120,11 @@ function toRule(
     case 'purchased':
       return { kind: 'purchased', atLeast: heard.at_least ?? 1, withinDays }
     case 'purchased_between':
-      return { kind: 'purchased_between', from: heard.from, to: heard.to }
+      return {
+        kind: 'purchased_between',
+        from: heard.from,
+        to: heard.to ?? null
+      }
     case 'spent':
       return { kind: 'spent', atLeast: heard.at_least, withinDays }
     case 'bought_product': {
