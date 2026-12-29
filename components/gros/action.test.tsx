@@ -267,7 +267,8 @@ describe('ActionButton (UI-HOMEb)', () => {
     expect(scroll).not.toHaveBeenCalled()
     fireEvent.click(await screen.findByRole('button', { name: 'Choose' }))
     expect(await screen.findByText('Not saved')).toBe(line)
-    expect(scroll).toHaveBeenCalled()
+    // The words show first; the scroll runs in an effect just after.
+    await waitFor(() => expect(scroll).toHaveBeenCalled())
     Reflect.deleteProperty(Element.prototype, 'scrollIntoView')
   })
 

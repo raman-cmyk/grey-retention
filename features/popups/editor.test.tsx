@@ -396,6 +396,26 @@ describe('popup studio', () => {
 })
 
 describe('popup chat tools and optimization', () => {
+  it('shows the four quick buttons only until the conversation starts', () => {
+    render(<PopupEditor view={view()} />)
+    const quick = () =>
+      screen.queryByRole('group', { name: 'Popup chat tools' })
+    fireEvent.click(screen.getByRole('button', { name: 'Change the offer' }))
+    expect(quick()).not.toBeInTheDocument()
+    // Closing a tool that was only looked at goes back to the start.
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Close change the offer' })
+    )
+    expect(quick()).toBeVisible()
+    fireEvent.change(screen.getByLabelText('Describe a popup change'), {
+      target: { value: 'Change the offer' }
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Send popup change' }))
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Close change the offer' })
+    )
+    expect(quick()).not.toBeInTheDocument()
+  })
   it('opens an image picker from chat, changes the actual preview, and keeps chat when switching tabs', () => {
     render(<PopupEditor view={view()} />)
     fireEvent.change(screen.getByLabelText('Describe a popup change'), {

@@ -469,9 +469,24 @@
   flex-direction: column;
   gap: 22px;
   width: 100%;
-  padding: 28px;
+  max-height: calc(100dvh - 48px);
+  padding: 0 28px;
+  overflow-y: auto;
   border-radius: 28px;
   background: var(--white);
+}
+/* UI-MODAL-001: the title, Close and the next step stay in view; only what
+   is between them scrolls. */
+.dialog::after {
+  flex: none;
+  height: 6px;
+  content: '';
+}
+.dialog:has(> .foot)::after {
+  content: none;
+}
+.dialog:not([data-size='studio']) > * {
+  flex-shrink: 0;
 }
 .dialog[data-size='small'] {
   max-width: 800px;
@@ -485,10 +500,15 @@
 .dialog[data-size='studio'] {
   max-width: 1320px;
   height: calc(100dvh - 48px);
-  min-height: 720px;
 }
 .dialogTop {
+  position: sticky;
+  z-index: 3;
+  top: 0;
   display: flex;
+  margin: 0 -28px -16px;
+  padding: 28px 28px 16px;
+  background: var(--white);
   flex: none;
   align-items: center;
   justify-content: space-between;
@@ -580,14 +600,19 @@
   color: var(--forest);
 }
 .foot {
+  position: sticky;
+  z-index: 3;
+  bottom: 0;
   display: flex;
+  margin: 0 -28px;
   flex: none;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 16px 0 0 4px;
+  padding: 16px 28px 20px 32px;
   border-top: 1px solid #eceeea;
+  background: var(--white);
 }
 .foot strong {
   display: block;
@@ -1149,6 +1174,20 @@
   opacity: 0.55;
 }
 
+/* A laptop: the preview and the chat get the height, not the empty space. */
+@media (max-height: 860px) and (min-width: 1001px) {
+  .dialog[data-size='studio'] {
+    gap: 14px;
+  }
+  .dialog[data-size='studio'] .dialogTop {
+    margin-bottom: -10px;
+    padding-top: 20px;
+    padding-bottom: 10px;
+  }
+  .dialog[data-size='studio'] .foot {
+    padding-block: 12px 14px;
+  }
+}
 @media (max-width: 1000px) {
   .dialog[data-size='studio'] {
     height: auto;
@@ -1172,7 +1211,8 @@
   }
   .dialog {
     min-height: 100dvh;
-    padding: 20px;
+    max-height: none;
+    overflow: visible;
     border-radius: 0;
   }
   .hero h2 {
