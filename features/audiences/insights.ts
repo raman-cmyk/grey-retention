@@ -352,7 +352,7 @@ export function buildInsights(data: CustomerData): CustomerInsights | null {
   const all = customersOf(data.orders, now)
   if (!all.length) return null
   const valid = data.orders.filter((o) => o.profile && o.at <= now)
-  const oldest = Math.min(...all.map((c) => c.first))
+  const oldest = all.reduce((min, c) => Math.min(min, c.first), Infinity)
   const from = data.ordersComplete
     ? Math.min(oldest, now - data.windowDays * dayMs)
     : oldest

@@ -167,7 +167,7 @@ describe('the numbers on the Customer journey', () => {
     ).toBeVisible()
     expect(
       stages().getByRole('link', {
-        name: /^640 people,\s*Abandoners\s*1 of 5 live$/
+        name: /^640 people,\s*Abandoners\s*1 flow live$/
       })
     ).toBeVisible()
     expect(
@@ -180,11 +180,22 @@ describe('the numbers on the Customer journey', () => {
     expect(stages().getAllByRole('link')).toHaveLength(9)
   })
 
-  it('counts live flows until the customers are counted', async () => {
+  it('never shows a number of flows as people', async () => {
+    // The remembered part belongs to the Flows page's own address.
+    window.history.pushState({}, '', '/journey')
     const journey = await readJourney(client, new Date(now))
-    render(<JourneyScreen journey={journey} stage="left" counting />)
-    expect(screen.getByText('1 of 5')).toBeVisible()
-    expect(screen.getByText('flows live for abandoners')).toBeVisible()
+    const view = render(
+      <JourneyScreen journey={journey} stage="left" counting />
+    )
+    for (const link of stages().getAllByRole('link'))
+      expect(link.querySelector('svg')).not.toBeNull()
+    expect(screen.getByText('flow live for abandoners')).toBeVisible()
+    expect(document.cookie).toContain('gros-journey-stage=left')
+    view.rerender(
+      <JourneyScreen journey={journey} stage="left" uncounted="Why not" />
+    )
+    expect(screen.getByText('Why not')).toBeVisible()
+    view.rerender(<JourneyScreen journey={journey} stage="left" counting />)
     expect(screen.getByText(/^Counting your customers/)).toBeVisible()
   })
 
