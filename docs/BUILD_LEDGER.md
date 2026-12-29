@@ -358,6 +358,7 @@ BRAND-OFFERS-001 release verification: CI, Database and Browser passed on `31b6f
 | FLOW-110     | Claude Code | review | The Visitors step on Flows shows the popup that is live on the store's website (from Klaviyo or GROS), or says plainly that there is none                                                                                                                                                                                                                                             |
 | KLV-LIVE-001 | Claude Code | review | A store connected live is never shown sample Klaviyo data or told "Not connected"                                                                                                                                                                                                                                                                                                     |
 | KLV-LIVE-002 | Claude Code | review | Popup sign-ups go to the plain "Email List" before one with more words in its name                                                                                                                                                                                                                                                                                                    |
+| KLV-LIVE-003 | Claude Code | review | "Suppress" on Home works for a store connected live                                                                                                                                                                                                                                                                                                                                   |
 
 ## Shopify access
 
@@ -7827,5 +7828,15 @@ Owner request (21 Dec 2026): "make sure these are continuously flowing to GROS" 
 - Delivered: a popup without a list took the first name that matched, so "Email List (Sunscreen)" won over "Email List". The plain name now wins.
 - Changed contracts: none. Migrations: none.
 - Tests: `features/popups/main-list.test.ts`.
+- Known issues: none.
+- Next consumer: none.
+
+### 2026-12-29 — KLV-LIVE-003 — Suppress works for live stores
+
+- Status: review
+- Branch/worktree: `claude/klv-live-003-suppress`
+- Delivered: the owner approved it (29 Dec 2026): "Suppress" on Home no longer needs `ADAPTER_MODE=real`. Owner only, the confirmed count, the segment re-read, the live connection and the write lock all stay.
+- Changed contracts: closes the known issue of KLV-LIVE-001. Migrations: none.
+- Tests: `features/home/suppress-unengaged.test.ts`, `features/klaviyo-data/live-means-live.test.ts`.
 - Known issues: none.
 - Next consumer: none.
