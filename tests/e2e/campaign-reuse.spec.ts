@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { createClient } from '@supabase/supabase-js'
 import { expect, test } from '@playwright/test'
 import { newOwner } from './new-owner'
@@ -16,6 +17,20 @@ test('Use again opens its own window with the same segment chosen', async ({
     { auth: { persistSession: false } }
   )
   const sentAt = new Date(Date.now() - 60_000).toISOString()
+  const actor = (await owner.auth.getUser()).data.user!
+  const run = await service
+    .from('job_runs')
+    .insert({
+      tenant_id: tenant.id,
+      kind: 'brand.read_history',
+      idempotency_key: randomUUID(),
+      status: 'succeeded',
+      input: {},
+      created_by: actor.id
+    })
+    .select('id')
+    .single()
+  expect(run.error).toBeNull()
   const segment = (id: string, name: string) => ({
     id,
     kind: 'segment',
@@ -26,6 +41,7 @@ test('Use again opens its own window with the same segment chosen', async ({
   })
   const saved = await service.from('klaviyo_history').upsert({
     tenant_id: tenant.id,
+    run_id: run.data!.id,
     live: true,
     state: 'ready',
     complete: true,

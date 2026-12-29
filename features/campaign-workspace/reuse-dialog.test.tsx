@@ -84,27 +84,26 @@ it('asks only for the day and segment, with the same segment and the next free d
     audience: 'S180',
     date: '2026-12-31',
     time: '18:30',
-    again: false
+    timezone: 'America/New_York'
   })
   expect(sync).toHaveBeenCalledWith(true)
 })
-it('keeps one key for the same choice and takes a new one after a change', async () => {
-  posts = Array.from({ length: 3 }, () => async () => ({ error: 'Taken day.' }))
+it('says so when the email also went to other segments', async () => {
+  went = ['S90', 'VIP']
+  show()
+  expect(await screen.findByText(/went to 2 segments or lists/)).toBeVisible()
+})
+it('shows why it was not scheduled and lets him try again', async () => {
+  posts = [
+    async () => ({ error: 'Taken day.' }),
+    async () => ({ state: 'scheduled', url: null })
+  ]
   show()
   await segment('Engaged 90 Days')
   press('Schedule')
   expect(await screen.findByRole('alert')).toHaveTextContent('Taken day.')
   press('Schedule')
-  await vi.waitFor(() => expect(ask).toHaveBeenCalledTimes(2))
-  expect(body(1)).toMatchObject({ key: body(0).key, again: true })
-  await screen.findByRole('alert')
-  fireEvent.change(screen.getByLabelText('Date'), {
-    target: { value: '2027-01-04' }
-  })
-  press('Schedule')
-  await vi.waitFor(() => expect(ask).toHaveBeenCalledTimes(3))
-  expect(body(2).key).not.toBe(body(0).key)
-  expect(body(2).again).toBe(false)
+  await screen.findByRole('heading', { name: 'Scheduled in Klaviyo' })
 })
 it('only checks after a lost answer', async () => {
   posts = [
@@ -119,7 +118,7 @@ it('only checks after a lost answer', async () => {
   await screen.findByRole('heading', { name: 'Check this in Klaviyo' })
   press('Check again')
   await screen.findByRole('heading', { name: 'Scheduled in Klaviyo' })
-  expect(body(1)).toMatchObject({ op: 'check', key: body(0).key })
+  expect(body(1)).toMatchObject({ ...body(0), op: 'check' })
 })
 it('chooses nothing when it went to a segment GROS may not send to', async () => {
   went = ['VIP']

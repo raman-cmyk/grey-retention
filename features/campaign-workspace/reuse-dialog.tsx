@@ -39,7 +39,6 @@ export function ReuseDialog({
   close: () => void
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
-  const attempt = useRef<{ key: string; again: boolean } | null>(null)
   const submitting = useRef(false)
   const [date, setDate] = useState(() => freeDay(today, cards))
   const [time, setTime] = useState(card.time?.slice(0, 5) ?? '10:00')
@@ -72,9 +71,7 @@ export function ReuseDialog({
       })
     return () => stop.abort()
   }, [card.klaviyoCampaignId])
-  /** Another day, time or segment is another send. */
   function change(set: () => void) {
-    attempt.current = null
     setError('')
     set()
   }
@@ -83,8 +80,6 @@ export function ReuseDialog({
     submitting.current = true
     setBusy(true)
     setError('')
-    attempt.current ??= { key: crypto.randomUUID(), again: false }
-    const { key, again } = attempt.current
     try {
       const response = await fetch('/api/v1/campaign-reuse', {
         method: 'POST',
@@ -92,26 +87,24 @@ export function ReuseDialog({
         cache: 'no-store',
         body: JSON.stringify({
           op,
-          key,
-          again,
           message: card.klaviyoMessageId,
           audience,
           date,
           time,
+          timezone,
           confirmed: true
         })
       })
       const body = (await response.json()) as ReuseAnswer | { error: string }
       if ('error' in body) setError(body.error)
       else {
-        setAnswer(body)
+        setAnswer((old) => ({ ...body, url: body.url ?? old?.url ?? null }))
         if (body.state === 'scheduled') void syncKlaviyo(true)
       }
     } catch {
       // The answer was lost, so it may be scheduled: only look from now on.
       setAnswer((old) => old ?? { state: 'unknown', url: null })
     } finally {
-      attempt.current.again = true
       submitting.current = false
       setBusy(false)
     }
@@ -252,6 +245,11 @@ export function ReuseDialog({
               {sentTo
                 ? 'This email did not go to an Engaged 90 or 180 day segment. Choose one of those.'
                 : 'Klaviyo did not say who this email went to. Choose a segment.'}
+            </p>
+          ) : same && sentTo && sentTo.length > 1 ? (
+            <p>
+              This email went to {sentTo.length} segments or lists. This time it
+              goes only to the one you choose here.
             </p>
           ) : null}
           {error ? <p role="alert">{error}</p> : null}

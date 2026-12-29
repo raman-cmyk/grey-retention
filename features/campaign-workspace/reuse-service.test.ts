@@ -18,24 +18,32 @@ const ctx = {
 } as ClientRequestContext
 const input = {
   op: 'schedule',
-  key: '11111111-1111-4111-8111-111111111111',
-  again: false,
   message: 'SENTMSG',
   audience: 'SEG90',
   date: '2099-01-05',
   time: '10:00',
+  timezone: 'America/New_York',
   confirmed: true
 }
 const at = '2099-01-05T15:00:00.000Z'
 const html = '<p>{{ first_name }}</p>{% unsubscribe %}'
 
 /** One sent campaign, and whatever is made from it. */
-function account(made?: { status: string; mark?: string }) {
+function account(made?: { status: string; mark: string }) {
   const writes: { path: string; body: Record<string, unknown> }[] = []
   const state = {
     status: made?.status ?? 'none',
+    mark: made?.mark ?? '',
     sendTime: made?.status === 'scheduled' ? at : null,
-    ignoresSchedule: false
+    ignoresSchedule: false,
+    /** Someone changed our copy in Klaviyo. */
+    subject: 'Cyber Monday',
+    included: ['SEG90'],
+    /** Klaviyo leaves the audience out of its answer. */
+    silent: false,
+    /** Another tab made the same campaign meanwhile. */
+    twin: false,
+    busy: false
   }
   const message = (id: string, campaign: string, status: string) => ({
     data: {
@@ -61,7 +69,7 @@ function account(made?: { status: string; mark?: string }) {
           definition: {
             name: 'Email',
             details: {
-              subject: 'Cyber Monday',
+              subject: id === 'NEWMSG' ? state.subject : 'Cyber Monday',
               preview_text: 'Last hours',
               template_id: 'TPL',
               from_email: 'hello@example.com',
@@ -81,10 +89,25 @@ function account(made?: { status: string; mark?: string }) {
         'campaign-audiences': { data: [{ id: 'AUD' }] },
         'campaign-messages': { data: messages.map((x) => ({ id: x })) }
       }
-    }
+    },
+    included: state.silent
+      ? []
+      : [
+          {
+            type: 'campaign-audience',
+            id: 'AUD',
+            attributes: {
+              definition: {
+                included: id === 'NEWCMP' ? state.included : ['SEG90'],
+                excluded: ['BUYERS']
+              }
+            }
+          }
+        ]
   })
   const client = {
     get: vi.fn(async (path: string) => {
+      if (state.busy) throw new KlaviyoError('rate_limited', { endpoint: 'x' })
       if (path.startsWith('/api/campaign-messages/SENTMSG'))
         return message('SENTMSG', 'SENTCMP', 'sent')
       if (path.startsWith('/api/campaign-messages/NEWMSG'))
@@ -99,42 +122,21 @@ function account(made?: { status: string; mark?: string }) {
           'G | Cyber · Jan 5',
           state.status === 'none' ? [] : ['NEWMSG']
         )
-      if (decodeURIComponent(path).includes('created_at'))
-        return {
-          data: made
-            ? [
-                {
-                  type: 'campaign',
-                  id: 'NEWCMP',
-                  attributes: {
-                    definition: {
-                      name: 'G | Cyber · Jan 5',
-                      description: `GROS draft ${input.key}`
-                    }
-                  }
-                }
-              ]
-            : []
-        }
+      if (!decodeURIComponent(path).includes('created_at'))
+        throw new Error(`Unexpected read: ${path}`)
       return {
-        data: [
-          {
-            type: 'campaign',
-            id: 'SENTCMP',
-            attributes: { definition: { name: 'G | Cyber' } },
-            relationships: { 'campaign-audiences': { data: [{ id: 'AUD' }] } }
-          }
-        ],
-        included: [
-          {
-            type: 'campaign-audience',
-            id: 'AUD',
-            attributes: {
-              definition: { included: ['SEG90'], excluded: ['BUYERS'] }
-            }
-          }
-        ],
-        links: { next: null }
+        data: state.mark
+          ? (state.twin ? ['NEWCMP', 'TWIN'] : ['NEWCMP']).map((id) => ({
+              type: 'campaign',
+              id,
+              attributes: {
+                definition: {
+                  name: 'G | Cyber · Jan 5',
+                  description: state.mark
+                }
+              }
+            }))
+          : []
       }
     }),
     next: vi.fn(),
@@ -144,8 +146,10 @@ function account(made?: { status: string; mark?: string }) {
         writes.push({ path, body })
         if (path === '/api/templates')
           return { data: { type: 'template', id: 'NEWTPL' } }
-        if (path === '/api/campaigns')
+        if (path === '/api/campaigns') {
+          state.mark = /GROS draft [0-9a-f-]{36}/.exec(JSON.stringify(body))![0]
           return { data: { type: 'campaign', id: 'NEWCMP' } }
+        }
         state.status = 'draft'
         return { data: { type: 'campaign-message', id: 'NEWMSG' } }
       }
@@ -176,6 +180,13 @@ const run = (
     }
   )
 
+/** What an earlier try of the same choice left in Klaviyo. */
+async function earlier(status: string) {
+  const first = account()
+  await run(first)
+  return account({ status, mark: first.state.mark })
+}
+
 beforeEach(() => {
   vi.clearAllMocks()
   m.mode = 'manual'
@@ -205,20 +216,20 @@ describe('Use again', () => {
     )
   })
   it('never makes or schedules a second campaign for the same choice', async () => {
-    const a = account({ status: 'scheduled' })
-    expect(await run(a, { again: true })).toMatchObject({ state: 'scheduled' })
+    const a = await earlier('scheduled')
+    expect(await run(a, {})).toMatchObject({ state: 'scheduled' })
     expect(a.writes).toEqual([])
     expect(a.client.scheduleMessage).not.toHaveBeenCalled()
   })
   it('goes on with the draft an earlier try left', async () => {
-    const a = account({ status: 'draft' })
-    expect(await run(a, { again: true })).toMatchObject({ state: 'scheduled' })
+    const a = await earlier('draft')
+    expect(await run(a, {})).toMatchObject({ state: 'scheduled' })
     expect(a.writes).toEqual([])
     expect(a.client.scheduleMessage).toHaveBeenCalledOnce()
   })
   it('a check only reads, even while the campaign is still a draft', async () => {
-    const a = account({ status: 'draft' })
-    expect(await run(a, { op: 'check', again: true })).toMatchObject({
+    const a = await earlier('draft')
+    expect(await run(a, { op: 'check' })).toMatchObject({
       state: 'unknown'
     })
     expect(a.writes).toEqual([])
@@ -247,6 +258,45 @@ describe('Use again', () => {
     )
     await expect(run(a, { date: '2020-01-05' })).rejects.toThrow('15 minutes')
     expect(a.writes).toEqual([])
+  })
+  it('never says a check that failed scheduled nothing', async () => {
+    const a = await earlier('scheduled')
+    a.state.busy = true
+    expect(await run(a, { op: 'check' })).toEqual({
+      state: 'unknown',
+      url: null
+    })
+    await expect(run(a)).rejects.toMatchObject({ kind: 'rate_limited' })
+  })
+  it('stops when Klaviyo does not say who was left out', async () => {
+    const a = account()
+    a.state.silent = true
+    await expect(run(a)).rejects.toBeInstanceOf(KlaviyoError)
+    expect(a.writes).toEqual([])
+  })
+  it.each([
+    ['audience', { included: ['EVERYONE'] }],
+    ['subject', { subject: 'Changed' }]
+  ])('does not schedule a draft whose %s was changed', async (_, change) => {
+    const a = await earlier('draft')
+    Object.assign(a.state, change)
+    await expect(run(a)).rejects.toThrow('changed in Klaviyo')
+    expect(a.client.scheduleMessage).not.toHaveBeenCalled()
+  })
+  it('stops when another tab made the same campaign meanwhile', async () => {
+    const a = account()
+    a.state.twin = true
+    await expect(run(a)).rejects.toThrow('more than one copy')
+    expect(a.client.scheduleMessage).not.toHaveBeenCalled()
+  })
+  it('checks the day again right before scheduling, and refuses an old time zone', async () => {
+    const a = account()
+    window.mockResolvedValueOnce({}).mockRejectedValueOnce(new Error('Taken'))
+    await expect(run(a)).rejects.toThrow('Taken')
+    expect(a.client.scheduleMessage).not.toHaveBeenCalled()
+    await expect(run(a, { timezone: 'Asia/Kathmandu' })).rejects.toThrow(
+      'time zone'
+    )
   })
   it('says nothing was scheduled when Klaviyo refuses', () => {
     expect(

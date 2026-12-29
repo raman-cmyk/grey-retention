@@ -1,4 +1,5 @@
 import 'server-only'
+import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import type { ClientRequestContext } from '@/features/auth/domain/types'
 import { checkSendWindow } from '@/features/email-replica/campaign-checks'
@@ -20,21 +21,19 @@ import {
   templateParts,
   type DraftRead
 } from '@/lib/providers/klaviyo/drafts'
-import { readCampaignAudiences } from '@/lib/providers/klaviyo/history'
+import { readWholeAudience } from '@/lib/providers/klaviyo/draft-audience'
 import { campaignMode, type DeliveryDb } from './delivery-store'
 
 const kid = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/)
-/** `key` names one confirmed choice: asking again never makes a second send. */
 export const reuseRequest = z.strictObject({
   /** `check` only looks at what became of an earlier `schedule`. */
   op: z.enum(['schedule', 'check']),
-  key: z.uuid(),
-  /** The same choice was sent before and stopped part of the way. */
-  again: z.boolean(),
   message: kid,
   audience: kid,
   date: z.iso.date(),
   time: z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/),
+  /** The time zone the window showed next to the time. */
+  timezone: z.string().max(64),
   confirmed: z.literal(true)
 })
 export type ReuseAnswer = {
@@ -64,15 +63,23 @@ export const reuseProblem = (error: unknown) =>
         ? error.message
         : 'This campaign could not be scheduled.'
 
-/** The lists and segments a campaign went to; null when Klaviyo did not say. */
+/** The lists and segments a campaign went to. Throws when Klaviyo did not say. */
 export async function sentTo(client: KlaviyoClient, campaign: string) {
-  const read = await readCampaignAudiences(
-    client,
-    [kid.parse(campaign)],
-    () => true
-  )
-  return read.records.find((r) => r.campaignId === campaign)?.included ?? null
+  return (await readWholeAudience(client, kid.parse(campaign))).included
 }
+
+/**
+ * The same choice always has the same mark, so a reload, a second tab or a
+ * repeated click finds the campaign an earlier try made.
+ */
+const choiceKey = (...parts: string[]) =>
+  createHash('sha256')
+    .update(JSON.stringify(parts))
+    .digest('hex')
+    .slice(0, 32)
+    .replace(/^(.{8})(.{4}).(.{3}).(.{3})(.{12})$/, '$1-$2-4$3-8$4-$5')
+const sameSet = (a: string[], b: string[]) =>
+  a.length === b.length && a.every((x) => b.includes(x))
 
 const shortDay = (date: string) =>
   new Date(`${date}T12:00:00Z`).toLocaleDateString('en-US', {
@@ -93,6 +100,22 @@ const scheduledAt = (draft: DraftRead | null, at: string) =>
  * and read back. No AI, no editing. The original is only read.
  */
 export async function reuseCampaign(
+  ...args: Parameters<typeof reuse>
+): Promise<ReuseAnswer> {
+  try {
+    return await reuse(...args)
+  } catch (error) {
+    // A check follows a schedule that may have worked: never say it did not.
+    if (
+      error instanceof KlaviyoError &&
+      (args[0] as { op?: unknown } | null)?.op === 'check'
+    )
+      return { state: 'unknown', url: null }
+    throw error
+  }
+}
+
+async function reuse(
   raw: unknown,
   ctx: ClientRequestContext,
   db: DeliveryDb,
@@ -106,6 +129,10 @@ export async function reuseCampaign(
   const x = reuseRequest.parse(raw)
   if (ctx.tenantRole !== 'owner')
     throw new Error('Only the workspace owner can schedule campaigns.')
+  if (x.timezone !== ctx.timezone)
+    throw new Error(
+      'Your time zone changed. Reload this page, then choose the time again.'
+    )
   const wait =
     deps.wait ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)))
   const allowed = async () => {
@@ -138,11 +165,10 @@ export async function reuseCampaign(
   if (source?.status !== 'sent' || !email)
     throw new Error('This sent email is no longer in Klaviyo.')
   const original = await campaignParts(client, source.campaignId)
-  const mark = pushMark(x.key)
+  const mark = pushMark(choiceKey(ctx.tenantId, x.message, x.audience, at))
   const name = `${(original?.name ?? email.subject ?? 'Campaign').slice(0, 100)} · ${shortDay(x.date)}`
 
-  let campaignId: string | null = null
-  if (x.again || x.op === 'check') {
+  const findOwn = async () => {
     const found = await findOwnCampaign(client, {
       name,
       description: mark,
@@ -152,8 +178,9 @@ export async function reuseCampaign(
       throw new Error(
         'Klaviyo has more than one copy of this campaign. Check it in Klaviyo.'
       )
-    campaignId = found
+    return found
   }
+  let campaignId = await findOwn()
   let parts = campaignId ? await campaignParts(client, campaignId) : null
   let messageId = parts?.messageIds[0] ?? null
   const existing = messageId ? await readDraft(client, messageId) : null
@@ -164,35 +191,32 @@ export async function reuseCampaign(
   if (existing && existing.status !== 'draft')
     throw new Error('This campaign was changed in Klaviyo. Check it there.')
 
-  await (deps.window ?? checkSendWindow)(
-    db,
-    ctx.tenantId,
-    ctx.timezone,
-    at,
-    x.audience,
-    messageId ?? undefined
-  )
+  const dayIsFree = () =>
+    (deps.window ?? checkSendWindow)(
+      db,
+      ctx.tenantId,
+      ctx.timezone,
+      at,
+      x.audience,
+      messageId ?? undefined
+    )
+  await dayIsFree()
+  // Throws when Klaviyo does not say who the sent email left out.
+  const excluded = (
+    await readWholeAudience(client, source.campaignId)
+  ).excluded.filter((id) => id !== x.audience)
   if (!messageId) {
-    const [content, sent] = await Promise.all([
-      email.templateId ? templateParts(client, email.templateId) : null,
-      readCampaignAudiences(client, [source.campaignId], () => true)
-    ])
+    const content = email.templateId
+      ? await templateParts(client, email.templateId)
+      : null
     if (!content?.html.trim())
       throw new Error('This sent email is no longer in Klaviyo.')
-    const audience = sent.records.find(
-      (r) => r.campaignId === source.campaignId
-    )
-    // Never drop a left-out segment without saying so.
-    if (!sent.complete || sent.skipped || !audience)
-      throw new Error(
-        'Klaviyo did not say who this email left out. Nothing was scheduled. Try again in a minute.'
-      )
     if (!campaignId)
       campaignId = await createCampaign(client, {
         name,
         description: mark,
         audienceId: x.audience,
-        excluded: audience.excluded.filter((id) => id !== x.audience),
+        excluded,
         timezone: ctx.timezone
       })
     parts ??= await campaignParts(client, campaignId)
@@ -223,6 +247,29 @@ export async function reuseCampaign(
   }
   if (!client.scheduleMessage)
     throw new Error('Scheduling is unavailable for this Klaviyo connection.')
+  // Klaviyo may have changed, or another tab may have been faster.
+  const [copy, people] = await Promise.all([
+    readDraft(client, messageId),
+    readWholeAudience(client, campaignId!)
+  ])
+  const made = copy?.variations[0]
+  if (
+    copy?.status !== 'draft' ||
+    copy.variations.length !== 1 ||
+    (made?.subject ?? '') !== (email.subject ?? '') ||
+    (made?.preview ?? '') !== (email.preview ?? '') ||
+    !sameSet(people.included, [x.audience]) ||
+    !sameSet(people.excluded, excluded)
+  )
+    throw new Error(
+      'The copy of this email was changed in Klaviyo. Nothing was scheduled. Check it there.'
+    )
+  const mine = await findOwn()
+  if (mine && mine !== campaignId)
+    throw new Error(
+      'This email is already being scheduled in another window. Check it in Klaviyo.'
+    )
+  await dayIsFree()
   // He may have paused campaigns while the copy was being made.
   await allowed()
   try {
