@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { setupFixture } from '@/tests/fixtures/campaign-setup'
+import { referenceBrief } from './setup-defaults'
 import {
   answersFrom,
   noAnswers,
@@ -53,6 +54,10 @@ describe('the brief of one email', () => {
     expect(
       answersFrom(answers, { ...input, brief: 'Other words' }).message
     ).toBe('Other words')
+  })
+  it('never shows GROS’s own words for an emptied brief', () => {
+    const input = { ...setupFixture, brief: referenceBrief }
+    expect(answersFrom(sale, input).message).toBe('')
   })
   it('gives a text email no design', () => {
     expect(

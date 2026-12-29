@@ -57,6 +57,7 @@ import { SequencePlanner } from './sequence-planner'
 import type { SetupInput, SetupRow } from './setup-contract'
 import {
   answersFrom,
+  messageLimit,
   noAnswers,
   sendSeed,
   sendTitle,
@@ -301,6 +302,12 @@ export function CampaignScreen({
       setDirect(initiallyDirect)
       setChosenDesign(null)
       setSeed(openingSeed())
+      // A link opened a window: for another audience it is another email.
+      setSend((s) =>
+        initial?.audience
+          ? newSend
+          : { ...s, step: 1, answers: { ...s.answers, date: null } }
+      )
       setSelected(null)
       setReferenceCampaign(null)
       setOpeningClaude(null)
@@ -337,6 +344,8 @@ export function CampaignScreen({
     !opening.reference &&
     !opening.setup &&
     !opening.gallery &&
+    // An audience idea is no Klaviyo segment yet: the chat finds one.
+    !(opening.audience && !opening.audience.segmentId) &&
     (!direct || send.step === 3)
   )
   const sendAnswers: SendAnswers = {
@@ -428,9 +437,18 @@ export function CampaignScreen({
   ) {
     if (!opening && !selected)
       origin.current = document.activeElement as HTMLElement | null
-    // His answers stay until the email is built; the day is the new one.
-    if (!opening && mode === 'single')
-      setSend((s) => ({ ...s, step: 1, answers: { ...s.answers, date: null } }))
+    // His answers stay until the email is built. A day he clicks is the new one.
+    if (
+      !opening &&
+      mode === 'single' &&
+      !chatId &&
+      !Object.values(intent).some(Boolean)
+    )
+      setSend((s) => ({
+        ...s,
+        step: 1,
+        answers: date > data.today ? { ...s.answers, date: null } : s.answers
+      }))
     const next = {
       mode,
       ...intent,
@@ -509,6 +527,23 @@ export function CampaignScreen({
   }
   function reuse(c: CampaignCard) {
     setSelected(null)
+    if (!c.referenceDesign && c.channel !== 'sms') {
+      // No design to use again: the same steps, with what that email had.
+      open('single', data.today)
+      setSend({
+        ...newSend,
+        answers: {
+          ...noAnswers,
+          topic: 'other',
+          message: (c.subject ?? c.title).slice(0, messageLimit),
+          productIds: c.reuse?.productIds ?? [],
+          audience: c.reuse?.audience ?? '',
+          offer: c.reuse?.offerCode ?? undefined,
+          channel: c.channel
+        }
+      })
+      return
+    }
     setSeed({
       ...c.reuse,
       title: c.title.slice(0, 120),
@@ -1137,6 +1172,7 @@ export function CampaignScreen({
                 <SendGuide
                   answers={sendAnswers}
                   today={data.today}
+                  asked={opening.audience?.name}
                   change={(patch) =>
                     setSend((s) => ({
                       ...s,
@@ -1193,21 +1229,31 @@ export function CampaignScreen({
                               input.productIds,
                               products
                             ),
-                          toStep: (step, input, row) => {
-                            setSend((s) => ({
-                              ...s,
-                              step,
-                              row,
-                              answers: answersFrom(s.answers, input)
-                            }))
+                          toStep: (step) => {
+                            setSend((s) => ({ ...s, step }))
                             setDirect(false)
                           },
-                          onBuilt: () => setSend({ ...newSend, step: 3 })
+                          onInput: (input) =>
+                            setSend((s) => ({
+                              ...s,
+                              answers: answersFrom(s.answers, input)
+                            })),
+                          onSaved: (row) => setSend((s) => ({ ...s, row })),
+                          // Closed meanwhile: what he answers now is the
+                          // next email, so only the campaign is let go.
+                          onBuilt: (open) =>
+                            setSend((s) =>
+                              open
+                                ? { ...newSend, step: 3 }
+                                : s.step === 3
+                                  ? s
+                                  : { ...s, request: null, row: null }
+                            )
                         }
                       : undefined
                   }
                   onBack={
-                    resumeSetup
+                    resumeSetup || !(isSteal || opening.chat || sequence)
                       ? undefined
                       : () => {
                           setDirect(false)

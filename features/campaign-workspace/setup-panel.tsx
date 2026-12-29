@@ -53,8 +53,12 @@ export type GuidedCheck = {
   request: string
   row: SetupRow | null
   title: (input: SetupInput, products: SetupProduct[]) => string
-  toStep: (step: 1 | 2, input: SetupInput, row: SetupRow | null) => void
-  onBuilt: () => void
+  toStep: (step: 1 | 2) => void
+  /** Kept by the window, so closing it never loses them. */
+  onInput: (input: SetupInput) => void
+  onSaved: (row: SetupRow) => void
+  /** `open`: this panel is still on screen. */
+  onBuilt: (open: boolean) => void
 }
 export function CampaignSetupPanel({
   opening,
@@ -210,6 +214,7 @@ export function CampaignSetupPanel({
   }, [resume, opening.audience, opening.reference, loadAttempt])
   const change = (patch: Partial<SetupInput>) => {
     setInput((i) => ({ ...i, ...patch }))
+    guided?.onInput({ ...input, ...patch })
     setSaved(false)
     setPreview(null)
     setError('')
@@ -234,6 +239,7 @@ export function CampaignSetupPanel({
             : input
         })
         setRow(stored.setup)
+        guided?.onSaved(stored.setup)
         setSaved(true)
         if (review) {
           const p = await setupCall<{ preview: SetupPreview }>({
@@ -251,7 +257,7 @@ export function CampaignSetupPanel({
             const job = answer.result.jobs.find(
               ({ kind }) => kind === 'reference'
             )
-            guided?.onBuilt()
+            guided?.onBuilt(mounted.current)
             if (!job)
               throw new Error(
                 'Your Claude design job is unavailable. Reopen the campaign to try again.'
@@ -335,7 +341,7 @@ export function CampaignSetupPanel({
         revision: row.revision,
         confirmed: true
       })
-      guided?.onBuilt()
+      guided?.onBuilt(mounted.current)
       setResult(answer.result)
     } catch (e) {
       const message = e instanceof Error ? e.message : 'Build could not start.'
@@ -402,7 +408,7 @@ export function CampaignSetupPanel({
       !!input.reference)
   const journey = input.mode === 'steal' ? 'steal' : 'send'
   const toStep = guided
-    ? (step: number) => guided.toStep(step === 1 ? 1 : 2, input, row)
+    ? (step: number) => guided.toStep(step === 1 ? 1 : 2)
     : undefined
   const stealJob = referenceCheck
     ? result?.jobs.find(({ kind }) => kind === 'reference')

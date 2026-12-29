@@ -1,8 +1,7 @@
 'use client'
-import { useEffect, useId, useState, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import type { Route } from 'next'
 import { ArrowRight } from 'lucide-react'
-import { NavigationLink as Link } from '@/components/gros/navigation-link'
 import { klaviyoMissing } from '@/features/needs/missing'
 import { needDefinitions } from '@/features/needs/registry'
 import { formatLabel } from './contracts'
@@ -35,12 +34,15 @@ const productsShown = 6
 export function SendGuide({
   answers: given,
   today,
+  asked,
   change,
   next,
   restart
 }: {
   answers: SendAnswers
   today: string
+  /** The Klaviyo segment he came from. */
+  asked?: string
   change: (patch: Partial<SendAnswers>) => void
   next: (answers: SendAnswers, products: SetupProduct[]) => void
   /** Clears every answer. Left out when there is nothing to clear. */
@@ -73,6 +75,31 @@ export function SendGuide({
       live = false
     }
   }, [attempt])
+
+  // A fix opens in its own tab, so his answers stay. Read again on return.
+  const away = useRef(false)
+  useEffect(() => {
+    const back = () => {
+      if (!away.current) return
+      away.current = false
+      setError(null)
+      setAttempt((n) => n + 1)
+    }
+    window.addEventListener('focus', back)
+    return () => window.removeEventListener('focus', back)
+  }, [])
+  const fixLink = (href: string, label: string) => (
+    <a
+      href={href}
+      target="_blank"
+      rel="noreferrer"
+      onClick={() => {
+        away.current = true
+      }}
+    >
+      {label}
+    </a>
+  )
 
   const products = [...setupProducts(options?.products ?? [])].sort(
     (a, b) => (b.unitsSold90d ?? 0) - (a.unitsSold90d ?? 0)
@@ -124,7 +151,7 @@ export function SendGuide({
         <p role="alert" className="campaign-modal-error">
           {error.message}{' '}
           {error.fix ? (
-            <Link href={error.fix.href}>{error.fix.label} Klaviyo</Link>
+            fixLink(error.fix.href, `${error.fix.label} Klaviyo`)
           ) : (
             <button
               type="button"
@@ -178,9 +205,7 @@ export function SendGuide({
             {!products.length ? (
               <span>
                 GROS has no product ready to show yet.{' '}
-                <Link href={needDefinitions.product.fix!.href}>
-                  See products
-                </Link>
+                {fixLink(needDefinitions.product.fix!.href, 'See products')}
               </span>
             ) : !found.length ? (
               <span>No matching products</span>
@@ -205,7 +230,7 @@ export function SendGuide({
             {options.offersUnread ? (
               <span role="alert">Your codes could not be read just now.</span>
             ) : !offers.length ? (
-              <Link href={needDefinitions.codes.fix!.href}>Add a code</Link>
+              fixLink(needDefinitions.codes.fix!.href, 'Add a code')
             ) : null}
           </Question>
           <label className="campaign-send-question">
@@ -233,12 +258,16 @@ export function SendGuide({
                   </option>
                 ))}
               </select>
+              {asked && given.audience && !answers.audience ? (
+                <span role="alert">
+                  “{asked}” can’t be used here. GROS sends to engaged audiences
+                  only.
+                </span>
+              ) : null}
               {!options.audiences.length ? (
                 <span>
                   No engaged audience yet.{' '}
-                  <Link href="/audiences?tab=segments">
-                    Check your audiences
-                  </Link>
+                  {fixLink('/audiences?tab=segments', 'Check your audiences')}
                 </span>
               ) : null}
             </label>

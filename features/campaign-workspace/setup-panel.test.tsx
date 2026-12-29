@@ -231,6 +231,8 @@ describe('Steal check and build', () => {
       row: null,
       title: () => 'A sale: One',
       toStep: vi.fn(),
+      onInput: vi.fn(),
+      onSaved: vi.fn(),
       onBuilt: vi.fn()
     }
     const design = '33333333-3333-4333-8333-333333333333'
@@ -259,15 +261,19 @@ describe('Steal check and build', () => {
     expect(saves()).toHaveLength(0)
     expect(screen.queryByText('Chat')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Describe' }))
-    expect(guided.toStep).toHaveBeenLastCalledWith(
-      1,
-      expect.objectContaining({ brief: 'A sale.' }),
-      null
-    )
+    expect(guided.toStep).toHaveBeenLastCalledWith(1)
     fireEvent.click(screen.getByRole('button', { name: 'Change' }))
-    expect(guided.toStep).toHaveBeenLastCalledWith(2, expect.anything(), null)
+    expect(guided.toStep).toHaveBeenLastCalledWith(2)
+    fireEvent.change(screen.getByLabelText('Brief'), {
+      target: { value: 'A sale. Ends Sunday.' }
+    })
+    expect(guided.onInput).toHaveBeenLastCalledWith(
+      expect.objectContaining({ brief: 'A sale. Ends Sunday.' })
+    )
     fireEvent.click(keep)
     await vi.waitFor(() => expect(guided.onBuilt).toHaveBeenCalledOnce())
+    expect(guided.onBuilt).toHaveBeenCalledWith(true)
+    expect(guided.onSaved).toHaveBeenCalledOnce()
     expect(saves()).toHaveLength(1)
     expect(saves()[0]![0]).toMatchObject({
       request: guided.request,

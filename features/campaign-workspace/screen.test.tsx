@@ -474,19 +474,25 @@ describe('Campaigns workspace', () => {
     expect(
       mocks.setupCall.mock.calls.every(([{ op }]) => op === 'options')
     ).toBe(true)
-    // Back to the questions keeps his changes and the same campaign.
+    // Closed after a save: his changes and the same campaign are kept.
     const row = { id: 'saved' }
-    act(() =>
-      check.guided.toStep(
-        1,
-        {
-          ...check.seed,
-          channel: 'email_design',
-          offerCode: null,
-          brief: 'A sale. Ends Sunday.'
-        },
-        row
-      )
+    act(() => {
+      check.guided.onInput({
+        ...check.seed,
+        date: '2027-01-05',
+        offerCode: null,
+        brief: 'A sale. Ends Sunday.'
+      })
+      check.guided.onSaved(row)
+    })
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: 'Close campaign planner' })
+    )
+    fireEvent.click(screen.getByRole('button', { name: /^New$/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Send an email' }))
+    expect(step()).toHaveTextContent('Describe')
+    expect(await within(dialog).findByLabelText('Date')).toHaveValue(
+      '2027-01-05'
     )
     expect(
       await within(dialog).findByLabelText('What is the deal?')
@@ -504,7 +510,7 @@ describe('Campaigns workspace', () => {
     expect(again.guided.row).toBe(row)
     expect(again.guided.request).toBe(check.guided.request)
     // Built: the next email starts empty.
-    act(() => again.guided.onBuilt())
+    act(() => again.guided.onBuilt(true))
     act(() => again.onDone())
     fireEvent.click(screen.getByRole('button', { name: /^New$/ }))
     fireEvent.click(screen.getByRole('button', { name: 'Send an email' }))
@@ -512,6 +518,60 @@ describe('Campaigns workspace', () => {
       'aria-pressed',
       'false'
     )
+  })
+  it('starts a new email for an audience link, and leaves an audience idea to the chat', async () => {
+    mocks.setupCall.mockResolvedValue({
+      options: {
+        timezone: 'UTC',
+        products: [],
+        offers: [],
+        audiences: [{ id: 'Engaged90', label: 'Engaged 90 days' }]
+      }
+    })
+    const audience = {
+      key: 'segment:Engaged90',
+      name: 'Engaged 90 days',
+      rule: null,
+      people: 10,
+      segmentId: 'Engaged90',
+      sample: false
+    }
+    const view = render(
+      <CampaignScreen
+        data={data}
+        chat={chat}
+        initial={{ mode: 'single', date: '2026-12-20' }}
+      />
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'A sale' }))
+    view.rerender(
+      <CampaignScreen
+        data={data}
+        chat={chat}
+        initial={{ mode: 'single', date: '2026-12-21', audience }}
+      />
+    )
+    expect(screen.getByRole('button', { name: 'A sale' })).toHaveAttribute(
+      'aria-pressed',
+      'false'
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'New product' }))
+    expect(await screen.findByLabelText('Who gets it?')).toHaveValue(
+      'Engaged90'
+    )
+    expect(mocks.conversation).not.toHaveBeenCalled()
+    view.rerender(
+      <CampaignScreen
+        data={data}
+        chat={chat}
+        initial={{
+          mode: 'single',
+          date: '2026-12-21',
+          audience: { ...audience, key: 'idea:x', segmentId: null }
+        }}
+      />
+    )
+    expect(mocks.conversation).toHaveBeenCalled()
   })
   it('shows Klaviyo, designed and unscheduled work in the artboard list and opens actual previews', () => {
     render(<CampaignScreen data={data} chat={chat} initial={null} />)

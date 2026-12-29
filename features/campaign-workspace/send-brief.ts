@@ -1,4 +1,5 @@
 import type { SetupInput } from './setup-contract'
+import { referenceBrief } from './setup-defaults'
 
 /**
  * CAMP-SEND-001: what "Send an email" asks before it shows a design. Every
@@ -139,7 +140,8 @@ export function answersFrom(
   input: SetupInput
 ): SendAnswers {
   const label = topicOf(answers)?.label
-  const brief = input.brief
+  // An emptied brief is empty for him, not GROS's own words.
+  const brief = input.brief === referenceBrief ? '' : input.brief
   return {
     ...answers,
     productIds: input.productIds,
