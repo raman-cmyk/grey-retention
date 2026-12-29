@@ -152,7 +152,8 @@ const months = [
 /** "Sample Store · Card game · Dec 2026", in the store's time zone. */
 export function autoName(
   brandName: string,
-  kind: PopupKind,
+  /** The kind of popup, or the style's own title. */
+  kind: string,
   now = new Date(),
   timezone = 'UTC'
 ): string {

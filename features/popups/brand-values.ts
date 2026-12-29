@@ -416,7 +416,9 @@ export function generateContent(
       fix: { label: 'Add it below', href: '#origins' as Route }
     })
 
-  const questions = options.askFirst ? suggestedQuestions(name) : []
+  const questions = options.askFirst
+    ? (template.questions ?? suggestedQuestions(name))
+    : []
   if (questions.length) {
     set(
       'heading',
@@ -440,7 +442,7 @@ export function generateContent(
   // another clean photo beside it.
   const split = template.layout === 'split'
   if (split) {
-    set('dismissLabel', splitDismiss(gives), 'template_default')
+    set('dismissLabel', splitDismiss(offer.mode === 'code'), 'template_default')
     set('emailLabel', 'Enter your email address', 'template_default')
     set(
       'submitLabel',
@@ -452,19 +454,23 @@ export function generateContent(
   }
   for (const [slot, words] of Object.entries(template.copy ?? {}))
     set(slot as TextSlot, words, 'template_default')
-  // "A thank you" needs something to give: without an offer the first page
-  // says what signing up brings instead.
+  // The first page speaks of the offer: without one it says what signing up
+  // brings instead.
   if (
     split &&
     !gives &&
+    !template.mystery &&
     template.interaction.kind !== 'reveal' &&
     !questions.length
-  )
+  ) {
+    set('heading', 'Welcome', 'template_default')
     set(
       'body',
       'New products and news, first in your inbox',
       'template_default'
     )
+    set('nextLabel', 'Continue', 'template_default')
+  }
   const second =
     split && photo
       ? bestPopupPhoto(
