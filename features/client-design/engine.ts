@@ -134,7 +134,19 @@ import {
 import { grosImageGeneration, grosImageToolPolicy } from './image-tool-policy'
 import { readFlowChanges } from '@/features/journey/changes'
 import { isNonProduct } from '@/features/onboarding/catalog/non-product'
-import { flowStepOf } from '@/features/journey/recipes'
+import {
+  flowStepOf,
+  isTextStep,
+  type FlowStep
+} from '@/features/journey/recipes'
+import {
+  checkFlowText,
+  flowTextBrief,
+  flowTextInstructions,
+  flowTextPromptKey,
+  flowTextPromptVersion,
+  tidyText
+} from '@/features/journey/text-step'
 import {
   brandProducts,
   leavesPricesOut,
@@ -201,6 +213,52 @@ const preparePlaybook = async (db: ClientDesignDb, flowEmail = false) => {
     reference_scale: 2
   }
 }
+
+/** FLOW-115: a text of a flow has its own short playbook and no design one. */
+const prepareTextPlaybook = async (db: ClientDesignDb) => {
+  const edit = new SupabaseMemoryStore(db)
+  const prompt = await resolvePrompt(
+    { key: flowTextPromptKey, version: flowTextPromptVersion },
+    flowTextInstructions,
+    edit.promptEdit.bind(edit)
+  )
+  return {
+    text: prompt.instructions,
+    version: `text.${prompt.version}`,
+    flow_step: 1 as const
+  }
+}
+
+/** The step of a job that is a text of a flow; null for any other job. */
+async function textStepOf(
+  db: ClientDesignDb,
+  actor: DesignActor,
+  job: DesignJob
+) {
+  if (job.type !== 'sequence_step') return null
+  const saved = await campaignTable(db)
+    .select('checkpoint')
+    .eq('tenant_id', actor.tenant_id)
+    .eq('id', job.campaign_id)
+    .maybeSingle()
+  if (saved.error || !saved.data)
+    throw new Error('The flow of this job could not be read.')
+  const step = flowStepOf(saved.data.checkpoint)
+  return step && isTextStep(step) ? step : null
+}
+
+/** The tools a text job works with. Every other one is about a design. */
+const textTools = new Set([
+  'get_pending_jobs',
+  'claim_job',
+  'renew_lease',
+  'get_job',
+  'get_design_playbook',
+  'get_saved_design',
+  'submit_text',
+  'push_to_klaviyo',
+  'report_problem'
+])
 
 const uncheckedDraft = {
   check: 'review',
@@ -933,7 +991,41 @@ export function clientDesignTools(
     links: checked?.links ?? [],
     editorial_brief: checked?.editorialBrief ?? null
   })
-  return {
+  /** FLOW-115: everything Claude needs for one text, and nothing about design. */
+  const textJob = async (job: DesignJob, step: FlowStep) => {
+    const [store, facts, changes, others] = await Promise.all([
+      ownStoreSource(db).read(actor.tenant_id),
+      readDesignFacts(db, actor.tenant_id),
+      readFlowChanges(db, actor.tenant_id, { job: job.campaign_id }),
+      campaignTable(db)
+        .select('id,draft')
+        .eq('tenant_id', actor.tenant_id)
+        .eq('checkpoint->journeyFlow->>flow', step.flow)
+        .neq('id', job.campaign_id)
+    ])
+    if (others.error)
+      throw new Error('The other texts of this flow could not be read.')
+    if (store.sample) throw new Error('The connected store is unavailable.')
+    if (!changes)
+      throw new Error('The changes the owner asked for could not be read.')
+    const written = z.object({ text: z.string() })
+    return {
+      ...claimOutput(job),
+      channel: 'text',
+      text_step: flowTextBrief(
+        step,
+        changes,
+        others.data.flatMap(
+          ({ draft }) => written.safeParse(draft).data?.text ?? []
+        )
+      ),
+      brand: { name: store.brand.name },
+      brand_voice: brandWritingContext(store),
+      facts,
+      approved_claims: store.facts.approvedClaims
+    }
+  }
+  const tools = {
     get_pending_jobs: tool(
       z.strictObject({
         brand_id: z.uuid().optional(),
@@ -989,13 +1081,16 @@ export function clientDesignTools(
           job.worker === actor.actor_id &&
           !!job.lease_until &&
           Date.parse(job.lease_until) > Date.now()
+        const text = await textStepOf(db, actor, job)
         const [playbook, direction] =
           retry && job.playbook
             ? [job.playbook, job.playbook.campaign_direction]
-            : await Promise.all([
-                preparePlaybook(db, job.type === 'sequence_step'),
-                prepareCampaignDirection(db, actor, job)
-              ])
+            : text
+              ? [await prepareTextPlaybook(db), null]
+              : await Promise.all([
+                  preparePlaybook(db, job.type === 'sequence_step'),
+                  prepareCampaignDirection(db, actor, job)
+                ])
         const claimed = (await designRpc(db, 'client_design_claim', {
           t: actor.tenant_id,
           actor: actor.actor_id,
@@ -1016,6 +1111,7 @@ export function clientDesignTools(
           throw new Error('The saved design version is unavailable.')
         return {
           ...claimOutput(claimed),
+          ...(text ? { channel: 'text' as const } : {}),
           next_version: (latest.data?.[0]?.version ?? 0) + 1
         }
       }
@@ -1037,6 +1133,8 @@ export function clientDesignTools(
       async ({ job_id }) => {
         const job = await ownDesignJob(db, actor, job_id)
         checkLease(job, actor, job.lease ?? '')
+        const text = await textStepOf(db, actor, job)
+        if (text) return textJob(job, text)
         const context = await campaignAndBrand(db, actor, job)
         const {
           campaign,
@@ -1365,7 +1463,9 @@ export function clientDesignTools(
         return {
           text: job.playbook.text,
           version: job.playbook.version,
-          image_tool_policy: grosImageToolPolicy
+          ...((await textStepOf(db, actor, job))
+            ? {}
+            : { image_tool_policy: grosImageToolPolicy })
         }
       }
     ),
@@ -1600,6 +1700,17 @@ export function clientDesignTools(
           .eq('id', job.campaign_id)
           .maybeSingle()
         if (page.error) throw new Error('The saved draft could not be opened.')
+        const text = z.object({ text: z.string() })
+        const words = text.safeParse(page.data?.draft).data
+        // A text (FLOW-115): the words the owner sees, after an undo too.
+        if (words)
+          return {
+            draft: result.data,
+            ...(text.safeParse(result.data?.design).data?.text === words.text
+              ? {}
+              : { owner_sees: words }),
+            next_version: (result.data?.version ?? 0) + 1
+          }
         const shown = flowStepOf(page.data?.checkpoint)
           ? z
               .object({
@@ -1859,6 +1970,73 @@ export function clientDesignTools(
         return submit(issues, phone)
       }
     ),
+    submit_text: tool(
+      claimKey.extend({
+        version: z.int().min(1).max(99),
+        text: z.string().max(1000)
+      }),
+      'Save the words of a text message (SMS) job: a job whose get_job has text_step. GROS checks the words and saves them only when they pass. Leave the link, the store’s name and the opt out words out, because they are added.',
+      async ({ job_id, lease_token, version, text }) => {
+        const job = await ownDesignJob(db, actor, job_id)
+        const step = await textStepOf(db, actor, job)
+        if (!step)
+          throw new Error(
+            'This job is an email. Save it with submit_design instead.'
+          )
+        const words = tidyText(text)
+        const seen = await designDb(db)
+          .from('client_design_submissions')
+          .select('id')
+          .eq('job_id', job.id)
+          .eq('version', version)
+          .maybeSingle()
+        if (seen.error)
+          throw new Error('The submitted text could not be checked.')
+        // Sent again after a lost answer: the database compares the words.
+        if (!seen.data) {
+          checkLease(job, actor, lease_token)
+          const store = await ownStoreSource(db).read(actor.tenant_id, {
+            keep: 'all'
+          })
+          if (store.sample)
+            throw new Error('The live store could not be read. Try again.')
+          // The same approved facts as get_job gave, as for an email.
+          const approvedClaims = designClaimEvidence(
+            store.facts.approvedClaims,
+            await readDesignFacts(db, actor.tenant_id),
+            store.products,
+            []
+          )
+          const issues = checkFlowText(words, {
+            step,
+            store: { ...store, facts: { ...store.facts, approvedClaims } },
+            sendAt: new Date().toISOString()
+          })
+          if (issues.length)
+            return {
+              saved: false,
+              qa: {
+                passed: false,
+                issues: issues.map(({ message, found }) => ({ message, found }))
+              },
+              status: job.status
+            }
+        }
+        const saved = z
+          .object({ design_id: z.uuid(), status: z.string() })
+          .parse(
+            await designRpc(db, 'client_design_submit_text', {
+              t: actor.tenant_id,
+              actor: actor.actor_id,
+              job: job.id,
+              p_lease: lease_token,
+              p_version: version,
+              p_text: words
+            })
+          )
+        return { saved: true, text: words, ...saved }
+      }
+    ),
     push_to_klaviyo: tool(
       jobKey,
       'Return the approval state for a QA-passed draft. The owner can approve from GROS.',
@@ -1878,7 +2056,7 @@ export function clientDesignTools(
     ),
     report_problem: tool(
       claimKey.extend({ reason: z.string().trim().min(1).max(760) }),
-      'Hold a draft for review after building the best available design. Keep the lease and call submit_design to save the draft.',
+      'Hold a draft for review after building the best available design. Keep the lease and call submit_design (submit_text for a text) to save the draft.',
       async ({ job_id, lease_token, reason }) => {
         await designRpc(db, 'client_design_problem', {
           t: actor.tenant_id,
@@ -1891,6 +2069,23 @@ export function clientDesignTools(
       }
     )
   }
+  // A design tool never touches a text: it would save an email in its place.
+  for (const [name, entry] of Object.entries(tools)) {
+    if (textTools.has(name)) continue
+    const { call } = entry
+    entry.call = async (args) => {
+      const id = jobKey.loose().safeParse(args)
+      if (id.success) {
+        const job = await ownDesignJob(db, actor, id.data.job_id)
+        if (await textStepOf(db, actor, job))
+          throw new Error(
+            'This job is a text message, not an email. Read text_step in get_job and finish with submit_text.'
+          )
+      }
+      return call(args)
+    }
+  }
+  return tools
 }
 
 export { hostedClientAsset } from './assets'

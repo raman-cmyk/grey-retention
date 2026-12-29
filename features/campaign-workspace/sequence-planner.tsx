@@ -1,5 +1,5 @@
 'use client'
-import { useContext, useState } from 'react'
+import { useContext, useState, type ReactNode } from 'react'
 import { Check, Search, X } from 'lucide-react'
 import type { AudienceIntent } from '@/features/audiences/campaign-intent'
 import { campaignIcon } from './chat-ui'
@@ -60,6 +60,7 @@ export function PlaybookPicker({
   selected,
   label = 'Sequences',
   compact = false,
+  title,
   cards,
   brand
 }: {
@@ -67,6 +68,8 @@ export function PlaybookPicker({
   selected?: string
   label?: string
   compact?: boolean
+  /** Shown on the same line as the search, to leave room for the cards. */
+  title?: ReactNode
   cards: SequenceShelf
   brand: CardBrand
 }) {
@@ -85,6 +88,7 @@ export function PlaybookPicker({
   return (
     <div className="sequence-picker">
       <div className="sequence-picker-controls">
+        {title}
         <label className="sequence-search">
           <Search size={18} aria-hidden="true" />
           <input
@@ -362,8 +366,8 @@ export function SequencePlanner({
         <section className="sequence-main" aria-label={stepNames[step]}>
           {step === 'sequence' ? (
             <>
-              <h3 className="sequence-title">Pick a sequence</h3>
               <PlaybookPicker
+                title={<h3 className="sequence-title">Pick a sequence</h3>}
                 compact={!showAll}
                 cards={cards}
                 brand={brand}
@@ -697,7 +701,7 @@ export function SequencePlanner({
           )}
         </aside>
       </div>
-      <footer className="sequence-footer">
+      <footer className="sequence-footer campaign-modal-footer">
         {step === 'dates' ? (
           <span>Review the campaign details before creating drafts.</span>
         ) : null}
@@ -793,7 +797,7 @@ function SequenceReview({
       <p>
         Review the dates and messages before setting up your campaign drafts.
       </p>
-      <footer>
+      <footer className="campaign-modal-footer">
         <button type="button" className="campaign-text-button" onClick={onBack}>
           Back
         </button>

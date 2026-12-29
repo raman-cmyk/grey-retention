@@ -7,7 +7,7 @@ import { NavigationLink as Link } from '@/components/gros/navigation-link'
 import { count } from '@/features/audiences/insights'
 import { cn } from '@/lib/utils'
 import { buildFlow } from './actions'
-import type { BuiltFlow } from './built'
+import { builtChannels, type BuiltFlow } from './built'
 import { builtHref, builtLine } from './built-screen'
 import {
   parts,
@@ -329,7 +329,7 @@ function Stage({
               <Row
                 key={f.id}
                 title={slot.name}
-                sends={<Sends channels={f.emails.map(() => 'email')} />}
+                sends={<Sends channels={builtChannels(f)} />}
                 line={builtLine(
                   f,
                   // Its status is Klaviyo's, read just now; gone only

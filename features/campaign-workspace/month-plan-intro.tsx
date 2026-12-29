@@ -325,7 +325,7 @@ export function MonthPlanIntro({
           maxLength={500}
         />
       </div>
-      <footer>
+      <footer className="campaign-modal-footer">
         <span>
           Nothing sends until you approve.{' '}
           <Link href="/plan/strategy" className="campaign-text-button">

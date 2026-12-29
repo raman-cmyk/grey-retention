@@ -6,7 +6,7 @@ import { originalPreviewHtml } from '@/features/inbox/original-preview-html'
 import { cleanOrigin } from '@/features/popups/content'
 import type { Database } from '@/lib/supabase/database.types'
 import { fillCartBlock } from './cart-block'
-import { flowKinds, recipes, type FlowKind } from './recipes'
+import { flowKinds, messagesOf, recipes, type FlowKind } from './recipes'
 import { fallbackName } from './step'
 
 /**
@@ -25,6 +25,10 @@ export const journeyTurnOnOn = (env: NodeJS.ProcessEnv = process.env) =>
 const messageRow = z.object({
   position: z.int(),
   wait_hours: z.int(),
+  // FLOW-115; not there while the database is one step behind.
+  channel: z.enum(['email', 'text']).default('email'),
+  wait_minutes: z.int().default(0),
+  text: z.string().nullish(),
   job: z.uuid(),
   status: z.string(),
   working: z.boolean(),
@@ -55,11 +59,30 @@ const flowRow = z.object({
   messages: z.array(messageRow)
 })
 
-/** Where one email of a flow stands, in the owner's terms. */
+/** What a flow GROS built sends, in order. */
+export const builtChannels = (flow: BuiltFlow) =>
+  flow.emails.map((e) => e.channel ?? 'email')
+
+/** "Email 2" or "Text 1": its place among its own kind. */
+export const messageName = (
+  m: Pick<BuiltEmail, 'position' | 'channel'>,
+  all: Pick<BuiltEmail, 'position' | 'channel'>[]
+) =>
+  `${m.channel === 'text' ? 'Text' : 'Email'} ${
+    all.filter((o) => o.channel === m.channel && o.position <= m.position)
+      .length
+  }`
+
+/** Where one message of a flow stands, in the owner's terms. */
 export type EmailState = 'waiting' | 'designing' | 'stopped' | 'look' | 'ready'
+/** One message of a flow: an email, or a text (FLOW-115). */
 export type BuiltEmail = {
   position: number
+  /** Not set: an email. */
+  channel?: 'text'
   waitHours: number
+  /** Minutes on top of the hours, for a text. */
+  waitMinutes?: number
   job: string
   state: EmailState
   title: string
@@ -67,11 +90,16 @@ export type BuiltEmail = {
   preview: string | null
   problem: string | null
   html: string | null
+  /** The words of a text, without what Klaviyo and GROS add. */
+  text?: string | null
 }
 export type BuiltFlow = {
   id: string
   kind: FlowKind
   name: string
+  /** It was built with texts beside its emails (FLOW-115). */
+  texts?: boolean
+  /** Its messages in the order they are sent. */
   emails: BuiltEmail[]
   ready: number
   /** Where saving it in Klaviyo stands (FLOW-103); null: not started. */
@@ -115,6 +143,7 @@ const rpc = (db: Db) =>
       | 'begin_journey_flow'
       | 'cancel_journey_flow'
       | 'set_journey_smart_sending'
+      | 'set_journey_text_smart_sending'
       | 'set_journey_design_pack'
       | 'choose_design_pack'
       | 'ask_journey_flow_change'
@@ -128,12 +157,19 @@ export const journeyRpc = rpc
 
 function built(row: z.infer<typeof flowRow>): BuiltFlow {
   const recipe = recipes[row.kind]
-  const emails = row.messages.map((m) => ({
+  const texts = row.messages.some((m) => m.channel === 'text')
+  const plan = messagesOf(row.kind, texts)
+  const emails = row.messages.map((m): BuiltEmail => ({
     position: m.position,
+    ...(m.channel === 'text'
+      ? { channel: 'text', waitMinutes: m.wait_minutes, text: m.text ?? null }
+      : {}),
     waitHours: m.wait_hours,
     job: m.job,
     state: emailState(m),
-    title: recipe.steps[m.position - 1]?.title ?? `Email ${m.position}`,
+    title:
+      plan[m.position - 1]?.step.title ??
+      `${m.channel === 'text' ? 'Text' : 'Email'} ${m.position}`,
     subject: m.subject,
     preview: m.preview,
     problem: m.problem,
@@ -143,6 +179,7 @@ function built(row: z.infer<typeof flowRow>): BuiltFlow {
     id: row.id,
     kind: row.kind,
     name: recipe.name,
+    texts,
     emails,
     ready: emails.filter((e) => e.state === 'ready').length,
     save: row.save

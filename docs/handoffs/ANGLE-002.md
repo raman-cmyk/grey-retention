@@ -10,7 +10,7 @@
 - A campaign created before the approval keeps what it had. An email of a flow (FLOW-102) keeps its fixed direction and never takes or counts an angle. Nothing scheduled, planned or in Klaviyo is changed.
 - Without an approved angle, or when angles cannot be read, every path works as before; `/plan` shows the owner "Approve your angles". It never holds a campaign.
 - Changed contracts: new table `brand_angle_uses`; new RPC `use_brand_angle` (service role); optional `approvedAngle` on planned slots; optional `approved_angle` on the campaign direction; optional `prefill` on a campaign setup; design playbook `2026-12-28.20`; `gros-assistant` `2026-12-28.2`.
-- Migrations: `20261231020000_brand_angle_uses.sql` (additive).
+- Migrations: `20261231030000_brand_angle_uses.sql` (additive).
 - Verification run: see the pull request.
 - Known issues: a segment is matched by its name only, so a niche angle needs the same words in both. In a chat plan the order is advice to the model; the design step counts what was used.
 - Next consumer: none.

@@ -342,6 +342,10 @@
   font-weight: 600;
 }
 .dialogFooter {
+  position: sticky;
+  bottom: 0;
+  z-index: 3;
+  background: white;
   display: flex;
   justify-content: space-between;
   gap: 12px;

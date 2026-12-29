@@ -17,6 +17,7 @@ import { validMessageCursor } from '@/features/gros/params'
 import '@/app/styles/campaigns.css'
 import '@/app/styles/campaigns-reference.css'
 import '@/app/styles/sequence-cards.css'
+import '@/app/styles/campaign-modals.css'
 import '@/app/styles/campaign-window.css'
 
 export const metadata: Metadata = { title: 'Campaigns' }

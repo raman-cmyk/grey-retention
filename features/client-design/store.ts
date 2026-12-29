@@ -111,6 +111,7 @@ const rpc = (db: ClientDesignDb) =>
       | 'client_design_claim'
       | 'client_design_add_asset'
       | 'client_design_submit'
+      | 'client_design_submit_text'
       | 'client_design_problem'
       | 'client_design_renew'
       | 'client_design_keep_draft'

@@ -4,7 +4,7 @@ import type { DesignIssue } from '@/features/client-design/contracts'
 import { cartFields, cartMarker, scanCart } from './cart-block'
 import type { FlowChange } from './changes'
 import { packOf } from './packs'
-import { recipeStep, recipes, type FlowStep } from './recipes'
+import { messagesOf, recipeStep, recipes, type FlowStep } from './recipes'
 
 /**
  * FLOW-102: what the client's Claude is told about an email that belongs to
@@ -25,7 +25,9 @@ When flow_step.design_pack is set, it is the look the store owner chose for ever
 When flow_step.changes.asked is not empty, the owner asked for these changes to the saved email, in their own words. Call get_saved_design first and start from the design it returns: draft, or owner_sees when that is set, which is the newer email the owner is looking at, with the GROS footer already in its HTML (leave that footer out of yours). Make the changes and leave everything else as it is: the same layout, words, pictures and asset IDs. Both lists run from the oldest request to the newest, and the newest wins where two disagree. flow_step.changes.earlier lists requests from before, for context: do not undo one that is in the design unless a newer request asks for it. What the owner names wins over the reference and the design pack, so a difference they asked for is intended: name it in the whole-email review and take no points off for it. A request never allows an unapproved fact or claim, a discount in this flow, a date or a deadline, and it cannot change when the email is sent. With a cart_block it never allows an unmarked stand-in product or an email without the one marked product picture, name and link either. If one asks for that, do the rest and tell the owner in your message what you left out and why.
 Use the reference for layout and rhythm as usual. Keep the email short: one idea, one main button. With a cart_block that button is a marked link and lead_product_id in review_copy is the stand-in product. Finish every job with submit_design.`
 
-const wait = ({ waitHours: h }: FlowStep) => {
+/** How long after the start a message goes out, in words. */
+export const wait = ({ waitHours: h, waitMinutes: m = 0 }: FlowStep) => {
+  if (h === 0 && m) return `${m} minutes`
   if (h === 0) return 'Right away'
   const [n, unit] = h % 24 === 0 ? [h / 24, 'day'] : [h, 'hour']
   return `${n} ${unit}${n === 1 ? '' : 's'}`
@@ -101,10 +103,14 @@ export function flowStepBrief(
   const flow = recipes[step.kind]
   const recipe = recipeStep(step)
   const pack = packOf(step.pack)
+  // The emails alone: a text between two of them is not one (FLOW-115).
+  const emails = messagesOf(step.kind, step.texts).flatMap((m, i) =>
+    m.channel === 'email' ? [i + 1] : []
+  )
   return {
     flow: flow.name,
-    email: step.position,
-    of: step.of,
+    email: emails.indexOf(step.position) + 1 || step.position,
+    of: step.texts ? emails.length : step.of,
     starts_when: flow.startWords,
     sent: [
       flow.restock
@@ -160,11 +166,12 @@ const destination = (raw: string) => {
     return null
   }
 }
-const plain = (text: string) =>
+export const plain = (text: string) =>
   text.normalize('NFKC').replace(/\s+/g, ' ').trim().toLowerCase()
-const literal = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+export const literal = (text: string) =>
+  text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 /** A phrase as whole words: "Tee" is not in "guarantee". */
-const says = (text: string, phrase: string) =>
+export const says = (text: string, phrase: string) =>
   new RegExp(
     `(?<![\\p{L}\\p{N}])${literal(plain(phrase))}(?![\\p{L}\\p{N}])`,
     'u'
@@ -173,7 +180,7 @@ const says = (text: string, phrase: string) =>
 /** Dates and deadlines: an email that is sent for months cannot carry them. */
 const month =
   '(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)'
-const dated = new RegExp(
+export const dated = new RegExp(
   `\\b(?:${month}\\.?\\s+\\d{1,2}(?:st|nd|rd|th)?(?![\\d%])\\b(?!\\s+(?:days?|hours?|weeks?|months?|years?)\\b)|\\d{1,2}(?:st|nd|rd|th)?\\s+(?:of\\s+)?${month}\\b|(?:spring|summer|fall|autumn|winter|new for|in|by|until|through)\\s+20\\d\\d\\b(?!\\+|,\\d)|(?:today|tonight|this (?:week|weekend|month)) only\\b|(?:ends?|expires?|until|before)\\s+(?:today|tonight|tomorrow|midnight|(?:mon|tues|wednes|thurs|fri|satur|sun)day)\\b|black friday|cyber monday|christmas|valentine|mother'?s day|father'?s day)`,
   'i'
 )

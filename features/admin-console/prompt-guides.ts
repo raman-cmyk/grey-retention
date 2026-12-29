@@ -67,6 +67,24 @@ export const promptGuides: Record<string, PromptGuide> = {
     'features/journey/cart-fields.ts',
     'features/client-design/engine.ts'
   ),
+  'client-claude-flow-text': guide(
+    'When a connected Claude account claims one text message (SMS) of a flow the owner asked GROS to build with texts.',
+    [
+      'The flow, which message this is, when it is sent and what stops the flow',
+      'What the reader did, where the link leads, and words that are true for every reader',
+      'The most characters the words may have',
+      'The other texts of the same flow, so no sentence comes twice',
+      'The changes the owner asked for in their own words, open and earlier ones',
+      'The brand voice, the approved facts and the approved claims'
+    ],
+    'The words of one text, up to 160 characters, without the store’s name, the link or the opt out words.',
+    'GROS uses this text as the whole playbook of a text job: the design playbook is not added. get_job returns text_step and no reference or pictures. submit_text checks the words before anything is saved: length, plain characters, no emoji, no link, no opt out words, no date or deadline, no price, no offer, no product name, nothing that is untrue for this reader, and the same claim rules as an email. When the flow is saved in Klaviyo, GROS adds the link on its own line and asks Klaviyo to add the store’s name and the way to opt out.',
+    'features/journey/text-step.ts',
+    'features/journey/recipes.ts',
+    'features/journey/untrue.ts',
+    'features/journey/changes.ts',
+    'features/client-design/engine.ts'
+  ),
   'reference-v9-map': guide(
     'After capturing the complete reference at its mobile presentation width.',
     ['Reference package', 'Earlier work and the stage task'],

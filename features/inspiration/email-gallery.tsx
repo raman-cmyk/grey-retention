@@ -347,7 +347,7 @@ export function EmailGallery({
                   </div>
                 ) : null}
                 {chosen.action ? (
-                  <div className="flex flex-col items-start gap-3">
+                  <div className="sticky bottom-0 z-10 flex w-full flex-col items-start gap-3 bg-[var(--white)] py-3">
                     <ActionAnswers key={chosen.email.id}>
                       {chosen.action}
                     </ActionAnswers>
