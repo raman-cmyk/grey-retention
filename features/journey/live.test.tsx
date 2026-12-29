@@ -214,9 +214,9 @@ describe('live flows (FLOW-106)', () => {
       })
     })
     // Remembered, also for another store's change.
-    forgetFlows('b')
+    await forgetFlows('b')
     expect((await shown()).live.rows).toHaveLength(3)
-    forgetFlows('a')
+    await forgetFlows('a')
     expect((await shown()).live.rows).toHaveLength(0)
   })
 
