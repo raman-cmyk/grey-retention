@@ -54,6 +54,17 @@ export const talkTurns = z
   .max(8)
 export type TalkTurn = z.infer<typeof talkTurns>[number]
 
+/** Words that are nothing to do for Claude: a question, or a bare yes. */
+export const needsAnswer = (words: string, turns: TalkTurn[]) =>
+  /\?\s*$/.test(words) ||
+  /^(?:why|what|how|who|when|where|which|is|are|do|does|did|should|would|hi|hello|hey|thanks?)\b(?! (?:it|that|this)\b)/i.test(
+    words
+  ) ||
+  (turns.length > 0 &&
+    /^(?:y|yes|yeah|yep|ok|okay|sure|please|go|no|do (?:it|that|this))\b/i.test(
+      words
+    ))
+
 /** What GROS knows about the flow and the open message. */
 export function talkContext(flow: BuiltFlow, position: number) {
   const recipe = recipes[flow.kind]
@@ -87,8 +98,9 @@ export function talkContext(flow: BuiltFlow, position: number) {
 }
 
 /**
- * Null when GROS cannot say (no AI here, no credits, a slow or odd answer):
- * the words then go to the owner's Claude, as they always did.
+ * Null when GROS cannot say (no AI here, no credits, a slow or odd answer).
+ * Plain wishes then go to the owner's Claude, as they always did; what
+ * `needsAnswer` finds does not.
  */
 export async function talkAboutFlow(
   tenantId: string,
@@ -115,6 +127,7 @@ export async function talkAboutFlow(
           }),
           maxOutputTokens: 600,
           temperature: 0.3,
+          reasoningEffort: 'none',
           responseKind: 'json',
           schema: flowTalkOutput
         }

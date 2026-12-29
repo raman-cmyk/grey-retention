@@ -33,7 +33,7 @@ import {
   setFlowSending
 } from './sending'
 import { askedFor } from './ask-time'
-import { talkAboutFlow, talkTurns } from './talk'
+import { needsAnswer, talkAboutFlow, talkTurns } from './talk'
 import {
   goesOut,
   messageName,
@@ -741,8 +741,20 @@ export async function askFlowChange(
         : { note: 'Its words stay the same, so read them once more.' })
     }
   }
-  const talk = await talkAboutFlow(context.tenantId, now, email, words, turns)
+  // Refused below anyway: no AI for it.
+  const closed =
+    now.save?.held ||
+    now.emails.find((e) => e.position === email)?.state === 'designing'
+  const talk = closed
+    ? null
+    : await talkAboutFlow(context.tenantId, now, email, words, turns)
   if (talk?.kind === 'answer') return { reply: talk.reply }
+  // Asking for a change opens the email again, so a question never may.
+  if (!talk && !closed && needsAnswer(words, turns))
+    return {
+      error:
+        'I cannot answer right now, and nothing was changed. Try again in a moment, or tell me exactly what to change.'
+    }
   // "Yes, do that" says nothing to Claude without what was said before.
   const change = (turns.length && talk?.request) || words
   const made = await journeyRpc(db)('ask_journey_flow_change', {

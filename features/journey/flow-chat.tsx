@@ -19,7 +19,7 @@ type Turn = { who: 'owner' | 'gros'; words: string; after: number }
  * the page is open: the owner can look at another email and come back.
  * Only written after a click, so never on the server.
  */
-const said = new Map<string, Turn[]>()
+export const said = new Map<string, Turn[]>()
 
 /**
  * FLOW-119: one conversation with GROS about a flow. `items` are the
@@ -54,15 +54,15 @@ export function FlowChat({
     if (log.current) log.current.scrollTop = log.current.scrollHeight
   }, [items.length, turns, pending])
 
-  const say = (...added: Omit<Turn, 'after'>[]) =>
-    setTurns((before) => {
-      const all = [
-        ...before,
-        ...added.map((t) => ({ ...t, after: items.length }))
-      ].slice(-40)
-      said.set(key, all)
-      return all
-    })
+  // Kept first: the answer can come after the owner opened another email.
+  const say = (after: number, ...added: Omit<Turn, 'after'>[]) => {
+    const all = [
+      ...(said.get(key) ?? []),
+      ...added.map((t) => ({ ...t, after }))
+    ].slice(-40)
+    said.set(key, all)
+    setTurns(all)
+  }
   const send = () => {
     const sent = words.trim()
     if (!sent || pending || !hydrated) return
@@ -85,10 +85,16 @@ export function FlowChat({
       if (answer.error) {
         // The owner's words go back in the box, to fix or to send again.
         setWords((typed) => typed || sent)
-        say({ who: 'gros', words: answer.error })
+        say(items.length, { who: 'gros', words: answer.error })
       } else if (answer.reply)
-        say({ who: 'owner', words: sent }, { who: 'gros', words: answer.reply })
-      else if (answer.note) say({ who: 'gros', words: answer.note })
+        say(
+          items.length,
+          { who: 'owner', words: sent },
+          { who: 'gros', words: answer.reply }
+        )
+      else if (answer.note)
+        // After the change it is about, which the page shows by now.
+        say(items.length + 1, { who: 'gros', words: answer.note })
     })
   }
   const between = (at: number, last: boolean) =>

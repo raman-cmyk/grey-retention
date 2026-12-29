@@ -26,6 +26,7 @@ vi.mock('next/navigation', () => ({
 import { askFlowChange, undoFlowChange } from './actions'
 import type { BuiltEmail, BuiltFlow } from './built'
 import { ChangePanel } from './change-panel'
+import { said } from './flow-chat'
 import { flowChangesOf, readFlowChanges } from './changes'
 import { flowStepSchema } from './recipes'
 import { flowStepBrief, keepsLeadArtwork } from './step'
@@ -321,6 +322,7 @@ describe('the panel', () => {
   })
 
   it('shows an answer in the conversation, and gives back words it refused', async () => {
+    said.clear()
     show()
     const box = screen.getByLabelText('Message GROS')
     const send = (words: string) => {
@@ -335,6 +337,11 @@ describe('the panel', () => {
     send('Send it on Monday')
     expect(await screen.findByText(/not a weekday/)).toBeVisible()
     expect(box).toHaveValue('Send it on Monday')
+    // Still there after a look at another email.
+    cleanup()
+    show()
+    expect(screen.getByText('It is short.')).toBeVisible()
+    said.clear()
   })
 
   it('reads the page again when the owner is back from Claude', () => {
@@ -424,6 +431,32 @@ describe('asking and undoing', () => {
       turns
     )
     expect(words()).toBe('Make the first line shorter')
+  })
+
+  it('never hands a question or a bare yes to Claude when GROS cannot answer', async () => {
+    mocks.rpc.mockClear()
+    expect((await ask('Is this too long?')).error).toContain('nothing was')
+    expect((await ask('why so long')).error).toContain('nothing was')
+    expect(
+      (
+        await askFlowChange(
+          {},
+          form({
+            request: id(50),
+            flow: id(9),
+            email: '1',
+            seen: '[]',
+            words: 'Yes please',
+            turns: JSON.stringify([{ who: 'gros', words: 'Shorter?' }])
+          })
+        )
+      ).error
+    ).toContain('nothing was')
+    expect(
+      mocks.rpc.mock.calls.every(([name]) => name === 'journey_flows_built')
+    ).toBe(true)
+    // A plain wish still goes there.
+    expect((await ask('Do it in blue')).message).toContain('Saved')
   })
 
   it('moves a message itself, from the flow the owner sees (FLOW-118)', async () => {
