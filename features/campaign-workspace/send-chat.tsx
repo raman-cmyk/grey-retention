@@ -8,6 +8,8 @@ import { askAssistant } from '@/features/gros/agent-action'
 import type { TurnStatus } from '@/features/gros/agent-contract'
 import { readAnswer } from '@/features/gros/answer'
 import { MarkdownText } from '@/features/gros/answer-body'
+import { SegmentMaker } from '@/features/segments/segment-maker'
+import type { MadeSegment } from '@/features/segments/service'
 import {
   applyHeard,
   confirmed,
@@ -380,6 +382,19 @@ export function SendChat({
       asked={given.audience && !answers.audience ? asked : undefined}
       fixLink={fixLink}
       answer={(patch) => answer(question, patch)}
+      onMade={(segment) =>
+        setOptions((now) =>
+          now
+            ? {
+                ...now,
+                audiences: [
+                  ...now.audiences.filter(({ id }) => id !== segment.id),
+                  segment
+                ]
+              }
+            : now
+        )
+      }
     />
   ) : null
   return (
@@ -630,7 +645,8 @@ function SendCard({
   today,
   asked,
   fixLink,
-  answer
+  answer,
+  onMade
 }: {
   question: SendQuestion
   answers: SendAnswers
@@ -642,10 +658,14 @@ function SendCard({
   asked?: string
   fixLink: (href: string, label: string) => ReactNode
   answer: (patch: Partial<SendAnswers>) => void
+  /** A segment he just described joins the choices. */
+  onMade: (segment: MadeSegment) => void
 }) {
   const [picked, setPicked] = useState(answers.productIds)
   const [search, setSearch] = useState('')
   const [day, setDay] = useState({ date: answers.date, time: answers.time })
+  /** The segment he just described: he still confirms it. */
+  const [made, setMade] = useState<MadeSegment | null>(null)
   if (question === 'topic')
     return (
       <Choices label="What do you want to send?">
@@ -774,13 +794,31 @@ function SendCard({
           {options?.audiences.map(({ id, label }) => (
             <Choice
               key={id}
-              on={answers.audience === id}
+              on={(made?.id ?? answers.audience) === id}
               choose={() => answer({ audience: id })}
             >
               {label}
             </Choice>
           ))}
+          <SegmentMaker
+            label="Describe a segment"
+            start={asked ?? answers.who ?? ''}
+            onMade={(segment) => {
+              onMade(segment)
+              setMade(segment)
+            }}
+          />
         </Choices>
+        {made ? (
+          <button
+            ref={bringIntoView}
+            type="button"
+            className="campaign-button"
+            onClick={() => answer({ audience: made.id })}
+          >
+            Use this segment
+          </button>
+        ) : null}
         {options && !options.audiences.length ? (
           <span>
             No engaged audience yet.{' '}
@@ -844,6 +882,10 @@ function Confirm({
     </div>
   )
 }
+
+/** The new button may sit below what the chat shows. */
+const bringIntoView = (el: HTMLElement | null) =>
+  el?.scrollIntoView?.({ block: 'nearest' })
 
 function Choices({ label, children }: { label: string; children: ReactNode }) {
   const id = useId()

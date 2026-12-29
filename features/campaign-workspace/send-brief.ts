@@ -1,3 +1,4 @@
+import { isSpecialName } from '@/features/segments/rules'
 import type { SetupInput } from './setup-contract'
 import type { HeardEmail } from './contracts'
 import { referenceBrief, type SetupProduct } from './setup-defaults'
@@ -175,7 +176,10 @@ export function applyHeard(
   }
   if (heard.message?.trim()) patch.message = heard.message.trim()
   const audience = heard.audience
-    ? options.audiences.find((a) => same(a.label, heard.audience!))
+    ? options.audiences.find(
+        // One for order news is his to press, never GROS's to choose.
+        (a) => !isSpecialName(a.label) && same(a.label, heard.audience!)
+      )
     : undefined
   if (audience) patch.audience = audience.id
   if (heard.date && heard.date >= today) patch.date = heard.date
@@ -252,7 +256,9 @@ export function sendContext(
       500
     )}. Use the code without the percent.`,
     `Audiences: ${names(
-      options.audiences.map(({ label }) => label),
+      options.audiences
+        .map(({ label }) => label)
+        .filter((label) => !isSpecialName(label)),
       700
     )}`,
     `Products: ${names(

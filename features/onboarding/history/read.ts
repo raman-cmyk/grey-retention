@@ -3,6 +3,8 @@ import type { Database } from '@/lib/supabase/database.types'
 import type { PlanInput } from '@/features/strategy/plan'
 import { historySnapshot, sendParts, type HistorySnapshot } from './facts'
 import { readHistoryMirror } from '@/features/klaviyo-mirror/read'
+import { isSpecialName } from '@/features/segments/rules'
+import { withMadeSegments } from '@/features/segments/made'
 import { mergeMirror } from '@/features/klaviyo-mirror/merge'
 
 /**
@@ -43,13 +45,17 @@ export async function readKlaviyoHistory(
   const mirror = data.live
     ? await readHistoryMirror(db, tenantId, data.read_at)
     : { rows: [], allScheduled: false }
+  const history = mergeMirror(
+    parsed.data,
+    mirror.rows,
+    Date.now(),
+    mirror.allScheduled
+  )
   return {
-    history: mergeMirror(
-      parsed.data,
-      mirror.rows,
-      Date.now(),
-      mirror.allScheduled
-    ),
+    // SEG-DESCRIBE-001: and the segments the owner made since.
+    history: data.live
+      ? await withMadeSegments(db, tenantId, history, data.read_at)
+      : history,
     state: (states as readonly string[]).includes(data.state)
       ? (data.state as StoredHistory['state'])
       : 'paused',
@@ -165,7 +171,7 @@ export function planFromHistory(
     ? Number(history.usualSendTime.slice(0, 2))
     : null
   const audiences = history.audiences
-    .filter((a) => a.active && !a.excludedOnly)
+    .filter((a) => a.active && !a.excludedOnly && !isSpecialName(a.name))
     .sort(
       (a, b) =>
         Number(b.starred) - Number(a.starred) ||

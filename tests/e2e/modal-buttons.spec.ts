@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { createClient } from '@supabase/supabase-js'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { login } from './accounts'
+import { describeSegment, mockSegments } from './describe-segment'
 import { newOwner } from './new-owner'
 
 // UI-MODAL-001: the owner never scrolls to find the main button of a window.
@@ -215,7 +216,21 @@ test('every step of the campaign windows shows its main button without scrolling
   await expect(dialog.getByText('What is the deal?')).toBeVisible()
   await dialog.getByLabel('Message to GROS').fill('Lower prices all week.')
   await dialog.getByLabel('Message to GROS').press('Enter')
-  await press('Engaged 90 days')
+  // SEG-DESCRIBE-001: a described segment answers who, right in the chat.
+  const segments = await mockSegments(page)
+  if (process.env.MODAL_SHOTS)
+    await page.screenshot({ path: `${process.env.MODAL_SHOTS}/chat-who.png` })
+  await describeSegment(page, dialog)
+  if (process.env.MODAL_SHOTS)
+    await page.screenshot({ path: `${process.env.MODAL_SHOTS}/chat-made.png` })
+  await expect(
+    dialog.getByRole('button', { name: segments.name })
+  ).toBeInViewport({ ratio: 1 })
+  await inView(
+    dialog.getByRole('button', { name: 'Use this segment' }),
+    'Use this segment after it is made'
+  )
+  await press('Use this segment')
   await seesCard('Use this date')
   await press('Use this date')
   await expect(dialog.getByRole('article').first()).toBeAttached()

@@ -24,6 +24,8 @@ import {
   stealClaudeUrl,
   stealEmailDesignSkillName
 } from '@/features/client-design/skill'
+import { SegmentSelect } from '@/features/segments/segment-select'
+import { useMadeSegments } from '@/features/segments/segment-maker'
 import { StealSteps } from '@/features/campaign-workspace/steal-flow'
 import { AddedSections, SectionEditor } from './section-editor'
 import { CampaignCopyEditor } from './copy-editor'
@@ -565,9 +567,10 @@ export function ReferenceCampaignModal({
   const state = data?.state
   const phone = data?.mobileOnly === true || selectedPhone
   const campaignArtboard = appearance === 'campaigns'
-  const eligibleAudience = data?.audiences.find(
-    ({ id }) => id === edits.audience
+  const { segments: audiences, add: addSegment } = useMadeSegments(
+    data?.audiences ?? []
   )
+  const eligibleAudience = audiences.find(({ id }) => id === edits.audience)
   const plannedAudience =
     data?.plannedAudience?.id === edits.audience ? data.plannedAudience : null
   const canDownload = !!data?.ready && !active
@@ -888,24 +891,21 @@ export function ReferenceCampaignModal({
     </>
   )
   const audienceField = (
-    <select
-      aria-label="Audience"
+    <SegmentSelect
+      label="Audience"
+      segments={audiences}
       value={edits.audience}
+      empty="Choose an engaged audience"
       disabled={locked || busy}
-      onChange={(e) => change('audience', e.target.value)}
+      choose={(id) => change('audience', id)}
+      onMade={addSegment}
     >
-      <option value="">Choose an engaged audience</option>
       {plannedAudience && !eligibleAudience ? (
         <option value={plannedAudience.id} disabled>
           {plannedAudience.label}
         </option>
       ) : null}
-      {data?.audiences.map((a) => (
-        <option key={a.id} value={a.id}>
-          {a.label}
-        </option>
-      ))}
-    </select>
+    </SegmentSelect>
   )
   const previewControls = (
     <>
@@ -1248,10 +1248,10 @@ export function ReferenceCampaignModal({
             {campaignArtboard ? (
               <>
                 <div className="reference-review-fields">
-                  <label>
+                  <div className="reference-who">
                     <span>Who</span>
                     {audienceField}
-                  </label>
+                  </div>
                   <div className="reference-review-when">
                     <span>When</span>
                     <details>
@@ -1289,10 +1289,10 @@ export function ReferenceCampaignModal({
                   <h3>When do you want to send it?</h3>
                   {timingFields}
                 </div>
-                <label>
+                <div className="reference-who">
                   Audience
                   {audienceField}
-                </label>
+                </div>
                 {approvalActions}
                 {locked && active ? (
                   <p role="status" className="reference-live-status">

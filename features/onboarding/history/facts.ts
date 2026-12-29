@@ -386,6 +386,9 @@ export function flowResults(
     .slice(0, 100)
 }
 
+/** A store with more keeps only its first ones. */
+export const maxSavedAudiences = 120
+
 /**
  * Lists and segments, starred and active ones first; one the scheduled
  * emails only leave out (a suppression list) is marked so.
@@ -403,7 +406,7 @@ export function audienceList(
         Number(b.active) - Number(a.active) ||
         a.name.localeCompare(b.name)
     )
-    .slice(0, 120)
+    .slice(0, maxSavedAudiences)
     .map((g) => ({
       ...g,
       excludedOnly: excluded.has(g.id) && !included.has(g.id)

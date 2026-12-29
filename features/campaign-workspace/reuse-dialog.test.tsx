@@ -38,6 +38,7 @@ const show = () =>
       today="2026-12-29"
       timezone="America/New_York"
       audiences={audiences}
+      onMade={() => {}}
       close={close}
     />
   )

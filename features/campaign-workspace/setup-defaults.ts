@@ -1,3 +1,4 @@
+import { describedMark } from '@/features/segments/rules'
 import type { SetupInput } from './setup-contract'
 
 export type SetupProduct = { id: string; title: string; unitsSold90d?: number }
@@ -14,12 +15,13 @@ export function setupProducts(products: SetupProduct[]) {
     return true
   })
 }
+/** The store's own Engaged 90 segment, never one described for one purpose. */
+export const isEngaged90 = (label: string) =>
+  /engaged/i.test(label) &&
+  /(?:^|[^0-9])90(?![0-9])/.test(label) &&
+  !describedMark.test(label)
 export function defaultAudience(audiences: { id: string; label: string }[]) {
-  return (
-    audiences.find(
-      (a) => /engaged/i.test(a.label) && /(?:^|[^0-9])90(?![0-9])/.test(a.label)
-    )?.id ?? ''
-  )
+  return audiences.find((a) => isEngaged90(a.label))?.id ?? ''
 }
 export function defaultProducts(products: SetupProduct[], subject: string) {
   const words = subject.toLowerCase().match(/[a-z]{4,}/g) ?? []

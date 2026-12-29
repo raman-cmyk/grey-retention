@@ -2378,6 +2378,7 @@
   padding: 0;
 }
 .campaign-steal-check-options > label,
+.campaign-steal-who,
 .campaign-steal-date {
   display: grid;
   grid-template-columns: 64px minmax(0, 1fr);
