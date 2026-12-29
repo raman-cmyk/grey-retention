@@ -66,11 +66,6 @@ export type CampaignCard = {
   removalPending?: boolean
   audienceLabel?: string
   previewText?: string
-  reuse?: {
-    productIds: string[]
-    audience: string
-    offerCode: string | null
-  }
   results?: {
     currency: string | null
     revenue: number | null

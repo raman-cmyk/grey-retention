@@ -24,6 +24,7 @@ import { Conversation } from '@/features/gros/conversation'
 import { ProposalsCard } from '@/features/gros/screen'
 import type { AskView } from '@/features/gros/read-model'
 import { CampaignPreview } from './preview'
+import { ReuseDialog } from './reuse-dialog'
 import { CampaignWindow } from './campaign-window'
 import { MonthPlanIntro, MonthPlanSteps } from './month-plan-intro'
 import { readAnswer } from '@/features/gros/answer'
@@ -214,6 +215,7 @@ export function CampaignScreen({
       ) ??
       picked)
   const [deleting, setDeleting] = useState<CampaignCard | null>(null)
+  const [reusing, setReusing] = useState<CampaignCard | null>(null)
   const [removedCards, setRemovedCards] = useState<string[]>([])
   const refreshCampaigns = useCallback(() => router.refresh(), [router])
   const campaignRemoved = useCallback(
@@ -439,20 +441,6 @@ export function CampaignScreen({
       gallery: kind === 'steal' ? true : undefined
     })
     if (newChoices) origin.current = newCampaignButton.current
-  }
-  function reuse(c: CampaignCard) {
-    setSelected(null)
-    setSeed({
-      ...c.reuse,
-      title: c.title.slice(0, 120),
-      brief: (c.subject ?? c.title).slice(0, 300),
-      channel: c.channel,
-      ...(c.referenceDesign
-        ? { mode: 'steal', reference: c.referenceDesign }
-        : {})
-    })
-    setDirect(true)
-    open('single', data.today, undefined, { reference: c.referenceDesign })
   }
   function showView(nextList: boolean, date: string | null = null) {
     setListDay(date)
@@ -850,6 +838,20 @@ export function CampaignScreen({
             refresh={refreshCampaigns}
           />
         ) : null}
+        {reusing ? (
+          <ReuseDialog
+            key={reusing.id}
+            card={reusing}
+            cards={data.cards}
+            today={data.today}
+            timezone={data.timezone}
+            audiences={data.audiences}
+            close={() => {
+              setReusing(null)
+              origin.current?.focus()
+            }}
+          />
+        ) : null}
         {referenceCampaign ? (
           <ReferenceCampaignModal
             campaignId={referenceCampaign}
@@ -1202,7 +1204,17 @@ export function CampaignScreen({
                 selected.state === 'sent' ? (
                   <SentCampaignActions
                     card={selected}
-                    reuse={data.owner ? () => reuse(selected) : undefined}
+                    reuse={
+                      data.owner &&
+                      selected.klaviyoMessageId &&
+                      selected.klaviyoCampaignId &&
+                      selected.channel !== 'sms'
+                        ? () => {
+                            setReusing(selected)
+                            setSelected(null)
+                          }
+                        : undefined
+                    }
                   />
                 ) : selected.chat ? (
                   <button

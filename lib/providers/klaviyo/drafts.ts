@@ -71,6 +71,13 @@ export type VariationContent = {
   subject: string
   preview: string
   templateId: string
+  /** Who it is from, copied from a sent email; the account's default without. */
+  sender?: Sender
+}
+export type Sender = {
+  from_email?: string
+  from_label?: string
+  reply_to_email?: string
 }
 
 export const designName = (approach: 'A' | 'B') => `Design ${approach}`
@@ -264,6 +271,8 @@ export async function createCampaign(
     name: string
     description: string
     audienceId: string
+    /** Lists and segments left out (none by default). */
+    excluded?: string[]
     timezone: string
   }
 ) {
@@ -290,7 +299,7 @@ export async function createCampaign(
             {
               temporary_id: 'audience',
               included: [draft.audienceId],
-              excluded: []
+              excluded: (draft.excluded ?? []).map((id) => kid.parse(id))
             }
           ]
         }
@@ -438,7 +447,8 @@ const variation = (v: VariationContent) => ({
       channel: 'email',
       template_id: v.templateId,
       subject: v.subject.slice(0, 300),
-      preview_text: v.preview.slice(0, 300)
+      preview_text: v.preview.slice(0, 300),
+      ...v.sender
     }
   }
 })
@@ -517,6 +527,8 @@ export type DraftVariation = {
   subject: string | null
   preview: string | null
   templateId: string | null
+  /** Only when Klaviyo names one. */
+  sender?: Sender
 }
 export type DraftRead = {
   /** draft, scheduled, sending, sent or cancelled. */
@@ -554,7 +566,10 @@ const variationRecord = z.object({
         .object({
           subject: z.string().nullish(),
           preview_text: z.string().nullish(),
-          template_id: z.string().nullish()
+          template_id: z.string().nullish(),
+          from_email: z.string().nullish().catch(null),
+          from_label: z.string().nullish().catch(null),
+          reply_to_email: z.string().nullish().catch(null)
         })
         .passthrough()
         .nullish()
@@ -647,12 +662,20 @@ export async function readDraft(
         .find((v) => v.success && v.data.id === id)
       if (!found?.success) throw invalid(endpoint)
       const d = found.data.attributes.definition
+      const sender: Sender = {
+        ...(d.details?.from_email ? { from_email: d.details.from_email } : {}),
+        ...(d.details?.from_label ? { from_label: d.details.from_label } : {}),
+        ...(d.details?.reply_to_email
+          ? { reply_to_email: d.details.reply_to_email }
+          : {})
+      }
       return {
         id,
         name: d.name ?? null,
         subject: d.details?.subject ?? null,
         preview: d.details?.preview_text ?? null,
-        templateId: d.details?.template_id ?? null
+        templateId: d.details?.template_id ?? null,
+        ...(Object.keys(sender).length ? { sender } : {})
       }
     }
   )
