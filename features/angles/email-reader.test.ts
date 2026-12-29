@@ -4,6 +4,7 @@ import {
   angleMatcherOutput,
   emailAngleMatcher,
   emailAngleReader,
+  emailAngleReaderVersion,
   emailReaderOutput,
   emailsPerRead,
   readEmailAngles,
@@ -573,6 +574,15 @@ describe('an angle is the email’s own, not the store’s slogan (ANGLE-006)', 
     expect(says).toContain(
       'Such an email has a reason whenever it shows their words'
     )
+  })
+
+  it('expects a reason of an email that shows a product, and does not talk the reader out of one (ANGLE-007)', () => {
+    const says = emailAngleReader.instructions as string
+    expect(says).toContain(
+      'Most emails that show a product give a reason to buy, also inside a story, a joke, a game or a sale'
+    )
+    expect(says).not.toContain('often has none')
+    expect(emailAngleReader.version).toBe(emailAngleReaderVersion)
   })
 })
 
