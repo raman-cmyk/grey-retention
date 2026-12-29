@@ -404,15 +404,6 @@ export function CampaignSetupPanel({
       !point.needsNonOpeners &&
       !input.skipped.includes(index)
   )
-  /** Picked in the planner's Info step: named here, not asked again. */
-  const pickedBefore =
-    !changing &&
-    input.mode === 'sequence' &&
-    !resume &&
-    seed?.productIds?.length &&
-    seed.productIds.every((id) => products.some((p) => p.id === id))
-      ? products.filter((p) => input.productIds.includes(p.id))
-      : null
   /** Only his own words: no product and no offer to choose. */
   const message = isMessage(input)
   const productNeeded = hasEmail && !message
