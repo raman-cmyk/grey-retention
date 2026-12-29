@@ -144,7 +144,7 @@ export function setupPlan(
           slots: group.map((m) => ({
             date: m.date,
             time: m.time,
-            emailType: 'launch',
+            emailType: preview.products.length ? 'launch' : 'reminder',
             angle: [
               `${m.title}: ${m.goal}${m.goal === brief ? '' : `. ${brief}`}`,
               angles.get(m.index)?.words
@@ -156,6 +156,9 @@ export function setupPlan(
             offer: preview.offer,
             audience: preview.audience,
             ...(m.channel === 'email_text' ? { format: 'text' } : {}),
+            ...(m.channel === 'email_text' && !preview.products.length
+              ? { ownerMessage: brief }
+              : {}),
             why: 'The campaign setup confirmed by the workspace owner.',
             evidence: []
           }))
@@ -188,6 +191,9 @@ async function setupAngles(
   preview: SetupPreview
 ) {
   const angles = new Map<number, ApprovedAngle>()
+  // GROS-ASK-001: a message without a product sells nothing, so it has no
+  // reason to buy.
+  if (!preview.products.length) return angles
   // In date order, so each email knows the one before it.
   const emails = preview.messages
     .filter((m) => !m.skipped && m.channel !== 'sms' && !m.reference)

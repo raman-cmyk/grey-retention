@@ -90,7 +90,8 @@ export async function buildDeliveryPreflight(
         maxDiscountPercent: rules.maxDiscountPercent ?? 0,
         codes: rules.codes,
         productNames: products.map((p) => p.title),
-        sendAt: job.send_at
+        sendAt: job.send_at,
+        ownerMessage: email.ownerMessage
       })
       if (
         !qa.pass ||

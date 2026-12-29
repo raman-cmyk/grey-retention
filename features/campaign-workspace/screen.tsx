@@ -61,6 +61,7 @@ import type { SetupInput, SetupRow } from './setup-contract'
 import {
   answersFrom,
   keepIdea,
+  asText,
   noAnswers,
   reopened,
   sendSeed,
@@ -1340,11 +1341,7 @@ export function CampaignScreen({
                         type="button"
                         className="campaign-text-button"
                         onClick={() =>
-                          checkSend(
-                            { ...sendAnswers, channel: 'email_text' },
-                            send.products,
-                            null
-                          )
+                          checkSend(asText(sendAnswers), send.products, null)
                         }
                       >
                         Send a text email, without a design

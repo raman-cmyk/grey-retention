@@ -145,7 +145,8 @@ export function checkFlowReview(
     issues.push({
       check: 'visual',
       message: `The review scored ${score.toFixed(1)}/100. Improve what is weakest, preview it and submit the next version. GROS then takes it.`,
-      allowed: 'An email in the look of the design pack.'
+      allowed:
+        'An email as well designed as the pack, in the store’s own brand.'
     })
   // Facts need no approval in a flow: content_flags and words on a picture
   // are kept with the design and never hold it (FLOW-OFFER-001).

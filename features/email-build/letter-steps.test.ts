@@ -717,3 +717,52 @@ describe('a text email in Create email (TXT-001c)', () => {
     })
   })
 })
+
+describe('GROS-ASK-001: the owner’s message as an email', () => {
+  const message =
+    'We are sorry: Christmas orders are running late. They can take until Friday, January 8 to arrive.'
+  const plannedMessage: PlannedEmail = {
+    ...planned,
+    emailType: 'reminder',
+    angle: message,
+    products: [],
+    offer: null,
+    ownerMessage: message
+  }
+  const build = async (ai: AiCall | null) =>
+    buildEmail(
+      { planned: plannedMessage, store: await store(), offers: sampleOffers },
+      ctxWith(ai)
+    )
+  it('says it with no product, code or shop note', async () => {
+    const made = await build(
+      vi.fn<AiCall>(async () =>
+        ok({
+          subject: 'Your Christmas order is running late',
+          preheader: 'We are sorry, and here is when to expect it.',
+          greeting: 'Hi there,',
+          body: [
+            'We are sorry. Your Christmas order is taking longer than it should.',
+            'It will be delivered by Friday, January 8 at the latest. You do not need to do anything.',
+            'If you have a question, just reply to this email and a person will answer.'
+          ],
+          signoff: 'Warmly,',
+          ps: ''
+        })
+      )
+    )
+    if (!made.ok) throw new Error(made.code)
+    const email = builtEmail.parse(made.email)
+    expect(email).toMatchObject({
+      productIds: [],
+      code: null,
+      copy: 'written',
+      ownerMessage: message
+    })
+    expect(email.text).toContain('Friday, January 8')
+    expect(email.text).not.toContain('Cedar candle')
+  })
+  it('makes no email rather than another one when it cannot be written', async () => {
+    expect(await build(null)).toEqual({ ok: false, code: 'copy_failed' })
+  })
+})

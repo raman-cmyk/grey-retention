@@ -12,10 +12,12 @@ import { SegmentMaker } from '@/features/segments/segment-maker'
 import type { MadeSegment } from '@/features/segments/service'
 import {
   applyHeard,
+  asText,
   confirmed,
   fullLog,
   messageLimit,
   messageQuestion,
+  neededLog,
   nextQuestion,
   questionText,
   reopened,
@@ -23,6 +25,7 @@ import {
   sendTopics,
   typedMessage,
   usableAnswers,
+  withTopic,
   type SendAnswers,
   type SendLine,
   type SendQuestion
@@ -172,7 +175,10 @@ export function SendChat({
       ? usableAnswers(next, { ...store, offers: offersOn(next.date) })
       : next
   const answers = usable(given)
-  const log = talk.step > 1 ? fullLog(talk.log) : talk.log
+  const log = neededLog(
+    talk.step > 1 ? fullLog(talk.log, answers) : talk.log,
+    answers
+  )
   // An answer the store lost is asked again, also while he picks a design.
   const question =
     talk.step === 3 || (talk.step === 2 && !options)
@@ -184,8 +190,17 @@ export function SendChat({
 
   function answer(asking: SendQuestion, patch: Partial<SendAnswers>) {
     setError('')
-    const next = { ...answers, ...patch }
-    const lines = confirmed(log, asking)
+    const next = {
+      ...(patch.topic ? withTopic(answers, patch.topic) : answers),
+      ...patch
+    }
+    // Words that did not move to another kind of email are asked again.
+    const lines = confirmed(
+      next.message === answers.message || patch.message !== undefined
+        ? log
+        : reopened(log, 'message'),
+      asking
+    )
     change(() => ({ step: 1, answers: next, log: lines }))
     if (!nextQuestion(lines, usable(next))) ready(next, products)
   }
@@ -232,7 +247,7 @@ export function SendChat({
                   reply.campaignUi,
                   { ...now.store, offers: options!.offers },
                   today,
-                  asking ? undefined : now.question
+                  !asking
                 )
               : { answers: now.answers, log: now.log, changed: [] }
           const lines: SendLine[] = [
@@ -272,7 +287,8 @@ export function SendChat({
     if (!words || thinking || locked || !options) return
     setError('')
     const own =
-      question === 'message'
+      // GROS reads his message to customers: "next Friday" becomes a date.
+      question === 'message' && answers.topic !== 'update'
         ? typedMessage(words, messageQuestion(answers).required)
         : null
     if (own !== null) {
@@ -342,7 +358,13 @@ export function SendChat({
   const said = (q: SendQuestion): string => {
     switch (q) {
       case 'topic':
-        return sendTopics.find(({ id }) => id === answers.topic)?.label ?? ''
+        return (
+          (answers.topic === 'update' || answers.topic === 'other'
+            ? answers.title
+            : undefined) ??
+          sendTopics.find(({ id }) => id === answers.topic)?.label ??
+          ''
+        )
       case 'products':
         return products
           .filter(({ id }) => answers.productIds.includes(id))
@@ -732,6 +754,15 @@ function SendCard({
         >
           {picked.length > 1 ? 'Use these products' : 'Use this product'}
         </Confirm>
+        {answers.topic === 'update' ? (
+          <button
+            type="button"
+            className="campaign-text-button"
+            onClick={() => answer(asText(answers))}
+          >
+            Send a text email, without products
+          </button>
+        ) : null}
       </div>
     )
   }

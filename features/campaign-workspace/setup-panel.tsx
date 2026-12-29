@@ -13,7 +13,7 @@ import {
   playbooks,
   touchpointsFor
 } from './playbooks'
-import { setupInputSchema, setupNeedOf } from './setup-contract'
+import { isMessage, setupInputSchema, setupNeedOf } from './setup-contract'
 import { SetupFix } from './setup-fix'
 import type {
   SetupInput,
@@ -422,6 +422,9 @@ export function CampaignSetupPanel({
       !point.needsNonOpeners &&
       !input.skipped.includes(index)
   )
+  /** Only his own words: no product and no offer to choose. */
+  const message = isMessage(input)
+  const productNeeded = hasEmail && !message
   /** Picked in the planner's Info step: named here, not asked again. */
   const pickedBefore =
     !changing &&
@@ -433,7 +436,7 @@ export function CampaignSetupPanel({
       : null
   /** No product at all: the main button says what to do instead. */
   const missingProduct =
-    hasEmail && options && !products.length
+    productNeeded && options && !products.length
       ? () => setFix({ need: 'product', message: '', open: true })
       : undefined
   const pointDate = (day: number) => {
@@ -796,14 +799,14 @@ export function CampaignSetupPanel({
                 ) : null}
                 <details
                   className="campaign-compact-extras"
-                  open={hasEmail && !input.productIds.length}
+                  open={productNeeded && !input.productIds.length}
                 >
                   <summary>
-                    {hasEmail
+                    {productNeeded
                       ? 'Products and campaign details'
                       : 'Campaign details'}
                   </summary>
-                  {hasEmail ? (
+                  {productNeeded ? (
                     <fieldset className="campaign-setup-products">
                       <legend>Products · choose up to 3</legend>
                       <input
@@ -853,22 +856,24 @@ export function CampaignSetupPanel({
                       />
                     </label>
                   )}
-                  <label>
-                    Offer
-                    <select
-                      value={input.offerCode ?? ''}
-                      onChange={(event) =>
-                        change({ offerCode: event.target.value || null })
-                      }
-                    >
-                      <option value="">No offer</option>
-                      {options.offers.map((o) => (
-                        <option key={o.code} value={o.code}>
-                          {o.percent}% · {o.code}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                  {message ? null : (
+                    <label>
+                      Offer
+                      <select
+                        value={input.offerCode ?? ''}
+                        onChange={(event) =>
+                          change({ offerCode: event.target.value || null })
+                        }
+                      >
+                        <option value="">No offer</option>
+                        {options.offers.map((o) => (
+                          <option key={o.code} value={o.code}>
+                            {o.percent}% · {o.code}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
                   {guided ? null : (
                     <button
                       type="button"
@@ -898,7 +903,8 @@ export function CampaignSetupPanel({
                 disabled={
                   !missingProduct &&
                   hasEmail &&
-                  (!input.productIds.length || !input.audience)
+                  ((productNeeded && !input.productIds.length) ||
+                    !input.audience)
                 }
               >
                 Set it up
@@ -1027,23 +1033,25 @@ export function CampaignSetupPanel({
                   Klaviyo.
                 </p>
               )}
-              <label>
-                Offer
-                <select
-                  className="campaign-input"
-                  value={input.offerCode ?? ''}
-                  onChange={(e) =>
-                    change({ offerCode: e.target.value || null })
-                  }
-                >
-                  <option value="">No offer</option>
-                  {options.offers.map((o) => (
-                    <option key={o.code} value={o.code}>
-                      {o.percent}% · {o.code}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              {message ? null : (
+                <label>
+                  Offer
+                  <select
+                    className="campaign-input"
+                    value={input.offerCode ?? ''}
+                    onChange={(e) =>
+                      change({ offerCode: e.target.value || null })
+                    }
+                  >
+                    <option value="">No offer</option>
+                    {options.offers.map((o) => (
+                      <option key={o.code} value={o.code}>
+                        {o.percent}% · {o.code}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
               <label>
                 Design
                 <select
@@ -1106,7 +1114,7 @@ export function CampaignSetupPanel({
                 onChange={(e) => change({ brief: e.target.value })}
               />
             </label>
-            {pickedBefore ? (
+            {message ? null : pickedBefore ? (
               <p className="campaign-setup-picked">
                 Products: {pickedBefore.map((p) => p.title).join(', ')}
                 <button
@@ -1223,7 +1231,8 @@ export function CampaignSetupPanel({
                 disabled={
                   !missingProduct &&
                   hasEmail &&
-                  (!input.productIds.length || !input.audience)
+                  ((productNeeded && !input.productIds.length) ||
+                    !input.audience)
                 }
               >
                 Review
