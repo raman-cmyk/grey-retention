@@ -768,6 +768,66 @@ describe('GROS-ASK-001: the owner’s own message', () => {
       expect.arrayContaining(['message_changed', 'delivery_promise'])
     )
   })
+  it('finds an invented promise next to his own date', async () => {
+    const with2 = (line: string) => ({
+      ...sorry,
+      body: [sorry.body[0]!, sorry.body[1]!, line]
+    })
+    const brief = await briefWith(message)
+    expect(
+      rules(with2('We are sending it with express shipping.'), brief)
+    ).toContain('delivery_promise')
+    expect(
+      rules(
+        with2('It arrives by Friday, January 8 with next-day delivery.'),
+        brief
+      )
+    ).toContain('delivery_promise')
+  })
+  it('accepts the ways he says when orders arrive, and his refund', async () => {
+    const said = async (words: string, line: string) =>
+      rules(
+        {
+          ...sorry,
+          preheader: 'We are sorry about the wait.',
+          body: [
+            'We are sorry. Your order is taking longer than it should, and that is on us.',
+            line,
+            'If you have a question about your order, just reply to this email and a person will answer.'
+          ]
+        },
+        await briefWith(words)
+      )
+    expect(
+      await said(
+        'Orders are late. They arrive by the end of January.',
+        'It will be delivered by the end of January at the latest.'
+      )
+    ).toEqual([])
+    expect(
+      await said(
+        'Orders are late. They arrive by the end of January.',
+        'It will be delivered by the end of February at the latest.'
+      )
+    ).toContain('message_changed')
+    expect(
+      await said(
+        'Orders are late. They will be delivered before New Year.',
+        'It will be delivered before New Year at the latest.'
+      )
+    ).toEqual([])
+    expect(
+      await said(
+        'Orders are late, they come by 1/8.',
+        'It will be delivered by January 8 at the latest.'
+      )
+    ).toEqual([])
+    const refund = 'You can have a full refund if you prefer not to wait.'
+    expect(
+      await said('Orders are late. We give a full refund if you ask.', refund)
+    ).toEqual([])
+    expect(await said('Orders are late.', refund)).toContain('returns_claim')
+  })
   it('never replaces his message with a plain note about the shop', async () => {
     const result = await writeLetter(await briefWith(message), {
       tenantId,

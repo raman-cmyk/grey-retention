@@ -14,7 +14,12 @@ import {
   type CopyFeedback
 } from '@/features/assembly/assemble'
 import { eligibleProducts } from '@/features/assembly/inputs'
-import { checkCopy, statedTimes, type QaRule } from '@/features/copy-qa/check'
+import {
+  checkCopy,
+  ownTimes,
+  statedTimes,
+  type QaRule
+} from '@/features/copy-qa/check'
 import type { LockedContent } from '@/features/email-build/content'
 import { rewriteRounds, strayPrices } from '@/features/email-build/inspect'
 import { previewRepeat } from '@/features/email-build/preview-pair'
@@ -220,6 +225,7 @@ const messageRules = (brief: LetterBrief) =>
 function messageProblems(letter: Letter, brief: LetterBrief): LetterProblem[] {
   if (!brief.message) return []
   const his = statedTimes(brief.message)
+  const own = ownTimes(brief.message)
   const written = statedTimes(
     [
       letter.subject,
@@ -233,9 +239,7 @@ function messageProblems(letter: Letter, brief: LetterBrief): LetterProblem[] {
   )
   // "1/8" may be written out as "January 8", and a year may be left out.
   const short = /\d\s?[/.]\s?\d/.test(brief.message)
-  const added = [...written].filter(
-    (time) => !his.has(time) && !(short && /^[a-z]{3}$/.test(time))
-  )
+  const added = [...written].filter((time) => !own.has(time))
   const lost = [...his].filter(
     (time) =>
       !written.has(time) &&

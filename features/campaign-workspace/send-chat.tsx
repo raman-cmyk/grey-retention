@@ -10,6 +10,7 @@ import { readAnswer } from '@/features/gros/answer'
 import { MarkdownText } from '@/features/gros/answer-body'
 import {
   applyHeard,
+  asText,
   confirmed,
   fullLog,
   messageLimit,
@@ -191,7 +192,13 @@ export function SendChat({
       ...(patch.topic ? withTopic(answers, patch.topic) : answers),
       ...patch
     }
-    const lines = confirmed(log, asking)
+    // Words that did not move to another kind of email are asked again.
+    const lines = confirmed(
+      next.message === answers.message || patch.message !== undefined
+        ? log
+        : reopened(log, 'message'),
+      asking
+    )
     change(() => ({ step: 1, answers: next, log: lines }))
     if (!nextQuestion(lines, usable(next))) ready(next, products)
   }
@@ -278,7 +285,8 @@ export function SendChat({
     if (!words || thinking || locked || !options) return
     setError('')
     const own =
-      question === 'message'
+      // GROS reads his message to customers: "next Friday" becomes a date.
+      question === 'message' && answers.topic !== 'update'
         ? typedMessage(words, messageQuestion(answers).required)
         : null
     if (own !== null) {
@@ -728,6 +736,15 @@ function SendCard({
         >
           {picked.length > 1 ? 'Use these products' : 'Use this product'}
         </Confirm>
+        {answers.topic === 'update' ? (
+          <button
+            type="button"
+            className="campaign-text-button"
+            onClick={() => answer(asText(answers))}
+          >
+            Send a text email, without products
+          </button>
+        ) : null}
       </div>
     )
   }

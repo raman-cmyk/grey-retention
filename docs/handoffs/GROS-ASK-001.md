@@ -13,7 +13,8 @@
   - Delivery dates he stated pass copy QA, also at scheduling (`builtEmail.ownerMessage`), only in a sentence whose days and dates are all his.
   - This chat always uses the deep model (Claude Sonnet when it is configured), so a typed message costs more credits than before.
   - The older one-email chat no longer asks for products and an offer for every email.
-- Changed contracts: `emailTopics` has `update`; `heardEmailSchema` has optional `title` and `who`; `applyHeard` takes `stated`; `fullLog` takes the answers; optional `ownerMessage` on the stored plan slot, `plannedEmail`, `builtEmail` and `checkCopy`; `needsProduct`. Migrations: none.
+- The setup keeps `messageOnly` for this kind of email: only then may a text email go without a product, and a product or offer left over from before is not used. Choosing another kind of email clears the message.
+- Changed contracts: `emailTopics` has `update`; `heardEmailSchema` has optional `title` and `who`; `applyHeard` takes `stated`; `fullLog` takes the answers; optional `ownerMessage` on the stored plan slot, `plannedEmail`, `builtEmail` and `checkCopy`; optional `messageOnly` on the setup input, `isMessage`. Migrations: none.
 - Prompt library: `gros-assistant` 2026-12-29.2, `letter-writer` 2026-12-29.1, guides updated. An edited version in use in the admin keeps its own base text until it is updated. The letter's message rules are added after the base, so they always apply.
 - Tests: `send-brief.test.ts`, `screen.test.tsx`, `setup-prepare.test.ts`, `writer.test.ts`, `letter-steps.test.ts`, `model-route.test.ts`.
 - Known issues: checked with made-up AI answers, not the live model. Segments GROS sends to must be engaged ones, so buyers who opened nothing lately do not get the apology. Not changed: Ask GROS refuses a stated delivery date when it puts an email in Klaviyo (`work-worker.ts`), and the popup chat opens a tool by keyword before the AI reads the request (`popupChatTool`).

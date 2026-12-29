@@ -13,7 +13,7 @@ import {
   playbooks,
   touchpointsFor
 } from './playbooks'
-import { needsProduct, setupInputSchema, setupNeedOf } from './setup-contract'
+import { isMessage, setupInputSchema, setupNeedOf } from './setup-contract'
 import { SetupFix } from './setup-fix'
 import type {
   SetupInput,
@@ -397,7 +397,9 @@ export function CampaignSetupPanel({
       !point.needsNonOpeners &&
       !input.skipped.includes(index)
   )
-  const productNeeded = hasEmail && needsProduct(input)
+  /** Only his own words: no product and no offer to choose. */
+  const message = isMessage(input)
+  const productNeeded = hasEmail && !message
   /** No product at all: the main button says what to do instead. */
   const missingProduct =
     productNeeded && options && !products.length
@@ -767,11 +769,11 @@ export function CampaignSetupPanel({
                   open={productNeeded && !input.productIds.length}
                 >
                   <summary>
-                    {hasEmail
+                    {productNeeded
                       ? 'Products and campaign details'
                       : 'Campaign details'}
                   </summary>
-                  {hasEmail ? (
+                  {productNeeded ? (
                     <fieldset className="campaign-setup-products">
                       <legend>Products · choose up to 3</legend>
                       <input
@@ -821,22 +823,24 @@ export function CampaignSetupPanel({
                       />
                     </label>
                   )}
-                  <label>
-                    Offer
-                    <select
-                      value={input.offerCode ?? ''}
-                      onChange={(event) =>
-                        change({ offerCode: event.target.value || null })
-                      }
-                    >
-                      <option value="">No offer</option>
-                      {options.offers.map((o) => (
-                        <option key={o.code} value={o.code}>
-                          {o.percent}% · {o.code}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                  {message ? null : (
+                    <label>
+                      Offer
+                      <select
+                        value={input.offerCode ?? ''}
+                        onChange={(event) =>
+                          change({ offerCode: event.target.value || null })
+                        }
+                      >
+                        <option value="">No offer</option>
+                        {options.offers.map((o) => (
+                          <option key={o.code} value={o.code}>
+                            {o.percent}% · {o.code}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
                   {guided ? null : (
                     <button
                       type="button"
@@ -998,23 +1002,25 @@ export function CampaignSetupPanel({
                   Klaviyo.
                 </p>
               )}
-              <label>
-                Offer
-                <select
-                  className="campaign-input"
-                  value={input.offerCode ?? ''}
-                  onChange={(e) =>
-                    change({ offerCode: e.target.value || null })
-                  }
-                >
-                  <option value="">No offer</option>
-                  {options.offers.map((o) => (
-                    <option key={o.code} value={o.code}>
-                      {o.percent}% · {o.code}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              {message ? null : (
+                <label>
+                  Offer
+                  <select
+                    className="campaign-input"
+                    value={input.offerCode ?? ''}
+                    onChange={(e) =>
+                      change({ offerCode: e.target.value || null })
+                    }
+                  >
+                    <option value="">No offer</option>
+                    {options.offers.map((o) => (
+                      <option key={o.code} value={o.code}>
+                        {o.percent}% · {o.code}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
               <label>
                 Design
                 <select
@@ -1077,29 +1083,31 @@ export function CampaignSetupPanel({
                 onChange={(e) => change({ brief: e.target.value })}
               />
             </label>
-            <fieldset className="campaign-setup-products">
-              <legend>Products · choose up to 3</legend>
-              {options.products.map((product) => (
-                <label key={product.id}>
-                  <input
-                    type="checkbox"
-                    checked={input.productIds.includes(product.id)}
-                    disabled={
-                      !input.productIds.includes(product.id) &&
-                      input.productIds.length >= 3
-                    }
-                    onChange={(e) =>
-                      change({
-                        productIds: e.target.checked
-                          ? [...input.productIds, product.id]
-                          : input.productIds.filter((id) => id !== product.id)
-                      })
-                    }
-                  />
-                  {product.title}
-                </label>
-              ))}
-            </fieldset>
+            {message ? null : (
+              <fieldset className="campaign-setup-products">
+                <legend>Products · choose up to 3</legend>
+                {options.products.map((product) => (
+                  <label key={product.id}>
+                    <input
+                      type="checkbox"
+                      checked={input.productIds.includes(product.id)}
+                      disabled={
+                        !input.productIds.includes(product.id) &&
+                        input.productIds.length >= 3
+                      }
+                      onChange={(e) =>
+                        change({
+                          productIds: e.target.checked
+                            ? [...input.productIds, product.id]
+                            : input.productIds.filter((id) => id !== product.id)
+                        })
+                      }
+                    />
+                    {product.title}
+                  </label>
+                ))}
+              </fieldset>
+            )}
             {input.mode === 'sequence' ? (
               <fieldset className="campaign-setup-products">
                 <legend>Messages</legend>

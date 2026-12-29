@@ -76,13 +76,18 @@ describe('setup preparation uses current tenant sources', () => {
     expect(result.products).toEqual([])
     expect(result.messages).toMatchObject([{ channel: 'sms', skipped: false }])
   })
-  it('lets one text email go without a product, and never a designed one', async () => {
-    const prepare = (channel: 'email_text' | 'email_design') =>
+  it('lets only his own message go without a product, never another email', async () => {
+    const prepare = (
+      channel: 'email_text' | 'email_design',
+      more: { messageOnly?: true; productIds?: string[] } = {
+        messageOnly: true
+      }
+    ) =>
       prepareSetup(
         db,
         'tenant',
         'America/New_York',
-        { ...input, channel, productIds: [], reference: null },
+        { ...input, channel, productIds: [], reference: null, ...more },
         now
       )
     expect(await prepare('email_text')).toMatchObject({
@@ -90,6 +95,14 @@ describe('setup preparation uses current tenant sources', () => {
       audience: { id: 'Engaged90' }
     })
     await expect(prepare('email_design')).rejects.toThrow('one product')
+    await expect(prepare('email_text', {})).rejects.toThrow('one product')
+    // A product left over from before never turns his message into a sale.
+    expect(
+      await prepare('email_text', {
+        messageOnly: true,
+        productIds: input.productIds
+      })
+    ).toMatchObject({ products: [], offer: null })
   })
   it('keeps only the selected product and exact approved offer', async () => {
     expect(

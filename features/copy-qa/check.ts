@@ -128,6 +128,9 @@ const spelled = new RegExp(
 )
 const monthDay =
   /\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d|\d(?:st|nd|rd|th)?\s+(?:of\s+)?(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b/gi
+/** A month without a day. "May" and "march" are also plain words. */
+const month =
+  /\b(january|february|april|june|july|august|september|october|november|december)\b|\b(?:of|in|by|before|until|late|early|mid)[-\s]+(march|may)\b/gi
 const soon = /\b(today|tonight|tomorrow|this week|next week)\b/gi
 
 /** Every day, date and number of days a text states, in one spelling. */
@@ -140,10 +143,39 @@ export function statedTimes(text: string) {
       String(Math.max(numbers.indexOf(m[1]!.toLowerCase()), 0) + 1)
     ),
     ...found(monthDay, (m) => (m[1] ?? m[2])!),
+    ...found(month, (m) => (m[1] ?? m[2])!.slice(0, 3)),
     ...found(soon, (m) => m[1]!),
     ...found(/\d+/g, (m) => String(Number(m[0])))
   ])
 }
+const months = 'jan feb mar apr may jun jul aug sep oct nov dec'.split(' ')
+/**
+ * The owner's own days and dates. "1/8" may be written out as "January 8" or,
+ * for a store that writes the day first, "1 August".
+ */
+export function ownTimes(message: string) {
+  const his = statedTimes(message)
+  for (const [, a, b] of message.matchAll(/\b(\d{1,2})[/.](\d{1,2})\b/g))
+    for (const part of [a, b]) {
+      const name = months[Number(part) - 1]
+      if (name) his.add(name)
+    }
+  return his
+}
+/** "Arrive before New Year": the holidays a delivery is promised for. */
+const holidayPromises = (text: string) =>
+  [
+    ...text.matchAll(
+      /\b(?:arriv|deliver|ship|get|come|reach)\w*\b[^.!?]{0,40}?\b(?:by|before|until|in time for)\s+(?:the\s+)?(christmas|new year|holidays|valentine|mother|father|black friday|easter)/gi
+    )
+  ].map((m) => m[1]!.toLowerCase())
+/** A speed is a promise of its own, also next to his date. */
+const speeds = (text: string) =>
+  [
+    ...text.matchAll(
+      /\b(express (?:shipping|delivery|post)|next[-\s]day|same[-\s]day)\b|\b(?:one|two|1|2)[-\s]day (?:shipping|delivery)\b/gi
+    )
+  ].map((m) => m[0].toLowerCase().replace(/[-\s]+/g, ' '))
 const speaksOfDelivery =
   /\b(orders?|deliver\w*|ship\w*|arriv\w*|parcels?|packages?|dispatch\w*)\b/i
 
@@ -162,9 +194,30 @@ function saidByOwner(text: string, at: number, message: string | undefined) {
   )
   const rest = text.slice(at).search(/[.!?](?:\s|$)/)
   const sentence = text.slice(from, rest < 0 ? undefined : at + rest)
-  const his = statedTimes(message)
-  const stated = [...statedTimes(sentence)]
+  const said = (of: string, times: Set<string>) => [
+    ...times,
+    ...holidayPromises(of),
+    ...speeds(of)
+  ]
+  const his = new Set(said(message, ownTimes(message)))
+  const stated = said(sentence, statedTimes(sentence))
   return stated.length > 0 && stated.every((time) => his.has(time))
+}
+
+/** A refund or return he offers in his own message, with his own days. */
+function refundByOwner(
+  claim: string,
+  days: number | null,
+  message: string | undefined
+) {
+  if (!message) return false
+  if (days !== null)
+    return /\breturn/i.test(message) && statedTimes(message).has(String(days))
+  return /refund/i.test(claim)
+    ? /\bfull(?:y)?\s+refund|\brefund\w*\s+(?:\w+\s+){0,3}(?:in full|fully)\b/i.test(
+        message
+      )
+    : message.toLowerCase().includes(claim.toLowerCase())
 }
 
 function excerpt(text: string, index: number, length: number) {
@@ -355,7 +408,10 @@ export function checkCopy(input: {
 
     // Facts sheet: shipping.
     const freeShip = scan.match(/\bfree\s+(shipping|delivery|postage)\b/i)
-    if (freeShip) {
+    if (
+      freeShip &&
+      !/\bfree\s+(shipping|delivery|postage)\b/i.test(input.ownerMessage ?? '')
+    ) {
       const over = scan.match(
         /\bfree\s+(?:shipping|delivery|postage)\s+(?:on\s+orders\s+)?(?:over|above|on orders over)\s+[$€£]?\s?(\d+(?:[.,]\d{1,2})?)/i
       )
@@ -383,15 +439,17 @@ export function checkCopy(input: {
 
     // Facts sheet: delivery promises. Never promise a date or a speed the
     // sheet doesn't confirm (slow shipping is common for small stores).
-    const promise = scan.match(
-      /\b(arrives?|delivered|get it|ships?)\s+(by|before|in time for)\b|\bin time for (christmas|the holidays|valentine'?s|mother'?s day|father'?s day|black friday)\b|\b(next|same|one|two|2|1)[-\s]day (shipping|delivery)\b|\bexpress (shipping|delivery)\b/i
-    )
-    if (promise && !saidByOwner(scan, promise.index!, input.ownerMessage))
+    const promise = [
+      ...scan.matchAll(
+        /\b(arrives?|delivered|get it|ships?)\s+(by|before|in time for)\b|\bin time for (christmas|the holidays|valentine'?s|mother'?s day|father'?s day|black friday)\b|\b(next|same|one|two|2|1)[-\s]day (shipping|delivery)\b|\bexpress (shipping|delivery)\b/gi
+      )
+    ].find((m) => !saidByOwner(scan, m.index, input.ownerMessage))
+    if (promise)
       fail(
         'delivery_promise',
         field,
         scan,
-        promise.index!,
+        promise.index,
         promise[0].length,
         facts.deliveryDays
           ? `Delivery takes ${facts.deliveryDays.min}–${facts.deliveryDays.max} days, so don't promise a date or speed. Say "order early" instead.`
@@ -400,26 +458,28 @@ export function checkCopy(input: {
 
     // Facts sheet: delivery and dispatch times. Never state a time the sheet
     // doesn't confirm, and never one faster than the slowest confirmed case.
-    const time = scan.match(
-      /\b(?:ships?|shipped|shipping|dispatch(?:es|ed)?|arrives?|arrival|delivered|delivery)\s+(?:with)?in\s+(?:(\d+)(?:\s*[-–]\s*(\d+))?|an?|one)\s*(?:business\s+|working\s+)?(hours?|days?|weeks?)\b|\b(?:ships?|arrives?)\s+(?:the\s+)?(?:same|next)\s+day\b/i
-    )
-    if (time && !saidByOwner(scan, time.index!, input.ownerMessage)) {
+    for (const time of scan.matchAll(
+      /\b(?:ships?|shipped|shipping|dispatch(?:es|ed)?|arrives?|arrival|delivered|delivery)\s+(?:with)?in\s+(?:(\d+)(?:\s*[-–]\s*(\d+))?|an?|one)\s*(?:business\s+|working\s+)?(hours?|days?|weeks?)\b|\b(?:ships?|arrives?)\s+(?:the\s+)?(?:same|next)\s+day\b/gi
+    )) {
+      if (saidByOwner(scan, time.index, input.ownerMessage)) continue
       const unit = (time[3] ?? 'day').toLowerCase()
       const stated =
         Number(time[2] ?? time[1] ?? 1) *
         (unit.startsWith('week') ? 7 : unit.startsWith('hour') ? 1 / 24 : 1)
       const d = facts.deliveryDays
-      if (!d || stated < d.max)
+      if (!d || stated < d.max) {
         fail(
           'delivery_promise',
           field,
           scan,
-          time.index!,
+          time.index,
           time[0].length,
           d
             ? `Delivery takes ${d.min}–${d.max} days, so don't state a faster time. Say "order early" instead.`
             : "The facts sheet has no confirmed delivery time, so don't state one."
         )
+        break
+      }
     }
 
     // Facts sheet: returns.
@@ -427,6 +487,7 @@ export function checkCopy(input: {
       /\b(free returns|easy returns|hassle[-\s]free returns|(\d+)[-\s]day returns?|returns? (?:it |them |anything |any item )?within (\d+) days|full refund)\b/gi
     )) {
       const days = m[2] ? Number(m[2]) : m[3] ? Number(m[3]) : null
+      if (refundByOwner(m[0], days, input.ownerMessage)) continue
       const r = facts.returnDays
       if (r === null || r === 0 || (days !== null && days !== r))
         fail(

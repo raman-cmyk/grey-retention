@@ -710,6 +710,23 @@ describe('Campaigns workspace', () => {
         offerCode: null,
         reference: null
       })
+      // A look at the designs never forces a product on his message.
+      await press('Change: Pick a design.')
+      expect(dialog).toHaveTextContent('Which products should it show?')
+      await press('Send a text email, without products')
+      expect(mocks.setup.mock.lastCall![0].seed).toMatchObject({
+        channel: 'email_text',
+        productIds: [],
+        messageOnly: true
+      })
+      // His words go to GROS, so "next Friday" becomes a date.
+      const asked = mocks.ask.mock.calls.length
+      await press('Change: What should it say?')
+      fireEvent.change(within(dialog).getByLabelText('Message to GROS'), {
+        target: { value: 'say sorry, orders come by next Friday' }
+      })
+      await press('Send')
+      expect(mocks.ask.mock.calls).toHaveLength(asked + 1)
     } finally {
       fetching.mockRestore()
     }

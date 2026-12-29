@@ -12,7 +12,7 @@ import {
 } from '@/features/email-replica/campaign-checks'
 import { readReferenceOriginal } from './reference-layout'
 import {
-  needsProduct,
+  isMessage,
   setupMessages,
   SetupNeed,
   type SetupInput,
@@ -147,7 +147,8 @@ export async function prepareSetup(
   if (!messages.some((m) => !m.skipped))
     throw new Error('Keep at least one message.')
   const hasEmail = messages.some((m) => !m.skipped && m.channel !== 'sms')
-  if (hasEmail && needsProduct(input) && !input.productIds.length)
+  const message = isMessage(input)
+  if (hasEmail && !message && !input.productIds.length)
     throw new Error('Choose at least one product for your email.')
   if (hasEmail && !input.audience)
     throw new Error('Choose an audience for your email.')
@@ -163,7 +164,7 @@ export async function prepareSetup(
     throw new Error(
       'Choose an unambiguous send time for this email. Its draft builder cannot retain a repeated clock hour.'
     )
-  const products = input.productIds.map((id) => {
+  const products = (message ? [] : input.productIds).map((id) => {
     const product = options.products.find((p) => p.id === id)
     if (!product)
       throw new SetupNeed(
@@ -180,7 +181,7 @@ export async function prepareSetup(
       'Choose a verified engaged audience. Other segments need eligibility and exposure checks before delivery.'
     )
   const offer =
-    input.offerCode === null
+    input.offerCode === null || message
       ? null
       : options.offers.find((o) => o.code === input.offerCode)
   if (offer === undefined && options.offersUnread)

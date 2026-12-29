@@ -3,6 +3,7 @@ import { setupFixture } from '@/tests/fixtures/campaign-setup'
 import { referenceBrief } from './setup-defaults'
 import type { HeardEmail } from './contracts'
 import {
+  asText,
   answersFrom,
   applyHeard,
   fullLog,
@@ -152,6 +153,39 @@ describe('the brief of one email', () => {
       'products'
     )
     expect(nextQuestion(log, withTopic(done, 'sale'))).toBe('products')
+  })
+  it('keeps his message a message when he looked at designs first', () => {
+    const update: SendAnswers = {
+      ...sale,
+      topic: 'update',
+      message: 'Sorry, orders arrive by Friday, January 8.',
+      channel: 'email_design'
+    }
+    expect(sendSeed(asText(update), products, null)).toMatchObject({
+      channel: 'email_text',
+      productIds: [],
+      offerCode: null,
+      messageOnly: true
+    })
+    expect(sendSeed(sale, products, null)).not.toHaveProperty('messageOnly')
+  })
+  it('never carries an apology into a sale', () => {
+    const update: SendAnswers = {
+      ...asText({ ...sale, topic: 'update' }),
+      title: 'Sorry',
+      message: 'Sorry, orders arrive by Friday, January 8.'
+    }
+    const heard = applyHeard(
+      update,
+      fullLog([], update),
+      { ...quiet, topic: 'sale', products: ['Tallow Balm'], offer: 'none' },
+      store,
+      '2026-12-29',
+      true
+    )
+    expect(heard.answers).toMatchObject({ topic: 'sale', message: '' })
+    expect(heard.answers.title).toBeUndefined()
+    expect(nextQuestion(heard.log, heard.answers)).toBe('message')
   })
   it('does not take a question to GROS as an answer', () => {
     const heard = applyHeard(

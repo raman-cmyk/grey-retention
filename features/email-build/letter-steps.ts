@@ -235,6 +235,18 @@ export async function letterCopyStep(
     plain = made.letter
   } else if (input.message) {
     // A plain note would say something else than the owner's message.
+    await ctx.fallbacks.record({
+      tenantId: ctx.tenantId,
+      campaignId: ctx.campaignId ?? null,
+      agent: 'email-build',
+      reasonCode: 'copy_failed',
+      reason:
+        'The owner’s message needs a written letter, and the writer is off.',
+      fallback: 'No email was built; the owner can create it again.',
+      attempts: 1,
+      detail: {},
+      dedupeKey: `email-build:${keyPart(ctx.callerKey)}`
+    })
     return { ok: false, code: 'copy_failed' }
   } else {
     plain = plainLetter(brief)

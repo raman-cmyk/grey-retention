@@ -22,6 +22,8 @@ export const setupInputSchema = z
     audience: z.string().max(120),
     offerCode: z.string().max(40).nullable(),
     referenceOffer: z.literal('none').optional(),
+    /** GROS-ASK-001: he sends customers his own words (an apology, a thank-you). */
+    messageOnly: z.literal(true).optional(),
     reference: z.uuid().nullable(),
     references: z.record(z.string().regex(/^\d{1,2}$/), z.uuid()),
     skipped: z.array(z.number().int().min(0).max(19)).max(20)
@@ -49,11 +51,15 @@ export const setupInputSchema = z
   })
 export type SetupInput = z.infer<typeof setupInputSchema>
 /**
- * GROS-ASK-001: one text email can be only the owner's message (an apology, a
- * delay, a thank-you). Every other email shows a product.
+ * GROS-ASK-001: a text email that is only the owner's message: no product and
+ * no offer. He chose that himself; a text email alone never means it.
  */
-export const needsProduct = (input: Pick<SetupInput, 'mode' | 'channel'>) =>
-  !(input.mode === 'single' && input.channel === 'email_text')
+export const isMessage = (
+  input: Pick<SetupInput, 'mode' | 'channel' | 'messageOnly'>
+) =>
+  !!input.messageOnly &&
+  input.mode === 'single' &&
+  input.channel === 'email_text'
 
 /** The needs (`features/needs/registry.ts`) a setup is refused without. */
 export const setupNeedKeys = [

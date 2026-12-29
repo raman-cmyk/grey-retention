@@ -64,24 +64,35 @@ export const messageLimit = 280
 const onlyWords = (answers: Pick<SendAnswers, 'topic' | 'channel'>) =>
   answers.topic === 'update' && answers.channel === 'email_text'
 
-/** A message to customers starts as a letter with no product or code. */
+/** A text email, without a design. His message to customers sells nothing. */
+export const asText = (answers: SendAnswers): SendAnswers => ({
+  ...answers,
+  channel: 'email_text',
+  ...(answers.topic === 'update' ? { productIds: [], offer: null } : {})
+})
+
+/**
+ * A message to customers starts as a letter with no product or code. Its words
+ * never move to an email that sells, or the other way round.
+ */
 export const withTopic = (
   answers: SendAnswers,
   topic: SendTopic
-): SendAnswers =>
-  topic === answers.topic
-    ? answers
-    : topic === 'update'
-      ? {
-          ...answers,
-          topic,
-          channel: 'email_text',
-          productIds: [],
-          offer: null
-        }
-      : answers.topic === 'update'
-        ? { ...answers, topic, channel: 'email_design', offer: undefined }
-        : { ...answers, topic }
+): SendAnswers => {
+  if (topic === answers.topic) return answers
+  const message =
+    answers.topic === 'other' || topic === 'other' ? answers.message : ''
+  if (topic === 'update') return asText({ ...answers, topic, message })
+  if (answers.topic === 'update')
+    return {
+      ...answers,
+      topic,
+      message,
+      channel: 'email_design',
+      offer: undefined
+    }
+  return { ...answers, topic }
+}
 
 export const topicOf = (answers: Pick<SendAnswers, 'topic'>) =>
   sendTopics.find(({ id }) => id === answers.topic)
@@ -230,7 +241,7 @@ export function applyHeard(
   }
   if (heard.date && heard.date >= today) patch.date = heard.date
   if (heard.time) patch.time = heard.time
-  const next = { ...base, ...patch }
+  const next = keepIdea(answers, { ...base, ...patch })
   // A product or code he names for a message needs a design to show it.
   if (onlyWords(next) && (next.productIds.length || next.offer))
     next.channel = 'email_design'
@@ -392,6 +403,7 @@ export function sendSeed(
 ): Partial<SetupInput> {
   const topic = topicOf(answers)
   const message = answers.message.trim()
+  const words = onlyWords(answers)
   return {
     mode: 'single',
     title:
@@ -400,12 +412,13 @@ export function sendSeed(
       ? message
       : `${topic.label}.${message ? ` ${message}` : ''}`
     ).slice(0, 300),
-    productIds: answers.productIds,
-    offerCode: answers.offer ?? null,
+    productIds: words ? [] : answers.productIds,
+    offerCode: words ? null : (answers.offer ?? null),
     audience: answers.audience,
     ...(answers.date ? { date: answers.date } : {}),
     time: answers.time,
     channel: answers.channel,
+    ...(answers.topic === 'update' ? { messageOnly: true as const } : {}),
     reference: answers.channel === 'email_design' ? reference : null
   }
 }
