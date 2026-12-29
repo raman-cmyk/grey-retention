@@ -38,6 +38,7 @@ import {
   type CampaignCard
 } from './contracts'
 import type { CampaignPageData } from './data'
+import { useMadeSegments } from '@/features/segments/segment-maker'
 import { ReferenceCampaignModal } from '@/features/email-replica/campaign-modal'
 import { DesignFinder } from './design-finder'
 import { HolidayOffer, holidaySeed, type OfferChoice } from './holiday-offer'
@@ -264,6 +265,7 @@ export function CampaignScreen({
           c.klaviyoCampaignId === picked.klaviyoCampaignId
       ) ??
       picked)
+  const { segments, add: addSegment } = useMadeSegments(data.audiences)
   const [deleting, setDeleting] = useState<CampaignCard | null>(null)
   const [reusing, setReusing] = useState<CampaignCard | null>(null)
   const [removedCards, setRemovedCards] = useState<string[]>([])
@@ -1079,7 +1081,8 @@ export function CampaignScreen({
             cards={data.cards}
             today={data.today}
             timezone={data.timezone}
-            audiences={data.audiences}
+            audiences={segments}
+            onMade={addSegment}
             close={() => {
               setReusing(null)
               origin.current?.focus()

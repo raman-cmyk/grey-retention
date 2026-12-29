@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { Check, X } from 'lucide-react'
 import { syncKlaviyo } from '@/features/connections/status-store'
+import { SegmentSelect } from '@/features/segments/segment-select'
+import type { MadeSegment } from '@/features/segments/service'
 import type { CampaignCard } from './contracts'
 import type { ReuseAnswer } from './reuse-service'
 import { whenLabel } from './when-label'
@@ -29,6 +31,7 @@ export function ReuseDialog({
   today,
   timezone,
   audiences,
+  onMade,
   close
 }: {
   card: CampaignCard
@@ -36,6 +39,8 @@ export function ReuseDialog({
   today: string
   timezone: string
   audiences: { id: string; label: string }[]
+  /** He made a segment here: the page adds it to `audiences`. */
+  onMade: (segment: MadeSegment) => void
   close: () => void
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
@@ -215,32 +220,29 @@ export function ReuseDialog({
                 />
               </div>
             </div>
-            <label className="campaign-compact-row">
+            <div className="campaign-compact-row">
               <span>Who</span>
-              <select
+              <SegmentSelect
+                label="Who"
                 required
+                segments={audiences}
                 value={audience}
-                onChange={(e) => change(() => setPicked(e.target.value))}
-              >
-                <option value="">
-                  {sentTo === undefined
+                empty={
+                  sentTo === undefined
                     ? 'Finding the same segment…'
-                    : 'Choose a segment'}
-                </option>
-                {audiences.map(({ id, label }) => (
-                  <option key={id} value={id}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-            </label>
+                    : 'Choose a segment'
+                }
+                choose={(id) => change(() => setPicked(id))}
+                onMade={onMade}
+              />
+            </div>
           </fieldset>
           {!audiences.length ? (
             <p role="alert">
               No engaged segment is available yet.{' '}
               <a href="/audiences?tab=segments">Check audience sync</a>
             </p>
-          ) : sentTo !== undefined && !same ? (
+          ) : sentTo !== undefined && !same && !audience ? (
             <p>
               {sentTo
                 ? 'This email did not go to an Engaged 90 or 180 day segment. Choose one of those.'

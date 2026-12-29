@@ -8,6 +8,8 @@ import { askAssistant } from '@/features/gros/agent-action'
 import type { TurnStatus } from '@/features/gros/agent-contract'
 import { readAnswer } from '@/features/gros/answer'
 import { MarkdownText } from '@/features/gros/answer-body'
+import { SegmentMaker } from '@/features/segments/segment-maker'
+import type { MadeSegment } from '@/features/segments/service'
 import {
   applyHeard,
   asText,
@@ -107,7 +109,7 @@ export function SendChat({
   restart: () => void
   /** CAMP-SEQ-CHAT-001: the chat only asks; this is said at the end. */
   done?: string
-  /** What the store has, once it is read. */
+  /** What the store has, once it is read and after he makes a segment. */
   onStore?: (store: SendStore) => void
 }) {
   const [options, setOptions] = useState<Options | null>(null)
@@ -123,13 +125,16 @@ export function SendChat({
   useEffect(() => {
     told.current = onStore
   })
+  // Also after he makes a segment: the window around the chat must know it.
+  useEffect(() => {
+    if (options) told.current?.(options)
+  }, [options])
   useEffect(() => {
     let live = true
     setupCall<{ options: Options }>({ op: 'options' }).then(
       (read) => {
         if (!live) return
         setOptions(read.options)
-        told.current?.(read.options)
       },
       (e: unknown) => {
         if (!live) return
@@ -416,6 +421,19 @@ export function SendChat({
       asked={given.audience && !answers.audience ? asked : undefined}
       fixLink={fixLink}
       answer={(patch) => answer(question, patch)}
+      onMade={(segment) =>
+        setOptions((now) =>
+          now
+            ? {
+                ...now,
+                audiences: [
+                  ...now.audiences.filter(({ id }) => id !== segment.id),
+                  segment
+                ]
+              }
+            : now
+        )
+      }
     />
   ) : null
   return (
@@ -668,7 +686,8 @@ function SendCard({
   today,
   asked,
   fixLink,
-  answer
+  answer,
+  onMade
 }: {
   question: SendQuestion
   answers: SendAnswers
@@ -680,6 +699,8 @@ function SendCard({
   asked?: string
   fixLink: (href: string, label: string) => ReactNode
   answer: (patch: Partial<SendAnswers>) => void
+  /** A segment he just described joins the choices. */
+  onMade: (segment: MadeSegment) => void
 }) {
   const [picked, setPicked] = useState(answers.productIds)
   const [search, setSearch] = useState('')
@@ -819,7 +840,8 @@ function SendCard({
       <>
         {asked ? (
           <span role="alert">
-            “{asked}” can’t be used here. GROS sends to engaged audiences only.
+            “{asked}” is not one of your segments here. Describe it and GROS
+            makes it.
           </span>
         ) : null}
         <Choices label="Audience">
@@ -832,6 +854,12 @@ function SendCard({
               {label}
             </Choice>
           ))}
+          <SegmentMaker
+            label="Describe a segment"
+            start={asked ?? answers.who ?? ''}
+            onMade={onMade}
+            onDone={(segment) => answer({ audience: segment.id })}
+          />
         </Choices>
         {options && !options.audiences.length ? (
           <span>

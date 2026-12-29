@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { createClient } from '@supabase/supabase-js'
 import { expect, test } from '@playwright/test'
+import { describeSegment, mockSegments } from './describe-segment'
 import { newOwner } from './new-owner'
 
 // CAMP-REUSE-001: Use again asks for a day and a segment, never the setup.
@@ -108,6 +109,7 @@ test('Use again opens its own window with the same segment chosen', async ({
     return route.fulfill({ json: { state: 'scheduled', url: null } })
   })
 
+  const segments = await mockSegments(page)
   await page.setViewportSize({ width: 1470, height: 775 })
   await page.goto('/plan?view=list')
   await page.getByRole('button', { name: /Cyber Monday last hours/ }).click()
@@ -128,6 +130,18 @@ test('Use again opens its own window with the same segment chosen', async ({
     await page.screenshot({
       path: `${process.env.REUSE_SHOTS}/1-use-again.png`
     })
+  // SEG-DESCRIBE-001: the icon beside Who makes a segment and chooses it.
+  await describeSegment(
+    page,
+    dialog,
+    process.env.REUSE_SHOTS && `${process.env.REUSE_SHOTS}/segment`
+  )
+  await expect(dialog.getByLabel('Who')).toHaveValue('NewSeg')
+  expect(segments.asked.map(({ op }) => op)).toEqual([
+    'describe',
+    'create',
+    'people'
+  ])
   await dialog.getByLabel('Who').selectOption('SegOne')
   await dialog.getByRole('button', { name: 'Schedule' }).click()
   const done = page.getByRole('dialog', { name: 'Scheduled in Klaviyo' })

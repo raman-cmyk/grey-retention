@@ -156,7 +156,8 @@
   padding-left: 4px;
   min-width: 0;
 }
-.reference-campaign-settings label {
+.reference-campaign-settings label,
+.reference-campaign-settings .reference-who {
   font-size: 13px;
   font-weight: 500;
   display: flex;
@@ -714,7 +715,7 @@
   display: grid;
   gap: 12px;
 }
-.reference-review-fields > :is(label, .reference-review-when) {
+.reference-review-fields > :is(label, .reference-who, .reference-review-when) {
   display: grid;
   align-items: start;
   grid-template-columns: 72px minmax(0, 1fr);
@@ -722,7 +723,9 @@
   color: var(--stone);
   font-weight: 550;
 }
-.reference-review-fields > :is(label, .reference-review-when) > span {
+.reference-review-fields
+  > :is(label, .reference-who, .reference-review-when)
+  > span {
   padding-block: 13px;
 }
 .reference-review-fields select,
@@ -853,12 +856,15 @@
   .reference-review-fields {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .reference-review-fields > :is(label, .reference-review-when) {
+  .reference-review-fields
+    > :is(label, .reference-who, .reference-review-when) {
     align-content: start;
     grid-template-columns: minmax(0, 1fr);
     gap: 4px;
   }
-  .reference-review-fields > :is(label, .reference-review-when) > span {
+  .reference-review-fields
+    > :is(label, .reference-who, .reference-review-when)
+    > span {
     padding: 0 4px;
     font-size: 14px;
   }
