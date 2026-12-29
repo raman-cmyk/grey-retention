@@ -38,7 +38,7 @@ import type { CampaignPageData } from './data'
 import { ReferenceCampaignModal } from '@/features/email-replica/campaign-modal'
 import { DesignFinder } from './design-finder'
 import { StealHandoff, StealSteps } from './steal-flow'
-import { KlaviyoSyncPill } from '@/features/klaviyo-mirror/sync-pill'
+import { KlaviyoAutoSync } from '@/features/klaviyo-mirror/auto-sync'
 import { CampaignRemovalDialog } from './removal-dialog'
 import type { CampaignDesign } from './design-model'
 import { findPlaybook } from './playbooks'
@@ -145,7 +145,6 @@ export function CampaignScreen({
   chat,
   initial,
   audienceProblem,
-  claudeActivity,
   initialReference,
   initialView = 'calendar',
   initialDay = null,
@@ -156,7 +155,6 @@ export function CampaignScreen({
   sequences?: SequenceShelf
   cardBrand?: CardBrand
   audienceProblem?: string
-  claudeActivity?: { label: string; fresh: boolean }
   data: CampaignPageData
   initialReference?: CampaignPageData['references'][number] | null
   initialView?: 'calendar' | 'list'
@@ -524,25 +522,10 @@ export function CampaignScreen({
               </div>
               <div className="campaign-toolbar-actions">
                 {data.klaviyoSync ? (
-                  <KlaviyoSyncPill pulledAt={data.klaviyoSync.pulledAt} />
+                  <KlaviyoAutoSync pulledAt={data.klaviyoSync.pulledAt} />
                 ) : null}
                 {data.owner ? (
                   <>
-                    {claudeActivity ? (
-                      <Link
-                        href="/settings/claude"
-                        className="campaign-claude-activity"
-                        title={claudeActivity.label}
-                      >
-                        <span
-                          data-fresh={claudeActivity.fresh}
-                          aria-hidden="true"
-                        />
-                        <span className="campaign-claude-label">
-                          {claudeActivity.label}
-                        </span>
-                      </Link>
-                    ) : null}
                     <button
                       type="button"
                       onClick={startMonth}

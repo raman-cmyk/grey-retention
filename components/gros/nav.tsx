@@ -4,13 +4,14 @@ import { Settings } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 import { LoadingSignal } from './loading-signal'
+import { ConnectionMarks } from './connection-marks'
 import { grosRoot } from './font'
 import { Mark } from './mark'
 import { NoticesButton, type NoticeCount } from './notices-button'
 
 /**
- * Stable member navigation: GROS identity, seven destinations, notifications
- * and settings. Page titles live in the content; Home contains Ask GROS.
+ * Stable member navigation: GROS identity, seven destinations, whether
+ * Klaviyo and Claude are active, notifications and settings. Page titles live in the content; Home contains Ask GROS.
  * The identity and geometry stay consistent through loading and navigation.
  */
 // Until each GROS screen lands, an item opens the old screen that does its
@@ -130,6 +131,7 @@ export function TopBar({
       current={current === 'ask' ? 'home' : current}
       end={
         <>
+          <ConnectionMarks wait={notices === 'wait'} />
           <NoticesButton
             current={current === 'notices'}
             className={roundPillClass}
