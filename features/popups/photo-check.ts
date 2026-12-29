@@ -216,6 +216,29 @@ export function samplesAllowed(env: NodeJS.ProcessEnv = process.env) {
   return env.NODE_ENV !== 'production' && env.VERCEL_ENV !== 'production'
 }
 
+/**
+ * POP-PHOTO-303: a person or a real scene whose only words are the product's
+ * own label (the jar in her hand) has no words on it. The check counts a
+ * readable label as text, so without this every photo of someone holding the
+ * product was turned down. Unknown promotional words keep the check as it is.
+ */
+export function labelIsNotText(
+  check: PhotoCheck,
+  look: {
+    kind?: string | null
+    promotionalWords?: readonly unknown[] | null
+  }
+): PhotoCheck {
+  const ownLabelOnly =
+    check.type === 'lifestyle' &&
+    (look.kind === 'model' || look.kind === 'lifestyle') &&
+    !check.hasBadgesOrArrows &&
+    !check.hasWatermark &&
+    Array.isArray(look.promotionalWords) &&
+    look.promotionalWords.length === 0
+  return ownLabelOnly ? { ...check, hasText: false, textCoverage: 0 } : check
+}
+
 /** A picture a popup may show: checked, no text, no drawn marks. */
 export function cleanPhoto(check: PhotoCheck | null | undefined): boolean {
   return (

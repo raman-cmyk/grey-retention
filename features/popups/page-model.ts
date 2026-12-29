@@ -143,7 +143,7 @@ export async function popupsPage(context: ClientRequestContext) {
         name: popup.name,
         state: stateWords(popup),
         style: `${titles.get(popup.templateId) ?? 'Style'} v${popup.templateVersion}`,
-        detail: `${offerLabel(content.offer) ?? 'No offer'} · ${lowerFirst(whereWords(content))}`,
+        detail: `${titles.get(popup.templateId) ?? 'Style'} · ${offerLabel(content.offer) ?? 'No offer'} · ${lowerFirst(whereWords(content))}`,
         sees: seesOf(content, version?.compiled ?? null),
         ready:
           !!version &&
@@ -174,6 +174,8 @@ export async function popupsPage(context: ClientRequestContext) {
       ? brand.newVisitor.state === 'offer'
       : (brand?.codes.length ?? 0) > 0
   )
+  // Each card its own photo, while the brand has enough of them.
+  const shown = new Set<string>()
   const items: GalleryItem[] = gallery.map(({ template, version }) => ({
     id: template.id,
     bestFor: bestFor[kinds.get(template.id)!],
@@ -185,9 +187,9 @@ export async function popupsPage(context: ClientRequestContext) {
     tags: template.tags,
     coverUrl: template.coverUrl,
     preview: libraryPreview(version.compiled, brand, {
-      askFirst: asksFirst(template)
+      askFirst: asksFirst(template),
+      used: shown
     }),
-    ...(version.compiled.layout === 'split' ? { wide: true } : {}),
     code: null,
     missing: []
   }))

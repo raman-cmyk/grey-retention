@@ -12,7 +12,7 @@ import {
   sampleBrand,
   sequenceCards,
   sequenceShelf,
-  smallPhoto,
+  cardPhotos,
   type CardBrand,
   type SavedCard,
   type SequenceCard,
@@ -53,6 +53,8 @@ export async function readSequenceCards(
 }
 
 const mostPhotos = 8
+/** Read a few more: add-ons such as shipping protection often sell most. */
+const photosRead = 3 * mostPhotos
 
 /** The store's name, main color and best-selling products' photos. */
 async function readCardBrand(
@@ -71,7 +73,7 @@ async function readCardBrand(
   const products = status.data
     ? await db
         .from('products')
-        .select('image_url')
+        .select('title,image_url')
         .eq('tenant_id', t)
         .eq('source', 'klaviyo')
         .eq('synthetic', status.data.live !== true)
@@ -80,17 +82,14 @@ async function readCardBrand(
         .not('image_url', 'is', null)
         .order('bestseller_rank', { ascending: true, nullsFirst: false })
         .order('title')
-        .limit(mostPhotos)
+        .limit(photosRead)
     : null
   if (products?.error) throw products.error
-  const photos = (products?.data ?? []).flatMap(({ image_url: image }) => {
-    const url = image ? smallPhoto(image) : null
-    return url ? [url] : []
-  })
+  const photos = cardPhotos(products?.data ?? [])
   return {
     name: context.tenantName,
     color: color ?? sampleBrand.color,
-    photos: [...new Set(photos)]
+    photos: photos.slice(0, mostPhotos)
   }
 }
 

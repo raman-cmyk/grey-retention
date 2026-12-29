@@ -62,8 +62,6 @@ export type GalleryItem = {
   coverUrl: string | null
   /** The style filled with this brand's look (or a sample store). */
   preview: string
-  /** POP-SPLIT-001: drawn wide, so its photo shows beside the words. */
-  wide?: boolean
   code: string | null
   /** What this style still needs from the brand, in the owner's words. */
   missing: string[]
@@ -186,13 +184,13 @@ function PopupTable({
                     <PreviewThumb
                       document={bareDocument(p.preview)}
                       title={`${p.name} preview`}
-                      height={64}
-                      viewportWidth={420}
-                      viewportHeight={480}
+                      height={84}
+                      viewportWidth={700}
+                      viewportHeight={560}
                       className={styles.thumb}
                     />
                   ) : (
-                    <div className={styles.thumb} style={{ height: 64 }} />
+                    <div className={styles.thumb} style={{ height: 84 }} />
                   )}
                 </td>
                 <td>

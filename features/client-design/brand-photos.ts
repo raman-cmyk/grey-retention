@@ -123,7 +123,12 @@ export async function readBrandPhotos(
   tenantId: string,
   store: Store,
   selected: ProductInventory,
-  productId?: string
+  productId?: string,
+  /**
+   * A flow email: words on a label are no reason to keep a photo of the
+   * product in use out of it (FLOW-OFFER-001). A banner stays a reference.
+   */
+  labelsAllowed = false
 ) {
   const selectedIds = new Set(selected.map(({ product_id }) => product_id))
   const products = store.products.filter(
@@ -185,7 +190,8 @@ export async function readBrandPhotos(
       if (tag?.catalog_label?.blank) continue
       const checkedClean =
         tag?.state === 'tagged' &&
-        tag.text_amount === 'none' &&
+        (tag.text_amount === 'none' ||
+          (labelsAllowed && tag.text_amount !== 'large')) &&
         ['lifestyle', 'detail', 'texture', 'model'].includes(tag.kind ?? '')
       const hasClaims =
         tag?.state === 'tagged' ? tag.text_amount !== 'none' : null

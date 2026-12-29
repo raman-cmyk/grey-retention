@@ -741,10 +741,11 @@ export async function askFlowChange(
         : { note: 'Its words stay the same, so read them once more.' })
     }
   }
+  const about = now.emails.find((e) => e.position === email)
+  const working = about?.state === 'designing'
   // Refused below anyway: no AI for it.
   const closed =
-    now.save?.held ||
-    now.emails.find((e) => e.position === email)?.state === 'designing'
+    now.save?.held || (working && !about?.html && !about?.text?.trim())
   const talk = closed
     ? null
     : await talkAboutFlow(context.tenantId, now, email, words, turns)
@@ -754,6 +755,12 @@ export async function askFlowChange(
     return {
       error:
         'I cannot answer right now, and nothing was changed. Try again in a moment, or tell me exactly what to change.'
+    }
+  // A question about the draft is fine now; a change would stop Claude halfway.
+  if (working)
+    return {
+      error:
+        'Claude is still working on this one, so I cannot change it yet. Send this again when it is saved.'
     }
   // "Yes, do that" says nothing to Claude without what was said before.
   const change = (turns.length && talk?.request) || words

@@ -1,3 +1,4 @@
+import { isNonProduct } from '@/features/onboarding/catalog/non-product'
 import { z } from 'zod'
 import {
   playbooks,
@@ -577,6 +578,25 @@ export function smallPhoto(url: string) {
   } catch {
     return null
   }
+}
+
+/**
+ * Photos of real goods, in the order given: an add-on (shipping protection,
+ * a gift card) or a drawing (.svg) never stands on a card.
+ */
+export function cardPhotos(
+  products: readonly { title: string; image_url: string | null }[]
+) {
+  const photos = products.flatMap((p) => {
+    const url =
+      p.image_url &&
+      !isNonProduct({ title: p.title }) &&
+      !/\.svg(\?|$)/i.test(p.image_url)
+        ? smallPhoto(p.image_url)
+        : null
+    return url ? [url] : []
+  })
+  return [...new Set(photos)]
 }
 
 /** The photos one small email shows; neighbors start at different ones. */

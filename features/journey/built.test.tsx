@@ -211,16 +211,19 @@ describe('reading the flows GROS is building', () => {
         {
           ...row(
             { status: 'needs_you', problem: 'No product photo' },
-            { status: 'qa_failed' }
+            { status: 'claimed' }
           ),
           id: jobs[0]
-        }
+        },
+        // Claude may be gone while its hour still runs (FLOW-120).
+        row(done, { status: 'qa_failed', working: true })
       ]) as never,
       tenant
     )
     expect(flows.map((f) => f.emails.map((e) => e.state))).toEqual([
       ['ready', 'designing'],
-      ['look', 'stopped']
+      ['look', 'stopped'],
+      ['ready', 'look']
     ])
     expect(flows[0]).toMatchObject({ name: 'Left a cart', ready: 1 })
     expect(flows[0]!.emails[1]!.title).toBe('Common doubts')

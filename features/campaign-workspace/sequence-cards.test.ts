@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { playbooks } from './playbooks'
 import {
+  cardPhotos,
   cardMeta,
   inkOn,
   mailPhotos,
@@ -17,6 +18,23 @@ const saved = (id: string, change: object, revision = 1) => ({
   id,
   revision,
   card: { ...originalCards[id], ...change }
+})
+
+describe('photos on the cards', () => {
+  it('leaves add-ons, broken addresses and repeats off', () => {
+    const at = (name: string) => `https://shop.example/${name}.jpg`
+    expect(
+      cardPhotos([
+        { title: 'Shipping Protection', image_url: at('house') },
+        { title: 'Balm', image_url: at('balm') },
+        { title: 'Balm, large', image_url: at('balm') },
+        { title: 'Soap', image_url: null },
+        { title: 'Club', image_url: 'https://shop.example/house.svg?v=1' },
+        { title: 'Gift Card', image_url: at('card') },
+        { title: 'Oil', image_url: at('oil') }
+      ])
+    ).toEqual([at('balm'), at('oil')])
+  })
 })
 
 describe('sequence cards (SEQ-CARDS)', () => {

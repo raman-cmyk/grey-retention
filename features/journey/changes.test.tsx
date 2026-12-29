@@ -379,6 +379,18 @@ describe('the panel', () => {
     reason({ save: saved({ held: false }), gone: true }, /gone from Klaviyo/)
     reason({ save: saved({ state: 'saving' }) }, /being saved/)
     reason({ email: email('designing') }, /Claude is working/)
+    // A draft that shows can be talked about (FLOW-120).
+    show({ email: { ...email('designing'), html: '<p>Hello</p>' } })
+    expect(screen.getByLabelText('Message GROS')).toBeVisible()
+    expect(screen.getByText(/changes once it is saved/)).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'Bigger photo' })).toBeNull()
+    cleanup()
+    // The change was tried, and a check failed: never "Claude makes this".
+    show({ email: email('look'), changes: flowChangesOf([row(1, 'open')]) })
+    expect(screen.getByText(/did not pass every check/)).toBeVisible()
+    expect(
+      screen.getByRole('link', { name: 'Continue in Claude' })
+    ).toHaveAttribute('href', expect.stringContaining(id(1)))
   })
 })
 
@@ -529,6 +541,36 @@ describe('asking and undoing', () => {
     mocks.rpc.mockReset().mockResolvedValue({ data: null, error: {} })
     expect((await ask()).error).toContain('could not be read')
     expect(mocks.rpc).toHaveBeenCalledOnce()
+  })
+
+  it('answers about a draft Claude still works on, and changes nothing (FLOW-120)', async () => {
+    const working = (html: string | null) =>
+      mocks.rpc.mockReset().mockResolvedValue({
+        data: [
+          {
+            ...stored,
+            messages: [
+              { ...stored.messages[0], status: 'claimed', working: true, html },
+              stored.messages[1]
+            ]
+          }
+        ],
+        error: null
+      })
+    working('<p>Hello</p>')
+    mocks.talk.mockResolvedValue({ kind: 'answer', reply: 'It is short.' })
+    expect((await ask('Is this too long?')).reply).toBe('It is short.')
+    mocks.talk.mockResolvedValue({ kind: 'change', request: 'Bigger photo' })
+    expect((await ask()).error).toContain('still working')
+    expect(mocks.rpc.mock.calls.map(([name]) => name)).toEqual([
+      'journey_flows_built',
+      'journey_flows_built'
+    ])
+    // Nothing to talk about yet: no AI for it.
+    mocks.talk.mockClear()
+    working(null)
+    expect((await ask()).error).toContain('still working')
+    expect(mocks.talk).not.toHaveBeenCalled()
   })
 
   it('refuses staff and empty words before the database', async () => {

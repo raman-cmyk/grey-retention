@@ -5,6 +5,7 @@ import type { AudienceIntent } from '@/features/audiences/campaign-intent'
 import { campaignIcon } from './chat-ui'
 import { formatLabel } from './contracts'
 import type { CampaignPageData } from './data'
+import { SequenceProducts, useSequenceProducts } from './sequence-products'
 import { designScore } from './design-model'
 import { CampaignPreview } from './preview'
 import { CampaignReplyContext } from './reply-context'
@@ -176,6 +177,7 @@ export type SequenceSetupChoices = Pick<
   | 'playbook'
   | 'intensity'
   | 'references'
+  | 'productIds'
   | 'skipped'
 >
 const stepNames: Record<Step, string> = {
@@ -230,13 +232,24 @@ export function SequencePlanner({
   const [active, setActive] = useState<number | null>(null)
   const [manualDesign, setManualDesign] = useState(false)
   const [time, setTime] = useState('10:00')
-  const [product, setProduct] = useState('')
+  // Staff plan in the GROS chat, which asks for the product itself.
+  const { store, again } = useSequenceProducts(!!onSetup)
+  /** Null until he picks: the best seller is on, and he sees it in Info. */
+  const [chosen, setChosen] = useState<string[] | null>(null)
   const [launchBrief, setLaunchBrief] = useState('')
 
   const touchpoints = touchpointsFor(playbook, intensity)
   const plan = datePlan(touchpoints, anchor, today)
   const live = plan.filter((tp) => !tp.past && !tp.needsNonOpeners)
   const counts = mix(live)
+  const products = store.state === 'ready' ? store.products : []
+  const hasEmail = live.some((tp) => tp.channel !== 'sms')
+  const picked = hasEmail
+    ? (chosen ?? products.slice(0, 1).map((p) => p.id))
+    : []
+  const productNames = picked
+    .flatMap((id) => products.find((p) => p.id === id)?.title ?? [])
+    .join(', ')
   const designed = plan
     .map((tp, i) => ({ tp, i }))
     .filter(({ tp }) => tp.channel === 'email_design' && !tp.past)
@@ -286,7 +299,6 @@ export function SequencePlanner({
       `Help me plan a ${playbook.name} sequence for ${anchor}.`,
       [
         `Preferred send time: ${time} in the store’s timezone.`,
-        product.trim() ? `Selected product: ${product.trim()}.` : '',
         launchBrief.trim() ? `Launch details: ${launchBrief.trim()}` : '',
         sequenceBrief({
           playbook,
@@ -308,9 +320,12 @@ export function SequencePlanner({
       title: playbook.name,
       date: anchor,
       time,
-      brief: [product && `Product: ${product}`, launchBrief]
-        .filter(Boolean)
-        .join('\n'),
+      // The setup needs a line to go on; he can change it there.
+      brief: (
+        launchBrief.trim() ||
+        (productNames && `${playbook.name}: ${productNames}`)
+      ).slice(0, 300),
+      productIds: picked,
       playbook: playbook.id,
       intensity,
       references: Object.fromEntries(
@@ -375,15 +390,6 @@ export function SequencePlanner({
                 onPick={choosePlaybook}
                 label="Choose a sequence"
               />
-              <label className="sequence-product">
-                <span>Product</span>
-                <input
-                  value={product}
-                  maxLength={120}
-                  onChange={(e) => setProduct(e.target.value)}
-                  placeholder="Enter a product"
-                />
-              </label>
             </>
           ) : null}
 
@@ -432,9 +438,18 @@ export function SequencePlanner({
                 right.
               </p>
               <div className="sequence-info-bubble">
-                A few quick things so all {live.length} messages get it right.
-                When does the launch start, and what should customers know?
+                A few quick things so all {live.length} messages get it right.{' '}
+                {onSetup && hasEmail ? 'What is it about, when ' : 'When '}does
+                the launch start, and what should customers know?
               </div>
+              {hasEmail ? (
+                <SequenceProducts
+                  store={store}
+                  picked={picked}
+                  onPick={setChosen}
+                  again={again}
+                />
+              ) : null}
               <div className="sequence-info-date">
                 <label>
                   <span>{playbook.anchor}</span>
@@ -468,7 +483,7 @@ export function SequencePlanner({
                 <textarea
                   className="campaign-input"
                   rows={4}
-                  maxLength={1250}
+                  maxLength={onSetup ? 300 : 1250}
                   value={launchBrief}
                   onChange={(e) => setLaunchBrief(e.target.value)}
                   placeholder="Price, offer, audience or story…"
@@ -626,7 +641,9 @@ export function SequencePlanner({
           <h3>{step === 'dates' ? 'Info needed' : 'Your launch'}</h3>
           <p>
             <strong>
-              {product ? `${product} · ` : ''}
+              {productNames && step !== 'dates' && at > order.indexOf('dates')
+                ? `${productNames} · `
+                : ''}
               {cards.cards.find((c) => c.id === playbook.id)?.name ??
                 playbook.name}
             </strong>
@@ -637,10 +654,17 @@ export function SequencePlanner({
           </p>
           {step === 'dates' ? (
             <dl className="sequence-locked">
-              <div>
-                <dt>Product</dt>
-                <dd>{product || 'Choose during setup'}</dd>
-              </div>
+              {hasEmail ? (
+                <div>
+                  <dt>Product</dt>
+                  <dd>
+                    {productNames ||
+                      (products.length
+                        ? 'Not chosen yet'
+                        : 'Choose during setup')}
+                  </dd>
+                </div>
+              ) : null}
               <div>
                 <dt>Launch</dt>
                 <dd>
@@ -708,7 +732,13 @@ export function SequencePlanner({
         <button
           type="button"
           className="campaign-button"
-          disabled={step === 'dates' && !live.length}
+          disabled={
+            step === 'dates' &&
+            (!live.length ||
+              (hasEmail &&
+                (store.state === 'loading' ||
+                  (products.length > 0 && !picked.length))))
+          }
           onClick={() => go(order[at + 1]!)}
         >
           Next

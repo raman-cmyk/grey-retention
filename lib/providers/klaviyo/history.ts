@@ -676,6 +676,14 @@ export function templateBodyPath(templateId: string) {
     throw new KlaviyoError('invalid_response', { endpoint: '/api/templates/' })
   return `/api/templates/${templateId}?fields[template]=editor_type,html,text,updated`
 }
+/** The template a flow message has now. */
+export function flowMessageTemplatePath(messageId: string) {
+  if (!kidPattern.test(messageId))
+    throw new KlaviyoError('invalid_response', {
+      endpoint: '/api/flow-messages/'
+    })
+  return `/api/flow-messages/${messageId}/template?fields[template]=editor_type,html,text,updated`
+}
 
 const editors: Record<string, MessageBody['editor']> = {
   CODE: 'code',
@@ -695,6 +703,30 @@ const templateRecord = z.object({
     })
   })
 })
+
+/** Cut at the limit, never inside a character written as two units. */
+const cap = (t: string) =>
+  t.length > maxBodyChars
+    ? t.slice(0, maxBodyChars).replace(/[\uD800-\uDBFF]$/, '')
+    : t
+
+/** Klaviyo's answer for one template; null when it is of a shape we do not know. */
+function bodyOf(messageId: string, answer: unknown): MessageBody | null {
+  const parsed = templateRecord.safeParse(answer)
+  if (!parsed.success) return null
+  const { id, attributes: a } = parsed.data.data
+  const html = a.html ?? ''
+  const text = a.text?.trim() ? a.text : null
+  return {
+    messageId,
+    templateId: id,
+    editor: editors[a.editor_type ?? ''] ?? 'unknown',
+    html: cap(html),
+    text: text === null ? null : cap(text),
+    updated: a.updated,
+    truncated: html.length > maxBodyChars || (text?.length ?? 0) > maxBodyChars
+  }
+}
 
 export type BodiesRead = PagedRead<MessageBody> & {
   /** Templates Klaviyo no longer has (404, 410). */
@@ -734,11 +766,6 @@ export async function readMessageBodies(
     noTemplate: 0,
     scopeMissing: false
   }
-  // Cut at the limit, never inside a character written as two units.
-  const cap = (t: string) =>
-    t.length > maxBodyChars
-      ? t.slice(0, maxBodyChars).replace(/[\uD800-\uDBFF]$/, '')
-      : t
   const seen = new Set<string>()
   let down = 0
   for (const message of messages) {
@@ -783,24 +810,40 @@ export async function readMessageBodies(
       out.skipped++
       continue
     }
-    const parsed = templateRecord.safeParse(body)
-    if (!parsed.success || parsed.data.data.id !== id) {
+    const read = bodyOf(message.id, body)
+    if (read?.templateId !== id) {
       out.skipped++
       continue
     }
-    const a = parsed.data.data.attributes
-    const html = a.html ?? ''
-    const text = a.text?.trim() ? a.text : null
-    out.records.push({
-      messageId: message.id,
-      templateId: id,
-      editor: editors[a.editor_type ?? ''] ?? 'unknown',
-      html: cap(html),
-      text: text === null ? null : cap(text),
-      updated: a.updated,
-      truncated:
-        html.length > maxBodyChars || (text?.length ?? 0) > maxBodyChars
-    })
+    out.records.push(read)
   }
   return out
+}
+
+/**
+ * FLOW-EMAIL-001: the body of one flow email, by its template or, when
+ * that is not known or gone, by the message itself (Klaviyo then gives the
+ * template the message has now). Every failure is thrown, so the caller can
+ * say what went wrong or ask again.
+ */
+export async function readFlowEmailBody(
+  client: KlaviyoClient,
+  by: { templateId: string } | { messageId: string }
+): Promise<MessageBody> {
+  const template = 'templateId' in by
+  const id = template ? by.templateId : by.messageId
+  const path = template ? templateBodyPath(id) : flowMessageTemplatePath(id)
+  const answer = await client.get(path, 'templates:read')
+  // A message without a template: the same as one Klaviyo does not have.
+  if (z.object({ data: z.null() }).safeParse(answer).success)
+    throw new KlaviyoError('rejected', {
+      endpoint: path.split('?')[0]!,
+      status: 404
+    })
+  const body = bodyOf(id, answer)
+  if (!body || (template && body.templateId !== id))
+    throw new KlaviyoError('invalid_response', {
+      endpoint: path.split('?')[0]!
+    })
+  return body
 }

@@ -110,10 +110,12 @@ import {
   checkFlowReview,
   checkStealSkillReview,
   minimumEmailFidelity,
-  stealEmailDesignSkill
+  stealEmailDesignSkill,
+  checkFlowRichness
 } from './skill-review'
 import {
   DesignToolVisual,
+  designDetailVisual,
   designDiagnosticVisual,
   designVisual,
   visualDigest
@@ -132,17 +134,25 @@ import {
   productArtworkLookup,
   reuseProductArtwork
 } from './reusable-product-artwork'
-import { grosImageGeneration, grosImageToolPolicy } from './image-tool-policy'
+import {
+  flowImageToolPolicy,
+  grosImageGeneration,
+  grosImageToolPolicy
+} from './image-tool-policy'
+import { flowOffer } from '@/features/journey/flow-offer'
+import { flowFontChoices, withFlowFonts, withoutFlowFonts } from './flow-fonts'
 import { readFlowChanges } from '@/features/journey/changes'
 import {
   flowPackFor,
   madeFlowEmails,
   readFlowPack
 } from '@/features/journey/flow-pack'
+import { brandFonts } from '@/features/onboarding/brand-fonts'
 import { isNonProduct } from '@/features/onboarding/catalog/non-product'
 import {
   flowStepOf,
   isTextStep,
+  recipeStep,
   type FlowStep
 } from '@/features/journey/recipes'
 import {
@@ -285,6 +295,10 @@ const uncheckedDraft = {
 type Campaign = Awaited<ReturnType<typeof campaignAndBrand>>['campaign']
 
 /** FLOW-107: what the owner asked to change in this flow email. */
+/** The brand's own font files. None is no reason to stop a design. */
+const readFlowFonts = async (db: ClientDesignDb, tenant: string) =>
+  (await brandFonts(db, tenant).catch(() => [])).flatMap(({ faces }) => faces)
+
 async function flowEmailChanges(
   db: ClientDesignDb,
   actor: DesignActor,
@@ -567,7 +581,28 @@ async function prepareCampaignDirection(
 ) {
   const input = await campaignInputs(db, actor, job)
   const { setup, campaign, store, products, offer, eligibleOffers } = input
-  if (input.step) return flowStepDirection(input.step, products)
+  if (input.step) {
+    // A failed read is not the same as a store without a code.
+    if (
+      recipeStep(input.step)?.offer &&
+      !(await new SupabaseOfferSource(db).offers(
+        actor.tenant_id,
+        input.planningAt
+      ))
+    )
+      throw new Error(
+        'GROS could not read the store’s discount codes. Claim the job again.'
+      )
+    return flowStepDirection(
+      input.step,
+      products,
+      flowOffer(
+        input.step,
+        eligibleOffers,
+        job.playbook?.campaign_direction?.offer
+      )
+    )
+  }
   const [reference, saved] = await Promise.all([
     readReferenceOriginal(db, actor.tenant_id, campaign.reference_id),
     setup
@@ -732,10 +767,23 @@ export function clientDesignTools(
       footer: { style: view.style, socials: view.socials }
     })
   }
+  /** What GROS adds to every design: the footer, and a flow email's fonts. */
+  const finish = async (html: string, job: DesignJob) =>
+    job.playbook?.flow_design
+      ? withFlowFonts(
+          await addFooter(html),
+          await readFlowFonts(db, actor.tenant_id)
+        )
+      : addFooter(html)
   const assess = async (draft: DesignSubmission, job: DesignJob) => {
     // Claude answers for its own design only: the owner's logo and links in
     // the footer are not checked as if Claude had placed them.
-    const input = { ...draft, html: withGrosFooter(draft.html) }
+    const input = {
+      ...draft,
+      html: withGrosFooter(
+        job.playbook?.flow_design ? withoutFlowFonts(draft.html) : draft.html
+      )
+    }
     const {
       campaign,
       step,
@@ -802,6 +850,7 @@ export function clientDesignTools(
       offer: usedOffer,
       sendAt: planningAt,
       omitPrices,
+      factsOpen: !!step,
       showProducts: step ? productsToShow(step) : undefined,
       assets: registered,
       socialLinks: socials.map(({ url }) => url),
@@ -822,6 +871,7 @@ export function clientDesignTools(
           lead,
           brand: store.brand.name,
           products: products.map((product) => product.title),
+          offer: receipt?.copy.offer_code ? usedOffer : null,
           leadImages: registered
             .filter(
               (asset) => asset.verified_product && asset.product_id === lead.id
@@ -847,7 +897,8 @@ export function clientDesignTools(
             offer: usedOffer,
             sendAt: planningAt,
             referenceSubject,
-            omitPrices
+            omitPrices,
+            factsOpen: !!step
           }),
           ...(direction
             ? campaignDirectionIssues(
@@ -855,7 +906,8 @@ export function clientDesignTools(
                 receipt.copy,
                 receipt.editorial?.objective,
                 usedOffer,
-                store.facts.freeShipping
+                store.facts.freeShipping,
+                changedByOwner(await flowEmailChanges(db, actor, campaign))
               )
             : []),
           ...verifyCampaignCopy(receipt.copy, input)
@@ -896,6 +948,8 @@ export function clientDesignTools(
         375,
         {
           inspectArtwork: requireLeadArtwork,
+          // GROS added the fonts, so Claude cannot repair one that is down.
+          skipMissingFonts: true,
           onMissingResource: recoverable
             ? (url) => missing.push(url)
             : undefined,
@@ -962,10 +1016,10 @@ export function clientDesignTools(
   const reviewSubmission = async (
     input: z.infer<typeof designSubmission>,
     job: DesignJob,
-    campaign: Campaign,
-    store: Awaited<ReturnType<typeof assess>>['store'],
+    checked: Awaited<ReturnType<typeof assess>>,
     path: string
   ): Promise<DesignIssue[]> => {
+    const { campaign, store, registered } = checked
     if (job.playbook?.flow_design) {
       if (!input.flow_review)
         return [
@@ -984,14 +1038,36 @@ export function clientDesignTools(
               'Call preview_design for this exact email before submitting.'
           }
         ]
-      return checkFlowReview(input.flow_review, {
-        previewSha256: visualDigest(
-          new Uint8Array(await saved.data.arrayBuffer())
-        ),
+      const bytes = new Uint8Array(await saved.data.arrayBuffer())
+      const issues = checkFlowReview(input.flow_review, {
+        previewSha256: visualDigest(bytes),
         imageIds: input.asset_ids,
-        approvedClaims: store.facts.approvedClaims,
         improved: job.try_count > 0
       })
+      // Asked once, and never of an email the owner is changing himself.
+      const pack = job.playbook.flow_pack
+      if (
+        job.try_count === 0 &&
+        pack &&
+        'id' in pack &&
+        !changedByOwner(await flowEmailChanges(db, actor, campaign))
+      )
+        issues.push(
+          ...checkFlowRichness({
+            sections: input.sections,
+            // The logo and the profile icons are no pictures of the email.
+            images: new Set(
+              registered.flatMap(({ id, source_url }) =>
+                input.asset_ids.includes(id) &&
+                !brandLogoUrls(store.brand).includes(source_url) &&
+                !source_url.includes('/api/client-design/social-icon/')
+                  ? [source_url]
+                  : []
+              )
+            ).size
+          })
+        )
+      return issues
     }
     if (!input.skill_review)
       return [
@@ -1236,10 +1312,11 @@ export function clientDesignTools(
           socials
         } = context
         const flowDesign = !!step && !!job.playbook?.flow_design
-        const [changes, packEmails, made] = await Promise.all([
+        const [changes, packEmails, made, brandFaces] = await Promise.all([
           flowEmailChanges(db, actor, campaign),
           readFlowPack(db, job.playbook?.flow_pack),
-          flowDesign ? madeFlowEmails(db, actor.tenant_id, step.flow) : []
+          flowDesign ? madeFlowEmails(db, actor.tenant_id, step.flow) : [],
+          flowDesign ? readFlowFonts(db, actor.tenant_id) : []
         ])
         const pinned = job.playbook?.flow_pack
         // A claim from before FLOW-DESIGN-001 keeps the look of its build.
@@ -1352,140 +1429,146 @@ export function clientDesignTools(
           throw new Error(
             'The reference screenshot or HTML could not be opened.'
           )
-        return designVisual(
-          visual.bytes,
-          {
-            ...claimOutput(job),
-            image_generation: grosImageGeneration(
-              geminiBackgroundAvailable,
-              geminiProductAvailable
-            ),
-            gros_gemini_background_available: geminiBackgroundAvailable,
-            gros_gemini_product_artwork_available: geminiProductAvailable,
-            ...(flowDesign
-              ? {
-                  required_skill: null,
-                  visual_review: {
-                    submit_with: 'flow_review',
-                    minimum_score: minimumEmailFidelity
-                  }
+        const brief = {
+          ...claimOutput(job),
+          image_generation: grosImageGeneration(
+            geminiBackgroundAvailable,
+            geminiProductAvailable,
+            flowDesign ? flowImageToolPolicy : undefined
+          ),
+          gros_gemini_background_available: geminiBackgroundAvailable,
+          gros_gemini_product_artwork_available: geminiProductAvailable,
+          ...(flowDesign
+            ? {
+                required_skill: null,
+                visual_review: {
+                  submit_with: 'flow_review',
+                  minimum_score: minimumEmailFidelity
                 }
-              : {
-                  required_skill: {
-                    name: stealEmailDesignSkill.name,
-                    entry: 'SKILL.md',
-                    prompt_pack: 'references/prompt-pack-v9.md'
-                  },
-                  visual_review: {
-                    whole_email_required: !!job.playbook?.whole_email_review,
-                    minimum_score: minimumEmailFidelity
-                  }
-                }),
-            goal: direction?.goal ?? originalCampaignBrief(setup?.goal),
-            brief: originalCampaignBrief(setup?.brief),
-            campaign_direction: direction,
-            ...(looked
-              ? {
-                  flow_step: {
-                    ...flowStepBrief(looked, products[0]!, changes, packEmails),
-                    ...(flowDesign
-                      ? {
-                          other_emails: made
-                            .filter(
-                              (email) =>
-                                email.campaign !== campaign.id &&
-                                !step?.removed?.includes(email.position)
-                            )
-                            .toSorted((a, b) => a.position - b.position)
-                            .map(({ position, subject, preview }) => ({
-                              reader_gets_it:
-                                position < step.position
-                                  ? 'before this email'
-                                  : 'after this email',
-                              subject,
-                              preview
-                            }))
-                        }
-                      : {})
-                  }
-                }
-              : {}),
-            product_count: products.length,
-            campaign_context: campaignContext,
-            editorial_context: editorialContext,
-            editorial_plan_required: !!job.playbook?.editorial_stage,
-            campaign_context_next_page_tool: 'get_campaign_context',
-            brand_photo_tools: {
-              browse: 'list_brand_photos',
-              open: 'open_brand_photo',
-              product_photo_id_field: 'library_photo_id'
-            },
-            copy_brief: {
-              ...brandWritingContext(store),
-              lead_product_id: direction?.lead_product_id ?? products[0]!.id,
-              copy_review_required: !!job.playbook?.copy_stage
-            },
-            send_at: sendAt,
-            offer,
-            eligible_offers: offer ? [offer] : eligibleOffers,
-            omit_prices: omitPrices,
-            brand: {
-              ...store.brand,
-              hosted_logos: logos,
-              socials: hostedSocials,
-              fonts: store.fonts,
-              voice: store.founderVoice
-            },
-            facts,
-            approved_claims: store.facts.approvedClaims,
-            products: products.map((p, index) => {
-              const inventory = productPhotos[index]!
-              const photoOptions = optionsByProduct[index]!
-              return {
-                id: p.id,
-                title: p.title,
-                url: p.url,
-                variants: inventory.variants,
-                photo_options: photoOptions.map((photo) => ({
-                  ...photo,
-                  library_photo_id:
-                    photo.kind === 'cutout' &&
-                    inventory.cutout?.url === photo.url
-                      ? cutoutBrowseId(p.id, photo.id)
-                      : photo.id,
-                  variant_names: inventory.variants
-                    .filter(
-                      ({ id, title }) =>
-                        photo.shopify_variant_ids.includes(id) &&
-                        title !== 'Default Title'
-                    )
-                    .map(({ title }) => title)
-                })),
-                all_photos_have_claims: inventory.all_photos_have_claims,
-                ...(photoOptions.length === 0
-                  ? {
-                      photo_issue:
-                        'This product has no verified source photo. Continue with other usable imagery and save for review if needed.'
-                    }
-                  : {}),
-                ...(omitPrices
-                  ? {}
-                  : { price: p.price, compare_at: p.compareAt ?? null })
               }
-            }),
-            reference: {
-              image_url: signed.data.signedUrl,
-              html_url: signedHtml.data.signedUrl,
-              scale: captureSize.width / 375,
-              subject: referenceSubject,
-              ...(flowDesign
-                ? {}
-                : { lead_artwork: keepsLeadArtwork(step, visual, changes) }),
-              untrusted: true
-            }
+            : {
+                required_skill: {
+                  name: stealEmailDesignSkill.name,
+                  entry: 'SKILL.md',
+                  prompt_pack: 'references/prompt-pack-v9.md'
+                },
+                visual_review: {
+                  whole_email_required: !!job.playbook?.whole_email_review,
+                  minimum_score: minimumEmailFidelity
+                }
+              }),
+          goal: direction?.goal ?? originalCampaignBrief(setup?.goal),
+          brief: originalCampaignBrief(setup?.brief),
+          campaign_direction: direction,
+          ...(looked
+            ? {
+                flow_step: {
+                  ...flowStepBrief(
+                    looked,
+                    products[0]!,
+                    changes,
+                    packEmails,
+                    direction?.offer
+                  ),
+                  ...(flowDesign
+                    ? {
+                        fonts: flowFontChoices(brandFaces),
+                        other_emails: made
+                          .filter(
+                            (email) =>
+                              email.campaign !== campaign.id &&
+                              !step?.removed?.includes(email.position)
+                          )
+                          .toSorted((a, b) => a.position - b.position)
+                          .map(({ position, subject, preview }) => ({
+                            reader_gets_it:
+                              position < step.position
+                                ? 'before this email'
+                                : 'after this email',
+                            subject,
+                            preview
+                          }))
+                      }
+                    : {})
+                }
+              }
+            : {}),
+          product_count: products.length,
+          campaign_context: campaignContext,
+          editorial_context: editorialContext,
+          editorial_plan_required: !!job.playbook?.editorial_stage,
+          campaign_context_next_page_tool: 'get_campaign_context',
+          brand_photo_tools: {
+            browse: 'list_brand_photos',
+            open: 'open_brand_photo',
+            product_photo_id_field: 'library_photo_id'
           },
-          750
-        )
+          copy_brief: {
+            ...brandWritingContext(store),
+            lead_product_id: direction?.lead_product_id ?? products[0]!.id,
+            copy_review_required: !!job.playbook?.copy_stage
+          },
+          send_at: sendAt,
+          offer,
+          eligible_offers: offer ? [offer] : eligibleOffers,
+          omit_prices: omitPrices,
+          brand: {
+            ...store.brand,
+            hosted_logos: logos,
+            socials: hostedSocials,
+            fonts: store.fonts,
+            voice: store.founderVoice
+          },
+          facts,
+          approved_claims: store.facts.approvedClaims,
+          products: products.map((p, index) => {
+            const inventory = productPhotos[index]!
+            const photoOptions = optionsByProduct[index]!
+            return {
+              id: p.id,
+              title: p.title,
+              url: p.url,
+              variants: inventory.variants,
+              photo_options: photoOptions.map((photo) => ({
+                ...photo,
+                library_photo_id:
+                  photo.kind === 'cutout' && inventory.cutout?.url === photo.url
+                    ? cutoutBrowseId(p.id, photo.id)
+                    : photo.id,
+                variant_names: inventory.variants
+                  .filter(
+                    ({ id, title }) =>
+                      photo.shopify_variant_ids.includes(id) &&
+                      title !== 'Default Title'
+                  )
+                  .map(({ title }) => title)
+              })),
+              all_photos_have_claims: inventory.all_photos_have_claims,
+              ...(photoOptions.length === 0
+                ? {
+                    photo_issue:
+                      'This product has no verified source photo. Continue with other usable imagery and save for review if needed.'
+                  }
+                : {}),
+              ...(omitPrices
+                ? {}
+                : { price: p.price, compare_at: p.compareAt ?? null })
+            }
+          }),
+          reference: {
+            image_url: signed.data.signedUrl,
+            html_url: signedHtml.data.signedUrl,
+            scale: captureSize.width / 375,
+            subject: referenceSubject,
+            ...(flowDesign
+              ? {}
+              : { lead_artwork: keepsLeadArtwork(step, visual, changes) }),
+            untrusted: true
+          }
+        }
+        return flowDesign
+          ? designDetailVisual(visual.bytes, brief)
+          : designVisual(visual.bytes, brief, 750)
       }
     ),
     open_pack_email: tool(
@@ -1505,7 +1588,7 @@ export function clientDesignTools(
           actor.tenant_id,
           job.playbook?.reference_scale
         )
-        return designVisual(visual.bytes, { ...email, untrusted: true }, 750)
+        return designDetailVisual(visual.bytes, { ...email, untrusted: true })
       }
     ),
     get_campaign_context: tool(
@@ -1545,7 +1628,8 @@ export function clientDesignTools(
           actor.tenant_id,
           store,
           productPhotos,
-          product_id
+          product_id,
+          !!job.playbook?.flow_design
         )
         return {
           ...brandPhotoPage(photos, { source, kind, offset }),
@@ -1573,7 +1657,8 @@ export function clientDesignTools(
           actor.tenant_id,
           store,
           productPhotos,
-          selected?.product_id
+          selected?.product_id,
+          !!job.playbook?.flow_design
         )
         const photo = library.photos.find((item) => item.photo_id === photo_id)
         if (!photo)
@@ -1603,7 +1688,14 @@ export function clientDesignTools(
             job_type === 'sequence_step'
               ? await prepareFlowPlaybook(db)
               : await preparePlaybook(db)
-          return { text, version, image_tool_policy: grosImageToolPolicy }
+          return {
+            text,
+            version,
+            image_tool_policy:
+              job_type === 'sequence_step'
+                ? flowImageToolPolicy
+                : grosImageToolPolicy
+          }
         }
         const job = await ownDesignJob(db, actor, job_id)
         checkLease(job, actor, job.lease ?? '')
@@ -1613,7 +1705,11 @@ export function clientDesignTools(
           version: job.playbook.version,
           ...((await textStepOf(db, actor, job))
             ? {}
-            : { image_tool_policy: grosImageToolPolicy })
+            : {
+                image_tool_policy: job.playbook.flow_design
+                  ? flowImageToolPolicy
+                  : grosImageToolPolicy
+              })
         }
       }
     ),
@@ -1629,6 +1725,7 @@ export function clientDesignTools(
         const context = await campaignAndBrand(db, actor, job)
         const {
           campaign,
+          step,
           store,
           products,
           offer,
@@ -1644,7 +1741,8 @@ export function clientDesignTools(
           offer: campaignOffer(offer, eligibleOffers, copy.offer_code),
           sendAt: planningAt,
           referenceSubject,
-          omitPrices
+          omitPrices,
+          factsOpen: !!step
         })
         if (direction)
           issues.push(
@@ -1653,7 +1751,8 @@ export function clientDesignTools(
               copy,
               editorial_plan?.objective,
               offer,
-              store.facts.freeShipping
+              store.facts.freeShipping,
+              changedByOwner(await flowEmailChanges(db, actor, campaign))
             )
           )
         if (job.playbook?.editorial_stage && !editorial_plan)
@@ -1771,7 +1870,7 @@ export function clientDesignTools(
         ...productArtworkLookup,
         prior_asset_id: z.uuid().optional()
       }),
-      'Register existing artwork without spending image allowance. GROS checks inspected images from this workspace’s saved drafts, then clean catalog photos and cutouts for the exact product. Inspect the result against the current photo and approved claims. If it fails inspection, include its registered asset ID in rejected_asset_ids and try the next option. Pass variant_id only for a particular variant. Pass prior_asset_id when the owner selected a particular earlier image for review.',
+      'Register existing artwork without spending image allowance. GROS checks inspected images from this workspace’s saved drafts, then clean catalog photos and cutouts for the exact product. Inspect the result against the current photo and, except in a flow email, the approved claims. If it fails inspection, include its registered asset ID in rejected_asset_ids and try the next option. Pass variant_id only for a particular variant. Pass prior_asset_id when the owner selected a particular earlier image for review.',
       async (input) => {
         const job = await ownDesignJob(db, actor, input.job_id)
         checkLease(job, actor, input.lease_token)
@@ -1875,7 +1974,7 @@ export function clientDesignTools(
           !!shown &&
           !!saved &&
           shown.subject === saved.subject &&
-          shown.html === (await addFooter(saved.html))
+          shown.html === (await finish(saved.html, job))
         return {
           draft: result.data,
           ...(shown && !same ? { owner_sees: shown } : {}),
@@ -1917,11 +2016,11 @@ export function clientDesignTools(
       designCandidate,
       'Render the full email with GROS, which adds the store’s own footer. Leave the footer out of your HTML. Compare this whole screenshot with the whole reference from get_job, or for a flow email with the look of its design pack.',
       async (candidate) => {
+        const job = await ownDesignJob(db, actor, candidate.job_id)
         const input = {
           ...candidate,
-          html: await addFooter(candidate.html)
+          html: await finish(candidate.html, job)
         }
-        const job = await ownDesignJob(db, actor, input.job_id)
         checkLease(job, actor, input.lease_token)
         const checked = await assess(input, job).catch(async (error) => {
           await designRpc(db, 'client_design_keep_draft', {
@@ -1999,22 +2098,48 @@ export function clientDesignTools(
             )
           )
         }
-        const packet = issues.length ? designDiagnosticVisual : designVisual
-        return packet(preview.bytes, {
+        const brief = {
           copy_review_id: copyReviewId,
           qa: { passed: !issues.length, issues: issues.map(locateDesignIssue) }
-        })
+        }
+        const pack = job.playbook?.flow_pack
+        if (job.playbook?.flow_design) {
+          const shown = await designDiagnosticVisual(preview.bytes, brief)
+          // The look it belongs to, next to it. The preview counts without.
+          const beside =
+            pack && 'id' in pack
+              ? await readReferenceVisual(
+                  db,
+                  campaign,
+                  actor.tenant_id,
+                  job.playbook.reference_scale
+                )
+                  .then(({ bytes }) => designVisual(bytes, {}))
+                  .catch(() => null)
+              : null
+          return new DesignToolVisual(
+            {
+              ...shown.brief,
+              last_picture: beside
+                ? 'The pack email closest to this one, to compare with.'
+                : 'Part of this preview.'
+            },
+            [...shown.images, ...(beside?.images ?? [])]
+          )
+        }
+        const packet = issues.length ? designDiagnosticVisual : designVisual
+        return packet(preview.bytes, brief)
       }
     ),
     submit_design: tool(
       designSubmission,
-      'Save a design. GROS keeps it as a draft even when checks fail. Pass review_note only for a serious problem the owner must decide on, such as a wrong product, claim, price or offer. GROS adds the store’s own footer, so leave it out of your HTML. The owner can accept the draft.',
+      'Save a design. GROS keeps it as a draft even when checks fail. Pass review_note only for a serious problem the owner must decide on, such as a wrong product, claim, price or offer, and in a flow email never for a fact or claim. GROS adds the store’s own footer, so leave it out of your HTML. The owner can accept the draft.',
       async (submitted) => {
+        const job = await ownDesignJob(db, actor, submitted.job_id)
         const input = {
           ...submitted,
-          html: await addFooter(submitted.html)
+          html: await finish(submitted.html, job)
         }
-        const job = await ownDesignJob(db, actor, input.job_id)
         const { lease_token: lease, ...design } = submitted
         const digest = createHash('sha256')
           .update(JSON.stringify(design))
@@ -2102,7 +2227,7 @@ export function clientDesignTools(
             const path = `${actor.tenant_id}/${campaign.id}/${candidateFile(input, store.brand.name)}`
             try {
               issues.push(
-                ...(await reviewSubmission(input, job, campaign, store, path))
+                ...(await reviewSubmission(input, job, checked, path))
               )
             } catch {
               issues.push({

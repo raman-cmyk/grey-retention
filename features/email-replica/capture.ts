@@ -32,6 +32,8 @@ export type CaptureDesign = (
     textMarker?: string
     inspectArtwork?: boolean
     resolveImage?: ImageFetcher['fetch']
+    /** A font that does not load is left out: the text shows in the next one. */
+    skipMissingFonts?: boolean
     onMissingResource?: (url: string) => void
     scale?: 1 | 2 | 3
   }
@@ -48,6 +50,8 @@ export async function captureDocument(
   fetcher: ImageFetcher = captureImageFetcher,
   options: {
     highDensity?: boolean
+    /** A font that does not load is left out: the text shows in the next one. */
+    skipMissingFonts?: boolean
     onMissingResource?: (url: string) => void
   } = {}
 ) {
@@ -117,6 +121,10 @@ export async function captureDocument(
       maxBytes: 2_000_000,
       timeoutMs: Math.min(5000, remainingMs())
     })
+    if (!font.ok && options.skipMissingFonts) {
+      safe = safe.replaceAll(ref.ref, 'data:,')
+      continue
+    }
     if (!font.ok && options.onMissingResource) {
       options.onMissingResource(ref.target)
       safe = safe.replaceAll(ref.ref, 'data:,')
@@ -141,6 +149,10 @@ export async function captureDocument(
                 bytes[3] === 0
               ? 'font/ttf'
               : null
+    if (!type && options.skipMissingFonts) {
+      safe = safe.replaceAll(ref.ref, 'data:,')
+      continue
+    }
     if (!type) throw new Error('A design font could not be read.')
     safe = safe.replaceAll(
       ref.ref,
@@ -227,6 +239,7 @@ export const captureDesign: CaptureDesign = async (
     options.resolveImage ? { fetch: options.resolveImage } : undefined,
     {
       onMissingResource: options.onMissingResource,
+      skipMissingFonts: options.skipMissingFonts,
       highDensity: (options.scale ?? 1) > 1
     }
   )

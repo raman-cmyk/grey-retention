@@ -118,7 +118,9 @@ export function photoScore(
   if (p.kind === 'lifestyle' || p.check?.type === 'lifestyle') score += 12
   const look = p.look ?? {}
   if (look.kind) score += lookScore[look.kind] ?? 0
-  if (look.people) score += 3
+  // The owner wants real people with the product: they come before any scene
+  // without one, even when another popup already shows them (POP-PHOTO-303).
+  if (look.people) score += 34
   // The slot's shape: a picture far from it loses part of itself.
   if (look.width && look.height) {
     const off = Math.abs(Math.log(look.width / look.height / slot.ratio))

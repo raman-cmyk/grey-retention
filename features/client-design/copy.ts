@@ -1,5 +1,9 @@
 import { parse, type DefaultTreeAdapterTypes as T } from 'parse5'
-import { checkCopy, type DiscountCode } from '@/features/copy-qa/check'
+import {
+  checkCopy,
+  factRules,
+  type DiscountCode
+} from '@/features/copy-qa/check'
 import { referenceBrief } from '@/features/campaign-workspace/setup-defaults'
 import { previewRepeat } from '@/features/email-build/preview-pair'
 import type { Store } from '@/features/email-build/ports'
@@ -89,6 +93,8 @@ export function checkCampaignCopy(
     sendAt: string
     referenceSubject: string
     omitPrices: boolean
+    /** A flow email: facts need no approval (FLOW-OFFER-001). */
+    factsOpen?: boolean
   }
 ): DesignIssue[] {
   const { store, products, offer, sendAt, referenceSubject, omitPrices } = input
@@ -180,7 +186,7 @@ export function checkCampaignCopy(
     productNames: products.map((product) => product.title),
     sendAt
   }).failures)
-    add(failure.reason)
+    if (!(input.factsOpen && factRules.has(failure.rule))) add(failure.reason)
   return [...new Map(issues.map((issue) => [issue.message, issue])).values()]
 }
 
