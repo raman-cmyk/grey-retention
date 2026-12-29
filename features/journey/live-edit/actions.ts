@@ -3,6 +3,7 @@
 import type { Route } from 'next'
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
+import { after } from 'next/server'
 import { z } from 'zod'
 import type { ActionResult } from '@/components/gros/action'
 import { requireRequestContext } from '@/features/auth/application/request-context'
@@ -12,6 +13,8 @@ import { createServiceClient } from '@/lib/supabase/service'
 import { flowView, forgetFlows } from '../read'
 import { talkTurns } from '../talk'
 import { emailEditsOf, goingOut, toPush, type LiveChange } from './draft'
+import { editEmail } from './email-edit'
+import { clearPhoneTemplates, sendToPhone } from './phone'
 import { jobsBack, jobsOf, pushCallMs, pushLiveFlow } from './push'
 import {
   beginPush,
@@ -184,6 +187,63 @@ export async function leaveOut(
       ? all.filter((c) => c.id !== id)
       : all.map((c) => (c.id === id ? { ...c, out: want === 'out' } : c))
   )
+}
+
+const phoneForm = z.object({
+  flow: flowId,
+  message: flowId,
+  seen: z.coerce.number().int().min(0),
+  version: z.enum(['live', 'new']),
+  to: z.string().trim().max(254).pipe(z.email())
+})
+/** The owner's Send to my phone: one test email of what the page shows. */
+export async function sendPhone(
+  _state: ActionResult,
+  form: FormData
+): Promise<ActionResult> {
+  const parsed = phoneForm.safeParse(Object.fromEntries(form))
+  if (!parsed.success)
+    return {
+      error: parsed.error.issues.every((i) => i.path[0] === 'to')
+        ? 'This is not an email address. Check it and try again.'
+        : reload
+    }
+  const { flow: id, message, seen, version, to } = parsed.data
+  const it = await owned(id)
+  if ('error' in it) return { error: it.error }
+  const { context, db, draft } = it
+  if (version === 'new' && draft.version !== seen)
+    return { error: refusedWords.moved }
+  const view = await flowView(context, id)
+  if (view.state !== 'ready')
+    return { error: 'Klaviyo did not give this flow just now. Try again.' }
+  if (view.sample)
+    return { error: 'Connect your own Klaviyo first. This is sample data.' }
+  const live = await liveKlaviyoClient(
+    db,
+    context.tenantId,
+    process.env,
+    pushCallMs
+  )
+  if ('error' in live) return { error: live.error }
+  const at = view.flow.actions.get(message)
+  if (at?.kind !== 'message' || at.channel !== 'email') return { error: reload }
+  const raw = await rawEmail(live.client, at)
+  if ('missing' in raw) return { error: raw.missing }
+  let html = raw.html
+  if (version === 'new')
+    try {
+      const edits = emailEditsOf(goingOut(view.flow, draft.changes), at.id)
+      if (edits.length) html = editEmail(html, edits)
+    } catch {
+      return {
+        error:
+          'This email changed in Klaviyo in the meantime. Nothing was sent. Reload the page.'
+      }
+    }
+  const result = await sendToPhone(live.client, html, to)
+  if (result.message) after(() => clearPhoneTemplates(live.client, new Date()))
+  return result
 }
 
 const pushForm = z.object({

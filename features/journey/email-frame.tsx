@@ -4,11 +4,13 @@ import styles from './journey.module.css'
 
 /** Emails turn to their phone layout at 600 and under. */
 const desktop = 660
+/** The owner wants it moderate, not as big as the real thing. */
+const largest = 0.65
 
 /**
- * FLOW-119: an email as a computer shows it, filling its pane. In a narrower
- * pane it is drawn at full width and made smaller, never squeezed into its
- * phone layout.
+ * FLOW-119: an email as a computer shows it, in the middle of its pane. It is
+ * drawn at full width and made smaller (FLOW-EDIT-002), never squeezed into
+ * its phone layout.
  */
 export function EmailFrame({
   title,
@@ -24,12 +26,12 @@ export function EmailFrame({
   onPick?: (target: Element) => void
 }) {
   const pane = useRef<HTMLDivElement>(null)
-  const [scale, setScale] = useState(1)
+  const [scale, setScale] = useState(largest)
   useEffect(() => {
     if (!pane.current || typeof ResizeObserver === 'undefined') return
     const watch = new ResizeObserver(([entry]) => {
       const width = entry?.contentRect.width
-      if (width) setScale(Math.min(1, width / desktop))
+      if (width) setScale(Math.min(largest, width / desktop))
     })
     watch.observe(pane.current)
     return () => watch.disconnect()
@@ -56,7 +58,8 @@ export function EmailFrame({
         referrerPolicy="no-referrer"
         srcDoc={html}
         style={{
-          width: `${100 / scale}%`,
+          width: desktop,
+          marginLeft: -desktop / 2,
           height: `${100 / scale}%`,
           transform: `scale(${scale})`
         }}

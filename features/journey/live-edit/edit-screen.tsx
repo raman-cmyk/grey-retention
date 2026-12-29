@@ -38,6 +38,7 @@ import {
 import { editEmail } from './email-edit'
 import { EmailStage, LiveFlowChat, PartOfEmail } from './email-stage'
 import { pushNotes } from './notes'
+import { PhoneSend } from './phone-send'
 import { rawEmail, type LiveDraft, type LivePush, type Pushes } from './store'
 
 const ideas = [
@@ -67,6 +68,8 @@ type Shared = {
   choices: Choices
   asked: unknown
   draft: LiveDraft
+  /** Where a test email goes: the address the owner signs in with. */
+  inbox: string
 }
 const many = (n: number) => `${n} change${n === 1 ? '' : 's'}`
 /** A change with its place, where the words alone do not say it. */
@@ -120,6 +123,7 @@ export function LiveEditScreen({
   choices,
   asked,
   draft,
+  inbox,
   pushes,
   when
 }: Shared & {
@@ -219,7 +223,8 @@ export function LiveEditScreen({
                   flow={flow}
                   client={client}
                   message={open}
-                  changes={draft.changes}
+                  draft={draft}
+                  inbox={inbox}
                 />
               </Suspense>
             ) : (
@@ -419,13 +424,15 @@ async function OpenOne({
   flow,
   client,
   message,
-  changes
+  draft,
+  inbox
 }: {
   at: string
   flow: FlowDefinition
   client: KlaviyoClient
   message: Message
-  changes: LiveChange[]
+  draft: LiveDraft
+  inbox: string
 }) {
   const head = (can: boolean) => (
     <>
@@ -482,13 +489,21 @@ async function OpenOne({
           />
         )
       : stage(<Missing>{raw.missing}</Missing>)
-  const next = made(raw.html, goingOut(flow, changes), message.id)
+  const next = made(raw.html, goingOut(flow, draft.changes), message.id)
   return (
     <EmailStage
       title={message.subject ?? 'Email'}
       head={head(true)}
       live={originalPreviewHtml(raw.html)}
       next={next === null ? null : originalPreviewHtml(next)}
+      phone={{
+        fields: {
+          flow: flow.id,
+          message: message.id,
+          seen: String(draft.version)
+        },
+        inbox
+      }}
     />
   )
 }
@@ -500,6 +515,7 @@ export async function LiveCheckScreen({
   client,
   asked,
   draft,
+  inbox,
   stop
 }: Omit<Shared, 'choices'> & {
   /** Why nothing can be pushed now; null: it can. */
@@ -618,7 +634,7 @@ export async function LiveCheckScreen({
     </div>
   )
   const after = message ? (next.actions.get(message.id) as Message) : null
-  const inbox = (m: Message) => (
+  const lines = (m: Message) => (
     <div className="border-b border-[var(--line)] px-4 py-3">
       <p className="type-label font-semibold break-words">
         {m.subject ?? 'No subject yet'}
@@ -641,7 +657,7 @@ export async function LiveCheckScreen({
         : null
     return (
       <div className="flex min-h-0 flex-col">
-        {inbox(m)}
+        {lines(m)}
         {html ? (
           <EmailFrame
             title={isNew ? 'New email' : 'Email that is live now'}
@@ -697,6 +713,19 @@ export async function LiveCheckScreen({
             <h2 className="type-page-title">
               {picked ? picked.name : 'The flow'}
             </h2>
+            {message && raw && !('missing' in raw) ? (
+              <PhoneSend
+                key={message.id}
+                fields={{
+                  flow: flow.id,
+                  message: message.id,
+                  seen: String(draft.version)
+                }}
+                version="new"
+                note="This is the new version."
+                inbox={inbox}
+              />
+            ) : null}
           </div>
           <div className={styles.pair}>
             {message && after ? (

@@ -11,6 +11,7 @@ import { EmailFrame } from '../email-frame'
 import { FlowChat } from '../flow-chat'
 import styles from '../journey.module.css'
 import { askLiveFlow } from './actions'
+import { PhoneSend, type PhoneFields } from './phone-send'
 
 const Part = createContext<{
   words: string | null
@@ -58,13 +59,15 @@ export function EmailStage({
   title,
   head,
   live,
-  next
+  next,
+  phone
 }: {
   title: string
   head: ReactNode
   live: string
   /** Null: nothing about its design has changed. */
   next: string | null
+  phone: { fields: PhoneFields; inbox: string }
 }) {
   const [old, setOld] = useState(false)
   const { pick } = use(Part)
@@ -73,26 +76,39 @@ export function EmailStage({
     <>
       <div className={styles.messageHead}>
         <div className="min-w-0">{head}</div>
-        {next !== null ? (
-          <div role="group" aria-label="Version" className={styles.versions}>
-            {(
-              [
-                ['Live now', true],
-                ['New', false]
-              ] as const
-            ).map(([label, it]) => (
-              <button
-                key={label}
-                type="button"
-                aria-pressed={showOld === it}
-                onClick={() => setOld(it)}
-                className="type-label font-semibold"
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-        ) : null}
+        <div className={styles.headSide}>
+          {next !== null ? (
+            <div role="group" aria-label="Version" className={styles.versions}>
+              {(
+                [
+                  ['Live now', true],
+                  ['New', false]
+                ] as const
+              ).map(([label, it]) => (
+                <button
+                  key={label}
+                  type="button"
+                  aria-pressed={showOld === it}
+                  onClick={() => setOld(it)}
+                  className="type-label font-semibold"
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          ) : null}
+          <PhoneSend
+            {...phone}
+            version={showOld || next === null ? 'live' : 'new'}
+            note={
+              next === null
+                ? null
+                : showOld
+                  ? 'This is the version that is live now.'
+                  : 'This is the new version.'
+            }
+          />
+        </div>
       </div>
       <div className={styles.stageFill}>
         <EmailFrame

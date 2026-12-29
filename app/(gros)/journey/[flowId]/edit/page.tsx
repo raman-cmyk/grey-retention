@@ -35,11 +35,13 @@ export default async function EditLiveFlowPage({
   ])
   const db = await createClient()
   if (context.tenantRole !== 'owner' || !db) redirect(flowHref(flowId))
-  const [view, draft, pushes] = await Promise.all([
+  const [view, draft, pushes, claims] = await Promise.all([
     flowView(context, flowId),
     readDraft(db, context.tenantId, flowId),
-    readPushes(db, context.tenantId, flowId)
+    readPushes(db, context.tenantId, flowId),
+    db.auth.getClaims()
   ])
+  const inbox = claims.data?.claims.email ?? ''
   if (view.state === 'not_found') notFound()
   const problem =
     view.state !== 'ready'
@@ -65,6 +67,7 @@ export default async function EditLiveFlowPage({
               client={view.client}
               asked={message}
               draft={draft}
+              inbox={inbox}
               stop={
                 view.sample
                   ? 'This is sample data. Connect your own Klaviyo to push.'
@@ -82,6 +85,7 @@ export default async function EditLiveFlowPage({
               choices={parseChoices(path)}
               asked={message}
               draft={draft}
+              inbox={inbox}
               pushes={pushes}
               when={
                 pushes.last

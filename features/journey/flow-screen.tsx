@@ -16,6 +16,7 @@ import { signalOf, signals } from './map'
 import styles from './journey.module.css'
 import { channelNames, FlowStatus, journeyHref } from './parts'
 import { emailDesign } from './email-design'
+import { EmailFrame } from './email-frame'
 import { defaultRange } from './live'
 import type { FlowResults } from './read'
 import { MessageNumbers, ResultsCard } from './flow-results'
@@ -245,13 +246,9 @@ async function EmailDesign({
   const design = await emailDesign(client, message)
   return 'html' in design ? (
     <div className="flex w-full flex-col items-center gap-2">
-      <iframe
-        title={message.subject ?? 'Email'}
-        sandbox=""
-        referrerPolicy="no-referrer"
-        srcDoc={design.html}
-        className={styles.design}
-      />
+      <div className={styles.design}>
+        <EmailFrame title={message.subject ?? 'Email'} html={design.html} />
+      </div>
       {design.cut ? (
         <p className="type-caption text-[var(--stone)]">
           This email is very long. Open Klaviyo to see the end

@@ -640,12 +640,9 @@
   background: var(--mist);
 }
 .design {
+  display: flex;
   width: 100%;
-  max-width: 600px;
   height: 640px;
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: var(--white);
 }
 .text {
   align-self: center;
@@ -845,14 +842,15 @@
   flex: 1;
   min-height: 480px;
   overflow: hidden;
+  background: var(--mist);
 }
 .frame > iframe {
   position: absolute;
   top: 0;
-  left: 0;
+  left: 50%;
   border: 0;
   background: var(--white);
-  transform-origin: 0 0;
+  transform-origin: 50% 0;
 }
 .notYet {
   flex: 1;
@@ -982,6 +980,13 @@
   justify-content: space-between;
   gap: var(--space-4);
   padding: var(--space-5) var(--space-5) var(--space-4);
+}
+.headSide {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--space-2);
 }
 .stageFill {
   flex: 1;
