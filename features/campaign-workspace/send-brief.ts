@@ -1,5 +1,7 @@
 import type { SetupInput } from './setup-contract'
 import type { HeardEmail } from './contracts'
+import { addDays } from './playbooks'
+import type { SequenceAsk } from './sequence-questions'
 import { referenceBrief, type SetupProduct } from './setup-defaults'
 
 /**
@@ -47,6 +49,8 @@ export type SendAnswers = {
   who?: string
   /** The day it is about: Pick a design opens on that day's designs. */
   holiday?: { name: string; date: string }
+  /** CAMP-SEQ-CHAT-001: these are answers for a sequence, not for one email. */
+  sequence?: SequenceAsk
 }
 export const noAnswers: SendAnswers = {
   topic: null,
@@ -98,7 +102,11 @@ export const topicOf = (answers: Pick<SendAnswers, 'topic'>) =>
   sendTopics.find(({ id }) => id === answers.topic)
 
 /** The question about the words, and whether GROS can go on without them. */
-export function messageQuestion({ topic, offer }: SendAnswers) {
+export function messageQuestion({ topic, offer, sequence }: SendAnswers) {
+  if (sequence)
+    return sequence.deal && offer === null
+      ? { label: 'What is the deal?', required: true }
+      : sequence.message
   if (topic === 'sale' && offer === null)
     return { label: 'What is the deal?', required: true }
   if (topic === 'holiday')
@@ -121,7 +129,9 @@ export type SendQuestion = (typeof sendQuestions)[number]
 
 /** Only what this email needs: an apology is never asked for a product. */
 const asks = (question: SendQuestion, answers: SendAnswers) =>
-  !(onlyWords(answers) && (question === 'products' || question === 'offer'))
+  answers.sequence
+    ? answers.sequence.questions.includes(question)
+    : !(onlyWords(answers) && (question === 'products' || question === 'offer'))
 
 /** The chat, in order: his confirmed answers and what was typed. */
 export type SendLine =
@@ -130,14 +140,17 @@ export type SendLine =
 export function questionText(question: SendQuestion, answers: SendAnswers) {
   return {
     topic: 'What do you want to send?',
-    products: topicOf(answers)?.products ?? 'Which products?',
-    offer: 'Which offer?',
+    products:
+      answers.sequence?.text.products ??
+      topicOf(answers)?.products ??
+      'Which products?',
+    offer: answers.sequence?.text.offer ?? 'Which offer?',
     message: messageQuestion(answers).label,
     audience:
       answers.who && !answers.audience
         ? `No segment matches “${answers.who}” yet. Who gets it?`
         : 'Who gets it?',
-    date: 'When should it go out?'
+    date: answers.sequence?.text.date ?? 'When should it go out?'
   }[question]
 }
 
@@ -156,7 +169,7 @@ export function isAnswered(question: SendQuestion, answers: SendAnswers) {
       )
     case 'audience':
       // An idea's group has no segment yet: Check asks who gets it.
-      return !!answers.audience || !!answers.who
+      return !!answers.audience || (!!answers.who && !answers.sequence)
     case 'date':
       return !!answers.date && !!answers.time
   }
@@ -211,12 +224,14 @@ const same = (a: string, b: string) =>
 export function applyHeard(
   answers: SendAnswers,
   log: SendLine[],
-  heard: HeardEmail,
+  said: HeardEmail,
   options: SendOptions,
   today: string,
   /** False: he asked GROS something. */
   stated: boolean
 ) {
+  // The kind of sequence is picked already, with its own name.
+  const heard = answers.sequence ? { ...said, topic: null, title: null } : said
   const base = heard.topic ? withTopic(answers, heard.topic) : answers
   const patch: Partial<SendAnswers> = {}
   if (heard.topic) patch.topic = heard.topic
@@ -260,20 +275,23 @@ export function applyHeard(
       ? []
       : (['date'] as const))
   ]
-  const said: Record<SendQuestion, boolean> = {
+  const told: Record<SendQuestion, boolean> = {
     topic: patch.topic !== undefined,
     products: patch.productIds !== undefined,
     offer: patch.offer !== undefined,
     message: patch.message !== undefined,
     audience: !!patch.audience,
-    date: patch.date !== undefined || patch.time !== undefined
+    // A sequence's main day is a fact in its emails: a time alone never sets it.
+    date:
+      patch.date !== undefined ||
+      (patch.time !== undefined && !answers.sequence)
   }
   let lines = changed.reduce(reopened, log)
   // What it is for, he said himself, also inside a question.
   if (changed.includes('topic')) lines = confirmed(lines, 'topic')
   if (stated)
     for (const question of sendQuestions)
-      if (said[question] && isAnswered(question, next))
+      if (told[question] && isAnswered(question, next))
         lines = confirmed(lines, question)
   return { answers: next, log: lines, changed }
 }
@@ -315,7 +333,9 @@ export function sendContext(
     sendMark,
     `The app is now asking: ${asking}`,
     `On the cards so far: ${JSON.stringify(chosen)}`,
-    `Topics: ${sendTopics.map(({ id, label }) => `${id} = ${label}`).join(', ')}`,
+    answers.sequence
+      ? `Launch a sequence: ${answers.sequence.name}, ${answers.sequence.count} messages to one audience. date is this day: ${answers.sequence.anchor}.`
+      : `Topics: ${sendTopics.map(({ id, label }) => `${id} = ${label}`).join(', ')}`,
     `Offers: ${names(
       options.offers.map(({ code, percent }) => `${code} (${percent}% off)`),
       500
@@ -334,13 +354,32 @@ export function sendContext(
 const nothing = /^(no|nope|none|nothing|nothing special|no thanks)[.!]?$/i
 const request =
   /\?$|^(change|make|move|switch|set|use|go back|can|could|should|what|which|who|when|how|why)\b/i
+const relativeDay =
+  /\b(today|tonight|tomorrow|next|(mon|tues|wednes|thurs|fri|satur|sun)day)\b/i
 /**
  * Typed under the question about the words: usually the words themselves.
  * Null: he asks GROS something or wants another part changed.
  */
-export function typedMessage(words: string, required: boolean) {
+export function typedMessage(
+  words: string,
+  required: boolean,
+  sequence = false
+) {
+  // Said again days later, "next Friday" is another day: GROS makes it a date.
+  if (sequence && relativeDay.test(words)) return null
   if (request.test(words)) return null
   return !required && nothing.test(words) ? '' : words
+}
+
+/** The codes that still work when the last message goes out. */
+export function offersFor<T extends { expiresAt?: string | null }>(
+  offers: T[],
+  { date, sequence }: Pick<SendAnswers, 'date' | 'sequence'>
+) {
+  const last = date && sequence ? addDays(date, sequence.lastDay) : date
+  return offers.filter(
+    ({ expiresAt }) => !expiresAt || !last || expiresAt.slice(0, 10) >= last
+  )
 }
 
 /** Drops an answer the store can no longer offer, so it is asked again. */
@@ -384,8 +423,9 @@ export const keepIdea = (
   before: SendAnswers,
   after: SendAnswers
 ): SendAnswers =>
-  before.topic === after.topic &&
-  before.productIds.join() === after.productIds.join()
+  !!after.sequence ||
+  (before.topic === after.topic &&
+    before.productIds.join() === after.productIds.join())
     ? after
     : {
         ...after,

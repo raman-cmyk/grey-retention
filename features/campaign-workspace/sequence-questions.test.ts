@@ -1,0 +1,117 @@
+import { describe, expect, it } from 'vitest'
+import { findPlaybook, playbooks, touchpointsFor } from './playbooks'
+import {
+  applyHeard,
+  messageQuestion,
+  noAnswers,
+  offersFor,
+  typedMessage
+} from './send-brief'
+import {
+  firstDay,
+  holidayDay,
+  sequenceAsk,
+  setupBrief
+} from './sequence-questions'
+
+const ask = (id: string) => {
+  const playbook = findPlaybook(id)!
+  return sequenceAsk(playbook, touchpointsFor(playbook, 'aggressive'))
+}
+describe('what GROS asks for a sequence', () => {
+  it('asks for a code only where one can belong', () => {
+    const withCode = playbooks
+      .map(({ id }) => id)
+      .filter((id) => ask(id).questions.includes('offer'))
+    expect(withCode).toContain('sale-event')
+    expect(withCode).toContain('win-back')
+    for (const id of ['restock', 'founder-story', 'free-shipping'])
+      expect(withCode).not.toContain(id)
+  })
+  it('asks for the deal when a sale has no code', () => {
+    const answers = { ...noAnswers, sequence: ask('sale-event') }
+    expect(messageQuestion({ ...answers, offer: null })).toEqual({
+      label: 'What is the deal?',
+      required: true
+    })
+    expect(messageQuestion({ ...answers, offer: 'TEN' }).required).toBe(false)
+    expect(
+      messageQuestion({ ...noAnswers, sequence: ask('giveaway') })
+    ).toEqual({
+      label: 'What can they win, and how do they enter?',
+      required: true
+    })
+  })
+  it('tells the writer what a short answer is about', () => {
+    expect(setupBrief(ask('preorder'), 'January 8', undefined, 'Balm')).toBe(
+      'Pre-orders ship: January 8'
+    )
+    expect(setupBrief(ask('sale-event'), '20% off', null, 'Balm')).toBe(
+      'The deal: 20% off'
+    )
+    expect(setupBrief(ask('restock'), '', undefined, 'Balm')).toBe(
+      'Restock: Balm'
+    )
+    expect(typedMessage('Next Friday', true, true)).toBeNull()
+    expect(typedMessage('Next Friday', true)).toBe('Next Friday')
+  })
+  it('never takes a time for the main day', () => {
+    const answers = {
+      ...noAnswers,
+      date: '2027-01-03',
+      sequence: ask('restock')
+    }
+    const heard = applyHeard(
+      answers,
+      [],
+      {
+        topic: null,
+        products: [],
+        offer: null,
+        message: null,
+        audience: null,
+        date: null,
+        time: '15:00'
+      },
+      { products: [], audiences: [], offers: [] },
+      '2026-12-29',
+      true
+    )
+    expect(heard.answers.time).toBe('15:00')
+    expect(heard.log).toEqual([])
+  })
+  it('shows no product for a plan of texts only', () => {
+    const texts = sequenceAsk(findPlaybook('restock')!, [
+      { day: 0, channel: 'sms' }
+    ])
+    expect(texts.questions).not.toContain('products')
+  })
+  it.each([
+    ['restock', 'When is restock day?'],
+    ['sale-event', 'When does the sale start?'],
+    ['vip-early-access', 'When does the VIP access open?'],
+    ['founder-story', 'When should the first email go out?']
+  ])('asks for the day of %s in plain words', (id, text) => {
+    expect(ask(id).text.date).toBe(text)
+  })
+  it.each([
+    ['bfcm', '2026-12-29', '2027-11-26'],
+    ['valentines', '2026-12-29', '2027-02-14'],
+    ['mothers-day', '2027-01-05', '2027-05-09'],
+    ['fathers-day', '2027-01-05', '2027-06-20'],
+    ['new-year', '2026-12-29', '2027-01-01']
+  ])('knows the next day of %s', (id, today, day) => {
+    expect(holidayDay(findPlaybook(id)!, today)).toBe(day)
+  })
+  it('starts other sequences as soon as every message fits', () => {
+    const restock = findPlaybook('restock')!
+    expect(firstDay(restock, '2026-12-01', '2026-12-29')).toBe('2027-01-03')
+    expect(firstDay(restock, '2027-02-01', '2026-12-29')).toBe('2027-02-01')
+  })
+  it('offers a code only when it lives until the last message', () => {
+    const sequence = { ...ask('sale-event'), lastDay: 3 }
+    const codes = [{ expiresAt: '2027-01-12' }, { expiresAt: '2027-01-13' }, {}]
+    expect(offersFor(codes, { date: '2027-01-10', sequence })).toHaveLength(2)
+    expect(offersFor(codes, { date: '2027-01-10' })).toHaveLength(3)
+  })
+})
