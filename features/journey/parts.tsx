@@ -19,6 +19,7 @@ export const journeyHref: Route = '/journey'
 export const setupHref: Route = '/journey/setup'
 export const liveHref: Route = '/journey/live'
 export const templatesHref: Route = '/journey/templates'
+export const templateHref = (key: string) => `${templatesHref}/${key}` as Route
 export const designHref: Route = '/journey/design'
 export const packHref = (id: string) => `${designHref}/${id}` as Route
 export const flowHref = (id: string) => `/journey/${id}` as Route

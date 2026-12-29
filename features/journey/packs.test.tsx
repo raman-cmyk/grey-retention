@@ -24,11 +24,17 @@ import { stages } from './map'
 import { PackScreen } from './pack-screen'
 import { chosenPack } from './pack-store'
 import { packKeys, packOf, packs } from './packs'
+import { flowHref } from './parts'
 import { readJourney, type JourneyView } from './read'
-import { flowKinds, flowStepSchema, recipes } from './recipes'
+import { flowKinds, flowStepSchema, messagesOf, recipes } from './recipes'
 import { flowStepBrief, keepsLeadArtwork } from './step'
-import { templateFor, templates } from './templates'
-import { templateNext, TemplatesScreen } from './templates-screen'
+import { sampleEmails, sampleTexts } from './template-samples'
+import { templateFor, templateOf, templates } from './templates'
+import {
+  templateNext,
+  TemplateScreen,
+  TemplatesScreen
+} from './templates-screen'
 
 const tenant = '00000000-0000-4000-8000-000000000101'
 const owner = { kind: 'client', tenantId: tenant, tenantRole: 'owner' }
@@ -276,7 +282,10 @@ describe('flow templates (FLOW-105)', () => {
         ...context(view),
         flows: [{ id: 'f1', kind: 'cart' } as never]
       })
-    ).toMatchObject({ label: 'Open', href: '/journey/built/f1' })
+    ).toMatchObject({
+      label: 'Open your flow',
+      href: '/journey/built/f1'
+    })
   })
 
   it('has a version with texts, and one flow of a kind (FLOW-115)', async () => {
@@ -313,7 +322,7 @@ describe('flow templates (FLOW-105)', () => {
       why: 'Built with texts'
     })
     expect(templateNext(withTexts, has({ withTexts: true }))).toMatchObject({
-      label: 'Open'
+      label: 'Open your flow'
     })
   })
 
@@ -331,61 +340,78 @@ describe('flow templates (FLOW-105)', () => {
     // One shown elsewhere that starts the same way counts too (FLOW-112).
     slot.beside = [{ id: 'Flw8' } as never]
     expect(templateNext(cart, context(view))).toMatchObject({
-      label: 'See flow',
+      label: 'Open your flow',
       href: '/journey/Flw8'
     })
     slot.flows = [{ id: 'Flw9' } as never]
     expect(templateNext(cart, context(view))).toMatchObject({
-      label: 'See flow',
+      label: 'Open your flow',
       href: '/journey/Flw9'
     })
   })
 
-  it('shows one kind at a time', () => {
-    render(
-      <TemplatesScreen
-        group="cart"
-        pack={null}
-        next={() => ({ do: 'later' })}
-      />
-    )
+  it('shows one kind at a time, each opening its own page', () => {
+    render(<TemplatesScreen group="cart" next={() => ({ do: 'later' })} />)
     expect(screen.getAllByRole('heading')).toHaveLength(2)
     expect(screen.getByRole('link', { name: 'Cart' })).toHaveAttribute(
       'aria-current',
       'true'
     )
+    expect(
+      screen.getByRole('link', { name: `See template: ${cart.name}` })
+    ).toHaveAttribute('href', '/journey/templates/cart')
+    expect(templateOf('cart')).toBe(cart)
+    expect(templateOf('made-up')).toBeNull()
   })
 
-  it('shows a real pack until the store chooses one (PACK-001)', () => {
-    const email = {
-      id: 'a',
-      title: 'Hello',
-      thumb: 'https://pictures.test/a.jpg',
-      htmlPreview: null,
-      emailType: 'abandoned_cart',
-      role: 'single',
-      quality: 4,
-      forCampaign: true
+  it('has an example of GROS for every message, and no picture (FLOW-LIB-001)', () => {
+    for (const kind of flowKinds) {
+      expect(sampleEmails[kind]).toHaveLength(recipes[kind].steps.length)
+      recipes[kind].steps.forEach((step, i) =>
+        expect(sampleEmails[kind][i]!.products?.length).toBe(step.products)
+      )
+      expect(sampleTexts[kind]?.length ?? 0).toBe(
+        messagesOf(kind, true).filter((m) => m.channel === 'text').length
+      )
     }
-    const example = {
-      id: 'p',
-      name: 'Soft',
-      note: '',
-      published: true,
-      emails: [email]
-    }
+    // No store's own email, and nothing a store did not say.
+    expect(JSON.stringify([sampleEmails, sampleTexts])).not.toMatch(
+      /https?:|[%$€£]|\d/
+    )
     const { container } = render(
-      <TemplatesScreen
-        group="cart"
-        pack={null}
-        example={example}
-        next={() => ({ do: 'later' })}
+      <TemplatesScreen group={null} next={() => ({ do: 'later' })} />
+    )
+    expect(container.querySelectorAll('img, iframe')).toHaveLength(0)
+  })
+
+  it('opens one template: its messages, and Use this template', () => {
+    const { rerender } = render(
+      <TemplateScreen
+        template={templateOf('cart-text')!}
+        next={{ do: 'build', request: 'key' }}
       />
     )
-    expect(screen.getByText(/^These emails are from Soft\./)).toBeVisible()
+    expect(screen.getAllByRole('heading', { level: 2 })).toHaveLength(3)
+    expect(screen.getByText('Still thinking it over?')).toBeVisible()
     expect(
-      container.querySelectorAll(`img[src="${email.thumb}"]`).length
-    ).toBeGreaterThan(1)
+      screen.getByText('Starts when someone adds to cart.', { exact: false })
+    ).toBeVisible()
+    expect(
+      screen.getByRole('button', { name: /^Use this template/ })
+    ).toBeVisible()
+    rerender(
+      <TemplateScreen
+        template={cart}
+        next={{
+          do: 'open',
+          label: 'Open your flow',
+          href: flowHref('Flw9'),
+          have: 'You have this flow'
+        }}
+      />
+    )
+    expect(screen.queryByRole('button')).toBeNull()
+    expect(screen.getByText('You have this flow')).toBeVisible()
   })
 })
 
