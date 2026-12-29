@@ -14,6 +14,12 @@ import {
   flowTextPromptVersion
 } from '@/features/journey/text-step'
 import {
+  liveFlowEditInstructions,
+  liveFlowEditOutput,
+  liveFlowEditPromptKey,
+  liveFlowEditPromptVersion
+} from '@/features/journey/live-edit/talk'
+import {
   flowTalkInstructions,
   flowTalkOutput,
   flowTalkPromptKey,
@@ -267,6 +273,18 @@ const entries: AgentEntry[] = [
     codeVersion: flowTextPromptVersion,
     purpose: 'copy',
     instructions: flowTextInstructions,
+    locked: null,
+    tierFixed: true
+  },
+  {
+    key: liveFlowEditPromptKey,
+    label: 'Edit a live flow by chat',
+    does: 'Answers questions about a flow in Klaviyo, and turns the owner’s wishes into changes to check and push.',
+    stage: 'Building an email',
+    codeVersion: liveFlowEditPromptVersion,
+    purpose: 'copy',
+    instructions: liveFlowEditInstructions,
+    schema: liveFlowEditOutput,
     locked: null,
     tierFixed: true
   },

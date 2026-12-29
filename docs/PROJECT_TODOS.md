@@ -557,4 +557,5 @@ Approved: selected designs can become drafts immediately. Make changes opens the
 
 - 29 Dec 2026 (CAMP-SEQ-PRODUCT-001, review). Owner: replace the typed Product box in Launch a sequence with a picker of real Klaviyo products with photos in the Info step; GROS does not ask again. Implemented, waiting for the owner's OK to merge.
 
+- 29 Dec 2026 (FLOW-EDIT-001, review). Owner: when a live flow is open, edit it with a chat on the right, from choosing Edit to pushing to live ("build it asap"). Implemented. Not yet tried on a real Klaviyo account; a test email from the check screen is designed but not built.
 - 29 Dec 2026 (CAMP-SEQ-CHAT-001, review). Owner: the Info step of Launch a sequence must be a real GROS chat that asks the right question at the right time, not a form. Implemented, waiting for merge.

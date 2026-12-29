@@ -71,6 +71,20 @@ export const promptGuides: Record<string, PromptGuide> = {
     'features/journey/cart-fields.ts',
     'features/client-design/engine.ts'
   ),
+  'live-flow-edit': guide(
+    'When the workspace owner writes to GROS on the edit page of a flow that is already in their Klaviyo.',
+    [
+      'The owner’s latest message, up to eight earlier turns, and the part of the email they clicked',
+      'The flow with the draft’s changes in it: each step with its id, time, wait, status, subject, preview text or words',
+      'The open email: its texts, pictures (alt text and file name), links and colors, each with a number'
+    ],
+    'A short answer, and when the owner wants a change: typed changes to steps and numbered edits to the open email.',
+    'Code checks every change before it is kept: the step or piece exists, the tags Klaviyo fills in stay the same, the unsubscribe link stays, a link is https, a wait is between 1 minute and 1 year. Changes wait in live_flow_drafts. Nothing reaches Klaviyo before the owner checks them and clicks Push. Without an answer (no AI, no credits, more than 40 seconds) nothing changes and the owner is told.',
+    'features/journey/live-edit/talk.ts',
+    'features/journey/live-edit/draft.ts',
+    'features/journey/live-edit/email-edit.ts',
+    'features/journey/live-edit/actions.ts'
+  ),
   'flow-talk': guide(
     'When the workspace owner writes to GROS beside a flow GROS built, and the words are not about when a message goes out, taking one out or adding one (GROS handles those by fixed rules, without AI).',
     [
