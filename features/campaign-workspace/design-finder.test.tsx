@@ -1,7 +1,10 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-const mocks = vi.hoisted(() => ({ search: vi.fn() }))
-vi.mock('./design-search', () => ({ searchCampaignDesigns: mocks.search }))
+const mocks = vi.hoisted(() => ({ search: vi.fn(), holiday: vi.fn() }))
+vi.mock('./design-search', () => ({
+  searchCampaignDesigns: mocks.search,
+  searchHolidayDesigns: mocks.holiday
+}))
 import { DesignFinder } from './design-finder'
 beforeEach(() => vi.clearAllMocks())
 afterEach(cleanup)
@@ -60,4 +63,39 @@ it('submits a design search from the Campaigns shelf and clears it back to brows
     )
   ).toBeVisible()
   expect(mocks.search).toHaveBeenLastCalledWith('')
+})
+
+it('says when only other holidays have designs, and comes back to them after a search', async () => {
+  mocks.holiday.mockResolvedValue({
+    items: [
+      {
+        id: 'x',
+        subject: 'Christmas gifts',
+        source: 'Fixture brand',
+        channel: 'email_design',
+        html: '<h1>Tree</h1>',
+        text: '',
+        otherHoliday: true
+      }
+    ],
+    error: null
+  })
+  mocks.search.mockResolvedValue({ items: [], error: null })
+  render(<DesignFinder choose={vi.fn()} gallery autoBrowse holiday="Easter" />)
+  expect(
+    await screen.findByText(
+      'No Easter designs yet. These are from other holidays.'
+    )
+  ).toBeVisible()
+  fireEvent.change(screen.getByRole('searchbox'), {
+    target: { value: 'boots' }
+  })
+  fireEvent.submit(screen.getByRole('search'))
+  expect(await screen.findByText('No matching designs yet.')).toBeVisible()
+  expect(mocks.search).toHaveBeenCalledWith('boots')
+  fireEvent.click(screen.getByRole('button', { name: 'Holiday' }))
+  expect(
+    await screen.findByRole('button', { name: 'Christmas gifts' })
+  ).toBeVisible()
+  expect(mocks.holiday).toHaveBeenCalledTimes(2)
 })

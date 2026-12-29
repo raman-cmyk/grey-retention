@@ -48,7 +48,13 @@ export type LibraryItem = {
   /** GROS best picks (GROS-INS-003): the team's one sentence on why. */
   note?: string
   /** Admin library metadata used by the Competitors gallery. */
-  catalog?: { brandKey: string | null; search: string; canUseDesign: boolean }
+  catalog?: {
+    brandKey: string | null
+    search: string
+    /** The season and occasion it was labelled with, in words. */
+    moment?: string
+    canUseDesign: boolean
+  }
   /**
    * What the email is for, as GROS's labelling read it: sale, launch,
    * welcome, abandoned_cart… Null or absent while it is not labelled yet.

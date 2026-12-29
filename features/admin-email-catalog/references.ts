@@ -76,6 +76,10 @@ function libraryItem(row: CatalogRow): LibraryItem | null {
         ...labels.nicheTags,
         ...labels.keywords
       ].join(' '),
+      moment: [labels.season === 'none' ? '' : labels.season, labels.occasion]
+        .join(' ')
+        .replaceAll('_', ' ')
+        .trim(),
       canUseDesign: !!wholeImage(row) || (design && !!htmlUpload(row))
     }
   }

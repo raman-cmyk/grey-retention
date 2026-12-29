@@ -1,4 +1,5 @@
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -15,9 +16,13 @@ const mocks = vi.hoisted(() => ({
   setupCall: vi.fn(),
   remove: vi.fn(),
   refresh: vi.fn(),
-  search: vi.fn()
+  search: vi.fn(),
+  holiday: vi.fn()
 }))
-vi.mock('./design-search', () => ({ searchCampaignDesigns: mocks.search }))
+vi.mock('./design-search', () => ({
+  searchCampaignDesigns: mocks.search,
+  searchHolidayDesigns: mocks.holiday
+}))
 vi.mock('./setup-client', () => ({ setupCall: mocks.setupCall }))
 vi.mock('./removal-actions', () => ({ campaignRemovalAction: mocks.remove }))
 vi.mock('@/features/klaviyo-mirror/actions', () => ({
@@ -663,16 +668,103 @@ describe('Campaigns workspace', () => {
       { scroll: false }
     )
   })
-  it('opens a holiday as single-day planning and forwards the real date to GROS', () => {
+  it('opens Holiday designs from the red holiday and keeps the day, the offer and the way back', async () => {
+    const id = '10000000-0000-4000-8000-000000000001'
+    mocks.holiday.mockResolvedValue({
+      items: [
+        {
+          id,
+          subject: 'Merry everything',
+          source: 'Fixture brand',
+          channel: 'email_design',
+          html: '<h1>Tree</h1>',
+          text: ''
+        }
+      ],
+      error: null
+    })
     render(<CampaignScreen data={data} chat={chat} initial={null} />)
     fireEvent.click(screen.getByRole('button', { name: 'Christmas Day' }))
-    expect(mocks.conversation).toHaveBeenCalledWith(
+    expect(
+      screen.getByRole('dialog', { name: 'Holiday designs' })
+    ).toBeVisible()
+    expect(mocks.holiday).toHaveBeenCalledWith('Christmas Day', '2026-12-25')
+    expect(mocks.replace).toHaveBeenLastCalledWith(
+      expect.stringContaining('date=2026-12-25&gallery=1&holiday=1'),
+      { scroll: false }
+    )
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Merry everything' })
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Steal this email' }))
+    expect(mocks.setup).toHaveBeenLastCalledWith(
       expect.objectContaining({
-        embedded: expect.objectContaining({
-          context: expect.stringContaining('2026-12-25')
+        opening: expect.objectContaining({ date: '2026-12-25' }),
+        seed: expect.objectContaining({
+          mode: 'steal',
+          reference: id,
+          title: 'Christmas Day email',
+          brief: expect.stringContaining('December 25'),
+          offerCode: null,
+          referenceOffer: 'none'
         })
       })
     )
+    act(() => mocks.setup.mock.lastCall![0].onBack())
+    expect(
+      screen.getByRole('dialog', { name: 'Holiday designs' })
+    ).toBeVisible()
+  })
+  it('keeps the holiday on a reload, and sends a holiday that is today on that day', () => {
+    const reference = '10000000-0000-4000-8000-000000000001'
+    render(
+      <CampaignScreen
+        data={{ ...data, today: '2026-12-25' }}
+        chat={chat}
+        initial={{
+          mode: 'single',
+          date: '2026-12-25',
+          reference,
+          holiday: true
+        }}
+      />
+    )
+    expect(mocks.setup.mock.lastCall![0].seed).toMatchObject({
+      mode: 'steal',
+      reference,
+      title: 'Christmas Day email',
+      referenceOffer: 'none',
+      date: '2026-12-25'
+    })
+  })
+  it('takes the code chosen for the holiday into the campaign', async () => {
+    mocks.setupCall.mockResolvedValue({
+      options: { offers: [{ code: 'XMAS20', percent: 20 }] }
+    })
+    mocks.holiday.mockResolvedValue({
+      items: [
+        {
+          id: '10000000-0000-4000-8000-000000000002',
+          subject: 'Merry sale',
+          source: 'Fixture brand',
+          channel: 'email_design',
+          html: '<h1>Tree</h1>',
+          text: ''
+        }
+      ],
+      error: null
+    })
+    render(<CampaignScreen data={data} chat={chat} initial={null} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Christmas Day' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Yes' }))
+    expect(
+      await screen.findByRole('combobox', { name: 'Discount code' })
+    ).toHaveValue('XMAS20')
+    fireEvent.click(await screen.findByRole('button', { name: 'Merry sale' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Steal this email' }))
+    const { seed } = mocks.setup.mock.lastCall![0]
+    expect(seed).toMatchObject({ offerCode: 'XMAS20' })
+    expect(seed.referenceOffer).toBeUndefined()
   })
   it('renders model-provided selectors as text and submits the selected values', () => {
     render(
