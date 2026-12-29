@@ -23,6 +23,8 @@ export function CampaignChatUi({
 }) {
   const [values, setValues] = useState<Record<string, string>>({})
   const review = useContext(CampaignPlanReviewContext)
+  // Its cards are the ones of "Send an email" (send-chat.tsx).
+  if (ui.type === 'email') return null
   if (ui.type === 'choices')
     return (
       <form

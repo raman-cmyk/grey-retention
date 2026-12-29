@@ -53,7 +53,7 @@ export async function firstPack(): Promise<DesignPack | null> {
   return pack ?? null
 }
 
-/** FLOW-117: the look a store sees flows in before they are built. */
+/** FLOW-LOOK-001: the look a store sees flows in before they are built. */
 export type FlowLook = { pack: Pack | null; emails: PackEmail[] }
 export async function flowLook(
   db: SupabaseClient<Database>,

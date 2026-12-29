@@ -1,0 +1,884 @@
+'use client'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import type { Route } from 'next'
+import { ArrowUp } from 'lucide-react'
+import { klaviyoMissing } from '@/features/needs/missing'
+import { needDefinitions } from '@/features/needs/registry'
+import { askAssistant } from '@/features/gros/agent-action'
+import type { TurnStatus } from '@/features/gros/agent-contract'
+import { readAnswer } from '@/features/gros/answer'
+import { MarkdownText } from '@/features/gros/answer-body'
+import {
+  applyHeard,
+  confirmed,
+  fullLog,
+  messageLimit,
+  messageQuestion,
+  nextQuestion,
+  questionText,
+  reopened,
+  sendContext,
+  sendTopics,
+  typedMessage,
+  usableAnswers,
+  type SendAnswers,
+  type SendLine,
+  type SendQuestion
+} from './send-brief'
+import { setupCall } from './setup-client'
+import { setupNeedOf } from './setup-contract'
+import { setupProducts, type SetupProduct } from './setup-defaults'
+
+type Options = {
+  timezone: string
+  products: SetupProduct[]
+  audiences: { id: string; label: string }[]
+  offers: { code: string; percent: number; expiresAt?: string | null }[]
+  offersUnread?: boolean
+}
+const productsShown = 6
+/** Leaves room for the store's lists GROS needs with every message. */
+const typedLimit = 1000
+
+/** The part of "Send an email" the chat reads and changes. */
+export type SendTalk = {
+  /** 1 the questions, 2 Pick a design, 3 Check and build. */
+  step: 1 | 2 | 3
+  answers: SendAnswers
+  products: SetupProduct[]
+  log: SendLine[]
+  /** The saved GROS chat his typed words go to. */
+  chat: string | null
+  /** A typed message GROS is answering. */
+  ask: { request: string; text: string; turn: string | null } | null
+}
+
+/**
+ * CAMP-SEND-001: "Send an email" is a chat with GROS. GROS asks one thing at
+ * a time and every choice is a card in the chat; he can also just type. The
+ * cards lead, so nothing is chosen, saved or shown as done before he says so.
+ */
+export function SendChat({
+  talk,
+  answers: given,
+  today,
+  asked,
+  change,
+  ready,
+  designs,
+  design,
+  toDesigns,
+  check,
+  built,
+  building,
+  restart
+}: {
+  talk: SendTalk
+  /** His answers, with the day and audience he came from filled in. */
+  answers: SendAnswers
+  today: string
+  /** The Klaviyo segment he came from. */
+  asked?: string
+  change: (update: (talk: SendTalk) => Partial<SendTalk>) => void
+  /** Every question is answered. */
+  ready: (answers: SendAnswers, products: SetupProduct[]) => void
+  designs: ReactNode
+  /** The name of the design he chose. */
+  design: string | null
+  toDesigns: () => void
+  check: ReactNode
+  /** The build has started: his answers can no longer change. */
+  built: boolean
+  /** It is being saved or built right now. */
+  building: boolean
+  /** Forgets every answer. */
+  restart: () => void
+}) {
+  const [options, setOptions] = useState<Options | null>(null)
+  const [unread, setUnread] = useState<{
+    message: string
+    fix?: { href: Route; label: string }
+  } | null>(null)
+  const [attempt, setAttempt] = useState(0)
+  const [text, setText] = useState('')
+  const [error, setError] = useState('')
+  const [progress, setProgress] = useState('')
+  useEffect(() => {
+    let live = true
+    setupCall<{ options: Options }>({ op: 'options' }).then(
+      (read) => {
+        if (live) setOptions(read.options)
+      },
+      (e: unknown) => {
+        if (!live) return
+        const fix = setupNeedOf(e) === 'klaviyo' ? klaviyoMissing().fix : null
+        setUnread({
+          message:
+            e instanceof Error ? e.message : 'Your store could not be read.',
+          ...(fix ? { fix } : {})
+        })
+      }
+    )
+    return () => {
+      live = false
+    }
+  }, [attempt])
+  const readAgain = () => {
+    setUnread(null)
+    setAttempt((n) => n + 1)
+  }
+
+  // A fix opens in its own tab, so his answers stay. Read again on return.
+  const away = useRef(false)
+  useEffect(() => {
+    const back = () => {
+      if (!away.current) return
+      away.current = false
+      setUnread(null)
+      setAttempt((n) => n + 1)
+    }
+    window.addEventListener('focus', back)
+    return () => window.removeEventListener('focus', back)
+  }, [])
+  const fixLink = (href: string, label: string) => (
+    <a
+      href={href}
+      target="_blank"
+      rel="noreferrer"
+      onClick={() => {
+        away.current = true
+      }}
+    >
+      {label}
+    </a>
+  )
+
+  const products = options
+    ? [...setupProducts(options.products)].sort(
+        (a, b) => (b.unitsSold90d ?? 0) - (a.unitsSold90d ?? 0)
+      )
+    : talk.products
+  const offersOn = (date: string | null) =>
+    (options?.offers ?? []).filter(
+      ({ expiresAt }) => !expiresAt || !date || expiresAt.slice(0, 10) >= date
+    )
+  const offers = offersOn(given.date)
+  const store = { products, audiences: options?.audiences ?? [], offers }
+  /** A code that ends before a new date is asked again. */
+  const usable = (next: SendAnswers) =>
+    options
+      ? usableAnswers(next, { ...store, offers: offersOn(next.date) })
+      : next
+  const answers = usable(given)
+  const log = talk.step > 1 ? fullLog(talk.log) : talk.log
+  // An answer the store lost is asked again, also while he picks a design.
+  const question =
+    talk.step === 3 || (talk.step === 2 && !options)
+      ? undefined
+      : nextQuestion(log, answers)
+  const step = question ? 1 : talk.step
+  const locked = built || building
+  const thinking = talk.ask
+
+  function answer(asking: SendQuestion, patch: Partial<SendAnswers>) {
+    setError('')
+    const next = { ...answers, ...patch }
+    const lines = confirmed(log, asking)
+    change(() => ({ step: 1, answers: next, log: lines }))
+    if (!nextQuestion(lines, usable(next))) ready(next, products)
+  }
+
+  // Follows a typed message until GROS answered it, also after a reopen.
+  const latest = useRef({ answers, log, store, question, usable })
+  useEffect(() => {
+    latest.current = { answers, log, store, question, usable }
+  })
+  const turn = thinking?.turn ?? null
+  // A question to GROS is never his answer to the card.
+  const asking = !!thinking?.text.endsWith('?')
+  const finish = useRef(ready)
+  useEffect(() => {
+    finish.current = ready
+  })
+  useEffect(() => {
+    if (!turn || !options) return
+    let live = true
+    let timer: ReturnType<typeof setTimeout>
+    async function poll() {
+      try {
+        const response = await fetch(`/api/v1/gros/turns/${turn}`, {
+          cache: 'no-store'
+        })
+        if (!response.ok) throw new Error('reply_unavailable')
+        const state = (await response.json()) as TurnStatus
+        if (!live) return
+        setError('')
+        setProgress(state.progress)
+        if (state.status === 'succeeded' || state.status === 'failed') {
+          const now = latest.current
+          const reply = state.body ? readAnswer(state.body) : null
+          const words = reply
+            ? reply.blocks
+                .flatMap((b) => (b.type === 'text' ? b.text : []))
+                .join('\n\n')
+            : (state.body ?? 'I could not answer that just now. Try again.')
+          const heard =
+            state.status === 'succeeded' && reply?.campaignUi?.type === 'email'
+              ? applyHeard(
+                  now.answers,
+                  now.log,
+                  reply.campaignUi,
+                  { ...now.store, offers: options!.offers },
+                  today,
+                  asking ? undefined : now.question
+                )
+              : { answers: now.answers, log: now.log, changed: [] }
+          const lines: SendLine[] = [
+            ...heard.log,
+            { from: 'gros', text: words }
+          ]
+          const open = nextQuestion(lines, now.usable(heard.answers))
+          setProgress('')
+          change((t) => ({
+            ask: null,
+            log: lines,
+            answers: heard.answers,
+            step: heard.changed.length ? 1 : t.step
+          }))
+          if (!open && (heard.changed.length || now.question))
+            finish.current(heard.answers, now.store.products)
+          return
+        }
+        if (state.canResume)
+          await fetch(`/api/v1/gros/turns/${turn}`, { method: 'POST' })
+      } catch {
+        if (live) setError('The connection was interrupted. Reconnecting…')
+      }
+      if (live) timer = setTimeout(poll, 1500)
+    }
+    void poll()
+    return () => {
+      live = false
+      clearTimeout(timer)
+    }
+    // `change` only sets state, so a new one never restarts the reading.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [turn, !options, today, asking])
+
+  async function say() {
+    const words = text.trim()
+    if (!words || thinking || locked || !options) return
+    setError('')
+    const own =
+      question === 'message'
+        ? typedMessage(words, messageQuestion(answers).required)
+        : null
+    if (own !== null) {
+      if (own.length > messageLimit) {
+        setError(`Keep it under ${messageLimit} characters.`)
+        return
+      }
+      setText('')
+      answer('message', { message: own })
+      return
+    }
+    const request = crypto.randomUUID()
+    const before = log
+    const mine = (t: SendTalk) => t.ask?.request === request
+    setText('')
+    setProgress('')
+    change(() => ({
+      log: [...before, { from: 'you', text: words }],
+      ask: { request, text: words, turn: null }
+    }))
+    const failed = (message: string) => {
+      change((t) => (mine(t) ? { ask: null, log: before } : {}))
+      setText(words)
+      setError(message)
+    }
+    try {
+      const saved = await askAssistant({
+        chat: talk.chat,
+        question: words,
+        context: sendContext(
+          answers,
+          store,
+          question
+            ? questionText(question, answers)
+            : step === 2
+              ? 'Which design should this email follow? He picks it on the card.'
+              : 'Is everything right? He checks it and starts the build on the card.'
+        ),
+        campaign: null,
+        attachments: [],
+        request
+      })
+      if ('error' in saved) failed(saved.error)
+      else
+        change((t) =>
+          mine(t)
+            ? {
+                chat: saved.chat,
+                ask: { request, text: words, turn: saved.turn }
+              }
+            : {}
+        )
+    } catch {
+      failed('Your message could not be sent. Try again.')
+    }
+  }
+
+  const end = useRef<HTMLDivElement>(null)
+  const lines = log.length
+  useEffect(() => {
+    const now = end.current
+    const chat = now?.parentElement
+    // A wide card starts at its question; a short one ends the chat.
+    if (chat) chat.scrollTop = step === 1 ? chat.scrollHeight : now.offsetTop
+  }, [lines, step, question, thinking])
+
+  const said = (q: SendQuestion): string => {
+    switch (q) {
+      case 'topic':
+        return sendTopics.find(({ id }) => id === answers.topic)?.label ?? ''
+      case 'products':
+        return products
+          .filter(({ id }) => answers.productIds.includes(id))
+          .map(({ title }) => title)
+          .join(', ')
+      case 'offer': {
+        const offer = offers.find(({ code }) => code === answers.offer)
+        return offer
+          ? `${offer.percent}% off · ${offer.code}`
+          : (answers.offer ?? 'No code')
+      }
+      case 'message':
+        return answers.message.trim() || 'Nothing special'
+      case 'audience':
+        return (
+          options?.audiences.find(({ id }) => id === answers.audience)?.label ??
+          asked ??
+          'Your audience'
+        )
+      case 'date':
+        return `${dayLabel(answers.date)}, ${answers.time}`
+    }
+  }
+  const lostOffer =
+    question === 'offer' && !!given.offer && answers.offer === undefined
+  const ask = question ? (
+    <SendCard
+      // Its own choices start again when GROS filled something in.
+      key={`${question}:${talk.log.length}`}
+      question={question}
+      answers={answers}
+      options={options}
+      products={products}
+      offers={offers}
+      today={today}
+      asked={given.audience && !answers.audience ? asked : undefined}
+      fixLink={fixLink}
+      answer={(patch) => answer(question, patch)}
+    />
+  ) : null
+  return (
+    <section className="campaign-send-chat" aria-label="Chat with GROS">
+      <div className="campaign-send-log">
+        <ol className="campaign-conversation-messages" aria-label="Messages">
+          {log.map((line, index) =>
+            'answer' in line ? (
+              line.answer === question ? null : (
+                <Exchange
+                  key={line.answer}
+                  asked={questionText(line.answer, answers)}
+                  said={said(line.answer)}
+                  edit={
+                    locked || thinking
+                      ? undefined
+                      : () =>
+                          change(() => ({
+                            step: 1,
+                            answers,
+                            log: reopened(log, line.answer)
+                          }))
+                  }
+                />
+              )
+            ) : (
+              <li
+                key={index}
+                className={
+                  line.from === 'you'
+                    ? 'campaign-conversation-user'
+                    : 'campaign-conversation-bubble'
+                }
+              >
+                <span className="sr-only">
+                  {line.from === 'you' ? 'You: ' : 'GROS: '}
+                </span>
+                {line.from === 'you' ? (
+                  line.text
+                ) : (
+                  <MarkdownText text={line.text} />
+                )}
+              </li>
+            )
+          )}
+          {step === 3 ? (
+            <Exchange
+              asked="Pick a design."
+              said={
+                answers.channel === 'email_text'
+                  ? 'No design, a text email'
+                  : (design ?? 'Chosen design')
+              }
+              edit={locked || thinking ? undefined : toDesigns}
+            />
+          ) : null}
+        </ol>
+        <div ref={end} className="campaign-send-now">
+          {building && talk.step !== 3 ? (
+            // He closed the window during the build and opened it again.
+            <p role="status" className="campaign-conversation-bubble">
+              Your last email is still being set up…
+            </p>
+          ) : thinking && step === 1 ? (
+            <>
+              <p role="status" className="campaign-conversation-bubble">
+                {progress || 'Reading your message'}…
+              </p>
+              {turn ? (
+                <button
+                  type="button"
+                  className="campaign-text-button"
+                  onClick={() => {
+                    setProgress('')
+                    setError('')
+                    change(() => ({ ask: null }))
+                  }}
+                >
+                  Choose it myself
+                </button>
+              ) : null}
+            </>
+          ) : question ? (
+            <>
+              <p className="campaign-conversation-bubble">
+                {lostOffer ? `${given.offer} can’t be used on that day. ` : ''}
+                {questionText(question, answers)}
+              </p>
+              {unread && question !== 'topic' ? (
+                <p role="alert" className="campaign-modal-error">
+                  {unread.message}{' '}
+                  {unread.fix ? (
+                    fixLink(unread.fix.href, `${unread.fix.label} Klaviyo`)
+                  ) : (
+                    <button
+                      type="button"
+                      className="campaign-text-button"
+                      onClick={readAgain}
+                    >
+                      Try again
+                    </button>
+                  )}
+                </p>
+              ) : !options && question !== 'topic' ? (
+                <p role="status">Reading your products and codes…</p>
+              ) : (
+                ask
+              )}
+            </>
+          ) : (
+            <>
+              {thinking ? (
+                <p role="status" className="campaign-conversation-bubble">
+                  {progress || 'Reading your message'}…
+                </p>
+              ) : null}
+              <p className="campaign-conversation-bubble">
+                {step === 2
+                  ? 'Pick a design.'
+                  : built
+                    ? 'I have everything. Here is what happens now.'
+                    : 'Check it with me before I build it.'}
+              </p>
+              <div className="campaign-chat-card campaign-send-wide">
+                {step === 2 ? designs : check}
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+      {error ? (
+        <p role="alert" className="campaign-modal-error">
+          {error}
+        </p>
+      ) : null}
+      {built ? null : (
+        <form
+          aria-label="Message GROS"
+          className="campaign-send-composer"
+          onSubmit={(event) => {
+            event.preventDefault()
+            void say()
+          }}
+        >
+          {log.length && !thinking && !locked ? (
+            <button
+              type="button"
+              className="campaign-text-button"
+              onClick={() => {
+                setError('')
+                restart()
+              }}
+            >
+              Start over
+            </button>
+          ) : null}
+          <textarea
+            aria-label="Message to GROS"
+            placeholder={
+              question === 'message'
+                ? 'Write it in your own words…'
+                : 'Tell GROS…'
+            }
+            rows={1}
+            maxLength={typedLimit}
+            value={text}
+            onChange={(event) => setText(event.target.value)}
+            onKeyDown={(event) => {
+              if (
+                event.key === 'Enter' &&
+                !event.shiftKey &&
+                !event.nativeEvent.isComposing
+              ) {
+                event.preventDefault()
+                void say()
+              }
+            }}
+          />
+          <button
+            type="submit"
+            className="campaign-send-submit"
+            aria-label="Send"
+            disabled={!text.trim() || !!thinking || locked || !options}
+          >
+            <ArrowUp size={22} aria-hidden="true" />
+          </button>
+        </form>
+      )}
+    </section>
+  )
+}
+
+const dayLabel = (date: string | null) => {
+  const day = new Date(`${date}T12:00:00Z`)
+  return Number.isNaN(day.getTime())
+    ? ''
+    : day.toLocaleDateString('en-US', {
+        weekday: 'long',
+        month: 'long',
+        day: 'numeric',
+        timeZone: 'UTC'
+      })
+}
+
+/** A question that is done: what GROS asked and what he answered. */
+function Exchange({
+  asked,
+  said,
+  edit
+}: {
+  asked: string
+  said: string
+  edit?: () => void
+}) {
+  return (
+    <>
+      <li className="campaign-conversation-bubble">
+        <span className="sr-only">GROS: </span>
+        {asked}
+      </li>
+      <li className="campaign-send-said">
+        {edit ? (
+          <button
+            type="button"
+            className="campaign-text-button"
+            aria-label={`Change: ${asked}`}
+            onClick={edit}
+          >
+            Change
+          </button>
+        ) : null}
+        <span className="campaign-conversation-user">
+          <span className="sr-only">You: </span>
+          {said}
+        </span>
+      </li>
+    </>
+  )
+}
+
+/** The card under a question. What GROS heard is marked, never confirmed. */
+function SendCard({
+  question,
+  answers,
+  options,
+  products,
+  offers,
+  today,
+  asked,
+  fixLink,
+  answer
+}: {
+  question: SendQuestion
+  answers: SendAnswers
+  options: Options | null
+  products: SetupProduct[]
+  offers: Options['offers']
+  today: string
+  /** The segment he came from, when GROS can't send to it. */
+  asked?: string
+  fixLink: (href: string, label: string) => ReactNode
+  answer: (patch: Partial<SendAnswers>) => void
+}) {
+  const [picked, setPicked] = useState(answers.productIds)
+  const [search, setSearch] = useState('')
+  const [day, setDay] = useState({ date: answers.date, time: answers.time })
+  if (question === 'topic')
+    return (
+      <Choices label="What do you want to send?">
+        {sendTopics.map(({ id, label }) => (
+          <Choice
+            key={id}
+            on={answers.topic === id}
+            choose={() => answer({ topic: id })}
+          >
+            {label}
+          </Choice>
+        ))}
+      </Choices>
+    )
+  if (question === 'products') {
+    const found = products.filter(({ title }) =>
+      title.toLowerCase().includes(search.trim().toLowerCase())
+    )
+    const shown = [
+      ...products.filter(({ id }) => picked.includes(id)),
+      ...found.filter(({ id }) => !picked.includes(id)).slice(0, productsShown)
+    ]
+    return (
+      <div className="campaign-chat-card campaign-send-card">
+        {products.length > productsShown ? (
+          <input
+            type="search"
+            className="campaign-input"
+            aria-label="Search products"
+            placeholder="Search products"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+          />
+        ) : null}
+        <Choices label="Products">
+          {shown.map(({ id, title }) => {
+            const on = picked.includes(id)
+            return (
+              <Choice
+                key={id}
+                on={on}
+                disabled={!on && picked.length >= 3}
+                choose={() =>
+                  setPicked(
+                    on ? picked.filter((x) => x !== id) : [...picked, id]
+                  )
+                }
+              >
+                {title}
+              </Choice>
+            )
+          })}
+        </Choices>
+        {!products.length ? (
+          <span>
+            GROS has no product ready to show yet.{' '}
+            {fixLink(needDefinitions.product.fix!.href, 'See products')}
+          </span>
+        ) : !found.length ? (
+          <span>No matching products</span>
+        ) : null}
+        <Confirm
+          note="Up to 3"
+          disabled={!picked.length}
+          press={() => answer({ productIds: picked })}
+        >
+          {picked.length > 1 ? 'Use these products' : 'Use this product'}
+        </Confirm>
+      </div>
+    )
+  }
+  if (question === 'offer')
+    return (
+      <>
+        <Choices label="Offer">
+          {offers.map(({ code, percent }) => (
+            <Choice
+              key={code}
+              on={answers.offer === code}
+              choose={() => answer({ offer: code })}
+            >
+              {percent}% off · {code}
+            </Choice>
+          ))}
+          <Choice
+            on={answers.offer === null}
+            choose={() => answer({ offer: null })}
+          >
+            No code
+          </Choice>
+        </Choices>
+        {options?.offersUnread ? (
+          <span role="alert">Your codes could not be read just now.</span>
+        ) : !offers.length ? (
+          fixLink(needDefinitions.codes.fix!.href, 'Add a code')
+        ) : null}
+      </>
+    )
+  if (question === 'message') {
+    const said = answers.message.trim()
+    if (messageQuestion(answers).required && said.length < 2) return null
+    return (
+      <Choices label="Message">
+        {said ? (
+          <Choice on choose={() => answer({ message: said })}>
+            Use “{said}”
+          </Choice>
+        ) : null}
+        {messageQuestion(answers).required ? null : (
+          <Choice on={false} choose={() => answer({ message: '' })}>
+            Nothing special
+          </Choice>
+        )}
+      </Choices>
+    )
+  }
+  if (question === 'audience')
+    return (
+      <>
+        {asked ? (
+          <span role="alert">
+            “{asked}” can’t be used here. GROS sends to engaged audiences only.
+          </span>
+        ) : null}
+        <Choices label="Audience">
+          {options?.audiences.map(({ id, label }) => (
+            <Choice
+              key={id}
+              on={answers.audience === id}
+              choose={() => answer({ audience: id })}
+            >
+              {label}
+            </Choice>
+          ))}
+        </Choices>
+        {options && !options.audiences.length ? (
+          <span>
+            No engaged audience yet.{' '}
+            {fixLink('/audiences?tab=segments', 'Check your audiences')}
+          </span>
+        ) : null}
+      </>
+    )
+  return (
+    <div className="campaign-chat-card campaign-send-card">
+      <div className="campaign-compact-date">
+        <input
+          type="date"
+          className="campaign-input"
+          aria-label="Date"
+          min={today}
+          value={day.date ?? ''}
+          onChange={(event) => setDay({ ...day, date: event.target.value })}
+        />
+        <input
+          type="time"
+          className="campaign-input"
+          aria-label={`Time · ${options?.timezone}`}
+          value={day.time}
+          onChange={(event) => setDay({ ...day, time: event.target.value })}
+        />
+      </div>
+      <Confirm
+        note={options?.timezone ?? ''}
+        disabled={!day.date || day.date < today || !day.time}
+        press={() => answer(day)}
+      >
+        Use this date
+      </Confirm>
+    </div>
+  )
+}
+
+function Confirm({
+  note,
+  disabled,
+  press,
+  children
+}: {
+  note: string
+  disabled: boolean
+  press: () => void
+  children: ReactNode
+}) {
+  return (
+    <div className="campaign-send-confirm">
+      <span>{note}</span>
+      <button
+        type="button"
+        className="campaign-button"
+        disabled={disabled}
+        onClick={press}
+      >
+        {children}
+      </button>
+    </div>
+  )
+}
+
+function Choices({ label, children }: { label: string; children: ReactNode }) {
+  const id = useId()
+  return (
+    <div
+      className="campaign-conversation-ideas"
+      role="group"
+      aria-labelledby={id}
+    >
+      <span id={id} className="sr-only">
+        {label}
+      </span>
+      {children}
+    </div>
+  )
+}
+
+function Choice({
+  on,
+  disabled,
+  choose,
+  children
+}: {
+  on: boolean
+  disabled?: boolean
+  choose: () => void
+  children: ReactNode
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={on}
+      disabled={disabled}
+      onClick={choose}
+    >
+      {children}
+    </button>
+  )
+}

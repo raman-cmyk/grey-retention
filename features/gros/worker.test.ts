@@ -403,6 +403,22 @@ describe('durable GROS investigation', () => {
       artifacts: [{ id, kind: 'email', title: draft.title }]
     })
   })
+  it('never saves separate work from the chat of "Send an email"', async () => {
+    const asked = packQuestion('A sale on the balm', 'Send an email chat.')
+    const { db, rpc } = database({ ...turn, question: asked, history: [] })
+    m.agent.mockResolvedValueOnce({
+      ...decision(),
+      output: {
+        ...decision().output,
+        draft: { title: 'Sale', subject: 'S', preview: 'P', body: 'B' },
+        proposal: null
+      }
+    })
+    await runGrosTurn(db, id, { ai: vi.fn(), tools: { execute: vi.fn() } })
+    const names = rpc.mock.calls.map(([name]) => name)
+    expect(names).not.toContain('save_gros_work_proposal')
+    expect(names).toContain('save_gros_turn')
+  })
   it('does not report a saved email when persistence fails', async () => {
     const { db, rpc } = database()
     m.agent.mockResolvedValueOnce({

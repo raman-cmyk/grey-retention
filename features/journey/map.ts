@@ -26,9 +26,16 @@ export type SignalKey =
   | 'subFailed'
   | 'subCancelled'
 
+const subscriptionFix = 'Connect it, then send its sample events'
 export const signals: Record<
   SignalKey,
-  { name: string; pattern: RegExp; source: string; fix: string }
+  {
+    name: string
+    pattern: RegExp
+    source: string
+    /** What the owner does in his own app. */
+    fix: string
+  }
 > = {
   active: {
     name: 'Visits the store',
@@ -83,42 +90,42 @@ export const signals: Record<
   subStarted: {
     name: 'Starts a subscription',
     pattern:
-      /^([\w .]+: |[\w .]+ - |commerce |loop_)?(new )?subscription[ _]?(started|created|activated)\b/i,
+      /^([\w .]+: |[\w .]+ - |commerce |loop[ _])?(new )?subscription[ _]?(started|created|activated)\b/i,
     source: 'Your subscription app',
-    fix: 'Connect your subscription app'
+    fix: subscriptionFix
   },
   subUpcoming: {
     name: 'Next box ships soon',
     pattern:
-      /^([\w .]+: |commerce )?((subscription )?order upcoming|upcoming (subscription )?order)\b/i,
+      /^([\w .]+: |[\w .]+ - |commerce |loop[ _])?((subscription )?order[ _]upcoming|upcoming[ _](subscription )?order)\b/i,
     source: 'Your subscription app',
-    fix: 'Connect your subscription app'
+    fix: subscriptionFix
   },
   subSkipped: {
     name: 'Skips or pauses a box',
     pattern:
-      /^([\w .]+: |[\w .]+ - |commerce |loop_)?((subscription|(contract )?order|charge|box)[ _](skipped|paused)|skipped (order|charge|box))\b/i,
+      /^([\w .]+: |[\w .]+ - |commerce |loop[ _])?((subscription|(contract )?order|charge|box)[ _](skipped|paused)|skipped (order|charge|box))\b/i,
     source: 'Your subscription app',
-    fix: 'Turn on this event in your subscription app'
+    fix: subscriptionFix
   },
   subFailed: {
     name: 'Subscription payment fails',
     // Not a payment that fails in the checkout.
     pattern:
-      /^(?!.*\bcheckout\b).*\b(charge|payment|billing)( attempt)? failed\b/i,
+      /^(?!.*\bcheckout\b)(.*\b)?(loop_)?(charge|payment|billing)([ _]attempt)?[ _]failed\b/i,
     source: 'Your subscription app',
-    fix: 'Turn on this event in your subscription app'
+    fix: subscriptionFix
   },
   subCancelled: {
     name: 'Cancels a subscription',
     pattern:
-      /^([\w .]+: |[\w .]+ - |commerce |loop_)?subscription[ _]?(cancell?ed|expired)\b/i,
+      /^([\w .]+: |[\w .]+ - |commerce |loop[ _])?subscription[ _]?(cancell?ed|expired)\b/i,
     source: 'Your subscription app',
-    fix: 'Turn on this event in your subscription app'
+    fix: subscriptionFix
   }
 }
 export const signalKeys = Object.keys(signals) as SignalKey[]
-const subscription = (key: SignalKey) => key.startsWith('sub')
+export const subscription = (key: SignalKey) => key.startsWith('sub')
 
 export type StageKey =
   | 'visitors'

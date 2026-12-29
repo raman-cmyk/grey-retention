@@ -23,7 +23,7 @@ const settings = (data: object | null) => db({ data, error: null })
 const mine = [{ id: 'mine' }]
 const example = [{ id: 'example' }]
 
-describe('the look of flows that are not built (FLOW-117)', () => {
+describe('the look of flows that are not built (FLOW-LOOK-001)', () => {
   beforeEach(() => {
     mocks.one.mockResolvedValue({ emails: mine })
     mocks.shown.mockResolvedValue([{ emails: example }])

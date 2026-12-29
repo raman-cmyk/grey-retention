@@ -44,6 +44,26 @@ type Options = {
   offers: { code: string; percent: number }[]
 }
 type Reference = { id: string; subject: string | null; html?: string }
+/**
+ * CAMP-SEND-001: opened as the Check step of "Send an email". Nothing is
+ * saved until the owner says build, and going back and forth between the
+ * steps never makes a second campaign.
+ */
+export type GuidedCheck = {
+  request: string
+  row: SetupRow | null
+  title: (input: SetupInput, products: SetupProduct[]) => string
+  toDesigns: () => void
+  /** Kept by the window, so closing it never loses them. */
+  onInput: (input: SetupInput) => void
+  onSaved: (row: SetupRow) => void
+  /** While it saves or builds, no answer around it may change. */
+  onBuilding: (building: boolean) => void
+  /** GROS is still answering him: build waits for it. */
+  wait: boolean
+  /** `open`: this panel is still on screen. */
+  onBuilt: (open: boolean) => void
+}
 export function CampaignSetupPanel({
   opening,
   today,
@@ -54,6 +74,7 @@ export function CampaignSetupPanel({
   editChat,
   onClaudeOpening,
   onStealQueued,
+  guided,
   onDone
 }: {
   opening: CampaignOpening
@@ -65,10 +86,11 @@ export function CampaignSetupPanel({
   editChat?: (input: SetupInput) => ReactNode
   onClaudeOpening?: (campaignId: string) => void
   onStealQueued?: (campaignId: string) => void
+  guided?: GuidedCheck
   onDone: () => void
 }) {
   const [options, setOptions] = useState<Options | null>(null)
-  const [row, setRow] = useState<SetupRow | null>(null)
+  const [row, setRow] = useState<SetupRow | null>(guided?.row ?? null)
   const [resumedReference, setResumedReference] = useState<Reference | null>(
     null
   )
@@ -127,7 +149,7 @@ export function CampaignSetupPanel({
   const [pickedDesign, setPickedDesign] = useState<CampaignDesign | null>(null)
   const initialReferences = useRef(references)
   // Stable across a failed save response; retrying never creates another setup.
-  const request = useRef<string | null>(null)
+  const request = useRef<string | null>(guided?.request ?? null)
   useEffect(() => {
     let live = true
     async function load() {
@@ -200,6 +222,7 @@ export function CampaignSetupPanel({
   }, [resume, opening.audience, opening.reference, loadAttempt])
   const change = (patch: Partial<SetupInput>) => {
     setInput((i) => ({ ...i, ...patch }))
+    guided?.onInput({ ...input, ...patch })
     setSaved(false)
     setPreview(null)
     setError('')
@@ -211,6 +234,7 @@ export function CampaignSetupPanel({
       if (claude) claude.opener = null
       inFlight.current = true
       setBusy(true)
+      guided?.onBuilding(true)
       setError('')
       try {
         request.current ??= crypto.randomUUID()
@@ -219,9 +243,12 @@ export function CampaignSetupPanel({
           request: request.current,
           id: row?.id ?? null,
           revision: row?.revision ?? 0,
-          input
+          input: guided
+            ? { ...input, title: guided.title(input, options?.products ?? []) }
+            : input
         })
         setRow(stored.setup)
+        guided?.onSaved(stored.setup)
         setSaved(true)
         if (review) {
           const p = await setupCall<{ preview: SetupPreview }>({
@@ -239,6 +266,7 @@ export function CampaignSetupPanel({
             const job = answer.result.jobs.find(
               ({ kind }) => kind === 'reference'
             )
+            guided?.onBuilt(mounted.current)
             if (!job)
               throw new Error(
                 'Your Claude design job is unavailable. Reopen the campaign to try again.'
@@ -269,9 +297,10 @@ export function CampaignSetupPanel({
       } finally {
         inFlight.current = false
         setBusy(false)
+        guided?.onBuilding(false)
       }
     },
-    [busy, row, input, resume, onClaudeOpening]
+    [busy, row, input, resume, onClaudeOpening, guided, options]
   )
   const selectedDesign =
     pickedDesign?.id === input.reference
@@ -281,6 +310,7 @@ export function CampaignSetupPanel({
         : references.find((r) => r.id === input.reference)
   useEffect(() => {
     if (
+      guided ||
       !options ||
       busy ||
       preview ||
@@ -297,6 +327,7 @@ export function CampaignSetupPanel({
     }, 1500)
     return () => clearTimeout(timer)
   }, [
+    guided,
     options,
     busy,
     preview,
@@ -312,6 +343,7 @@ export function CampaignSetupPanel({
     if (!row || busy || inFlight.current) return
     inFlight.current = true
     setBusy(true)
+    guided?.onBuilding(true)
     setError('')
     try {
       const answer = await setupCall<{ result: SetupResult }>({
@@ -320,6 +352,7 @@ export function CampaignSetupPanel({
         revision: row.revision,
         confirmed: true
       })
+      guided?.onBuilt(mounted.current)
       setResult(answer.result)
     } catch (e) {
       const message = e instanceof Error ? e.message : 'Build could not start.'
@@ -332,8 +365,10 @@ export function CampaignSetupPanel({
     } finally {
       inFlight.current = false
       setBusy(false)
+      guided?.onBuilding(false)
     }
   }
+  const held = busy || !!guided?.wait
   const products = setupProducts(options?.products ?? [])
   const visibleProducts = products.filter(
     (p) =>
@@ -393,6 +428,7 @@ export function CampaignSetupPanel({
       <StealHandoff
         id={stealJob.id}
         journey={journey}
+        steps={!guided}
         immediate={immediate}
         track={onStealQueued ? () => onStealQueued(stealJob.id) : undefined}
       />
@@ -497,7 +533,7 @@ export function CampaignSetupPanel({
             <button
               type="button"
               className="campaign-button"
-              disabled={busy}
+              disabled={held}
               onClick={() => void build()}
             >
               Create drafts
@@ -512,9 +548,10 @@ export function CampaignSetupPanel({
           options={options}
           reference={selectedDesign}
           change={change}
-          onBack={onBack}
-          chat={editChat?.(input)}
-          disabled={busy}
+          steps={!guided}
+          onBack={guided ? guided.toDesigns : onBack}
+          chat={guided ? undefined : editChat?.(input)}
+          disabled={held}
           occurrence={!!ambiguous}
           missingProduct={missingProduct}
           build={(intent) => void save(true, intent)}
@@ -527,7 +564,7 @@ export function CampaignSetupPanel({
             void save(true)
           }}
         >
-          {input.mode === 'single' && seed?.brief && onBack ? (
+          {input.mode === 'single' && seed?.brief && onBack && !guided ? (
             <div className="campaign-setup-from-chat">
               <Sparkles size={19} aria-hidden="true" />{' '}
               <span>
@@ -538,7 +575,7 @@ export function CampaignSetupPanel({
               </button>
             </div>
           ) : null}
-          <fieldset disabled={busy}>
+          <fieldset disabled={held}>
             <div className="campaign-compact-setup-content">
               <div className="campaign-compact-fields">
                 <label className="campaign-compact-row">
@@ -636,7 +673,7 @@ export function CampaignSetupPanel({
                     </select>
                   </label>
                 ) : null}
-                {input.mode === 'single' ? (
+                {input.mode === 'single' && !guided ? (
                   <div className="campaign-compact-row">
                     <span>How</span>
                     <div
@@ -762,15 +799,17 @@ export function CampaignSetupPanel({
                       ))}
                     </fieldset>
                   ) : null}
-                  <label>
-                    Title
-                    <input
-                      value={input.title}
-                      required
-                      maxLength={120}
-                      onChange={(e) => change({ title: e.target.value })}
-                    />
-                  </label>
+                  {guided ? null : (
+                    <label>
+                      Title
+                      <input
+                        value={input.title}
+                        required
+                        maxLength={120}
+                        onChange={(e) => change({ title: e.target.value })}
+                      />
+                    </label>
+                  )}
                   <label>
                     Offer
                     <select
@@ -787,19 +826,21 @@ export function CampaignSetupPanel({
                       ))}
                     </select>
                   </label>
-                  <button
-                    type="button"
-                    className="campaign-text-button"
-                    onClick={() => void save(false)}
-                  >
-                    Save draft
-                  </button>
+                  {guided ? null : (
+                    <button
+                      type="button"
+                      className="campaign-text-button"
+                      onClick={() => void save(false)}
+                    >
+                      Save draft
+                    </button>
+                  )}
                 </details>
               </div>
             </div>
             <div className="campaign-compact-footer campaign-modal-footer">
               <span role="status">
-                {saved
+                {saved && !guided
                   ? 'Draft saved'
                   : 'Review your message before creating a draft.'}
               </span>
