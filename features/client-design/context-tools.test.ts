@@ -8,6 +8,16 @@ vi.mock('@/features/campaign-workspace/reference-layout', () => ({
 vi.mock('@/features/onboarding/store-source', () => ({
   ownStoreSource: vi.fn()
 }))
+const packs = vi.hoisted(() => ({
+  chosen: vi.fn(async (): Promise<unknown> => ({
+    pack: null,
+    designs: null,
+    failed: false
+  })),
+  read: vi.fn()
+}))
+vi.mock('@/features/journey/pack-store', () => ({ chosenPack: packs.chosen }))
+vi.mock('@/features/design-packs/data', () => ({ designPack: packs.read }))
 vi.mock('./campaign-context', () => ({ readCampaignContext: vi.fn() }))
 vi.mock('./brand-kit', async (original) => ({
   ...(await original<typeof import('./brand-kit')>()),
@@ -379,7 +389,18 @@ it('gives an email of a flow its flow rules, one stand-in product and no offer (
     playbook: null
   }
   const from = (table: string) => {
+    // A list read of the flow's rows: only this email, made or not.
+    const listed = {
+      data:
+        table === 'reference_campaigns'
+          ? [campaign]
+          : table === 'client_design_jobs'
+            ? [job]
+            : [],
+      error: null
+    }
     const select = {
+      then: (done: (value: typeof listed) => unknown) => done(listed),
       select: vi.fn().mockReturnThis(),
       eq: vi.fn().mockReturnThis(),
       is: vi.fn().mockReturnThis(),
@@ -456,7 +477,11 @@ it('gives an email of a flow its flow rules, one stand-in product and no offer (
     await tools.claim_job.call({ job_id: jobId, claim_request: lease })
     const playbook = job.playbook!
     expect(playbook.flow_step).toBe(1)
-    expect(playbook.version).toContain('+flow.')
+    expect(playbook.version).toMatch(/^flow\./)
+    // FLOW-DESIGN-001: its own playbook, without the clone skill.
+    expect(playbook).toMatchObject({ flow_design: 1, flow_pack: null })
+    expect(playbook).not.toHaveProperty('skill_pack')
+    expect(playbook.text).toContain('WRITE THE WORDS')
     expect(playbook.text).toContain('data-gros-cart="image"')
     const direction = playbook.campaign_direction!
     expect(direction).toMatchObject({
@@ -472,6 +497,67 @@ it('gives an email of a flow its flow rules, one stand-in product and no offer (
     store.products = [...store.products].reverse()
     await tools.claim_job.call({ job_id: jobId, claim_request: lease })
     expect(job.playbook?.campaign_direction).toEqual(direction)
+
+    // The owner chose a pack of real emails: nothing is made yet, so the
+    // email is designed in it, starting from the pack's closest email.
+    const inPack = (id: string, role: string) => ({
+      id,
+      title: `Email ${id.at(-1)}`,
+      emailType: 'abandoned_cart',
+      role,
+      quality: 5
+    })
+    const near = '00000000-0000-4000-8000-0000000000b1'
+    const other = '00000000-0000-4000-8000-0000000000b2'
+    const pack = {
+      id: '00000000-0000-4000-8000-0000000000c1',
+      name: 'Warm letters',
+      emails: [inPack(other, 'first_touch'), inPack(near, 'follow_up')]
+    }
+    packs.chosen.mockResolvedValue({ pack: null, designs: pack, failed: false })
+    packs.read.mockResolvedValue(pack)
+    job = { ...job, status: 'queued', lease: null }
+    await tools.claim_job.call({ job_id: jobId, claim_request: lease })
+    expect(job.playbook?.flow_pack).toEqual({ id: pack.id, email: near })
+    expect(job.playbook?.campaign_direction?.lead_product_id).toBe(
+      direction.lead_product_id
+    )
+    const packed = (await tools.get_job.call({
+      job_id: jobId
+    })) as unknown as { brief: Record<string, unknown> }
+    expect(packed.brief).toMatchObject({
+      required_skill: null,
+      visual_review: { submit_with: 'flow_review' },
+      flow_step: {
+        design_pack: {
+          kind: 'emails',
+          name: 'Warm letters',
+          closest_email_id: near
+        },
+        other_emails: []
+      }
+    })
+    expect(vi.mocked(readReferenceOriginal).mock.lastCall?.[2]).toBe(near)
+    const open = (email_id: string) =>
+      tools.open_pack_email.call({
+        job_id: jobId,
+        lease_token: lease,
+        email_id
+      })
+    expect(await open(other)).toMatchObject({ brief: { id: other } })
+    expect(vi.mocked(readReferenceOriginal).mock.lastCall?.[2]).toBe(other)
+    await expect(open(referenceId)).rejects.toThrow('not in the design pack')
+    packs.chosen.mockResolvedValue({ pack: null, designs: null, failed: true })
+    job = { ...job, status: 'queued', lease: null }
+    await expect(
+      tools.claim_job.call({ job_id: jobId, claim_request: lease })
+    ).rejects.toThrow('design pack')
+    packs.chosen.mockResolvedValue({
+      pack: null,
+      designs: null,
+      failed: false
+    })
+    job = { ...job, status: 'claimed', lease }
 
     // FLOW-107: the owner's words reach Claude, with the email they look at.
     const said = (n: number, state: string) => ({

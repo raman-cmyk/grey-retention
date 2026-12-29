@@ -16,8 +16,9 @@ const digest = z.string().regex(/^[0-9a-f]{64}$/)
 export const backgroundOptions = {
   prompt: z.string().trim().min(24).max(1600),
   aspect_ratio: aspect,
-  skill_entry_sha256: digest,
-  skill_revision: digest
+  // Only for a job that runs the installed skill.
+  skill_entry_sha256: digest.optional(),
+  skill_revision: digest.optional()
 }
 
 export async function canGenerateClientBackground(
@@ -42,8 +43,10 @@ export async function canGenerateClientBackground(
 
 export function requireImageSkill(
   job: DesignJob,
-  input: { skill_entry_sha256: string; skill_revision: string }
+  input: { skill_entry_sha256?: string; skill_revision?: string }
 ) {
+  // A flow email has its own playbook and no skill (FLOW-DESIGN-001).
+  if (job.playbook?.flow_design) return
   if (
     job.playbook?.skill_pack !== stealEmailDesignSkill.prompt_pack_sha256 ||
     input.skill_entry_sha256 !== stealEmailDesignSkill.entry_sha256 ||

@@ -89,6 +89,18 @@ export const stealSkillReview = z.strictObject({
     .max(30),
   content_flags: z.array(z.string().trim().min(1).max(300)).max(20)
 })
+const inspectedImages = stealSkillReview.shape.images
+/** FLOW-DESIGN-001: what Claude checked in a flow email it designed. */
+export const flowReview = z.strictObject({
+  preview_sha256: digest,
+  fits_the_moment: fidelityScore,
+  matches_the_pack: fidelityScore,
+  hierarchy_and_type: fidelityScore,
+  spacing_and_details: fidelityScore,
+  remaining_differences: wholeEmailReview.shape.remaining_differences,
+  images: inspectedImages,
+  content_flags: stealSkillReview.shape.content_flags
+})
 export const designCandidate = z.strictObject({
   job_id: z.uuid(),
   lease_token: z.uuid(),
@@ -103,6 +115,7 @@ export const designCandidate = z.strictObject({
 })
 export const designSubmission = designCandidate.extend({
   skill_review: stealSkillReview.optional(),
+  flow_review: flowReview.optional(),
   review_note: z.string().trim().min(1).max(760).optional()
 })
 export const addDesignAsset = z.strictObject({

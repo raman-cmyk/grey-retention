@@ -3,6 +3,7 @@ import type { z } from 'zod'
 import type { stealSkillReview } from './contracts'
 import {
   checkEmailProportions,
+  checkFlowReview,
   checkStealSkillReview,
   stealEmailDesignSkill
 } from './skill-review'
@@ -134,4 +135,35 @@ it('permits a shorter adaptation without relaxing the longer-layout check', () =
   expect(
     checkEmailProportions(reference, { width: 375, height: 6000 }, true)
   ).toHaveLength(1)
+})
+
+describe('the review of a flow email (FLOW-DESIGN-001)', () => {
+  const review = {
+    preview_sha256: input.previewSha256,
+    fits_the_moment: 90,
+    matches_the_pack: 85,
+    hierarchy_and_type: 85,
+    spacing_and_details: 80,
+    remaining_differences: [],
+    images: report.images,
+    content_flags: []
+  }
+  it('needs no skill and no reference', () => {
+    expect(checkFlowReview(review, input)).toEqual([])
+  })
+  it('asks once for a better look, then takes the email', () => {
+    const weak = { ...review, matches_the_pack: 40 }
+    expect(checkFlowReview(weak, input)).toHaveLength(1)
+    expect(checkFlowReview(weak, { ...input, improved: true })).toEqual([])
+  })
+  it.each([
+    ['another preview', { preview_sha256: 'c'.repeat(64) }, 'exact GROS'],
+    ['a look that is not the pack’s', { matches_the_pack: 40 }, 'scored'],
+    ['a picture nobody looked at', { images: [] }, 'Inspect each'],
+    ['an untrue line', { content_flags: ['Says it shipped'] }, 'flags']
+  ])('refuses %s', (_name, change, message) => {
+    const issues = checkFlowReview({ ...review, ...change }, input)
+    expect(issues).toHaveLength(1)
+    expect(issues[0]!.message).toContain(message)
+  })
 })

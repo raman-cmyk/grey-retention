@@ -243,7 +243,7 @@ const entries: AgentEntry[] = [
   {
     key: flowStepPromptKey,
     label: 'Client Claude flow email',
-    does: 'Adds the rules for an email that belongs to an automated flow.',
+    does: 'Tells Claude how to write one email of a flow and design it in the owner’s design pack.',
     stage: 'Building an email',
     codeVersion: flowStepPromptVersion,
     purpose: 'copy',
