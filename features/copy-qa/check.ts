@@ -44,6 +44,7 @@ export type QaRule =
   | 'unknown_code'
   | 'expired_code'
   | 'code_over_max'
+  | 'percent_offer'
   | 'unsupported_percent'
   | 'shipping_claim'
   | 'delivery_promise'
@@ -94,6 +95,12 @@ export const defaultBannedClaims = [
 const discountBefore =
   /\b(save|saving|savings|up to|extra|take|get|enjoy|unlock)\s+$/i
 const discountAfter = /^\s*(off|discount|sale|savings|saving)\b/i
+
+/** A percent worded as something to get, not as a fact ("97% natural"). */
+const offerBefore =
+  /\b(?:your|flat|another|further|grab|have|claim|here(?:[’']s| is))\s+(?:an?\s+|the\s+|your\s+)?(?:flat\s+|extra\s+)?$/i
+const offerAfter =
+  /^\s*(?:$|[.!?,]|(?:for|on|back|less|cheaper|lower|is waiting|reduction|credit|towards?|when you|with (?:the )?code)\b)/i
 
 /** Reduces HTML to the text a reader sees: no tags, styles, scripts or attributes. */
 export function visibleText(input: string) {
@@ -240,7 +247,10 @@ export function checkCopy(input: {
         )
       else if (!isDiscount)
         fail(
-          'unsupported_percent',
+          !usablePercents.has(value) &&
+            (offerBefore.test(before) || offerAfter.test(after))
+            ? 'percent_offer'
+            : 'unsupported_percent',
           field,
           scan,
           m.index,
@@ -275,7 +285,14 @@ export function checkCopy(input: {
       )
         seen.add(word.toUpperCase())
     }
-    for (const m of scan.matchAll(shoutCode))
+    // "BACK15" in COME-BACK15 is not a code of its own.
+    const joined = input.codes
+      .map(({ code }) => code)
+      .filter(
+        (code) => /[^A-Za-z0-9]/.test(code) && phraseRegex(code).test(text)
+      )
+    for (const code of joined) seen.add(code.toUpperCase())
+    for (const m of maskKnown(scan, joined).matchAll(shoutCode))
       if (known.has(m[0]) || /\bcode\b/i.test(scan)) seen.add(m[0])
     for (const code of seen) {
       const index = Math.max(0, text.toUpperCase().indexOf(code))

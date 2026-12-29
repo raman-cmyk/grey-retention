@@ -429,12 +429,13 @@ export const recipes: Record<FlowKind, Recipe> = {
         title: 'It has been a while',
         goal: 'Open the door again for a customer who stayed away for months.',
         angle:
-          'Short and personal, like a note from the store. Say it has been a while, say plainly how to get help if something was not right, using what this store says about itself, and offer one way back. Do not ask for an answer the store cannot handle, and do not blame the reader.',
+          'Warm and personal. Say it has been a while, then show what makes the product worth coming back to, with the few products given for this email and the words of the store and its customers. Near the end, say plainly how to get help if something was not right. Do not ask for an answer the store cannot handle, and do not blame the reader.',
         look: { role: ['first_touch', 'single'] },
+        products: 3,
         offer: {
           pick: 'highest',
           angle:
-            'Short and personal, like a note from the store. Say it has been a while and that the store’s discount code is there for their next order, how much it takes off and how to use it. Say plainly how to get help if something was not right. One way back, no deadline and no blame.'
+            'Warm and personal. Say it has been a while and lead with the store’s discount code for their next order: how much it takes off and how to use it. Then show what makes the product worth coming back to, with the few products given for this email and the words of the store and its customers. Near the end, say plainly how to get help if something was not right. No deadline and no blame.'
         }
       },
       {
@@ -448,7 +449,7 @@ export const recipes: Record<FlowKind, Recipe> = {
         offer: {
           pick: 'highest',
           angle:
-            'Remind the reader of the store’s discount code, how much it takes off and how to use it. Then show the few products given for this email with the strongest fact or customer words for each, so that choosing is easy. Leave prices out. No deadline and no goodbye.'
+            'Lead with the one strongest reason to look again and the store’s discount code: how much it takes off and how to use it. Do not assume that the reader saw it before. Then show the few products given for this email with the strongest fact or customer words for each, so that choosing is easy. Leave prices out. No deadline and no goodbye.'
         }
       }
     ]

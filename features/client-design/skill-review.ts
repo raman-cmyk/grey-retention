@@ -1,5 +1,10 @@
 import type { z } from 'zod'
-import type { DesignIssue, flowReview, stealSkillReview } from './contracts'
+import type {
+  DesignIssue,
+  DesignSubmission,
+  flowReview,
+  stealSkillReview
+} from './contracts'
 import { stealEmailDesignSkillName } from './skill'
 
 export const stealEmailDesignSkill = {
@@ -146,6 +151,31 @@ export function checkFlowReview(
   // are kept with the design and never hold it (FLOW-OFFER-001).
   issues.push(...checkInspectedImages(review, input.imageIds))
   return issues
+}
+
+/**
+ * FLOW-OFFER-001: a picture, some centred text and a button is not the look
+ * of a pack of real emails. Counted, because a design scores itself kindly.
+ */
+export function checkFlowRichness(
+  design: Pick<DesignSubmission, 'sections'> & { images: number }
+): DesignIssue[] {
+  const missing = [
+    ...(design.sections.length < 4
+      ? [`it has ${design.sections.length} sections and needs at least four`]
+      : []),
+    ...(design.images < 2
+      ? ['it shows fewer than two different pictures besides the logo']
+      : [])
+  ]
+  return missing.length
+    ? [
+        {
+          check: 'visual',
+          message: `This email is plainer than the design pack: ${missing.join(', and ')}. Look at the pack again, make it as rich, preview it and submit the next version. GROS then takes it.`
+        }
+      ]
+    : []
 }
 
 function checkInspectedImages(

@@ -136,7 +136,80 @@ describe('the owner decides about the offer in a change', () => {
     expect(issues(true, 'Come and see')).toEqual([])
     expect(issues(true, 'Come and see', 'BACK15')).toEqual([])
     expect(issues(true, 'Take 15% off')).toHaveLength(1)
-    expect(issues(true, 'Take 20% off', 'OTHER20')).toHaveLength(1)
+    expect(issues(true, 'Take 20% off', 'OTHER20')).not.toEqual([])
+  })
+})
+
+describe('what a flow never offers', () => {
+  const store = sampleStoreSource.read('fixture')
+  const found = async (text: string, codes: ReturnType<typeof code>[] = []) => {
+    const shop = await store
+    const written = copy(text, codes[0]?.code)
+    const offer = codes[0] ?? null
+    return [
+      ...checkCampaignCopy(
+        { ...written, lead_product_id: shop.products[0]!.id },
+        {
+          store: shop,
+          products: shop.products.slice(0, 1),
+          offer,
+          sendAt: '2099-01-01T00:00:00Z',
+          referenceSubject: '',
+          omitPrices: false,
+          factsOpen: true
+        }
+      ),
+      ...campaignDirectionIssues(
+        offer ? direction : flowStepDirection(at('lasttry'), [lead]),
+        written,
+        undefined,
+        offer,
+        null,
+        true
+      )
+    ]
+  }
+  it.each([
+    'Your 20% is waiting for you',
+    'Here is 20% for you',
+    '20% less on your next order',
+    'Get a flat 20% on all items'
+  ])('a percent of its own: %s', async (text) => {
+    expect(await found(text)).not.toEqual([])
+    expect(
+      await found(`${text}. 15% off, code BACK15`, [code('BACK15', 15)])
+    ).not.toEqual([])
+  })
+
+  it.each(['Buy one get one free too', 'Free gift with every order'])(
+    'something next to the code: %s',
+    async (text) => {
+      expect(
+        await found(`15% off with code BACK15. ${text}`, [code('BACK15', 15)])
+      ).not.toEqual([])
+    }
+  )
+
+  it('takes the store’s code however it is written', async () => {
+    for (const name of ['BACK15', 'COME-BACK15', 'CHRISTMAS15']) {
+      const one = code(name, 15)
+      expect(
+        checkFlowStep(
+          {
+            subject: '15% off, for you',
+            preview_text: 'Come and look',
+            html: `<p>Use code ${name}</p>`
+          },
+          { step: at('lasttry'), lead, leadImages: [], offer: one }
+        )
+      ).toEqual([])
+      const issues = await found(`Take 15% off. Use code ${name} at checkout`, [
+        one
+      ])
+      expect(
+        issues.filter(({ message }) => !message.includes('only the store’s'))
+      ).toEqual([])
+    }
   })
 })
 

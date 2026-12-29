@@ -354,6 +354,20 @@ export function campaignDirectionIssues(
   const everything = [headline, ...copy.blocks.map(({ text }) => text)].join(
     '\n'
   )
+  // A flow keeps sending: next to the store's code it promises nothing else.
+  if (
+    direction.source === 'journey_flow' &&
+    offer &&
+    copy.offer_code &&
+    discoverOffers(everything).some(
+      ({ kind, value }) =>
+        !['shipping', 'code', 'signup', 'percent'].includes(kind) ||
+        (kind === 'percent' && value.percent !== offer.percent)
+    )
+  )
+    add(
+      `Offer only the store’s ${offer.code} code: no gift, bundle or other discount.`
+    )
   if (direction.offer.kind === 'percent') {
     if (!offer)
       add(

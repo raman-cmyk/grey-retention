@@ -4,6 +4,7 @@ import type { stealSkillReview } from './contracts'
 import {
   checkEmailProportions,
   checkFlowReview,
+  checkFlowRichness,
   checkStealSkillReview,
   stealEmailDesignSkill
 } from './skill-review'
@@ -150,6 +151,20 @@ describe('the review of a flow email (FLOW-DESIGN-001)', () => {
   }
   it('needs no skill and no reference', () => {
     expect(checkFlowReview(review, input)).toEqual([])
+  })
+  it('asks for more than a picture, some text and a button', () => {
+    const section = {
+      kind: 'live_text' as const,
+      html: '<p>Hi</p>',
+      link: null,
+      alt: null
+    }
+    const sections = (n: number) =>
+      Array.from({ length: n }, (_, i) => ({ ...section, id: `s${i}` }))
+    expect(
+      checkFlowRichness({ sections: sections(3), images: 1 })[0]!.message
+    ).toContain('plainer than the design pack')
+    expect(checkFlowRichness({ sections: sections(5), images: 2 })).toEqual([])
   })
   it('takes facts and printed words nobody approved (FLOW-OFFER-001)', () => {
     const images = report.images.map((image) => ({

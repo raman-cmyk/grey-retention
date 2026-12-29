@@ -597,9 +597,9 @@ describe('customers who stayed away (FLOW-111)', () => {
     expect(flowStepBrief(away('lasttry'), lead)).toMatchObject({
       flow: 'Last try',
       sent: '180 days after someone places an order, unless they order again first',
-      show_products: 'optional'
+      show_products: 'at least one'
     })
-    expect([1, 2].map((n) => brandProducts(away('lasttry', n)))).toEqual([1, 3])
+    expect([1, 2].map((n) => brandProducts(away('lasttry', n)))).toEqual([3, 3])
   })
 
   it('keeps a wait of half a year with the email, and no longer than 210 days', () => {

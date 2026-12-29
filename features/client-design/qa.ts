@@ -5,6 +5,7 @@ import { checkCopy, factRules } from '@/features/copy-qa/check'
 import { drawnText } from '@/features/email-build/drawn-text'
 import { replicaCssProperty } from '@/features/email-replica/compile'
 import type { Store } from '@/features/email-build/ports'
+import { withoutFlowFonts } from './flow-fonts'
 import {
   locateDesignIssue,
   type DesignIssue,
@@ -30,7 +31,9 @@ const unsafeCss = /(?:expression|image-set|var)\s*\(|[\\{}<>@]/i
  * or template tags that GROS designs may not use. Without those, `<img src>`,
  * an inline `background-image` and `<a href>` are the only places an address
  * can sit. Read from the parsed email, as a mail app reads it. */
-export function emailAddresses(html: string) {
+export function emailAddresses(design: string) {
+  // The font files GROS itself added to a flow email.
+  const html = withoutFlowFonts(design)
   const images = new Set<string>(),
     links = new Set<string>()
   if (
