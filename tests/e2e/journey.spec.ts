@@ -109,6 +109,12 @@ test('FLOW-105 the owner browses templates and chooses a design pack', async ({
     .click()
   await expect(page).toHaveURL(/kind=welcome/)
   await expect(page.getByRole('heading', { level: 2 })).toHaveCount(3)
+  // The search looks through every kind (FLOW-LIB-002).
+  const search = page.getByRole('searchbox', { name: 'Search templates' })
+  await search.fill('back in stock')
+  await expect(page.getByRole('heading', { level: 2 })).toHaveCount(1)
+  await search.fill('')
+  await expect(page.getByRole('heading', { level: 2 })).toHaveCount(3)
   await page
     .getByRole('link', { name: 'See template: Welcome, brand story' })
     .click()

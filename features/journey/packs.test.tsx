@@ -1,16 +1,22 @@
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('server-only', () => ({}))
 const mocks = vi.hoisted(() => ({
   context: vi.fn(),
   db: vi.fn(),
-  check: vi.fn()
+  check: vi.fn(),
+  kind: null as string | null
 }))
 vi.mock('@/features/auth/application/request-context', () => ({
   requireRequestContext: mocks.context
 }))
 vi.mock('@/lib/supabase/server', () => ({ createClient: mocks.db }))
+vi.mock('next/navigation', async (original) => ({
+  ...(await original<typeof import('next/navigation')>()),
+  useSearchParams: () =>
+    new URLSearchParams(mocks.kind ? { kind: mocks.kind } : {})
+}))
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }))
 vi.mock('./read', async (original) => ({
   ...(await original<typeof import('./read')>()),
@@ -49,6 +55,7 @@ const form = (fields: Record<string, string>) => {
   return data
 }
 beforeEach(() => {
+  mocks.kind = null
   vi.stubEnv('AUTH_MODE', 'supabase')
   mocks.context.mockResolvedValue(owner)
 })
@@ -350,8 +357,9 @@ describe('flow templates (FLOW-105)', () => {
     })
   })
 
-  it('shows one kind at a time, each opening its own page', () => {
-    render(<TemplatesScreen group="cart" next={() => ({ do: 'later' })} />)
+  it('shows one kind at a time from the menu, each opening its own page', () => {
+    mocks.kind = 'cart'
+    render(<TemplatesScreen head={null} next={() => ({ do: 'later' })} />)
     expect(screen.getAllByRole('heading')).toHaveLength(2)
     expect(screen.getByRole('link', { name: 'Cart' })).toHaveAttribute(
       'aria-current',
@@ -362,6 +370,38 @@ describe('flow templates (FLOW-105)', () => {
     ).toHaveAttribute('href', '/journey/templates/cart')
     expect(templateOf('cart')).toBe(cart)
     expect(templateOf('made-up')).toBeNull()
+  })
+
+  it('searches every kind, by name and by what a message says (FLOW-LIB-002)', () => {
+    mocks.kind = 'cart'
+    render(<TemplatesScreen head={null} next={() => ({ do: 'later' })} />)
+    const names = () =>
+      screen.queryAllByRole('heading').map((h) => h.textContent)
+    const search = (value: string) =>
+      fireEvent.change(
+        screen.getByRole('searchbox', { name: 'Search templates' }),
+        { target: { value } }
+      )
+    search('  PAYMENT failed ')
+    expect(names()).toEqual([
+      'Subscription, payment failed',
+      'Payment failed, emails and texts'
+    ])
+    // The kind the owner was on does not hide what matches.
+    expect(screen.getByRole('link', { name: 'All' })).toHaveAttribute(
+      'aria-current',
+      'true'
+    )
+    search('how it all started')
+    expect(names()).toEqual([
+      'Welcome, brand story',
+      'Welcome, emails and texts'
+    ])
+    search('zebra')
+    expect(names()).toEqual([])
+    expect(screen.getByText('No template matches “zebra”')).toBeVisible()
+    search('')
+    expect(names()).toHaveLength(2)
   })
 
   it('has an example of GROS for every message, and no picture (FLOW-LIB-001)', () => {
@@ -379,7 +419,7 @@ describe('flow templates (FLOW-105)', () => {
       /https?:|[%$€£]|\d/
     )
     const { container } = render(
-      <TemplatesScreen group={null} next={() => ({ do: 'later' })} />
+      <TemplatesScreen head={null} next={() => ({ do: 'later' })} />
     )
     expect(container.querySelectorAll('img, iframe')).toHaveLength(0)
   })
