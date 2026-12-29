@@ -36,6 +36,9 @@ import { crossSellMissing, missingFlows, type CrossSell } from './missing'
 import { recipes, type FlowKind } from './recipes'
 import type { SitePopups } from './site-popups'
 import { templateFor } from './templates'
+import type { FlowLook } from './pack-store'
+import { slotIcons } from './slot-icons'
+import { TemplateStrip } from './templates-screen'
 import { popupsCaption, Visitors } from './visitors'
 
 const stageHref = (key: string) => `/journey?stage=${key}` as Route
@@ -56,7 +59,10 @@ export type Building = {
   flows: BuiltFlow[]
   /** A fresh key for this page's Build click; null when Build is not offered. */
   request: string | null
+  /** Said where Build is not offered: who can build, or that it is off. */
+  why?: string
 }
+const plainLook: FlowLook = { pack: null, emails: [] }
 const kindOf = (slot: SlotView) =>
   (Object.keys(recipes) as FlowKind[]).find(
     (kind) => recipes[kind].slot === slot.key
@@ -75,6 +81,7 @@ export function JourneyScreen({
   stage,
   popups = null,
   building = { flows: [], request: null },
+  look = plainLook,
   people = null,
   counting = false,
   crossSell = null
@@ -84,6 +91,8 @@ export function JourneyScreen({
   /** FLOW-110: the popups on the store's website; null when not read. */
   popups?: SitePopups | null
   building?: Building
+  /** FLOW-117: the look of the flows that are not built yet. */
+  look?: FlowLook
   /** FLOW-112: how many people are in each group; null: not counted. */
   people?: JourneyPeople | null
   /** The first count is under way. */
@@ -237,6 +246,7 @@ export function JourneyScreen({
           building={building}
           missing={missing}
           crossSell={open.key === 'first' ? pair : null}
+          look={look}
         />
       ) : (
         <Visitors popups={popups} />
@@ -283,7 +293,8 @@ function Stage({
   placedAll,
   building,
   missing,
-  crossSell
+  crossSell,
+  look
 }: {
   stage: StageView
   complete: boolean
@@ -291,6 +302,7 @@ function Stage({
   building: Building
   missing: ReadonlySet<SlotView['key']>
   crossSell: CrossSell | null
+  look: FlowLook
 }) {
   const nextOrder = templateFor('again')
   // One kind of template fits the whole stage: open the page on it.
@@ -298,6 +310,100 @@ function Stage({
     stage.slots.flatMap((slot) => templateFor(slot.key)?.group ?? [])
   )
   const [group] = groups
+  const rows: React.ReactNode[] = []
+  const empty: { slot: SlotView; kind: FlowKind | undefined }[] = []
+  for (const slot of stage.slots) {
+    const kind = kindOf(slot)
+    const built = building.flows.filter((f) => f.kind === kind)
+    // A flow GROS saved in Klaviyo shows once, as the one GROS built.
+    const saved = new Set(built.map((f) => f.save?.klaviyoFlow))
+    const theirs = slot.flows.filter((f) => !saved.has(f.id))
+    const [beside] = slot.beside
+    rows.push(
+      ...theirs.map((f) => (
+        <Row
+          key={f.id}
+          icon={slotIcons[slot.key]}
+          title={slot.name}
+          line={
+            // It is there, but it sends nothing until it is on.
+            missing.has(slot.key)
+              ? `${missingWords} until “${f.name}” is live`
+              : f.name
+          }
+          status={f.status}
+          sends={<Sends channels={f.channels} />}
+        >
+          <ButtonLink
+            href={flowHref(f.id)}
+            label="See flow"
+            kind="outline"
+            size="row"
+          />
+        </Row>
+      )),
+      ...built.map((f) => {
+        const now = slot.flows.find((k) => k.id === f.save?.klaviyoFlow)
+        return (
+          <Row
+            key={f.id}
+            icon={slotIcons[slot.key]}
+            title={slot.name}
+            status={now?.status}
+            sends={<Sends channels={builtChannels(f)} />}
+            // Its status is Klaviyo's, read just now; gone only when every
+            // flow was read and it is not among them.
+            line={builtLine(f, now ?? (complete ? null : undefined))}
+          >
+            <ButtonLink
+              href={builtHref(f.id)}
+              label="Open"
+              kind="outline"
+              size="row"
+            />
+          </Row>
+        )
+      })
+    )
+    if (theirs.length || built.length) continue
+    if (beside)
+      rows.push(
+        <Row
+          key={slot.key}
+          icon={slotIcons[slot.key]}
+          title={slot.name}
+          line={slot.when}
+          sends={`Your flow “${beside.name}” starts the same way`}
+        >
+          <ButtonLink
+            href={flowHref(beside.id)}
+            label="See flow"
+            kind="outline"
+            size="row"
+          />
+        </Row>
+      )
+    else empty.push({ slot, kind })
+  }
+  if (crossSell)
+    rows.push(
+      <Row
+        key="cross-sell"
+        icon={slotIcons.again}
+        title={`Bought ${crossSell.bought}`}
+        line={`Show ${crossSell.show} to new buyers`}
+        sends={<span className="text-[var(--ink)]">{missingWords}</span>}
+      >
+        {nextOrder ? (
+          <ButtonLink
+            href={`${templatesHref}?kind=${nextOrder.group}` as Route}
+            label="See template"
+            kind="outline"
+            size="row"
+          />
+        ) : null}
+      </Row>
+    )
   return (
     <Card>
       <div className="flex flex-wrap items-center justify-between gap-[var(--space-3)]">
@@ -313,138 +419,60 @@ function Stage({
           size="row"
         />
       </div>
-      <ul className="gros-rows mt-[var(--space-5)] flex flex-col">
-        {stage.slots.flatMap((slot) => {
-          const kind = kindOf(slot)
-          const built = building.flows.filter((f) => f.kind === kind)
-          // A flow GROS saved in Klaviyo shows once, as the one GROS built.
-          const saved = new Set(built.map((f) => f.save?.klaviyoFlow))
-          const theirs = slot.flows.filter((f) => !saved.has(f.id))
-          return [
-            ...theirs.map((f) => (
-              <FlowRow
-                key={f.id}
-                flow={f}
-                title={slot.name}
-                line={
-                  // It is there, but it sends nothing until it is on.
-                  missing.has(slot.key)
-                    ? `${missingWords} until “${f.name}” is live`
-                    : f.name
+      {rows.length ? (
+        <ul className="gros-rows mt-[var(--space-5)] flex flex-col">{rows}</ul>
+      ) : null}
+      {empty.length ? (
+        <section
+          aria-labelledby="not-built"
+          className={
+            rows.length ? 'mt-[var(--space-8)]' : 'mt-[var(--space-6)]'
+          }
+        >
+          <h3 id="not-built" className="type-heading">
+            {complete ? 'Not built yet' : 'Not found yet'}
+          </h3>
+          <ul className={cn(styles.cards, 'mt-[var(--space-5)]')}>
+            {empty.map(({ slot, kind }) => (
+              <EmptySlot
+                key={slot.key}
+                slot={slot}
+                gap={missing.has(slot.key)}
+                look={look}
+                complete={complete}
+                placedAll={placedAll}
+                build={
+                  kind && complete && building.request
+                    ? { kind, request: building.request }
+                    : null
                 }
+                why={building.why}
               />
-            )),
-            ...built.map((f) => (
-              <Row
-                key={f.id}
-                title={slot.name}
-                status={
-                  slot.flows.find((k) => k.id === f.save?.klaviyoFlow)?.status
-                }
-                sends={<Sends channels={builtChannels(f)} />}
-                line={builtLine(
-                  f,
-                  // Its status is Klaviyo's, read just now; gone only
-                  // when every flow was read and it is not among them.
-                  slot.flows.find((k) => k.id === f.save?.klaviyoFlow) ??
-                    (complete ? null : undefined)
-                )}
-              >
-                <ButtonLink
-                  href={builtHref(f.id)}
-                  label="Open"
-                  kind="outline"
-                  size="row"
-                />
-              </Row>
-            )),
-            ...(theirs.length || built.length
-              ? []
-              : [
-                  <EmptySlot
-                    key={slot.key}
-                    slot={slot}
-                    complete={complete}
-                    placedAll={placedAll}
-                    gap={missing.has(slot.key)}
-                    build={
-                      kind &&
-                      complete &&
-                      building.request &&
-                      !slot.beside.length
-                        ? { kind, request: building.request }
-                        : null
-                    }
-                  />
-                ])
-          ]
-        })}
-        {crossSell ? (
-          <Row
-            title={`Bought ${crossSell.bought}`}
-            line={`Show ${crossSell.show} to new buyers`}
-            sends={<span className="text-[var(--ink)]">{missingWords}</span>}
-          >
-            {nextOrder ? (
-              <ButtonLink
-                href={`${templatesHref}?kind=${nextOrder.group}` as Route}
-                label="See template"
-                kind="outline"
-                size="row"
-              />
-            ) : null}
-          </Row>
-        ) : null}
-      </ul>
+            ))}
+          </ul>
+        </section>
+      ) : null}
     </Card>
   )
 }
 
-/** What a flow sends: each kind of message once, with its count. */
+/** A longer flow shows its first messages; the words count them all. */
+const shownMarks = 7
+/** What a flow sends: a mark for each message, and the count in words. */
 function Sends({ channels }: { channels: FlowCard['channels'] }) {
-  const kinds = (['email', 'text', null] as const)
-    // Anything else counts together, as "other messages".
-    .map((kind) =>
-      channels.filter((c) =>
-        kind ? c === kind : c !== 'email' && c !== 'text'
-      )
-    )
-    .filter((same) => same.length)
-  if (!kinds.length) return messageWords([])
-  return kinds.map((same) => (
-    <span
-      key={same[0]}
-      className="inline-flex items-center gap-[var(--space-2)] whitespace-nowrap"
-    >
-      <ChannelIcon channel={same[0]!} />
-      {messageWords(same)}
-    </span>
-  ))
-}
-
-function FlowRow({
-  flow,
-  title,
-  line
-}: {
-  flow: FlowCard
-  title: string
-  line?: string
-}) {
   return (
-    <Row
-      title={title}
-      line={line}
-      status={flow.status}
-      sends={<Sends channels={flow.channels} />}
-    >
-      <ButtonLink
-        href={flowHref(flow.id)}
-        label="See flow"
-        kind="outline"
-        size="row"
-      />
-    </Row>
+    <>
+      {channels.length ? (
+        <span aria-hidden className={cn(styles.sequence, 'mb-1.5')}>
+          {channels.slice(0, shownMarks).map((channel, i) => (
+            <span key={i}>
+              <ChannelIcon channel={channel} />
+            </span>
+          ))}
+        </span>
+      ) : null}
+      {messageWords(channels)}
+    </>
   )
 }
 
@@ -453,83 +481,66 @@ const missingWords = 'You’re missing this flow'
 /** Stores often start these from a segment, which GROS cannot place. */
 const oftenElsewhere: SlotView['key'][] = ['firstProduct', 'second', 'best']
 
-/** A place on the journey with no flow yet. */
+/** A place with no flow: the messages GROS would make, and Build it. */
 function EmptySlot({
   slot,
+  look,
   complete,
   placedAll,
   gap,
-  build
+  build,
+  why
 }: {
   slot: SlotView
+  look: FlowLook
   complete: boolean
   placedAll: boolean
   /** One of the flows every store needs, and no live one does its job. */
   gap: boolean
   build: { kind: FlowKind; request: string } | null
+  why?: string
 }) {
   const missing = slot.state === 'missing'
   const plan = templateFor(slot.key)
-  const [beside] = slot.beside
-  if (beside)
-    return (
-      <Row
-        title={slot.name}
-        line={slot.when}
-        sends={`Your flow “${beside.name}” starts the same way`}
-      >
-        <ButtonLink
-          href={flowHref(beside.id)}
-          label="See flow"
-          kind="outline"
-          size="row"
-        />
-      </Row>
-    )
+  const note = missing
+    ? 'Your store does not send this to Klaviyo yet'
+    : gap
+      ? missingWords
+      : slot.state === 'quiet'
+        ? 'Klaviyo has not seen this lately'
+        : complete && !placedAll && oftenElsewhere.includes(slot.key)
+          ? 'You may already have this one'
+          : null
   return (
-    <Row
-      title={slot.name}
-      line={slot.when}
-      sends={
-        gap ? (
-          <span className="text-[var(--ink)]">{missingWords}</span>
-        ) : missing ? (
-          'No signal yet'
-        ) : slot.state === 'quiet' ? (
-          'No recent signal'
-        ) : !complete || (!placedAll && oftenElsewhere.includes(slot.key)) ? (
-          'None found'
+    <li className={styles.unbuilt}>
+      {plan ? <TemplateStrip template={plan} {...look} /> : null}
+      <div className={styles.unbuiltEnd}>
+        <div className="min-w-0">
+          <h4 className="type-body-strong">{slot.name}</h4>
+          <p className="type-caption mt-0.5 text-[var(--stone)]">{slot.when}</p>
+          {note ? (
+            <p className="type-caption mt-0.5 text-[var(--ink)]">{note}</p>
+          ) : null}
+        </div>
+        {missing ? (
+          <ButtonLink
+            href={`${setupHref}?signal=${slot.signal}` as Route}
+            label="Connect"
+            kind="outline"
+            size="row"
+          />
         ) : build ? (
-          // What Build makes. Without Build nothing looks like a flow.
-          <Sends channels={plan?.messages.map((m) => m.channel) ?? []} />
-        ) : (
-          'No flow yet'
-        )
-      }
-    >
-      {missing ? (
-        <ButtonLink
-          href={`${setupHref}?signal=${slot.signal}` as Route}
-          label="Connect"
-          kind="outline"
-          size="row"
-        />
-      ) : build ? (
-        <ActionButton
-          action={buildFlow}
-          label="Build"
-          size="row"
-          spokenLabel={`Build: ${slot.name}`}
-          fields={build}
-        />
-      ) : plan ? (
-        <ButtonLink
-          href={`${templatesHref}?kind=${plan.group}` as Route}
-          label="See template"
-          kind="outline"
-          size="row"
-        />
-      ) : null}
-    </Row>
+          <ActionButton
+            action={buildFlow}
+            label="Build it"
+            size="row"
+            spokenLabel={`Build it: ${slot.name}`}
+            fields={build}
+          />
+        ) : complete && why ? (
+          <p className="type-caption text-right text-[var(--stone)]">{why}</p>
+        ) : null}
+      </div>
+    </li>
   )
 }

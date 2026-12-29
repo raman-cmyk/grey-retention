@@ -138,44 +138,56 @@ export function TemplatesScreen({
         </div>
       )}
       <ul className={styles.cards}>
-        {shown.map((template) => {
-          const pictures = packPictures(template, emails)
-          return (
-            <li key={template.key} className={styles.template}>
-              <ol className={styles.strip}>
-                {template.messages.map((m, i) => (
-                  <li key={i}>
-                    <span aria-hidden className={styles.stripPicture}>
-                      <MessageThumb
-                        channel={m.channel}
-                        pack={pack}
-                        email={pictures[i]}
-                        tall={i % 2 === 0}
-                      />
-                    </span>
-                    <span className="type-caption whitespace-nowrap text-[var(--stone)]">
-                      <span className="sr-only">
-                        {channelNames[m.channel]},{' '}
-                      </span>
-                      {m.at}
-                    </span>
-                  </li>
-                ))}
-              </ol>
-              <div className="flex items-start justify-between gap-[var(--space-3)] px-1.5 pb-1">
-                <div className="min-w-0">
-                  <h2 className="type-body-strong">{template.name}</h2>
-                  <p className="type-caption mt-0.5 text-[var(--stone)]">
-                    {messageWords(template.messages.map((m) => m.channel))}
-                  </p>
-                </div>
-                <Next template={template} next={next(template)} />
+        {shown.map((template) => (
+          <li key={template.key} className={styles.template}>
+            <TemplateStrip template={template} pack={pack} emails={emails} />
+            <div className="flex items-start justify-between gap-[var(--space-3)] px-1.5 pb-1">
+              <div className="min-w-0">
+                <h2 className="type-body-strong">{template.name}</h2>
+                <p className="type-caption mt-0.5 text-[var(--stone)]">
+                  {messageWords(template.messages.map((m) => m.channel))}
+                </p>
               </div>
-            </li>
-          )
-        })}
+              <Next template={template} next={next(template)} />
+            </div>
+          </li>
+        ))}
       </ul>
     </>
+  )
+}
+
+/** A template's messages in order, in the store's look, with their times. */
+export function TemplateStrip({
+  template,
+  pack,
+  emails
+}: {
+  template: FlowTemplate
+  pack: Pack | null
+  /** The emails of a real design pack; empty for a simple style. */
+  emails: PackEmail[]
+}) {
+  const pictures = packPictures(template, emails)
+  return (
+    <ol className={styles.strip}>
+      {template.messages.map((m, i) => (
+        <li key={i}>
+          <span aria-hidden className={styles.stripPicture}>
+            <MessageThumb
+              channel={m.channel}
+              pack={pack}
+              email={pictures[i]}
+              tall={i % 2 === 0}
+            />
+          </span>
+          <span className="type-caption whitespace-nowrap text-[var(--stone)]">
+            <span className="sr-only">{channelNames[m.channel]}, </span>
+            {m.at}
+          </span>
+        </li>
+      ))}
+    </ol>
   )
 }
 

@@ -66,7 +66,13 @@ import {
   setSmartSending,
   turnBuiltFlow
 } from './actions'
-import { builtFlow, builtFlows, builtPreview, builtStore } from './built'
+import {
+  builtFlow,
+  builtFlows,
+  builtPreview,
+  builtStore,
+  journeyBuildOn
+} from './built'
 import { BuiltFlowScreen, builtLine, nextEmail, savedNow } from './built-screen'
 import { FlowSendingCard } from './sending-card'
 import { JourneyScreen } from './journey-screen'
@@ -269,6 +275,10 @@ describe('reading the flows GROS is building', () => {
 })
 
 describe('the Build button', () => {
+  it('is on unless it is switched off', () => {
+    expect(journeyBuildOn({} as never)).toBe(true)
+    expect(journeyBuildOn({ JOURNEY_BUILD: 'off' } as never)).toBe(false)
+  })
   const screenWith = async (
     building?: Parameters<typeof JourneyScreen>[0]['building']
   ) => {
@@ -279,10 +289,10 @@ describe('the Build button', () => {
     await screenWith({ flows: [], request })
     const build = screen.getAllByRole('button', { name: /^Build/ })
     expect(build.map((b) => b.getAttribute('aria-label'))).toEqual([
-      'Build: Left a cart',
+      'Build it: Left a cart',
       // Its checkout place has the store's own flow, so no Build there.
-      'Build: Browsed and left',
-      'Build: Visited and left'
+      'Build it: Browsed and left',
+      'Build it: Visited and left'
     ])
   })
   it('is not there for staff, or when Build is off', async () => {
@@ -293,7 +303,7 @@ describe('the Build button', () => {
     const [flow] = await builtFlows(db([row(done)]) as never, tenant)
     await screenWith({ flows: [flow!], request })
     expect(
-      screen.queryByRole('button', { name: 'Build: Left a cart' })
+      screen.queryByRole('button', { name: 'Build it: Left a cart' })
     ).toBeNull()
     expect(
       screen.getByText('GROS is building this: 1 of 2 emails ready')
@@ -627,7 +637,7 @@ describe('the Build click', () => {
     const store = db()
     mocks.db.mockResolvedValue(store)
     const refusal = async () => (await click()).error
-    vi.stubEnv('JOURNEY_BUILD', '')
+    vi.stubEnv('JOURNEY_BUILD', 'off')
     expect(await refusal()).toBe('Building flows is not turned on yet.')
     vi.stubEnv('JOURNEY_BUILD', 'on')
     mocks.context.mockResolvedValueOnce({ ...owner, tenantRole: 'staff' })
@@ -858,7 +868,7 @@ describe('saving a built flow in Klaviyo (FLOW-103)', () => {
     ).toBeVisible()
     expect(screen.queryByText(/^GROS · Left a cart/)).toBeNull()
     expect(
-      screen.queryByRole('button', { name: 'Build: Left a cart' })
+      screen.queryByRole('button', { name: 'Build it: Left a cart' })
     ).toBeNull()
   })
   it('says what Klaviyo says about a saved flow: live, manual or gone', () => {
