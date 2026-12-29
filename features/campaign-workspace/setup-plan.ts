@@ -13,7 +13,9 @@ export function setupPlan(
   /** ANGLE-002: the approved angle of each message that has one, by index. */
   angles: ReadonlyMap<number, ApprovedAngle> = new Map(),
   /** GROS-ASK-003: the text email he read and approved. */
-  letter?: SetupInput['letter']
+  letter?: SetupInput['letter'],
+  /** GROS-ASK-004: the brief is what he wants to say, also with a product. */
+  message = false
 ) {
   const emails = preview.messages
     .filter((m) => !m.skipped && m.channel !== 'sms' && !m.reference)
@@ -52,13 +54,15 @@ export function setupPlan(
               angles.get(m.index)?.words
             ]
               .filter(Boolean)
-              .join('. Reason to buy: '),
+              .join('. Reason to buy: ')
+              .slice(0, 1000),
             approvedAngle: angles.get(m.index),
             products: preview.products,
             offer: preview.offer,
             audience: preview.audience,
             ...(m.channel === 'email_text' ? { format: 'text' } : {}),
-            ...(m.channel === 'email_text' && !preview.products.length
+            ...(m.channel === 'email_text' &&
+            (message || !preview.products.length)
               ? { ownerMessage: brief }
               : {}),
             ...(letter && m.channel === 'email_text'

@@ -100,8 +100,8 @@ describe('the text email in the chat', () => {
       offer: { code: 'CANDLE10', percent: 10 }
     })
     const asked = JSON.stringify(ai.mock.calls[0]![0].request)
-    expect(asked).toContain('discount on their next order')
-    expect(asked).not.toContain('Sell nothing')
+    expect(asked).toContain('gives the reader a discount code')
+    expect(asked).not.toContain('There is no discount code')
 
     const slot = setupPlan(preview, brief, new Map(), letter!).batches[0]!.plan
       .slots[0]

@@ -21,6 +21,7 @@ import {
   letterFindings,
   letterFrom,
   letterInstructions,
+  letterLinks,
   plainLetter,
   writeLetter,
   type LetterAnswer,
@@ -856,6 +857,81 @@ describe('GROS-ASK-001: the owner’s own message', () => {
     expect(result).toMatchObject({ status: 'written', tries: 1 })
     const sent = JSON.stringify(ai.mock.calls[0])
     expect(sent).toContain('January 8')
-    expect(sent).toContain('Sell nothing')
+    expect(sent).toContain('There is no discount code: never mention one.')
+  })
+  it('carries any message: his own link, price and percent (GROS-ASK-004)', async () => {
+    const survey = await briefWith(
+      'Tell us what you think in 5 questions: https://forms.example.com/s/a9. Our candles cost $24 from March 1, and 10% goes to the shelter.'
+    )
+    const n = letterLinks(survey).findIndex((l) =>
+      l.url.startsWith('https://forms.example.com/s/a9')
+    )
+    expect(n).toBeGreaterThanOrEqual(0)
+    const letter = (line: string) => ({
+      ...sorry,
+      subject: 'Tell us what you think',
+      preheader: 'It is short, and we read each answer.',
+      body: [
+        'We would love to know what you think of us.',
+        line,
+        'Our candles cost $24 from March 1, and 10% goes to the shelter.',
+        'If you would rather just write to us, reply to this email. A person reads it and will write back to you.'
+      ]
+    })
+    expect(
+      rules(letter(`It takes [5 short questions](${n + 1}).`), survey)
+    ).toEqual([])
+    // A survey without its link is no survey.
+    expect(rules(letter('It takes 5 short questions.'), survey)).toContain(
+      'message_changed'
+    )
+    // Without his word for it, none of these is ever written.
+    const none = rules(
+      letter('It takes 5 short questions.'),
+      await briefWith('Tell us what you think in 5 questions.')
+    )
+    expect(none).toEqual(
+      expect.arrayContaining(['wrong_price', 'unsupported_percent'])
+    )
+  })
+  it('keeps his amounts and addresses in any spelling (GROS-ASK-004)', async () => {
+    const write = async (fact: string, line: string) =>
+      rules(
+        {
+          ...sorry,
+          subject: 'Some news from us',
+          preheader: 'It is short, and it is for you.',
+          body: [
+            'We have some news for you, and we wanted you to hear it from us first.',
+            line,
+            'If you have a question about any of this, just reply to this email. A person reads it and will write back to you.'
+          ]
+        },
+        await briefWith(fact)
+      )
+    for (const price of ['$1,200', 'Rs 1500', '₹500', '25 euros'])
+      expect(
+        await write(`The table now costs ${price}.`, `It now costs ${price}.`)
+      ).toEqual([])
+    for (const address of ['mysurvey.com', 'hello@shop.com']) {
+      const said = `Sign up at ${address}.`
+      expect(await write(said, 'You can sign up now.')).toContain(
+        'message_changed'
+      )
+      const links = letterLinks(await briefWith(said))
+      expect(links.at(-1)!.url).toContain(address)
+      expect(
+        await write(said, `You can [sign up for it](${links.length}).`)
+      ).toEqual([])
+    }
+    // A percent for the shelter is never a discount, and a price no saving.
+    expect(
+      await write('10% goes to the shelter.', 'Get 10% off your order.')
+    ).toContain('discount_no_code')
+    expect(
+      await write('The vase now costs $50.', 'Save $50 on the vase.')
+    ).toContain('money_off')
+    const own = 'You get 10% off everything until Sunday.'
+    expect(await write(own, own)).toEqual([])
   })
 })

@@ -5,7 +5,12 @@ import type { KeyDate } from '@/features/holidays/key-dates'
 import type { CustomerInsights } from '@/features/audiences/insights'
 import type { CampaignCard } from './contracts'
 import { anyHolidayTerms, holidayTerms, mentions } from './holiday-match'
-import { messageLimit, type SendAnswers, type SendTopic } from './send-brief'
+import {
+  messageLimit,
+  noAnswers,
+  type SendAnswers,
+  type SendTopic
+} from './send-brief'
 import {
   defaultProducts,
   setupProducts,
@@ -566,6 +571,7 @@ export function nextIdeas(input: IdeaInput): NextIdea[] {
             input.currency
           ),
       answers: {
+        ...noAnswers,
         topic: d.topic,
         productIds: d.products,
         offer: offer?.code ?? null,
