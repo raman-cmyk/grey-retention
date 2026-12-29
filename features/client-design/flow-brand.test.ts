@@ -127,6 +127,14 @@ describe('a flow email in the store’s own brand (FLOW-BRAND-001)', () => {
       expect(fixed.includes('!important')).toBe(font.includes('!important'))
       expect(fixed.includes('letter-spacing:1px')).toBe(font.includes('letter'))
     }
+    // Quotes written as entities, and an entity GROS does not read.
+    for (const font of [
+      '&#039;DM Sans&#039;,sans-serif',
+      'Pack &amp; Co,serif'
+    ]) {
+      const html = email(`font-family:${font};font-size:30px`)
+      expect(fixer(html)(html), font).toBe(html)
+    }
     // A section is still the same text as its part of the email.
     const part = `<h1 style='font-size:40px;font-family:"Pack Serif",serif'>Hi</h1>`
     const whole = `<table><tr><td>${part}</td></tr></table>`
@@ -137,6 +145,8 @@ describe('a flow email in the store’s own brand (FLOW-BRAND-001)', () => {
     const good = email("font-family:'DM Sans',Arial,sans-serif")
     expect(fixer(good)(good)).toBe(good)
     expect(fixer(part, { asked: ['Use Pack Serif'] })(part)).toBe(part)
+    for (const words of ['Use our own font', 'Make the headline italic'])
+      expect(fixer(part, { asked: [words] })(part), words).toContain('DM Sans')
     expect(fixer(part, { font: '' })(part)).toBe(part)
     const simple = email('font-family:Georgia,serif')
     expect(fixer(simple, { pack: false })(simple)).toBe(simple)

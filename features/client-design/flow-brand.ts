@@ -138,11 +138,15 @@ const colourWords =
   /#[\da-f]{3,8}\b|\b(?:colou?r(?:s|ed|ful)?|palette|warmer|cooler|(?:light |dark |pale )?(?:red|blue|green|yellow|orange|purple|pink|brown|teal|navy|turquoise|beige|cream|gold(?:en)?|burgundy|bordeaux|maroon|terracotta|lilac|mauve|mustard|magenta|violet|crimson))\b/i
 export const asksForColour = (words: readonly string[]) =>
   words.some((said) => colourWords.test(said))
+const ownFont =
+  /\b(?:our|my|own|brand(?:[’']?s)?|store(?:[’']?s)?|(?:web)?site(?:[’']?s)?)\s+(?:own\s+|brand\s+)?(?:fonts?|typefaces?|lettering)\b/gi
+/** Not when they ask for the store's own font: that is what GROS wants too. */
 export const asksForFont = (words: readonly string[], named: string[] = []) =>
   words.some(
     (said) =>
-      /\b(?:fonts?|typefaces?|lettering|serif|italics?)\b/i.test(said) ||
-      named.some((family) => said.toLowerCase().includes(family))
+      /\b(?:fonts?|typefaces?|lettering|serif)\b/i.test(
+        said.replace(ownFont, '')
+      ) || named.some((family) => said.toLowerCase().includes(family))
   )
 
 const storeFonts = (font: string, others: readonly string[]) => [
@@ -174,8 +178,10 @@ export function storeFontFixer(
       /(\sstyle\s*=\s*)(?:"([^"]*)"|'([^']*)')/gi,
       (all, start: string, double?: string, single?: string) => {
         const css = (double ?? single ?? '')
-          .replace(/&(?:quot|#34|#x22);/gi, '"')
-          .replace(/&(?:apos|#39|#x27);/gi, "'")
+          .replace(/&(?:quot|#0*34|#x0*22);/gi, '"')
+          .replace(/&(?:apos|#0*39|#x0*27);/gi, "'")
+        // The end of another entity would read as the end of a rule.
+        if (/&#?\w+;/.test(css)) return all
         const fixed = css.replace(
           /((?:^|;)\s*font-family\s*:)([^;]*)/gi,
           (rule, name: string, value: string) => {
