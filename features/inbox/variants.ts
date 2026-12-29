@@ -98,6 +98,10 @@ function todoOf(row: SectionRow): Todo | null {
   }
 }
 
+/** A failed call that neither waiting nor asking again puts right. */
+const comesBackTheSame = (error: unknown) =>
+  error instanceof TagError && !error.retryable && !waitFor(error)
+
 /** One section's outcome as `record_block_variants` takes it. */
 function entryOf(todo: Todo, made: Made) {
   if (made.state === 'dropped')
@@ -131,7 +135,7 @@ function entryOf(todo: Todo, made: Made) {
  * at once. A section with no structure, or none that can be drawn, is left
  * out and logged (D16). When time runs short, the platform's AI budget is
  * spent or the provider is rate limiting, the job is put back without
- * using up a try.
+ * using up a try, unless a request in the same batch was rejected.
  */
 export async function makeInboxVariants(
   db: Db,
@@ -284,8 +288,14 @@ export async function makeInboxVariants(
           return group.map((t) => entryOf(t, made.value))
         })
         await record(entries)
-        const failed = settled.find((r) => r.status === 'rejected')
-        if (failed) throw failed.reason
+        const failures = settled.flatMap((r) =>
+          r.status === 'rejected' ? [r.reason as unknown] : []
+        )
+        // A request the provider rejects comes back the same every time, so
+        // it always uses a try: put back because another call in the batch
+        // met a rate limit, the job would ask again for ever (MAKER-001).
+        if (failures.length)
+          throw failures.find(comesBackTheSame) ?? failures[0]
       }
       if (cutShort) {
         await putBack(0, 'variants_continue')

@@ -9,7 +9,14 @@ import {
   type VariantInput
 } from './maker'
 import { agentAsk, TagError, type AiRun, type Ask } from './passes'
-import { fingerprintOf, seedSpecs, type VariantSpec } from './variants'
+import {
+  fingerprintOf,
+  maxSlots,
+  normalSpec,
+  seedSpecs,
+  specLimits,
+  type VariantSpec
+} from './variants'
 
 const skeleton: VariantSpec = {
   rows: [
@@ -233,6 +240,86 @@ describe('the Variant maker', () => {
     await expect(
       makeVariant(input, askWith({ ok: false, code: 'cap_reached' }))
     ).rejects.toBeInstanceOf(TagError)
+    // A rejected request is our mistake, not an answer: it is never taken
+    // for the HTML's structure, so it stays visible until it is fixed.
+    await expect(
+      makeVariant(input, askWith({ ok: false, code: 'rejected_request' }))
+    ).rejects.toMatchObject({ code: 'rejected_request', retryable: false })
+  })
+
+  it('asks for a format without counts, ranges or optional fields, which Google refuses (MAKER-001)', () => {
+    const { definition } = variantMaker.schema
+    expect(JSON.stringify(definition)).not.toMatch(
+      /"(min|max)(Items|Length|imum)?"/
+    )
+    const objects: Record<string, unknown>[] = []
+    const visit = (node: unknown) => {
+      if (!node || typeof node !== 'object') return
+      if ((node as { type?: unknown }).type === 'object')
+        objects.push(node as Record<string, unknown>)
+      Object.values(node).forEach(visit)
+    }
+    visit(definition)
+    // The answer, its spec, a row, a column and a slot.
+    expect(objects).toHaveLength(5)
+    for (const o of objects) {
+      expect(o.required).toEqual(Object.keys(o.properties as object))
+      expect(o.additionalProperties).toBe(false)
+    }
+  })
+
+  it('keeps every limit itself, and tells the model each one', () => {
+    const slot = { kind: 'price' }
+    const column = { width: 1, slots: [slot] }
+    const row = { columns: [column] }
+    const many = <T>(n: number, one: T) => Array.from({ length: n }, () => one)
+    const accepts = (rows: unknown[], confidence = 0.9) =>
+      madeVariantSchema.safeParse({
+        spec: { ...skeleton, rows },
+        confidence
+      }).success
+    const slots = (s: unknown[]) => [{ columns: [{ width: 1, slots: s }] }]
+    const wide = (width: number) => [{ columns: [{ width, slots: [slot] }] }]
+    const lines = (n: number) => slots([{ kind: 'text', lines: n }])
+    expect(specLimits).toEqual({
+      rows: 6,
+      columns: 4,
+      slots: 8,
+      lines: 12,
+      minWidth: 0.1
+    })
+    for (const rows of [
+      many(6, row),
+      [{ columns: many(4, column) }],
+      slots(many(8, slot)),
+      wide(0.1),
+      lines(1),
+      lines(12)
+    ])
+      expect(accepts(rows)).toBe(true)
+    for (const rows of [
+      [],
+      many(7, row),
+      [{ columns: [] }],
+      [{ columns: many(5, column) }],
+      slots([]),
+      slots(many(9, slot)),
+      wide(0.09),
+      wide(1.01),
+      lines(0),
+      lines(13),
+      lines(1.5)
+    ])
+      expect(accepts(rows)).toBe(false)
+    expect(accepts([row], -0.1)).toBe(false)
+    expect(accepts([row], 1.1)).toBe(false)
+    const says = variantMaker.instructions as string
+    expect(says).toContain(
+      `At most 6 rows, 4 columns in a row, 8 slots in a column and ${maxSlots} slots in all`
+    )
+    expect(says).toContain('each at least 0.1')
+    expect(says).toContain('a whole number from 1 to 12')
+    expect(says).toContain('confidence: 0 to 1')
   })
 
   it('reads a flat answer per slot kind, dropping settings a kind does not take', () => {
@@ -259,6 +346,28 @@ describe('the Variant maker', () => {
       { kind: 'eyebrow' },
       { kind: 'image', role: 'logo', aspect: 'free', bleed: false }
     ])
+    // As the format asks: every slot with every setting.
+    const all = {
+      role: 'icon',
+      aspect: '1:1',
+      bleed: true,
+      size: 's',
+      lines: 1,
+      style: 'link'
+    }
+    for (const { spec } of Object.values(seedSpecs)) {
+      const said = {
+        ...spec,
+        rows: spec.rows.map((r) => ({
+          columns: r.columns.map((c) => ({
+            ...c,
+            slots: c.slots.map((slot) => ({ ...all, ...slot }))
+          }))
+        }))
+      }
+      const read = madeVariantSchema.parse({ spec: said, confidence: 1 })
+      expect(normalSpec(read.spec)).toEqual(normalSpec(spec))
+    }
   })
 
   it('sends only the structure and the tags: never words, links or colours', () => {

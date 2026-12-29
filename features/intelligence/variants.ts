@@ -38,6 +38,23 @@ export const slotKinds = [
 ] as const
 export type SlotKind = (typeof slotKinds)[number]
 
+/**
+ * The largest structure the library keeps, checked by `variantSpecSchema`.
+ * The Variant maker is told these limits in words: its answer format cannot
+ * carry them (Google refuses a format with nested counted lists).
+ */
+export const specLimits = {
+  rows: 6,
+  /** In one row. */
+  columns: 4,
+  /** In one column. */
+  slots: 8,
+  /** Lines of one text slot. */
+  lines: 12,
+  /** The narrowest column, as a share of its row. */
+  minWidth: 0.1
+} as const
+
 const imageSlot = z.object({
   kind: z.literal('image'),
   role: z.enum(['product', 'lifestyle', 'logo', 'icon']),
@@ -52,7 +69,7 @@ const headingSlot = z.object({
 const textSlot = z.object({
   kind: z.literal('text'),
   /** About how many lines of body text (12 words a line). */
-  lines: z.number().int().min(1).max(12)
+  lines: z.number().int().min(1).max(specLimits.lines)
 })
 const buttonSlot = z.object({
   kind: z.literal('button'),
@@ -81,15 +98,15 @@ export type Slot = z.infer<typeof slotSchema>
 
 export const columnSchema = z.object({
   /** Share of the 600px row, 0.1 to 1; a row's columns add up to 1. */
-  width: z.number().min(0.1).max(1),
-  slots: z.array(slotSchema).min(1).max(8)
+  width: z.number().min(specLimits.minWidth).max(1),
+  slots: z.array(slotSchema).min(1).max(specLimits.slots)
 })
 export const rowSchema = z.object({
-  columns: z.array(columnSchema).min(1).max(4)
+  columns: z.array(columnSchema).min(1).max(specLimits.columns)
 })
 
 export const variantSpecSchema = z.object({
-  rows: z.array(rowSchema).min(1).max(6),
+  rows: z.array(rowSchema).min(1).max(specLimits.rows),
   align: z.enum(['left', 'center', 'right']),
   background: z.enum(['none', 'brand', 'accent', 'dark', 'image']),
   padding: z.enum(['none', 's', 'm', 'l'])

@@ -14,13 +14,18 @@ import {
   maxSlots,
   normalSpec,
   slotKinds,
+  specLimits,
   variantProblems,
   variantSpecSchema,
   type VariantSpec
 } from './variants'
 
-/** The Variant maker's prompt version; a new one re-makes nothing stored. */
-export const variantVersion = 'variants-v1'
+/**
+ * The Variant maker's prompt version; a new one re-makes nothing stored. It
+ * is not `email_sections.variant_version`, which the database sets itself
+ * and which stays `variants-v1`.
+ */
+export const variantVersion = 'variants-v2'
 
 export type VariantInput = {
   sectionId: string
@@ -45,66 +50,47 @@ const enumOf = (values: readonly string[]) => ({
   enum: [...values]
 })
 
+/** Every field is asked for: optional ones make the format larger too. */
+const objectOf = (properties: Record<string, unknown>) => ({
+  type: 'object',
+  properties,
+  required: Object.keys(properties),
+  additionalProperties: false
+})
+
 /**
  * The answer shape the model must follow. A slot is one flat object (its
- * kind plus the few settings that kind takes), so the shape stays simple;
- * the strict check (`madeVariantSchema`) then reads it per kind.
+ * kind plus every setting), so the shape stays simple; the strict check
+ * (`madeVariantSchema`) then reads it per kind and drops the settings the
+ * kind does not take.
+ *
+ * No list counts and no number ranges here: Google builds a grammar from
+ * this format and writes a counted list out once per item, so rows of
+ * columns of slots became too large and every call was refused (MAKER-001).
+ * The instructions say the limits and `madeVariantSchema` keeps them.
  */
-const slotJson = {
-  type: 'object',
-  properties: {
-    kind: enumOf(slotKinds),
-    role: enumOf(['product', 'lifestyle', 'logo', 'icon']),
-    aspect: enumOf(['1:1', '4:5', '3:2', '16:9', '2:1', 'free']),
-    bleed: { type: 'boolean' },
-    size: enumOf(['xl', 'l', 'm', 's']),
-    lines: { type: 'integer', minimum: 1, maximum: 12 },
-    style: enumOf(['solid', 'outline', 'link'])
+const slotJson = objectOf({
+  kind: enumOf(slotKinds),
+  role: enumOf(['product', 'lifestyle', 'logo', 'icon']),
+  aspect: enumOf(['1:1', '4:5', '3:2', '16:9', '2:1', 'free']),
+  bleed: { type: 'boolean' },
+  size: enumOf(['xl', 'l', 'm', 's']),
+  lines: { type: 'integer' },
+  style: enumOf(['solid', 'outline', 'link'])
+})
+const columnJson = objectOf({
+  width: { type: 'number' },
+  slots: { type: 'array', items: slotJson }
+})
+const specJson = objectOf({
+  rows: {
+    type: 'array',
+    items: objectOf({ columns: { type: 'array', items: columnJson } })
   },
-  required: ['kind'],
-  additionalProperties: false
-}
-const specJson = {
-  type: 'object',
-  properties: {
-    rows: {
-      type: 'array',
-      minItems: 1,
-      maxItems: 6,
-      items: {
-        type: 'object',
-        properties: {
-          columns: {
-            type: 'array',
-            minItems: 1,
-            maxItems: 4,
-            items: {
-              type: 'object',
-              properties: {
-                width: { type: 'number', minimum: 0.1, maximum: 1 },
-                slots: {
-                  type: 'array',
-                  minItems: 1,
-                  maxItems: 8,
-                  items: slotJson
-                }
-              },
-              required: ['width', 'slots'],
-              additionalProperties: false
-            }
-          }
-        },
-        required: ['columns'],
-        additionalProperties: false
-      }
-    },
-    align: enumOf(['left', 'center', 'right']),
-    background: enumOf(['none', 'brand', 'accent', 'dark', 'image']),
-    padding: enumOf(['none', 's', 'm', 'l'])
-  },
-  required: ['rows', 'align', 'background', 'padding'],
-  additionalProperties: false
-}
+  align: enumOf(['left', 'center', 'right']),
+  background: enumOf(['none', 'brand', 'accent', 'dark', 'image']),
+  padding: enumOf(['none', 's', 'm', 'l'])
+})
 
 /**
  * The Variant maker (AGENT_MAP §1, D18): Flash with the section's crop.
@@ -121,9 +107,10 @@ export const variantMaker: AgentDefinition<VariantInput, MadeVariant> = {
     'You turn one section of a marketing email into a reusable design: its structure only.',
     'You get the structure read from its HTML, its tags and, when there is one, a picture of the section.',
     'Correct the structure so it matches what the picture shows: rows of columns, each column a list of slots from top to bottom.',
-    'Column widths are shares of the row and add up to 1. Use only the allowed slot kinds and settings.',
-    'image: role (product, lifestyle, logo or icon), aspect, and bleed when it runs edge to edge. heading: size. text: about how many lines. button: style.',
-    `At most ${maxSlots} slots in all: merge repeated slots rather than drop a whole column.`,
+    `Column widths are shares of the row, each at least ${specLimits.minWidth}, and add up to 1. Use only the allowed slot kinds and settings.`,
+    `image: role (product, lifestyle, logo or icon), aspect, and bleed true when it runs edge to edge. heading: size. text: about how many lines, a whole number from 1 to ${specLimits.lines}. button: style.`,
+    'Every slot is written with all the settings. Only the ones named for its kind are read; give the others any allowed value.',
+    `At most ${specLimits.rows} rows, ${specLimits.columns} columns in a row, ${specLimits.slots} slots in a column and ${maxSlots} slots in all: merge repeated slots rather than drop a whole column. No row or column is empty.`,
     'Never add a slot the section does not show.',
     'Never copy words, names, links, colours or pictures: the design is filled later with another brand.',
     'confidence: 0 to 1, how sure you are that the structure matches the section; below 0.6 means unsure.',
@@ -141,18 +128,11 @@ export const variantMaker: AgentDefinition<VariantInput, MadeVariant> = {
   images: (input) => (input.image ? [input.image] : []),
   schema: {
     name: 'block_variant',
-    definition: {
-      type: 'object',
-      properties: {
-        spec: specJson,
-        confidence: { type: 'number', minimum: 0, maximum: 1 }
-      },
-      required: ['spec', 'confidence'],
-      additionalProperties: false
-    }
+    definition: objectOf({ spec: specJson, confidence: { type: 'number' } })
   },
   output: madeVariantSchema,
-  maxOutputTokens: 1_500,
+  // Room for the most slots, each with every setting.
+  maxOutputTokens: 2_000,
   temperature: 0,
   // A structured answer, not a reasoning task: thinking would only use up
   // the output budget.
@@ -192,9 +172,11 @@ export type Made =
  * otherwise the section is left out of the library (the caller logs it).
  * With the AI's fake the HTML's structure is used, and nothing is metered.
  * An unreadable, refused or cut-off answer is a fallback too (asking again
- * would pay for the same answer). A failure worth another try (a rate
- * limit, a timeout, a spent budget) throws `TagError`, so the job is tried
- * again or put back. A structure far too large is left out without a call.
+ * would pay for the same answer). Any other failure throws `TagError`: a
+ * rate limit or a spent budget puts the job back, and the rest (a timeout,
+ * a request the provider rejects) uses up one of the job's four tries, so
+ * it never retries for ever. A structure far too large is left out without
+ * a call.
  */
 export async function makeVariant(
   input: VariantInput,

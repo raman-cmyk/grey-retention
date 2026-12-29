@@ -778,10 +778,15 @@ export const promptGuides: Record<string, PromptGuide> = {
   ),
   'variant-maker': guide(
     'When a section can become a reusable library block.',
-    ['Section structure', 'Supported block family and layout constraints'],
+    [
+      'Section structure, with its picture when there is one',
+      'Supported block family and layout constraints'
+    ],
     'A reusable structural block variant.',
-    'Competitor words and assets are excluded; deduplication and quality checks remain in code.',
-    'features/intelligence/maker.ts'
+    'Competitor words and assets are excluded. The instructions state the size limits because Google refuses an answer format that carries them; code checks every answer against the same limits. Deduplication and quality checks remain in code.',
+    'features/intelligence/maker.ts',
+    'features/intelligence/variants.ts',
+    'features/inbox/variants.ts'
   ),
   'gros-assistant': guide(
     'For each step of an Ask GROS conversation.',

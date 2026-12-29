@@ -306,6 +306,69 @@ describe('makeInboxVariants', () => {
     })
   })
 
+  it('uses up a try when the provider rejects the request, so the job ends instead of asking for ever (MAKER-001)', async () => {
+    const db = database()
+    const ask = askWith(() => ({ ok: false, code: 'rejected_request' }))
+    expect(await makeInboxVariants(asDb(db), ask, later())).toMatchObject({
+      retried: 1,
+      deferred: 0,
+      made: 0
+    })
+    expect(ask).toHaveBeenCalledOnce()
+    // The database stops a job at its fourth failure; a job put back would
+    // keep its tries.
+    expect(db.named('fail_platform_job')[0]!.args).toMatchObject({
+      failure: 'unavailable',
+      error_code: 'ai_rejected_request'
+    })
+    expect(db.named('defer_platform_job')).toHaveLength(0)
+    expect(recorded(db)).toEqual([])
+  })
+
+  it.each(['rate_limited', 'cap_reached'])(
+    'uses up a try for a rejected request also when another call in the batch says %s, whichever comes first',
+    async (wait) => {
+      const rows = [
+        tagged('s1', productHtml(1)),
+        tagged('s2', ctaHtml, { block_type: 'cta', layout: 'single_column' })
+      ]
+      for (const rejected of ['variant:s1', 'variant:s2']) {
+        const db = database({ rows })
+        const ask = askWith((callerKey) => ({
+          ok: false,
+          code: callerKey === rejected ? 'rejected_request' : wait
+        }))
+        expect(await makeInboxVariants(asDb(db), ask, later())).toMatchObject({
+          retried: 1,
+          deferred: 0
+        })
+        expect(ask).toHaveBeenCalledTimes(2)
+        expect(db.named('fail_platform_job')[0]!.args).toMatchObject({
+          error_code: 'ai_rejected_request'
+        })
+        expect(db.named('defer_platform_job')).toHaveLength(0)
+      }
+    }
+  )
+
+  it('still only waits when a rate limit comes with a failure that may pass', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const db = database({
+      rows: [
+        tagged('s1', productHtml(1)),
+        tagged('s2', ctaHtml, { block_type: 'cta', layout: 'single_column' })
+      ]
+    })
+    const ask = askWith((callerKey) => ({
+      ok: false,
+      code: callerKey === 'variant:s1' ? 'rate_limited' : 'timeout'
+    }))
+    expect(await makeInboxVariants(asDb(db), ask, later())).toMatchObject({
+      retried: 0,
+      deferred: 1
+    })
+  })
+
   it('works in batches and puts the job back, without using a try, when time runs short', async () => {
     const rows = Array.from({ length: variantBatch + 2 }, (_, i) =>
       // Eight different structures: one to four columns, each with or
