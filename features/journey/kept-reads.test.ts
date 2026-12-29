@@ -295,6 +295,7 @@ describe('the kept reads of the Flows pages (FLOW-SPEED-001)', () => {
     go()
     await behind
     expect(kept()).toBeNull()
+    otherServer()
     store('New')
     expect((await names()).text).toContain('New')
   })
