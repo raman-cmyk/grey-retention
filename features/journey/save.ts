@@ -12,11 +12,11 @@ import {
   withImages
 } from '@/features/klaviyo-push/html'
 import { gmailClipBytes } from '@/features/release-qa/checks'
-import { klaviyoWritesUnlocked } from '@/lib/env/server'
 import { logger } from '@/lib/logger'
 import { readEvents, readPages } from '@/lib/providers/klaviyo/catalog'
 import {
   KlaviyoError,
+  mayWrite,
   type KlaviyoClient
 } from '@/lib/providers/klaviyo/client'
 import {
@@ -334,7 +334,7 @@ export async function saveFlowToKlaviyo(input: {
   if (!create) return refused('Klaviyo is not connected live.')
   // Locked: nothing is claimed and nothing of the store is read for a save
   // that cannot be made.
-  if (!klaviyoWritesUnlocked())
+  if (!mayWrite(client))
     return refused(
       saveFailureWords(
         new KlaviyoError('write_locked', { endpoint: journeyFlowPath })

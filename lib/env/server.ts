@@ -18,7 +18,7 @@ const serverEnvironmentSchema = z.object({
   KLAVIYO_DRAFT_PUSH: z.string().optional(),
   /**
    * KLV-LOCK-001: the Klaviyo write lock, server-only (never NEXT_PUBLIC).
-   * Locked unless exactly `unlocked`; it wins over KLAVIYO_MODE and
+   * Locked unless exactly `unlocked` (or `only:…`, for one key); it wins over KLAVIYO_MODE and
    * KLAVIYO_DRAFT_PUSH. Read at each request by `klaviyoWritesUnlocked`,
    * never from this cached parse (docs/KLAVIYO_WRITE_LOCK.md).
    */
@@ -104,4 +104,38 @@ export function klaviyoWritesUnlocked(
   env: Record<string, string | undefined> = process.env
 ): boolean {
   return env.KLAVIYO_WRITE_LOCK === 'unlocked'
+}
+
+/**
+ * FLOW-125: the lock released for one Klaviyo key, and no other:
+ * `only:pk_ABCDE:WXYZ`, the first 8 and the last 4 characters of the key as
+ * Settings shows them (its dots may stay). Null for any other value.
+ */
+export function klaviyoOneKey(
+  env: Record<string, string | undefined> = process.env
+): { start: string; end: string } | null {
+  const [, start, end] =
+    /^only:(pk_[A-Za-z0-9]{5})(?::|•{8})([A-Za-z0-9]{4})$/.exec(
+      env.KLAVIYO_WRITE_LOCK ?? ''
+    ) ?? []
+  return start && end ? { start, end } : null
+}
+
+/**
+ * Whether a request with this key may change something in Klaviyo. Code that
+ * does not hold the key asks `klaviyoWritesUnlocked`, and stays locked while
+ * only one key is released.
+ */
+export function klaviyoKeyUnlocked(
+  apiKey: string,
+  env: Record<string, string | undefined> = process.env
+): boolean {
+  if (klaviyoWritesUnlocked(env)) return true
+  const one = klaviyoOneKey(env)
+  return (
+    one !== null &&
+    apiKey.length > one.start.length + one.end.length &&
+    apiKey.startsWith(one.start) &&
+    apiKey.endsWith(one.end)
+  )
 }

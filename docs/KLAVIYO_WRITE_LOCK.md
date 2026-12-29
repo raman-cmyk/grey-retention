@@ -40,7 +40,14 @@ The lock is read from the server's environment at every request. Nothing a calle
 
 ## What releases it
 
-Only the server environment variable `KLAVIYO_WRITE_LOCK` set to exactly `unlocked`. Missing, empty, spaces around it, `Unlocked`, `true`, `false`, `off`, `0`, `no` or anything else: locked. It is a server-only value (never `NEXT_PUBLIC_…`), listed in `lib/env/server.ts`.
+Only the server environment variable `KLAVIYO_WRITE_LOCK`, with one of two values:
+
+- exactly `unlocked`: open for **every** connected store;
+- `only:` and one key as Settings shows it: open for **that key only** (FLOW-125, the owner's "Build one-account limit" of 29 Dec 2026). For example `only:pk_ABCDE••••••••WXYZ`, or shorter `only:pk_ABCDE:WXYZ`. Never the whole key.
+
+Missing, empty, spaces around it, `Unlocked`, `true`, `false`, `off`, `0`, `no`, a whole key, two keys or anything else: locked for all. It is a server-only value (never `NEXT_PUBLIC_…`), listed in `lib/env/server.ts`.
+
+**Open for one key.** The client and `fetchTransport` compare the key each request carries, so a request for any other store is refused before any network call. Save, Turn on and Turn off, Push to live and Send to my phone ask the store's own client (`mayWrite`). Code that does not hold the key asks `klaviyoWritesUnlocked()`, which stays false: popup sign-ups and their retries, campaign drafts and the Klaviyo connector (MCP) stay locked for every store, the test store too. Other clicks in the open store itself (a popup form going live, a popup welcome email, the savings segment) go through, because the client allows that key. Admin → Operations → Go-live switches shows "Klaviyo writing": locked, open for one key, or open for every store. Having this value is not a leave to set it: the rule above still holds.
 
 The lock wins over the other switches: `KLAVIYO_MODE=live` (reads from a real account) and `KLAVIYO_DRAFT_PUSH=live` (drafts into Klaviyo) write nothing while it is on. `KLAVIYO_DRAFT_PUSH` stays off.
 

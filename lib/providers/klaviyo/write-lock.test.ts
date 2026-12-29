@@ -2,11 +2,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('server-only', () => ({}))
+import { klaviyoWritesUnlocked } from '@/lib/env/server'
 import { liveDraftPusher, type PushStore } from '@/features/klaviyo-push/pusher'
 import {
   KlaviyoError,
   fetchTransport,
   klaviyoClient,
+  mayWrite,
   popupFormPath,
   popupFormPaths,
   popupSubscribePath,
@@ -518,5 +520,115 @@ describe('with the lock released by the server (exactly "unlocked")', () => {
         ).kind
       ).toBe('invalid_response')
     expect(fetch).not.toHaveBeenCalled()
+  })
+})
+
+describe('with the lock released for one key only (FLOW-125)', () => {
+  const testKey = 'pk_TESTAccount00000000000000WXYZ'
+  const only = 'only:pk_TESTA:WXYZ'
+  const as = (key: string) => {
+    const calls: string[] = []
+    const transport: KlaviyoTransport = async (request) => {
+      calls.push(request.url)
+      return {
+        status: 200,
+        headers: {},
+        body: JSON.stringify({ data: { type: 'template', id: 'Tpl1' } })
+      }
+    }
+    return { calls, client: klaviyoClient(key, { transport }) }
+  }
+
+  it('writes with that key, and with no other', async () => {
+    for (const lock of [only, 'only:pk_TESTA••••••••WXYZ']) {
+      vi.stubEnv('KLAVIYO_WRITE_LOCK', lock)
+      const test = as(testKey)
+      expect(mayWrite(test.client)).toBe(true)
+      await createTemplate(test.client, 'GROS 1 A', '<p>x</p>')
+      expect(test.calls).toHaveLength(1)
+      for (const key of [
+        fullAccessKey,
+        // Only the start, or only the end, is the same.
+        'pk_TESTAccount00000000000000WXYY',
+        'pk_TESTBccount00000000000000WXYZ'
+      ]) {
+        const other = as(key)
+        expect(mayWrite(other.client)).toBe(false)
+        await locked(createTemplate(other.client, 'GROS 1 A', '<p>x</p>'))
+        await locked(
+          other.client.setJourneyFlowStatus!('FlwNew', 'live' as never)
+        )
+        expect(other.calls).toEqual([])
+      }
+    }
+  })
+
+  it('still writes only what GROS may write at all', async () => {
+    vi.stubEnv('KLAVIYO_WRITE_LOCK', only)
+    const { calls, client } = as(testKey)
+    const error = await failure(
+      client.write('POST', '/api/profiles', { data: {} }, 'campaigns:write')
+    )
+    expect(error.kind).not.toBe('write_locked')
+    expect(calls).toEqual([])
+  })
+
+  it('checks the key a request really carries in fetchTransport too', async () => {
+    vi.stubEnv('KLAVIYO_WRITE_LOCK', only)
+    const fetched = vi.fn(async () => new Response('{}', { status: 200 }))
+    vi.stubGlobal('fetch', fetched)
+    const send = (headers: Record<string, string>) =>
+      fetchTransport({
+        method: 'POST',
+        url: `${host}/api/templates`,
+        headers,
+        body: '{}',
+        timeoutMs: 1000
+      })
+    const authorization = `Klaviyo-API-Key ${testKey}`
+    for (const headers of [
+      {},
+      { authorization: `Klaviyo-API-Key ${fullAccessKey}` },
+      { authorization: `Bearer ${testKey}` },
+      { authorization: testKey },
+      // Two of them: nobody can say which one Klaviyo takes.
+      { authorization, Authorization: `Klaviyo-API-Key ${fullAccessKey}` }
+    ])
+      await locked(send(headers as Record<string, string>))
+    expect(fetched).not.toHaveBeenCalled()
+    await send({ authorization })
+    expect(fetched).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps everything that does not hold the key locked', async () => {
+    vi.stubEnv('KLAVIYO_WRITE_LOCK', only)
+    // Popup sign-ups, campaign drafts and the Klaviyo connector ask this.
+    expect(klaviyoWritesUnlocked()).toBe(false)
+  })
+
+  it('stays locked for a value it cannot read', async () => {
+    for (const value of [
+      'only',
+      'only:',
+      'only:pk_TESTA',
+      'only:pk_TESTA:',
+      'only::WXYZ',
+      'only:pk_TEST:WXYZ',
+      'only:pk_TESTA:XYZ',
+      'only:pk_TESTA: WXYZ',
+      'only:pk_TESTA…WXYZ',
+      ` ${only}`,
+      `${only}\n`,
+      'Only:pk_TESTA:WXYZ',
+      'pk_TESTA:WXYZ',
+      `only:${testKey}`,
+      `${only},unlocked`
+    ]) {
+      vi.stubEnv('KLAVIYO_WRITE_LOCK', value)
+      const { calls, client } = as(testKey)
+      expect(mayWrite(client), value).toBe(false)
+      await locked(createTemplate(client, 'GROS 1 A', '<p>x</p>'))
+      expect(calls).toEqual([])
+    }
   })
 })

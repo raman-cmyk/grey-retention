@@ -9,7 +9,7 @@ import { libraryCopyOn } from '@/features/email-build/library-copy'
 import { uploadCopyOn } from '@/features/email-uploads/switch'
 import { libraryScratchOn } from '@/features/email-build/scratch-switch'
 import { inboxConfig } from '@/features/inbox/config'
-import { klaviyoWritesUnlocked } from '@/lib/env/server'
+import { klaviyoOneKey, klaviyoWritesUnlocked } from '@/lib/env/server'
 import { strategyAgentsOn } from '@/features/strategy/agents'
 import { paymentsSetup, type PaymentsSetup } from '@/lib/providers/payments'
 
@@ -51,6 +51,36 @@ const buying: Record<PaymentsSetup['mode'], Omit<LiveSwitch, 'label'>> = {
  * it is set. `SCHEDULED_JOBS_ENABLED` is a GitHub setting the app cannot
  * read, so it is named, not judged.
  */
+/** KLV-LOCK-001: whether GROS may change anything in Klaviyo, and where. */
+function writing(env: Env): LiveSwitch {
+  const label = 'Klaviyo writing'
+  const one = klaviyoOneKey(env)
+  if (klaviyoWritesUnlocked(env))
+    return {
+      label,
+      state: 'on',
+      detail: 'Open for every connected store (KLAVIYO_WRITE_LOCK=unlocked).'
+    }
+  if (one)
+    return {
+      label,
+      state: 'on',
+      detail: `Open for one Klaviyo key only: ${one.start}…${one.end}. Every other store is locked.`
+    }
+  return env.KLAVIYO_WRITE_LOCK?.trim().startsWith('only')
+    ? {
+        label,
+        state: 'attention',
+        detail:
+          'Locked for every store: GROS cannot read KLAVIYO_WRITE_LOCK. Write only: and then the key as Settings shows it, with no spaces. Never the whole key.'
+      }
+    : {
+        label,
+        state: 'off',
+        detail: 'Locked for every store: GROS only reads Klaviyo.'
+      }
+}
+
 export function liveSwitches(env: Env = process.env): LiveSwitch[] {
   const copy = aiSetup('copy', env as NodeJS.ProcessEnv)
   const plan = aiSetup('plan', env as NodeJS.ProcessEnv)
@@ -200,6 +230,7 @@ export function liveSwitches(env: Env = process.env): LiveSwitch[] {
           detail:
             'Off: sample Klaviyo data, no real account is read. Set KLAVIYO_MODE=live.'
         },
+    writing(env),
     draftPushLive(env) && klaviyoWritesUnlocked(env)
       ? {
           label: 'Klaviyo drafts',
@@ -281,7 +312,11 @@ export function liveSwitches(env: Env = process.env): LiveSwitch[] {
 }
 
 /** The switches the admin Klaviyo health page shows, in this order. */
-export const klaviyoSwitchLabels = ['Klaviyo reading', 'Klaviyo drafts']
+export const klaviyoSwitchLabels = [
+  'Klaviyo reading',
+  'Klaviyo writing',
+  'Klaviyo drafts'
+]
 
 /** ADM-KLAVIYO: the Klaviyo switches only (a test keeps the labels in step). */
 export function klaviyoSwitches(env: Env = process.env): LiveSwitch[] {

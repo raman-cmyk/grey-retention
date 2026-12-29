@@ -4,17 +4,16 @@ For Raman. Written 29 December 2026. **This is a plan. Nothing in it has been do
 
 Goal: see one flow built by GROS work in a real Klaviyo account, from Save to results, with only you and a few test addresses in it. Until now everything was tried with sample data only.
 
-## What we must fix first
+## The lock opens for one account only
 
-Today the write lock is one switch for the whole server. If you open it, GROS may write for **every** connected store, not only the test account. For example, popup sign-ups that wait for a store would start going to that store's Klaviyo by themselves.
+The write lock used to be one switch for the whole server. Open, GROS could write for **every** connected store. Now it can be opened for **one Klaviyo key only** (FLOW-125). Every other store stays locked.
 
-So the first step is a small change in GROS (FLOW-125): the lock can be opened for **one Klaviyo key only**. Every other store stays locked, also when something goes wrong.
-
-- In Vercel you would set `KLAVIYO_WRITE_LOCK` to `only:` plus the start and the end of the test key, as GROS shows them in Settings. Never the whole key.
+- In Vercel you set `KLAVIYO_WRITE_LOCK` to `only:` and then the key exactly as GROS shows it in Settings, with the dots, for example `only:pk_ABCDE••••••••WXYZ`. Never the whole key.
 - A wrong or half-typed value keeps everything locked.
-- The page **Admin → Operations → Go-live switches** would say in plain words: locked, open for one key, or open for all.
+- **Admin → Operations → Go-live switches** says it in plain words: locked, open for one key, or open for every store. Look there before you start.
+- Popup sign-ups and campaign emails stay locked for every store during this test, also for the test account.
 
-If the lock is already open for all stores on the live server, tell Claude first. Claude cannot see Vercel. The new value would then lock the other stores.
+If "Klaviyo writing" already says "Open for every connected store", tell Claude first. The new value would then lock the other stores.
 
 ## What you need
 
@@ -74,7 +73,7 @@ After that, one more check with Thank you: a first order starts "Thank you" and 
 
 ## The order
 
-1. You say yes to FLOW-125. Claude builds it; nothing is opened by it.
+1. The one-key lock goes live. Nothing is opened by it.
 2. You make the test account, the test workspace and the addresses.
 3. You tell Claude clearly that the lock may be opened for that one test key. Then you set `KLAVIYO_WRITE_LOCK`, `JOURNEY_SAVE=on` and `JOURNEY_TURN_ON=on` in Vercel and deploy again. The last two work for every workspace, but the lock still stops the others.
 4. Part 1, then we fix what we find, then part 2.

@@ -1109,6 +1109,17 @@ describe('saving a built flow in Klaviyo as a draft (FLOW-103)', () => {
     expect(a.sent).toEqual([])
   })
 
+  it('saves only for the store whose key the lock is released for', async () => {
+    vi.stubEnv('KLAVIYO_WRITE_LOCK', 'only:pk_AAAAA:0000')
+    const other = account()
+    expect((await save(other, row())).state).toBe('refused')
+    expect(other.sent).toEqual([])
+    vi.stubEnv('KLAVIYO_WRITE_LOCK', 'only:pk_00000:0000')
+    const own = account()
+    expect((await save(own, row())).state).toBe('saved')
+    expect(own.made.flows).toHaveLength(1)
+  })
+
   it('never takes an answer it cannot read as "no flow yet"', async () => {
     // GROS's own flow is there, but Klaviyo's list of it has another shape.
     const a = account({

@@ -435,6 +435,17 @@ describe('turning a saved flow on (FLOW-104)', () => {
     expect(r.marks).toEqual([])
   })
 
+  it('turns on only for the store whose key the lock is released for', async () => {
+    vi.stubEnv('KLAVIYO_WRITE_LOCK', 'only:pk_AAAAA:0000')
+    const other = account()
+    expect(await turn(other, record(), 'live')).toMatchObject({
+      state: 'refused'
+    })
+    expect(other.sent).toEqual([])
+    vi.stubEnv('KLAVIYO_WRITE_LOCK', 'only:pk_00000:0000')
+    expect((await turn(account(), record(), 'live')).state).not.toBe('refused')
+  })
+
   it('needs a flow that is saved in Klaviyo', async () => {
     const a = account()
     for (const flow of [

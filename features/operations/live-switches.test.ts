@@ -18,6 +18,7 @@ describe('the go-live switches (OPS-LIVE)', () => {
       'Your own emails',
       'Scratch from the library',
       'Klaviyo reading',
+      'Klaviyo writing',
       'Klaviyo drafts',
       'Shopify reading',
       'Website reading',
@@ -158,6 +159,35 @@ describe('the go-live switches (OPS-LIVE)', () => {
       })
   })
 
+  it('says for whom Klaviyo writing is open (FLOW-125)', () => {
+    const says = (lock?: string) =>
+      byLabel(lock === undefined ? {} : { KLAVIYO_WRITE_LOCK: lock })[
+        'Klaviyo writing'
+      ]
+    for (const lock of [undefined, '', 'UNLOCKED', 'off'])
+      expect(says(lock)).toMatchObject({
+        state: 'off',
+        detail: expect.stringContaining('Locked for every store')
+      })
+    expect(says('unlocked')).toMatchObject({
+      state: 'on',
+      detail: expect.stringContaining('every connected store')
+    })
+    for (const lock of ['only:pk_ABCDE:WXYZ', 'only:pk_ABCDE••••••••WXYZ'])
+      expect(says(lock)).toMatchObject({
+        state: 'on',
+        detail:
+          'Open for one Klaviyo key only: pk_ABCDE…WXYZ. Every other store is locked.'
+      })
+    // A whole key by mistake: locked, and never shown again.
+    const whole = `pk_${'a1'.repeat(17)}`
+    for (const lock of ['only:', `only:${whole}`, 'only: pk_ABCDE:WXYZ']) {
+      expect(says(lock)!.state).toBe('attention')
+      expect(says(lock)!.detail).toContain('Locked for every store')
+      expect(says(lock)!.detail).not.toContain('pk_')
+    }
+  })
+
   it('says when the fake AI is forced over a real key', () => {
     const s = byLabel({ GEMINI_API_KEY: 'k', AI_DEFAULT_PROVIDER: 'fake' })
     expect(s['Real AI']).toMatchObject({ state: 'off' })
@@ -169,10 +199,11 @@ describe('the Klaviyo switches (ADM-KLAVIYO)', () => {
   it('picks reading and drafts, whatever their state', () => {
     expect(klaviyoSwitches({}).map((s) => s.label)).toEqual([
       'Klaviyo reading',
+      'Klaviyo writing',
       'Klaviyo drafts'
     ])
     expect(
       klaviyoSwitches({ KLAVIYO_MODE: 'live' }).map((s) => s.label)
-    ).toEqual(['Klaviyo reading', 'Klaviyo drafts'])
+    ).toEqual(['Klaviyo reading', 'Klaviyo writing', 'Klaviyo drafts'])
   })
 })

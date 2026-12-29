@@ -1,5 +1,5 @@
 import 'server-only'
-import { klaviyoWritesUnlocked } from '@/lib/env/server'
+import { klaviyoKeyUnlocked, klaviyoWritesUnlocked } from '@/lib/env/server'
 import { klaviyoPrivateKeyPattern } from './key-shape'
 import {
   savingsSegmentBody,
@@ -146,7 +146,8 @@ const maxBodyBytes = 8 * 1024 * 1024
  * origin) is refused as `write_locked` before any network call: by the
  * client (`send`, `write`, `query`) and again by `fetchTransport` itself.
  * Only the server environment's `KLAVIYO_WRITE_LOCK=unlocked`, exactly,
- * read at each request, releases it: no option, argument or setting a
+ * or `only:…` for the one key it names (FLOW-125), read at each request,
+ * releases it: no option, argument or setting a
  * caller passes can. It wins over KLAVIYO_MODE and KLAVIYO_DRAFT_PUSH
  * (docs/KLAVIYO_WRITE_LOCK.md).
  */
@@ -198,16 +199,37 @@ const endpointOf = (url: string) => {
 const absolute = (path: string) =>
   /^[a-z][a-z0-9+.-]*:/i.test(path) ? path : `${klaviyoHost}${path}`
 
-/** Refuses what the lock does not let through, before any network call. */
-function lockGuard(method: string, url: string) {
-  if (!klaviyoWritesUnlocked() && !readOnlyRequest(method, url))
+/**
+ * Refuses what the lock does not let through, before any network call. It
+ * may be released for one key (FLOW-125): then it asks for this request's.
+ */
+function lockGuard(method: string, url: string, apiKey: string) {
+  if (!klaviyoKeyUnlocked(apiKey) && !readOnlyRequest(method, url))
     throw new KlaviyoError('write_locked', { endpoint: endpointOf(url) })
 }
+
+/** The key a request really carries; empty when it carries none. */
+const keyOf = (headers: Record<string, string>) => {
+  const sent = Object.entries(headers).filter(
+    ([name]) => name.toLowerCase() === 'authorization'
+  )
+  return sent.length === 1
+    ? (/^Klaviyo-API-Key (\S+)$/.exec(sent[0]![1])?.[1] ?? '')
+    : ''
+}
+
+/**
+ * Whether GROS may change something in this client's store right now: the
+ * lock is released for all, or for its key. Asked before a flow is read for
+ * a change; every request is checked again on its own.
+ */
+export const mayWrite = (client: Pick<KlaviyoClient, 'keyUnlocked'>) =>
+  klaviyoWritesUnlocked() || client.keyUnlocked?.() === true
 
 export const fetchTransport: KlaviyoTransport = async (request) => {
   // The lock again, from the method and address alone: code holding this
   // transport cannot go round the client.
-  lockGuard(request.method, request.url)
+  lockGuard(request.method, request.url, keyOf(request.headers))
   // Klaviyo's own origin only, always: the key goes in the header.
   if (!onKlaviyo(request.url))
     throw new KlaviyoError('invalid_response', { endpoint: 'next link' })
@@ -368,6 +390,8 @@ export function formBodyOk(body: unknown): boolean {
 }
 
 export type KlaviyoClient = {
+  /** FLOW-125: whether the write lock is released for this client's key. */
+  keyUnlocked?(): boolean
   /** Explicit owner-confirmed future campaign scheduling. Kept separate from
    * generic draft writes so existing callers cannot smuggle in send fields. */
   scheduleMessage?(messageId: string, sendAt: string): Promise<unknown>
@@ -489,7 +513,7 @@ export function klaviyoClient(
       throw new KlaviyoError('invalid_response', { endpoint: 'next link' })
     const method = change?.method ?? 'GET'
     // KLV-LOCK-001: the lock, from the address as sent, before any transport.
-    lockGuard(method, url.toString())
+    lockGuard(method, url.toString(), apiKey)
     const endpoint = url.pathname
     if (!klaviyoPrivateKeyPattern.test(apiKey))
       throw new KlaviyoError('bad_key', { endpoint })
@@ -562,6 +586,7 @@ export function klaviyoClient(
     }
   }
   return {
+    keyUnlocked: () => klaviyoKeyUnlocked(apiKey),
     revertCampaign: async (campaignId) => {
       if (!/^[A-Za-z0-9_-]{1,64}$/.test(campaignId))
         throw new KlaviyoError('rejected', {
@@ -752,7 +777,7 @@ export function klaviyoClient(
     },
     write: async (method, path, body, scope) => {
       // The lock first: while locked, nothing is written at all.
-      lockGuard(method, absolute(path))
+      lockGuard(method, absolute(path), apiKey)
       const url = new URL(path, klaviyoHost)
       if (
         url.origin !== klaviyoHost ||
