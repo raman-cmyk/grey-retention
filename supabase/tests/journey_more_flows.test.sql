@@ -20,7 +20,7 @@ select throws_ok($$select pg_temp.build('browse','00000000-0000-4000-8000-000000
 select pg_temp.as_user('00000000-0000-4000-8000-000000000004');
 select throws_ok($$select pg_temp.build('checkout','00000000-0000-4000-8000-000000007001')$$,'42501',null,'another store’s owner cannot either');
 select pg_temp.as_user('00000000-0000-4000-8000-000000000001');
-select throws_ok($$select pg_temp.build('winback','00000000-0000-4000-8000-000000007001')$$,'22023',null,'only a kind GROS can build');
+select throws_ok($$select pg_temp.build('other','00000000-0000-4000-8000-000000007001')$$,'22023',null,'only a kind GROS can build');
 select throws_ok($$select pg_temp.build(null,'00000000-0000-4000-8000-000000007001')$$,'22023',null,'a kind is needed');
 
 -- One page, one request key, two Build buttons.

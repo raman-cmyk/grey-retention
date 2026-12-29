@@ -1,16 +1,12 @@
 import type { Metadata } from 'next'
-import { BrandPartPage } from '@/features/brand-profile/part-page'
-
-// UI-BRAND-2: a Brand book rewrite can run after the owner's click here.
-export const maxDuration = 60
+import { redirect } from 'next/navigation'
 
 export const metadata: Metadata = { title: 'Brand' }
 
-/** Brand, the Changes part (UI-BRAND-8): the menu stays, this part beside it. */
-export default async function BrandChangesPage({
-  searchParams
-}: {
-  searchParams: Promise<{ edit?: string | string[] }>
-}) {
-  return <BrandPartPage part="changes" edit={(await searchParams).edit} />
+/**
+ * Changes was a part of Brand for a short while (UI-BRAND-8); the owner
+ * did not need it. Its address opens Brand.
+ */
+export default function BrandChangesPage() {
+  redirect('/brand')
 }

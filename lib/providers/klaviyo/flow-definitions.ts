@@ -48,6 +48,8 @@ export type FlowAction =
       templateId: string | null
       /** Klaviyo is testing versions of it now: this is the main one. */
       testing: boolean
+      /** Part of a test, running or not: its other versions are not read. */
+      versions?: true
       next: string | null
     }
   | {
@@ -57,6 +59,8 @@ export type FlowAction =
       hours: number
       /** False when it also waits for a day, a time or an event. */
       exact: boolean
+      /** GROS cannot tell how long it takes: a date, a countdown, a new unit. */
+      unknown?: true
       backInStock: boolean
       next: string | null
     }
@@ -83,6 +87,8 @@ export type FlowDefinition = {
   filters: ConditionGroups
   entry: string | null
   actions: Map<string, FlowAction>
+  /** Klaviyo says it has no steps at all: it sends nothing. */
+  empty?: true
 }
 
 export const flowDefinitionPath = (flowId: string) => {
@@ -152,6 +158,7 @@ function actionOf(raw: unknown): FlowAction | null {
     return main?.kind === 'message'
       ? {
           ...main,
+          versions: true,
           testing: data.experiment_status === 'live',
           status: text(data.status) ? statusOf(data.status) : main.status,
           next
@@ -192,6 +199,7 @@ function actionOf(raw: unknown): FlowAction | null {
       id,
       hours: known ? value * unit + extra * smaller : 0,
       exact: known && !until,
+      ...(known ? {} : { unknown: true as const }),
       backInStock: false,
       next
     }
@@ -206,6 +214,7 @@ function actionOf(raw: unknown): FlowAction | null {
       id,
       hours: 0,
       exact: false,
+      unknown: true,
       backInStock: type === 'back-in-stock-delay',
       next
     }
@@ -287,6 +296,9 @@ export async function readFlowDefinition(
       })),
     filters: conditionGroups(d.profile_filter),
     entry: text(d.entry_action_id),
+    ...(Array.isArray(d.actions) && !d.actions.length
+      ? { empty: true as const }
+      : {}),
     actions: new Map(
       list(d.actions).flatMap((raw) => {
         const a = actionOf(raw)

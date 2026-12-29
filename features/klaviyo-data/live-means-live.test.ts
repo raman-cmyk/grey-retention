@@ -108,7 +108,6 @@ describe('ADAPTER_MODE', () => {
     'app/api/internal/jobs/route.ts',
     'features/audiences/read-model.ts',
     'features/connections/verifier.ts',
-    'features/home/suppress-unengaged.ts',
     'features/integrations/worker.ts',
     'features/journey/read.ts',
     'features/klaviyo-data/reader.ts'

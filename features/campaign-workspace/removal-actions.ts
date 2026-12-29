@@ -7,11 +7,18 @@ import { resolveRequestContext } from '@/features/auth/application/request-conte
 import { runFixtureJobs } from '@/features/integrations/worker'
 import { createClient } from '@/lib/supabase/server'
 import { createServiceClient } from '@/lib/supabase/service'
+import { liveSource } from '@/features/klaviyo-push/live'
 import { runReferenceCampaign } from '@/features/email-replica/campaign-worker'
 import { campaignPageData } from './data'
 import { continueBuildDelivery } from './delivery-runner'
 import { deliveryDb } from './delivery-store'
-import { removalDb, type RemovalDb, type RemovalRow } from './removal-store'
+import { checkKlaviyoDeletions } from './removal-check'
+import {
+  deletedInKlaviyo,
+  removalDb,
+  type RemovalDb,
+  type RemovalRow
+} from './removal-store'
 import { checkProviderRemoval } from './removal-worker'
 
 const removalRequest = z.discriminatedUnion('op', [
@@ -21,7 +28,8 @@ const removalRequest = z.discriminatedUnion('op', [
     month: z.string().regex(/^\d{4}-\d{2}$/),
     confirmed: z.literal(true)
   }),
-  z.strictObject({ op: z.literal('read'), id: z.string().min(1).max(120) })
+  z.strictObject({ op: z.literal('read'), id: z.string().min(1).max(120) }),
+  z.strictObject({ op: z.literal('seen'), id: z.string().min(1).max(120) })
 ])
 
 const readRemoval = (db: RemovalDb, tenant: string, id: string) =>
@@ -58,9 +66,39 @@ function continueRemoval(row: RemovalRow) {
   })
 }
 
+type RemovalAnswer = {
+  state: RemovalRow['state']
+  error?: string
+  /** Klaviyo no longer had the campaign, so it was deleted here too. */
+  gone?: true
+}
+const answer = (row: RemovalRow): RemovalAnswer =>
+  row.state === 'removed'
+    ? {
+        state: row.state,
+        ...(row.error === deletedInKlaviyo ? { gone: true } : {})
+      }
+    : { state: row.state, ...(row.error ? { error: row.error } : {}) }
+
+/** A removal Klaviyo did not confirm: ask Klaviyo again, reading only. */
+async function recheckBlocked(db: RemovalDb, row: RemovalRow) {
+  const service = createServiceClient()
+  if (!service) return row
+  try {
+    const client = await liveSource(service).client(row.tenant_id)
+    if (!client) return row
+    await checkKlaviyoDeletions(service, client, row.tenant_id, {
+      card: row.card_id
+    })
+    return (await readRemoval(db, row.tenant_id, row.card_id)).data ?? row
+  } catch {
+    return row
+  }
+}
+
 export async function campaignRemovalAction(
   input: unknown
-): Promise<{ state: RemovalRow['state']; error?: string } | { error: string }> {
+): Promise<RemovalAnswer | { error: string }> {
   const parsed = removalRequest.safeParse(input)
   if (!parsed.success)
     return { error: 'Review the campaign before deleting it.' }
@@ -74,7 +112,27 @@ export async function campaignRemovalAction(
   const existing = await readRemoval(db, context.tenantId, request.id)
   if (existing.error)
     return { error: 'Campaign deletion could not be checked. Try again.' }
+  if (request.op === 'seen') {
+    const service = createServiceClient()
+    const seen = service
+      ? await removalDb(service)
+          .from('campaign_list_removals')
+          .update({ error: null })
+          .eq('tenant_id', context.tenantId)
+          .eq('card_id', request.id)
+          .eq('state', 'removed')
+          .eq('error', deletedInKlaviyo)
+      : null
+    if (!seen || seen.error) return { error: 'Try again.' }
+    revalidatePath('/plan')
+    return { state: 'removed' }
+  }
   if (existing.data) {
+    if (existing.data.state === 'blocked') {
+      const checked = await recheckBlocked(db, existing.data)
+      if (checked.state === 'removed') revalidatePath('/plan')
+      return answer(checked)
+    }
     if (
       request.op === 'read' &&
       existing.data.state === 'pending' &&
@@ -85,18 +143,16 @@ export async function campaignRemovalAction(
         await checkProviderRemoval(service, existing.data)
         const updated = await readRemoval(db, context.tenantId, request.id)
         if (updated.data)
-          return {
-            state: updated.data.state,
-            ...(updated.data.error ? { error: updated.data.error } : {})
-          }
+          return answer(
+            updated.data.state === 'blocked'
+              ? await recheckBlocked(db, updated.data)
+              : updated.data
+          )
       }
     }
     if (request.op === 'delete' || existing.data.kind === 'reference')
       continueRemoval(existing.data)
-    return {
-      state: existing.data.state,
-      ...(existing.data.error ? { error: existing.data.error } : {})
-    }
+    return answer(existing.data)
   }
   if (request.op === 'read')
     return { error: 'This deletion could not be found.' }

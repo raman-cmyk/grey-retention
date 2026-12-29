@@ -1,3 +1,4 @@
+import { shownTo, shownToNobody } from './audience'
 import type { CompiledTemplate } from './compile'
 import {
   offerCode,
@@ -60,6 +61,11 @@ export function publishBlockers(
     out.push({
       field: 'origins',
       message: 'Add the website address where this popup may appear.'
+    })
+  if (shownToNobody(content.display))
+    out.push({
+      field: 'display',
+      message: 'Choose who sees this popup.'
     })
   if (!content.list)
     out.push({
@@ -166,6 +172,7 @@ export function publishPayload(
   // A style that shows no headline has nothing to change.
   const versions = Object.fromEntries(
     greetedOf(content).flatMap((visitor) => {
+      if (!shownTo(content.display, visitor)) return []
       const { markup, styles } = buildPopup(
         template,
         visitorContent(content, visitor),

@@ -23,10 +23,10 @@ import { ChangePanel } from './change-panel'
 import type { FlowChange } from './changes'
 import styles from './journey.module.css'
 import { ChannelIcon, FlowStatus, journeyHref } from './parts'
-import { recipes } from './recipes'
+import { emailAt, recipes, sendsWhen } from './recipes'
 import type { StartLists } from './start-lists'
 import type { FlowNow } from './sending'
-import { atWords, goneWords } from './words'
+import { goneWords } from './words'
 
 export const builtHref = (
   id: string,
@@ -117,11 +117,23 @@ export function savedNow(
       : klaviyo.status
 }
 
+/**
+ * FLOW-111: days until the first email of a flow that waits a week or more.
+ * The owner has to know that turning it on shows nothing for that long.
+ */
+const lateDays = (flow: BuiltFlow) => {
+  const days = Math.floor(flow.emails[0]!.waitHours / 24)
+  return days >= 7 ? days : null
+}
+
 function savedWords(flow: BuiltFlow, now: SavedNow) {
-  const starts = recipes[flow.kind].startWords
+  const late = lateDays(flow)
+  const starts = sendsWhen(flow.kind)
   switch (now) {
     case 'live':
-      return `On in Klaviyo. It sends when ${starts}.`
+      return late
+        ? `On in Klaviyo. Its first email goes out ${late} days after ${starts}.`
+        : `On in Klaviyo. It sends when ${starts}.`
     case 'manual':
       return 'Set to manual in Klaviyo: each email waits there until you send it.'
     case 'off':
@@ -226,6 +238,7 @@ export function BuiltFlowScreen({
       ? `These are your first ${lists.lists.length} lists. If yours is not there, tell us.`
       : null
   const now = savedNow(flow, klaviyo)
+  const late = lateDays(flow)
   /** Klaviyo says it is gone, or said so last and cannot be asked now. */
   const gone =
     now === 'gone' || (now === 'unknown' && flow.save?.sending === 'gone')
@@ -254,6 +267,12 @@ export function BuiltFlowScreen({
           <p className="type-caption break-words text-[var(--stone)]">
             {standing(flow, now)}
           </p>
+          {late && !on && !gone && now !== 'archived' ? (
+            <p className="type-caption mt-1">
+              Its first email waits {late} days after an order. It can take that
+              long before anyone gets one.
+            </p>
+          ) : null}
           {noLists || someLists ? (
             <p className="type-caption mt-1">{noLists ?? someLists}</p>
           ) : null}
@@ -348,7 +367,11 @@ export function BuiltFlowScreen({
                 label="Turn on"
                 size="row"
                 fields={{ flow: flow.id, want: 'live' }}
-                confirm={`Turn this flow on in Klaviyo? It starts sending when ${recipe.startWords}.`}
+                confirm={
+                  late
+                    ? `Turn this flow on in Klaviyo? Its first email goes out ${late} days after ${recipe.startWords}, so it can take that long before anyone gets one.`
+                    : `Turn this flow on in Klaviyo? It starts sending when ${sendsWhen(flow.kind)}.`
+                }
               />
             )
           ) : null}
@@ -382,14 +405,14 @@ export function BuiltFlowScreen({
                   href={builtHref(flow.id, e.position)}
                   scroll={false}
                   aria-current={e === open ? 'true' : undefined}
-                  aria-label={`Email, ${atWords(e.waitHours)}: ${e.subject ?? e.title}, ${stateWords[e.state]}`}
+                  aria-label={`Email, ${emailAt(flow.kind, e.waitHours)}: ${e.subject ?? e.title}, ${stateWords[e.state]}`}
                   className={styles.message}
                 >
                   <ChannelIcon channel="email" />
                   <span className="min-w-0 flex-1">
                     <span className="type-label flex justify-between gap-2 font-semibold">
                       <span className="whitespace-nowrap">
-                        {atWords(e.waitHours)}
+                        {emailAt(flow.kind, e.waitHours)}
                       </span>
                       <span
                         className={
@@ -408,8 +431,14 @@ export function BuiltFlowScreen({
                 </Link>
               </li>
             ))}
+            {recipe.stopWords ? (
+              <li className="type-label px-3 pt-2 text-[var(--stone)]">
+                Stops when {recipe.stopWords}
+              </li>
+            ) : null}
             <li className="type-label px-3 py-2 text-[var(--stone)]">
-              Stops when {recipe.stopWords}
+              Only for people who agreed to marketing emails
+              {recipe.noSubscribers ? ', and not for subscribers' : ''}
             </li>
           </ol>
         </Card>
@@ -453,7 +482,9 @@ function OpenEmail({
   const { product } = recipes[flow.kind].reader
   return (
     <>
-      <h2 className="type-page-title">{atWords(email.waitHours)}, email</h2>
+      <h2 className="type-page-title">
+        {emailAt(flow.kind, email.waitHours)}, email
+      </h2>
       <p className="type-label mt-1 text-[var(--stone)]">{email.title}</p>
       {email.subject ? (
         <>

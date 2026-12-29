@@ -25,19 +25,93 @@ const row = (over: Record<string, unknown> = {}) => ({
   ...over
 })
 
-function database(rows: unknown[], error: unknown = null) {
+function database(
+  rows: unknown[],
+  error: unknown = null,
+  choices: { data: unknown[]; error: unknown } = { data: [], error: null }
+) {
   const ops: [string, unknown[]][] = []
-  const chain: Record<string, unknown> = {}
-  for (const op of ['select', 'eq', 'is', 'in', 'or', 'order', 'limit'])
-    chain[op] = (...args: unknown[]) => {
-      ops.push([op, args])
-      return chain
-    }
-  chain.then = (done: (v: unknown) => unknown) => done({ data: rows, error })
-  return { ops, db: { from: () => chain } as unknown as Db }
+  const from = (table: string) => {
+    const chain: Record<string, unknown> = {}
+    for (const op of ['select', 'eq', 'is', 'in', 'or', 'order', 'limit'])
+      chain[op] = (...args: unknown[]) => {
+        ops.push([op, args])
+        return chain
+      }
+    chain.then = (done: (v: unknown) => unknown) =>
+      done(table === 'sold_out_promotions' ? choices : { data: rows, error })
+    return chain
+  }
+  return { ops, db: { from } as unknown as Db }
+}
+
+/** A database that also answers which products the owner pushed first. */
+function withPushes(rows: unknown[], pushed: string[] | 'error') {
+  const table = (answer: () => unknown) => {
+    const chain: Record<string, unknown> = {}
+    for (const op of ['eq', 'is', 'in', 'or', 'not', 'order', 'limit'])
+      chain[op] = () => chain
+    chain.then = (done: (v: unknown) => unknown) => done(answer())
+    return chain
+  }
+  return {
+    from: () => ({
+      select: (columns: string) =>
+        columns === 'id,owner_first_at'
+          ? table(() =>
+              pushed === 'error'
+                ? { data: null, error: { message: 'down' } }
+                : {
+                    data: pushed.map((id) => ({
+                      id,
+                      owner_first_at: '2026-12-28T10:00:00Z'
+                    })),
+                    error: null
+                  }
+            )
+          : table(() => ({ data: rows, error: null }))
+    })
+  } as unknown as Db
 }
 
 describe('listCatalog', () => {
+  it('leads with what the owner pushed first, and moves the best sellers down (UI-BRAND-9)', async () => {
+    const rows = [
+      row(),
+      row({ id: 'p2', title: 'Weekend Knit', bestseller_rank: 2 }),
+      row({ id: 'p3', title: 'Quiet Tote', bestseller_rank: null }),
+      row({
+        id: 'p4',
+        title: 'Hidden Cap',
+        bestseller_rank: null,
+        featurable: false,
+        hidden_reason: 'owner_hidden'
+      })
+    ]
+    // p4 was pushed once but is hidden now: a hidden product never leads.
+    const entries = await listCatalog(withPushes(rows, ['p3', 'p4']), 't')
+    expect(
+      entries.map((e) => [e.id, e.bestsellerRank, e.pushedFirst ?? false])
+    ).toEqual([
+      ['p3', 1, true],
+      ['p1', 2, false],
+      ['p2', 3, false],
+      ['p4', null, false]
+    ])
+    // The order could not be read: the products still come, by their sales.
+    expect(
+      (await listCatalog(withPushes(rows, 'error'), 't')).map((e) => [
+        e.id,
+        e.bestsellerRank
+      ])
+    ).toEqual([
+      ['p1', 1],
+      ['p2', 2],
+      ['p3', null],
+      ['p4', null]
+    ])
+  })
+
   it("gives the workspace's current Klaviyo products, best sellers first, in the store's money", async () => {
     const { db, ops } = database([
       row(),
@@ -117,12 +191,31 @@ describe('listCatalog', () => {
     expect(kept.ops).toContainEqual(['in', ['id', [id]]])
     expect(
       kept.ops.filter(([op, args]) => op === 'eq' && args[0] === 'tenant_id')
-    ).toHaveLength(2)
+      // the products, the kept add-ons, the owner's pushes, sold out ones he promotes
+    ).toHaveLength(4)
     expect(
       (await listCatalog(database(stored).db, 't', { keep: [] })).map(
         (e) => e.id
       )
     ).toEqual(['p1'])
+  })
+
+  it('takes a sold out product the owner still promotes as one whose stock is unknown', async () => {
+    const rows = [row({ stock: 0, stock_known: true })]
+    const stock = async (chosen: boolean, error: unknown = null) =>
+      (
+        await listCatalog(
+          database(rows, null, {
+            data: chosen ? [{ product_id: 'p1' }] : [],
+            error
+          }).db,
+          't'
+        )
+      )[0]!.stock
+    expect(await stock(false)).toBe(0)
+    expect(await stock(true)).toBeNull()
+    // Not readable: it waits for stock, and the list still comes.
+    expect(await stock(true, { code: '42501' })).toBe(0)
   })
 
   it('never lists an add-on, though stored as a featurable bestseller, and still fills the list (ONB-202)', async () => {

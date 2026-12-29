@@ -7,16 +7,20 @@
  *
  * The flow is started by one event, or by joining one list (FLOW-109). It
  * stops for anyone who did one of the `stops` events after entering, lets a
- * person in again only after `reentryDays`, or never, and sends its emails after fixed waits. Klaviyo makes every
- * new flow a draft and every email here is a draft too: nothing is sent
- * until the owner turns it on.
+ * person in again only after `reentryDays`, or never, and sends its emails
+ * after fixed waits, each only to people who agreed to marketing emails by
+ * then (FLOW-113). Klaviyo makes every new flow a draft and every email here
+ * is a draft too: nothing is sent until the owner turns it on.
  *
  * The shape is Klaviyo's Create Flow at revision 2026-10-15 (a metric
  * or list trigger, `profile_filter`, `reentry_criteria`, `time-delay` and
  * `send-email` actions). It has not been tried against a real account yet:
  * docs/FLOW_LEFT_A_CART_PLAN.md, "Must be proved first".
  */
+import type { FlowDefinition } from './flow-definitions'
 
+/** The longest wait before an email, in hours: 210 days. */
+const longestWait = 5040
 const kid = /^[A-Za-z0-9_-]{1,64}$/
 const email = /^[^\s@<>"]{1,64}@[^\s@<>"]{1,190}\.[A-Za-z]{2,24}$/
 /** Words an email shows as they are: no template tag can be written in them. */
@@ -96,7 +100,23 @@ export type JourneyFlowInput = {
    * are in another flow of GROS's then, and nobody gets both (FLOW-108).
    */
   recentStops?: { metricIds: string[]; days: number }
-  /** A person comes in again only after this many days; null: never. */
+  /**
+   * Only people with this many orders ever, by these events, at the start
+   * and before each email (FLOW-114); `most` null: no limit.
+   */
+  orders?: { metricIds: string[]; least: number; most: number | null }
+  /** The first email waits until the product is back in stock (FLOW-114). */
+  restock?: boolean
+  /**
+   * Events of a subscription (FLOW-113): an email leaves out who started one
+   * and never cancelled any, and whose next box was announced in the last
+   * weeks. Klaviyo cannot ask whether a start or a cancellation came last.
+   */
+  subscription?: { started: string[]; cancelled: string[]; upcoming: string[] }
+  /**
+   * A person comes in again only after this many days; 0: every time; null:
+   * never.
+   */
   reentryDays: number | null
   emails: JourneyFlowEmail[]
   smartSending: boolean
@@ -117,6 +137,93 @@ const never = (metricId: string, timeframe: Record<string, unknown>) => ({
   ]
 })
 
+/** A box announced this many days ago or less: the subscription runs. */
+const upcomingDays = 35
+
+/**
+ * FLOW-113, the owner's decision of 28 Dec 2026: every email goes only to
+ * people who agreed to marketing emails. Without it Klaviyo also sends to
+ * buyers who never signed up. This rule and the one on subscriptions belong to
+ * each email, checked when it is due. In the flow's own filter they would also
+ * be checked at the start, and someone who agrees or cancels later would never
+ * come in.
+ */
+const agreed = {
+  conditions: [
+    {
+      type: 'profile-marketing-consent',
+      consent: {
+        channel: 'email',
+        can_receive_marketing: true,
+        consent_status: { subscription: 'subscribed' }
+      }
+    }
+  ]
+}
+
+const cancelledOnce = (metricId: string) => ({
+  type: 'profile-metric',
+  metric_id: metricId,
+  measurement: 'count',
+  measurement_filter: { type: 'numeric', operator: 'greater-than', value: 0 },
+  timeframe_filter: { type: 'date', operator: 'alltime' }
+})
+
+/** Is one of these rules, as Klaviyo gives them back, exactly that? */
+const asksWhoAgreed = (
+  filters: readonly (readonly Record<string, unknown>[])[]
+) =>
+  filters.some((group) => {
+    const [only] = group
+    if (group.length !== 1 || only!.type !== 'profile-marketing-consent')
+      return false
+    const part = (v: unknown) => (v ?? {}) as Record<string, unknown>
+    const consent = part(only!.consent)
+    return (
+      consent.channel === 'email' &&
+      consent.can_receive_marketing === true &&
+      part(consent.consent_status).subscription === 'subscribed'
+    )
+  })
+
+/** Does every email of a flow, as Klaviyo gives it back, ask for that? */
+export function onlyWhoAgreed(flow: FlowDefinition) {
+  const actions = [...flow.actions.values()]
+  // A test GROS cannot read may hold an email.
+  if (actions.some((a) => a.kind === 'other' && /test|experiment/.test(a.type)))
+    return false
+  const emails = actions.filter(
+    (a) => a.kind === 'message' && a.channel === 'email'
+  )
+  return (
+    asksWhoAgreed(flow.filters) ||
+    (emails.length > 0 &&
+      emails.every(
+        // Another version of an email in a test may ask nobody (not read).
+        (a) => a.kind === 'message' && !a.versions && asksWhoAgreed(a.filters)
+      ))
+  )
+}
+
+/** Klaviyo counts the order that starts the flow too. */
+const orderCount = (
+  metricId: string,
+  { least, most }: { least: number; most: number | null }
+) => ({
+  conditions: [
+    {
+      type: 'profile-metric',
+      metric_id: metricId,
+      measurement: 'count',
+      measurement_filter:
+        most === null
+          ? { type: 'numeric', operator: 'greater-than', value: least - 1 }
+          : { type: 'numeric', operator: 'equals', value: least },
+      timeframe_filter: { type: 'date', operator: 'alltime' }
+    }
+  ]
+})
+
 /** A wait in whole days when it is one, in hours otherwise. */
 const delay = (hours: number) =>
   hours % 24 === 0
@@ -128,14 +235,41 @@ export function journeyFlowBody(input: JourneyFlowInput) {
   const waits = input.emails.map((e) => e.afterHours)
   const recent = input.recentStops ?? { metricIds: [], days: 1 }
   const stops = [...input.stopMetricIds, ...recent.metricIds]
+  const { started, cancelled, upcoming } = input.subscription ?? {
+    started: [],
+    cancelled: [],
+    upcoming: []
+  }
+  const subscription = [...started, ...cancelled, ...upcoming]
+  const { orders } = input
   if (
     !/^GROS · [^{}<>\r\n]{1,60} \([a-f0-9]{8}\)$/i.test(input.name) ||
     (input.start.type !== 'metric' && input.start.type !== 'list') ||
     !kid.test(input.start.id) ||
     stops.length > 10 ||
     !stops.every((id) => kid.test(id)) ||
+    subscription.length > 10 ||
+    !subscription.every((id) => kid.test(id)) ||
+    new Set(subscription).size !== subscription.length ||
     new Set(stops).size !== stops.length ||
-    stops.includes(input.start.id) ||
+    recent.metricIds.includes(input.start.id) ||
+    (orders !== undefined &&
+      (orders.metricIds.length < 1 ||
+        orders.metricIds.length > 5 ||
+        !orders.metricIds.every((id) => kid.test(id)) ||
+        new Set(orders.metricIds).size !== orders.metricIds.length ||
+        !Number.isInteger(orders.least) ||
+        orders.least < 0 ||
+        orders.least > 100 ||
+        (orders.most === null
+          ? orders.least < 1
+          : orders.most !== orders.least))) ||
+    (input.restock === true && input.start.type !== 'metric') ||
+    // FLOW-111: an order may start the flow and the next one stop it. Then
+    // every order has to count, or a second one ends the first wait and
+    // starts no other, and the first email has to come later.
+    (input.stopMetricIds.includes(input.start.id) &&
+      (input.reentryDays !== 0 || !((waits[0] ?? 0) > 0))) ||
     !Number.isInteger(recent.days) ||
     recent.days < 1 ||
     recent.days > 30 ||
@@ -144,7 +278,7 @@ export function journeyFlowBody(input: JourneyFlowInput) {
     (recent.metricIds.length > 0 && recent.days * 24 <= (waits.at(-1) ?? 0)) ||
     (input.reentryDays !== null &&
       (!Number.isInteger(input.reentryDays) ||
-        input.reentryDays < 1 ||
+        input.reentryDays < 0 ||
         input.reentryDays > 365)) ||
     input.emails.length < 1 ||
     input.emails.length > 6 ||
@@ -153,7 +287,7 @@ export function journeyFlowBody(input: JourneyFlowInput) {
       (h, i) =>
         Number.isInteger(h) &&
         h >= 0 &&
-        h <= 2160 &&
+        h <= longestWait &&
         (i === 0 || h > waits[i - 1]!)
     ) ||
     !input.emails.every(
@@ -167,7 +301,34 @@ export function journeyFlowBody(input: JourneyFlowInput) {
       (input.fromLabel.length > 100 || /[<>{}\r\n]/.test(input.fromLabel)))
   )
     throw new Error('Not a journey flow')
-  const actions: Record<string, unknown>[] = []
+  // Klaviyo joins the groups with "and", and the rules in one with "or".
+  const who = {
+    condition_groups: [
+      ...started.map((id) => ({
+        conditions: [
+          ...never(id, { operator: 'alltime' }).conditions,
+          ...cancelled.map(cancelledOnce)
+        ]
+      })),
+      ...upcoming.map((id) =>
+        never(id, {
+          operator: 'in-the-last',
+          quantity: upcomingDays,
+          unit: 'day'
+        })
+      ),
+      agreed
+    ]
+  }
+  const actions: Record<string, unknown>[] = input.restock
+    ? [
+        {
+          temporary_id: 'gros-back',
+          type: 'back-in-stock-delay',
+          links: { next: waits[0]! > 0 ? 'gros-wait-1' : 'gros-email-1' }
+        }
+      ]
+    : []
   input.emails.forEach((e, i) => {
     const n = i + 1
     const wait = e.afterHours - (waits[i - 1] ?? 0)
@@ -198,7 +359,8 @@ export function journeyFlowBody(input: JourneyFlowInput) {
           preview_text: e.preview,
           template_id: e.templateId,
           smart_sending_enabled: input.smartSending,
-          transactional: false
+          transactional: false,
+          additional_filters: who
         },
         status: 'draft'
       }
@@ -211,8 +373,9 @@ export function journeyFlowBody(input: JourneyFlowInput) {
         name: input.name,
         definition: {
           triggers: [{ type: input.start.type, id: input.start.id }],
-          // Klaviyo joins the groups with "and": none of the stop events.
-          ...(stops.length
+          // Klaviyo joins the groups with "and": none of the stop events, and
+          // the number of orders the flow is for.
+          ...(stops.length || orders
             ? {
                 profile_filter: {
                   condition_groups: [
@@ -225,12 +388,16 @@ export function journeyFlowBody(input: JourneyFlowInput) {
                         quantity: recent.days,
                         unit: 'day'
                       })
+                    ),
+                    ...(orders?.metricIds ?? []).map((id) =>
+                      orderCount(id, orders!)
                     )
                   ]
                 }
               }
             : {}),
-          // Klaviyo's "all time" with 1 means no second time.
+          // Klaviyo's "all time" with 1 means no second time; 0 days means
+          // every time, as in its own Create Flow example.
           reentry_criteria:
             input.reentryDays === null
               ? { duration: 1, unit: 'alltime' }

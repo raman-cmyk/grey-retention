@@ -137,6 +137,7 @@ import { isNonProduct } from '@/features/onboarding/catalog/non-product'
 import { flowStepOf } from '@/features/journey/recipes'
 import {
   brandProducts,
+  leavesPricesOut,
   changedByOwner,
   checkFlowStep,
   flowStepBrief,
@@ -422,9 +423,10 @@ async function campaignInputs(
     sendAt,
     planningAt,
     referenceSubject,
-    // A flow email keeps sending, and only the reader's own product has a
-    // price GROS can keep right.
-    omitPrices: setup?.omitPrices === true || shown !== null
+    // A flow email keeps sending, and only what a reader left in the cart or
+    // looked at has a price GROS can keep right.
+    omitPrices:
+      setup?.omitPrices === true || (step !== null && leavesPricesOut(step))
   }
 }
 

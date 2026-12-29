@@ -52,13 +52,15 @@ export const promptGuides: Record<string, PromptGuide> = {
       'What the reader did, where the marked links lead, and words that are true for every reader',
       'The design pack the owner chose, when the flow was built with one',
       'The changes the owner asked for in their own words, open and earlier ones',
-      'The stand-in catalog product and the data-gros-cart markers for the parts that change per reader. None for Welcome: that flow starts from a list, so GROS knows no product of the reader',
+      'The stand-in catalog product and the data-gros-cart markers for the parts that change per reader. None for flows that know no product, such as Welcome, Visited and left, Next order, Win back and every subscription flow: those are about the brand',
       'Everything the reference design playbook already supplies'
     ],
-    'The same reviewed copy, email HTML and skill review as a reference design, with the reader’s product marked, or about the brand for Welcome.',
-    'GROS appends this text to the reference design playbook on the claim and returns flow_step in get_job. The direction is fixed by the flow’s recipe: no offer, the stand-in product as lead. For Welcome, GROS gives the store’s own products without prices and checks that nothing is marked. For the other flows, GROS checks the markers and that the stand-in product is named nowhere else. In every flow, GROS checks that the copy carries no date or deadline. At send time GROS fills the marked parts from the store event that starts the flow (Added to Cart, Checkout Started or Viewed Product), with a plain version when the event has no product details.',
+    'The same reviewed copy, email HTML and skill review as a reference design, with the reader’s product marked, or about the brand for a flow that knows no product.',
+    'GROS appends this text to the reference design playbook on the claim and returns flow_step in get_job. The direction is fixed by the flow’s recipe: no offer, the stand-in product as lead. For a flow that knows no product, GROS gives the store’s own products without prices and checks that nothing is marked. For the other flows, GROS checks the markers and that the stand-in product is named nowhere else. In every flow, GROS checks that the copy carries no date or deadline. At send time GROS fills the marked parts from the store event that starts the flow (such as Added to Cart, Placed Order, Fulfilled Order or Subscribed to Back in Stock), with a plain version when the event has no product details. Checkout, Back in stock and every email about an order carry no price, and GROS checks that. Each flow has its own list of things that are not true for its reader, and GROS checks the copy for them: a thank you never says the order has shipped or arrived, an On its way email never says it arrived or when, a subscription email names no day, price or box content, and no flow promises a code or a gift it does not have.',
     'features/journey/step.ts',
     'features/journey/recipes.ts',
+    'features/journey/recipes-more.ts',
+    'features/journey/untrue.ts',
     'features/journey/packs.ts',
     'features/journey/changes.ts',
     'features/journey/cart-block.ts',
@@ -536,7 +538,8 @@ export const promptGuides: Record<string, PromptGuide> = {
     [
       'Brand pulse and strategy',
       'Competitor map',
-      'Dates, offers, audiences and existing plans'
+      'Dates, offers, audiences and existing plans',
+      'The owner’s own email mix and direction from setup, when chosen'
     ],
     'A proposed calendar of campaign ideas.',
     'Date, offer and audience constraints are supplied per run; scheduling remains code-controlled. After the last check, code puts one of the owner’s approved angles on each email it fits.',
@@ -545,7 +548,11 @@ export const promptGuides: Record<string, PromptGuide> = {
   ),
   'brief-writer': guide(
     'After a calendar idea is chosen for an email.',
-    ['Calendar entry', 'Brand context, products and eligible audiences'],
+    [
+      'Calendar entry',
+      'Brand context, products and eligible audiences',
+      'The owner’s own direction from setup, when chosen'
+    ],
     'A structured campaign brief.',
     'The brief is validated before it becomes a build input.',
     'features/strategy/plan.ts'
@@ -685,7 +692,8 @@ export const promptGuides: Record<string, PromptGuide> = {
     [
       'Locked brief and approved links',
       'Confirmed offer',
-      'Email kind and founder voice when available'
+      'Email kind and founder voice when available',
+      'How the owner wants text emails: a note, an update or a story, and with a P.S. or not'
     ],
     'Subject, preheader, greeting, paragraphs, sign-off and P.S.',
     'Per-brand examples, banned words, kind-specific constraints, founder voice and reading level are appended after the editable base. Signature and offer placement remain code-controlled.',

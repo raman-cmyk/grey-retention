@@ -16,7 +16,8 @@ import {
 } from '@/lib/providers/klaviyo/flow-definitions'
 import {
   flowsStartedByPath,
-  journeyFlowNowPath
+  journeyFlowNowPath,
+  onlyWhoAgreed
 } from '@/lib/providers/klaviyo/journey-flow'
 import {
   flowsTriggeredPath,
@@ -25,8 +26,9 @@ import {
 import type { Database } from '@/lib/supabase/database.types'
 import { createClient } from '@/lib/supabase/server'
 import { journeySaveOn, type BuiltFlow } from './built'
-import { signalOf } from './map'
-import { recipes } from './recipes'
+import { inTheWay, patiently } from './same-place'
+import { ordersOf, signalOf } from './map'
+import { needsOrders, ordersFor, recipes } from './recipes'
 import { scopeWords } from './save'
 
 /**
@@ -130,7 +132,7 @@ export function sendingFailureWords(error: unknown): string {
     case 'bad_key':
       return 'Your Klaviyo key no longer works. Connect Klaviyo again.'
     case 'missing_scope':
-      return `Your Klaviyo key is not allowed to do this. ${scopeWords(e.details.scope)}GROS needs read and write permission for Flows, and read permission for Metrics. A Welcome flow also needs read permission for Lists.`
+      return `Your Klaviyo key is not allowed to do this. ${scopeWords(e.details.scope)}GROS needs read and write permission for Flows, and read permission for Metrics. A flow that starts from a list also needs read permission for Lists.`
     case 'rate_limited':
     case 'unavailable':
       return 'Klaviyo is busy and did not answer. Nothing was changed. Try again in a minute.'
@@ -248,7 +250,24 @@ export async function setFlowSending(input: {
       // Right before turning on: every flow the same event starts, read in
       // full. An answer GROS cannot read in full is never "there is none".
       fits()
-      let starts: string[]
+      let starts: string[] = []
+      let startIds: string[] = []
+      let orders: string[] = []
+      if (recipe.starts !== null || needsOrders(flow.kind)) {
+        const metrics = await readMetricNames(client, more)
+        if (!metrics.complete || metrics.skipped)
+          throw new Stop(
+            'GROS could not read all of your store’s events from Klaviyo. Nothing was changed. Try again in a minute.'
+          )
+        orders = metrics.records
+          .filter((m) => signalOf(m) === 'order')
+          .map((m) => m.id)
+        startIds = metrics.records
+          .filter((m) => signalOf(m) === recipe.starts)
+          .map((m) => m.id)
+        starts = startIds.map(flowsStartedByPath)
+        fits()
+      }
       if (recipe.starts === null) {
         // FLOW-109: the list this flow starts from is in the flow itself.
         const { triggers } = await readFlowDefinition(client, id)
@@ -267,16 +286,12 @@ export async function setFlowSending(input: {
             'In Klaviyo this flow now starts from another list than the one you chose, so GROS did not turn it on. Turn it on in Klaviyo if you changed it on purpose.'
           )
         starts = list?.type === 'list' ? [flowsTriggeredPath(list.id!)] : []
-      } else {
-        const metrics = await readMetricNames(client, more)
-        if (!metrics.complete || metrics.skipped)
-          throw new Stop(
-            'GROS could not read all of your store’s events from Klaviyo. Nothing was changed. Try again in a minute.'
-          )
-        starts = metrics.records
-          .filter((m) => signalOf(m) === recipe.starts)
-          .map((m) => flowsStartedByPath(m.id))
       }
+      // With orders from two places, which of them this flow counts.
+      const metric =
+        ordersFor(flow.kind) && recipe.starts !== null && starts.length > 1
+          ? ((await readFlowDefinition(client, id)).triggers[0]?.id ?? null)
+          : (startIds[0] ?? null)
       let mine = false
       for (const path of starts) {
         fits()
@@ -298,15 +313,26 @@ export async function setFlowSending(input: {
           )
         mine ||= read.records.some((f) => f.id === id)
         const others = read.records.filter((f) => f.id !== id && !f.archived)
-        const other = others.find(
+        // An order starts several flows that belong together: only one with
+        // the same job is in the way (FLOW-110). A draft sends nothing.
+        const on = others.filter((o) => o.status !== 'draft')
+        const known = on.filter(
           (f) => f.status === 'live' || f.status === 'manual'
         )
+        const there = await inTheWay(client, flow.kind, known, metric, fits)
+        const other = there.same
         if (other)
           return refused(
             `Your Klaviyo already has a flow that is on and starts when ${recipe.startWords}: “${other.name.slice(0, 80)}”. Turn that one off first, or people would get both. Nothing was changed.`
           )
+        if (there.unread)
+          throw new Stop(
+            `GROS could not read everything your Klaviyo flow “${there.unread.name.slice(0, 80)}” does. It is on and starts when ${recipe.startWords} too, so people could get both. Nothing was changed. Check it in Klaviyo.`
+          )
         // A status GROS does not know is never read as "off".
-        const unread = others.find((f) => f.status !== 'draft')
+        const unclear = on.filter((f) => !known.includes(f))
+        const also = await inTheWay(client, flow.kind, unclear, metric, fits)
+        const unread = also.same ?? also.unread
         if (unread)
           throw new Stop(
             `GROS could not read whether your Klaviyo flow “${unread.name.slice(0, 80)}” is on. It starts when ${recipe.startWords} too. Nothing was changed. Check it in Klaviyo.`
@@ -316,6 +342,57 @@ export async function setFlowSending(input: {
       if (!mine)
         return refused(
           `In Klaviyo this flow no longer starts when ${recipe.startWords}, so GROS did not turn it on. Turn it on in Klaviyo if you changed it on purpose.`
+        )
+      // Nor a flow that would go on writing to people who bought: one made
+      // when the store sent no orders, or whose filter was taken out since.
+      fits()
+      // Right after the store's other flows, so Klaviyo may ask to wait.
+      const flowNow = await patiently(
+        () => readFlowDefinition(client, id),
+        fits
+      )
+      if (
+        recipe.stops.includes('order') &&
+        !flowNow.filters
+          .flat()
+          .some((c) => orders.includes(String(c.metric_id)))
+      )
+        return refused(
+          'In Klaviyo this flow does not stop when someone places an order, so GROS did not turn it on. People who bought would get it too. Nothing was changed.'
+        )
+      // FLOW-114: nor one that lost whose orders it is for.
+      const range = ordersFor(flow.kind)
+      const counted =
+        recipe.starts === null
+          ? orders
+          : flowNow.triggers.flatMap((t) => t.id ?? [])
+      if (
+        range &&
+        (!counted.length ||
+          !counted.every((metric) => {
+            const now = ordersOf(flowNow, (id) => id === metric)
+            return (
+              now.least >= range.least &&
+              (range.most === null ||
+                (now.most !== null && now.most <= range.most))
+            )
+          }))
+      )
+        return refused(
+          recipe.starts === null
+            ? 'In Klaviyo this flow is no longer only for people without an order, so GROS did not turn it on. People who bought would get it too. Nothing was changed.'
+            : `In Klaviyo this flow no longer checks that ${recipe.startWords}, so GROS did not turn it on. People could get two thank yous for one order. Nothing was changed.`
+        )
+      // Without its first wait it would say "it is back" right away.
+      const first = flowNow.actions.get(flowNow.entry ?? '')
+      if (recipe.restock && !(first?.kind === 'wait' && first.backInStock))
+        return refused(
+          'In Klaviyo this flow no longer waits until the product is back in stock, so GROS did not turn it on. Nothing was changed.'
+        )
+      // FLOW-113: nor one that writes to people who never signed up.
+      if (!onlyWhoAgreed(flowNow))
+        return refused(
+          'In Klaviyo, not every email of this flow is only for people who agreed to marketing emails, or one of them is in a test, so GROS did not turn it on. Nothing was changed. Set each of its emails in Klaviyo to people who are subscribed, then turn it on again.'
         )
     }
 

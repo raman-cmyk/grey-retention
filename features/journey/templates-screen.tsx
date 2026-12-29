@@ -6,12 +6,15 @@ import { cn } from '@/lib/utils'
 import { buildFlow } from './actions'
 import type { BuiltFlow } from './built'
 import { builtHref } from './built-screen'
+import type { DesignPack, PackEmail } from '@/features/design-packs/model'
 import styles from './journey.module.css'
+import { packPictures } from './pack-picks'
 import type { Pack } from './packs'
 import { MessageThumb } from './pack-screen'
 import {
   channelNames,
   connectHref,
+  designHref,
   flowHref,
   messageWords,
   setupHref,
@@ -59,9 +62,12 @@ export function templateNext(
   const slot = view.journey.stages
     .flatMap((s) => s.slots)
     .find((s) => s.key === template.slot)
-  if (slot?.flows[0])
-    return { do: 'open', label: 'See flow', href: flowHref(slot.flows[0].id) }
-  if (slot?.state === 'missing')
+  // The journey shows subscribers only for a store that has them.
+  if (!slot) return { do: 'wait', why: 'For stores with subscriptions' }
+  const theirs = slot.flows[0] ?? slot.beside[0]
+  if (theirs)
+    return { do: 'open', label: 'See flow', href: flowHref(theirs.id) }
+  if (slot.state === 'missing')
     return {
       do: 'open',
       label: 'Connect',
@@ -78,12 +84,19 @@ export function templateNext(
 export function TemplatesScreen({
   group,
   pack,
+  designs = null,
+  example = null,
   next
 }: {
   group: TemplateGroup | null
   pack: Pack | null
+  /** The emails of the store's own design pack (PACK-001). */
+  designs?: PackEmail[] | null
+  /** Until the store chooses: the pack its flows are shown in. */
+  example?: DesignPack | null
   next: (template: FlowTemplate) => TemplateNext
 }) {
+  const emails = designs ?? example?.emails ?? []
   const shown = group ? templates.filter((t) => t.group === group) : templates
   return (
     <>
@@ -100,7 +113,7 @@ export function TemplatesScreen({
             scroll={false}
             aria-current={key === group ? 'true' : undefined}
             className={cn(
-              'inline-flex min-h-11 items-center rounded-[var(--radius-pill)] px-[18px] text-[16px] font-semibold text-[var(--ink)]',
+              'gros-tab inline-flex items-center rounded-[var(--radius-pill)] text-[var(--ink)]',
               key === group ? 'bg-[var(--lime)]' : 'bg-[var(--white)]'
             )}
           >
@@ -108,37 +121,53 @@ export function TemplatesScreen({
           </Link>
         ))}
       </nav>
+      {pack || designs ? null : (
+        <div className="flex flex-wrap items-center justify-between gap-[var(--space-4)] rounded-[var(--radius-lg)] bg-[var(--lime)] px-[var(--space-7)] py-[var(--space-5)] text-[var(--ink)]">
+          <p className="type-body-strong">
+            {example
+              ? `These emails are from ${example.name}. Choose the pack that suits your brand`
+              : 'Choose a design pack to see these flows in its look'}
+          </p>
+          <ButtonLink href={designHref} label="See design packs" size="row" />
+        </div>
+      )}
       <ul className={styles.cards}>
-        {shown.map((template) => (
-          <li key={template.key} className={styles.template}>
-            <ol className={styles.strip}>
-              {template.messages.map((m, i) => (
-                <li key={i}>
-                  <span aria-hidden className={styles.stripPicture}>
-                    <MessageThumb
-                      channel={m.channel}
-                      pack={pack}
-                      tall={i % 2 === 0}
-                    />
-                  </span>
-                  <span className="type-caption whitespace-nowrap text-[var(--stone)]">
-                    <span className="sr-only">{channelNames[m.channel]}, </span>
-                    {m.at}
-                  </span>
-                </li>
-              ))}
-            </ol>
-            <div className="flex items-start justify-between gap-[var(--space-3)] px-1.5 pb-1">
-              <div className="min-w-0">
-                <h2 className="type-body-strong">{template.name}</h2>
-                <p className="type-caption mt-0.5 text-[var(--stone)]">
-                  {messageWords(template.messages.map((m) => m.channel))}
-                </p>
+        {shown.map((template) => {
+          const pictures = packPictures(template, emails)
+          return (
+            <li key={template.key} className={styles.template}>
+              <ol className={styles.strip}>
+                {template.messages.map((m, i) => (
+                  <li key={i}>
+                    <span aria-hidden className={styles.stripPicture}>
+                      <MessageThumb
+                        channel={m.channel}
+                        pack={pack}
+                        email={pictures[i]}
+                        tall={i % 2 === 0}
+                      />
+                    </span>
+                    <span className="type-caption whitespace-nowrap text-[var(--stone)]">
+                      <span className="sr-only">
+                        {channelNames[m.channel]},{' '}
+                      </span>
+                      {m.at}
+                    </span>
+                  </li>
+                ))}
+              </ol>
+              <div className="flex items-start justify-between gap-[var(--space-3)] px-1.5 pb-1">
+                <div className="min-w-0">
+                  <h2 className="type-body-strong">{template.name}</h2>
+                  <p className="type-caption mt-0.5 text-[var(--stone)]">
+                    {messageWords(template.messages.map((m) => m.channel))}
+                  </p>
+                </div>
+                <Next template={template} next={next(template)} />
               </div>
-              <Next template={template} next={next(template)} />
-            </div>
-          </li>
-        ))}
+            </li>
+          )
+        })}
       </ul>
     </>
   )

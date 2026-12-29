@@ -14,6 +14,7 @@ export const setupHref: Route = '/journey/setup'
 export const liveHref: Route = '/journey/live'
 export const templatesHref: Route = '/journey/templates'
 export const designHref: Route = '/journey/design'
+export const packHref = (id: string) => `${designHref}/${id}` as Route
 export const flowHref = (id: string) => `/journey/${id}` as Route
 export const connectHref: Route = '/settings?section=connections'
 
@@ -88,7 +89,7 @@ export function Tabs({
           href={href}
           aria-current={key === current ? 'page' : undefined}
           className={cn(
-            'type-body-strong inline-flex min-h-[var(--control-md)] items-center rounded-[var(--radius-pill)] px-[var(--space-6)]',
+            'gros-tab inline-flex items-center rounded-[var(--radius-pill)]',
             key === current
               ? 'bg-[var(--forest)] text-[var(--white)]'
               : 'bg-[var(--white)] text-[var(--ink)]'

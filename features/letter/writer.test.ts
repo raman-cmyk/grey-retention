@@ -189,6 +189,38 @@ describe('the Letter writer (TXT-001 part 2)', () => {
     )
   })
 
+  it('writes the text email the owner asked for, and drops a P.S. he does not want (ONB-NEW-001)', async () => {
+    const brief = await briefFor()
+    const choice = {
+      feel: 'update',
+      signer: 'team',
+      link: 'text',
+      logo: false,
+      photo: false,
+      ps: false
+    } as const
+    const system = async (b: LetterBrief) => {
+      const ai = modelOf([() => ok(good)])
+      await writeLetter(b, ctxWith(ai))
+      return ai.mock.calls[0]![0].request.system
+    }
+    expect(await system(brief)).not.toContain('The store owner wants')
+    const asked = await system({ ...brief, choice })
+    expect(asked).toContain('The store owner wants a quick update')
+    expect(asked).toContain('The store owner wants no P.S.')
+    expect(
+      await system({ ...brief, choice: { ...choice, ps: true } })
+    ).toContain('The store owner wants a P.S.: write one.')
+    const result = await writeLetter(
+      { ...brief, choice },
+      ctxWith(modelOf([() => ok(good)]))
+    )
+    expect(result.status).not.toBe('failed')
+    if ('letter' in result) expect(result.letter.ps).toBeUndefined()
+    const plain = plainLetter({ ...brief, choice })
+    expect(JSON.stringify(plain)).not.toContain('"ps":"')
+  })
+
   it('writes in the founder’s own voice when their emails show it, never without (PIC-23 part 3b)', async () => {
     const voice = {
       greeting: 'Hi,',

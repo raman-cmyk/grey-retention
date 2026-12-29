@@ -29,11 +29,7 @@ import { Look } from './look'
 import { OfferInventory } from './offer-inventory'
 import { brandOfferInventory } from './offers'
 import { AboutFacts, NeedsYou, Overview } from './overview'
-import type {
-  BrandHistoryEvent,
-  BrandPageView,
-  PermittedOffer
-} from './page-model'
+import type { BrandPageView, PermittedOffer } from './page-model'
 import {
   brandAssetsHref,
   brandHref,
@@ -47,9 +43,10 @@ import {
   Rows,
   Section
 } from './parts'
+import { PhotoButton } from './photo-buttons'
+import { ProductButtons } from './product-buttons'
 import { ProfileSections } from './section-cards'
 import type { SectionKey } from './sections'
-import { SampleEmail } from './sample-email'
 import type { BrandPart } from './tabs'
 
 /**
@@ -97,6 +94,30 @@ function ProductPhotoCaption({ image }: { image: KnownImage }) {
           {image.photoCheckFailed ? 'Could not be checked' : 'Not checked yet'}
         </p>
       )}
+    </div>
+  )
+}
+
+/** UI-BRAND-11: the owner's Hide or Show again under one photo. */
+function HiddenPhotoCaption({
+  image,
+  owner
+}: {
+  image: KnownImage
+  owner: boolean
+}) {
+  return (
+    <div className="mt-[var(--space-1)] flex min-h-[var(--space-6)] items-center justify-between gap-[var(--space-1)]">
+      <span className="type-caption whitespace-nowrap text-[var(--stone)]">
+        {image.hidden ? 'Hidden' : ''}
+      </span>
+      {owner ? (
+        <PhotoButton
+          url={image.url}
+          name={image.alt ?? 'photo'}
+          hidden={image.hidden === true}
+        />
+      ) : null}
     </div>
   )
 }
@@ -162,19 +183,6 @@ export function BrandScreen({
       only={only}
     />
   )
-  const line =
-    view.views
-      .map((v) => v.facts?.positioning)
-      .find((v) => v)
-      ?.trim() ?? ''
-  const sample = (
-    <SampleEmail
-      known={view.known}
-      name={view.name}
-      line={line}
-      product={splitProducts(view.known.products).winners[0] ?? null}
-    />
-  )
   return (
     <BrandFrame
       current={part}
@@ -198,9 +206,7 @@ export function BrandScreen({
           >
             <NeedsContent needs={needs ?? null} role={needsRole} />
           </div>
-          <Overview view={view} angles={angles}>
-            {sample}
-          </Overview>
+          <Overview view={view} angles={angles} />
         </>
       ) : part === 'about' ? (
         <>
@@ -210,20 +216,17 @@ export function BrandScreen({
       ) : part === 'voice' ? (
         sections('voice')
       ) : part === 'look' ? (
-        <div className="grid grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] items-start gap-[var(--space-5)] max-xl:grid-cols-1">
-          <div className="flex min-w-0 flex-col gap-[var(--space-5)]">
-            <Look known={view.known} owner={view.owner}>
-              {extraLook}
-            </Look>
-          </div>
-          <div className="sticky top-[var(--space-5)] max-xl:static">
-            {sample}
-          </div>
-        </div>
+        <Look known={view.known} owner={view.owner} />
+      ) : part === 'footer' ? (
+        extraLook
       ) : part === 'products' ? (
-        <Products known={view.known} timezone={view.timezone} />
+        <Products
+          known={view.known}
+          timezone={view.timezone}
+          owner={view.owner}
+        />
       ) : part === 'photos' ? (
-        <Images known={view.known} assistant={assistant} />
+        <Images known={view.known} assistant={assistant} owner={view.owner} />
       ) : part === 'offers' ? (
         offers ? (
           <>
@@ -238,9 +241,7 @@ export function BrandScreen({
         ) : (
           <Offers view={view} assistant={assistant} />
         )
-      ) : (
-        <HistoryCard history={view.history} timezone={view.timezone} />
-      )}
+      ) : null}
     </BrandFrame>
   )
 }
@@ -277,12 +278,25 @@ function Thumb({ product }: { product: KnownProduct }) {
 const cell = 'type-body py-[var(--space-3)] align-middle'
 const head = 'type-label pb-[var(--space-3)] text-[var(--stone)] font-normal'
 
+/** Why no email shows a product, in the owner's words. */
+const hiddenWords = (reason: string | null) =>
+  reason === 'owner_hidden'
+    ? 'Hidden by you'
+    : reason === 'no_image'
+      ? 'Not in emails: no photo'
+      : reason
+        ? 'Not used in emails'
+        : ''
+
 function ProductTable({
   products,
-  label
+  label,
+  owner
 }: {
   products: readonly KnownProduct[]
   label: string
+  /** The owner pushes a product first or hides it (UI-BRAND-9). */
+  owner: boolean
 }) {
   return (
     <table aria-label={label} className="w-full table-fixed border-collapse">
@@ -293,6 +307,7 @@ function ProductTable({
         <col className="w-[130px]" />
         <col className="w-[130px]" />
         <col className="w-[110px]" />
+        {owner ? <col className="w-[210px]" /> : null}
       </colgroup>
       <thead>
         <tr>
@@ -314,11 +329,19 @@ function ProductTable({
           <th scope="col" className={`${head} text-right`}>
             In stock
           </th>
+          {owner ? (
+            <th scope="col" className={head}>
+              <span className="sr-only">Your choice</span>
+            </th>
+          ) : null}
         </tr>
       </thead>
       <tbody>
         {products.map((p) => (
-          <tr key={p.id}>
+          <tr
+            key={p.id}
+            className={p.hiddenReason === 'owner_hidden' ? 'opacity-60' : ''}
+          >
             <td className={cell}>
               <Thumb product={p} />
             </td>
@@ -326,9 +349,10 @@ function ProductTable({
               <p className="type-body-strong truncate">{p.title}</p>
               <p className="type-caption truncate text-[var(--stone)]">
                 {[
+                  p.pushedFirst ? 'Pushed first by you' : '',
                   p.rank ? `Best seller ${p.rank}` : '',
                   p.newArrival ? 'New' : '',
-                  p.hiddenReason ? 'Not used in emails' : ''
+                  hiddenWords(p.hiddenReason)
                 ]
                   .filter(Boolean)
                   .join(' · ') || ' '}
@@ -346,6 +370,23 @@ function ProductTable({
             >
               {p.stock === null ? 'Unknown' : number(p.stock)}
             </td>
+            {owner ? (
+              <td className={cell}>
+                <ProductButtons
+                  id={p.id}
+                  title={p.title}
+                  state={
+                    p.hiddenReason === 'owner_hidden'
+                      ? 'hidden'
+                      : p.pushedFirst
+                        ? 'first'
+                        : p.hiddenReason
+                          ? 'blocked'
+                          : 'normal'
+                  }
+                />
+              </td>
+            ) : null}
           </tr>
         ))}
       </tbody>
@@ -353,7 +394,15 @@ function ProductTable({
   )
 }
 
-function Products({ known, timezone }: { known: Known; timezone: string }) {
+function Products({
+  known,
+  timezone,
+  owner
+}: {
+  known: Known
+  timezone: string
+  owner: boolean
+}) {
   const { winners, quiet } = splitProducts(known.products)
   const synced = known.catalog
     ? `${!known.catalog.live ? 'Sample catalog' : known.catalog.store ? 'Synced from Shopify' : 'Synced from Klaviyo'} · ${formatBrandDateTime(known.catalog.syncedAt, timezone) ?? 'time unknown'}`
@@ -362,7 +411,11 @@ function Products({ known, timezone }: { known: Known; timezone: string }) {
     <>
       <Section title="Winning products" note={synced}>
         {winners.length ? (
-          <ProductTable products={winners} label="Winning products" />
+          <ProductTable
+            products={winners}
+            label="Winning products"
+            owner={owner}
+          />
         ) : (
           <Quiet>
             {known.products.length
@@ -374,9 +427,13 @@ function Products({ known, timezone }: { known: Known; timezone: string }) {
       {quiet.length ? (
         <Section
           title="No sales in 90 days"
-          note={`${number(quiet.length)} ${quiet.length === 1 ? 'product' : 'products'} · not pushed in emails first`}
+          note={`${number(quiet.length)} ${quiet.length === 1 ? 'product' : 'products'}`}
         >
-          <ProductTable products={quiet} label="Products with no sales" />
+          <ProductTable
+            products={quiet}
+            label="Products with no sales"
+            owner={owner}
+          />
         </Section>
       ) : null}
     </>
@@ -385,7 +442,16 @@ function Products({ known, timezone }: { known: Known; timezone: string }) {
 
 /* ──────────────────────────────── Images ──────────────────────────────── */
 
-function Images({ known, assistant }: { known: Known; assistant: string }) {
+function Images({
+  known,
+  assistant,
+  owner
+}: {
+  known: Known
+  assistant: string
+  /** Only the owner hides a photo or shows it again. */
+  owner: boolean
+}) {
   const parts = [
     {
       title: 'Product photos',
@@ -395,11 +461,13 @@ function Images({ known, assistant }: { known: Known; assistant: string }) {
     },
     {
       title: 'Lifestyle photos',
+      canHide: true,
       images: known.images.lifestyle,
       none: 'No lifestyle photos found on your website yet.'
     },
     {
       title: 'Customer photos',
+      canHide: true,
       images: known.images.customer,
       none: 'No photos from customer reviews found yet.'
     }
@@ -432,8 +500,13 @@ function Images({ known, assistant }: { known: Known; assistant: string }) {
               caption={
                 part.productLabels
                   ? (image) => <ProductPhotoCaption image={image} />
-                  : undefined
+                  : part.canHide && (owner || part.images.some((i) => i.hidden))
+                    ? (image) => (
+                        <HiddenPhotoCaption image={image} owner={owner} />
+                      )
+                    : undefined
               }
+              whole={!!part.productLabels}
             />
           ) : (
             <Quiet>{part.none}</Quiet>
@@ -441,9 +514,7 @@ function Images({ known, assistant }: { known: Known; assistant: string }) {
         </Section>
       ))}
       <Cutouts known={known} assistant={assistant} count={count} />
-      <p className="type-body px-[var(--space-2)] text-[var(--stone)]">
-        {assistant} finds these on your website, in your product catalog and in
-        reviews.{' '}
+      <p className="type-body px-[var(--space-2)]">
         <NavigationLink href={brandAssetsHref} className={linkClass}>
           Your own uploads
         </NavigationLink>
@@ -769,50 +840,6 @@ function OfferForm() {
         </div>
       </ActionButton>
     </ActionAnswers>
-  )
-}
-
-/* ─────────────────────────────── History ──────────────────────────────── */
-
-const eventWords: Record<string, string> = {
-  owner_approved: 'Approved',
-  facts_corrected: 'Brand changed'
-}
-
-function HistoryCard({
-  history,
-  timezone
-}: {
-  history: BrandHistoryEvent[] | null
-  timezone: string
-}) {
-  return (
-    <Section title="Changes">
-      {history === null ? (
-        <Quiet>
-          The history could not be read just now. Open this page again in a
-          minute.
-        </Quiet>
-      ) : history.length === 0 ? (
-        <Quiet>No changes yet.</Quiet>
-      ) : (
-        <ul className="flex flex-col gap-[var(--space-3)]">
-          {history.map((e) => (
-            <li
-              key={e.id}
-              className="grid grid-cols-[200px_minmax(0,1fr)] gap-x-[var(--space-8)]"
-            >
-              <span className="type-label pt-[2px] text-[var(--stone)]">
-                {formatBrandDateTime(e.at, timezone) ?? ''}
-              </span>
-              <span className="type-body">
-                {eventWords[e.action] ?? e.action.replaceAll('_', ' ')}
-              </span>
-            </li>
-          ))}
-        </ul>
-      )}
-    </Section>
   )
 }
 

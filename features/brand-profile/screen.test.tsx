@@ -8,6 +8,12 @@ vi.mock('./actions', () => ({
   redoBrandSection: vi.fn(async () => ({})),
   redoAllBrandSections: vi.fn(async () => ({}))
 }))
+vi.mock('./photo-actions', () => ({
+  setPhotoHidden: vi.fn(async () => ({ message: 'Saved.' }))
+}))
+vi.mock('./product-actions', () => ({
+  setProductChoice: vi.fn(async () => ({ message: 'Saved.' }))
+}))
 vi.mock('./check-now-action', () => ({
   checkBrandNowAction: vi.fn(async () => ({ message: 'Checking.' }))
 }))
@@ -37,6 +43,7 @@ vi.mock('@/features/onboarding/actions', () => ({
 
 import { brandAction } from '@/features/brand/actions'
 import { saveBrandSection } from './actions'
+import { setProductChoice } from './product-actions'
 import type { BrandPageView } from './page-model'
 import { needsOf } from '@/tests/fixtures/needs'
 import { FreshnessCard } from './overview'
@@ -244,11 +251,9 @@ describe('BrandScreen', () => {
     ])
     expect(glance).toHaveTextContent('3 products')
     expect(glance).toHaveTextContent('2 photos')
-    // The sample email wears his name, his line and his best seller.
-    const sample = card('Sample email')
-    expect(sample).toHaveTextContent('Field jacket')
-    expect(sample).toHaveTextContent('Quiet layers.')
-    expect(sample).toHaveTextContent('Shop now')
+    // His list (28 Dec): no sample email, no Kept up to date.
+    for (const name of ['Sample email', 'Kept up to date'])
+      expect(screen.queryByRole('region', { name })).toBeNull()
   })
 
   it('says which parts could not be read, never that nothing was found', () => {
@@ -487,15 +492,8 @@ describe('BrandScreen', () => {
   })
 
   it('offers Redo with AI and locks only where the writer is on', async () => {
-    render(
-      <>
-        <BrandScreen part="voice" view={view()} />
-        <BrandScreen part="changes" view={view()} />
-      </>
-    )
+    render(<BrandScreen part="voice" view={view()} />)
     expect(screen.queryByRole('button', { name: /Redo with AI/ })).toBeNull()
-    expect(card('Changes')).toHaveTextContent('Approved')
-    expect(card('Changes')).not.toHaveTextContent(/version/i)
     cleanup()
     render(
       <>
@@ -531,8 +529,79 @@ describe('BrandScreen', () => {
     expect(card('Winning products')).toHaveTextContent('Sample catalog')
   })
 
+  it('lets the owner push a product first or hide it, and take either back (UI-BRAND-9)', async () => {
+    const products = [
+      { ...product('p1', 'Field jacket', 420) },
+      { ...product('p3', 'Trail cap', 0), rank: null, pushedFirst: true },
+      { ...product('p2', 'Quiet tote', 90), hiddenReason: 'owner_hidden' },
+      { ...product('p4', 'Bare mug', 0), image: null, hiddenReason: 'no_image' }
+    ]
+    render(
+      <BrandScreen
+        part="products"
+        view={view({ known: { ...known, products } })}
+      />
+    )
+    const rows = within(
+      screen.getByRole('table', { name: 'Winning products' })
+    ).getAllByRole('row')
+    // What he pushed leads, whatever it sold.
+    expect(rows.slice(1).map((r) => r.textContent)).toEqual([
+      'Trail capPushed first by you$89.0000UnknownUndo firstHide',
+      'Field jacketBest seller 1$89.0014042012Push firstHide',
+      'Quiet toteBest seller 1 · Hidden by you$89.00309012Show again'
+    ])
+    // A product emails cannot show is not offered first place.
+    const bare = screen.getByRole('row', { name: /Bare mug/ })
+    expect(bare).toHaveTextContent('Not in emails: no photo')
+    expect(
+      within(bare).queryByRole('button', { name: /Push first/ })
+    ).toBeNull()
+    const push = screen.getByRole('button', {
+      name: 'Push first: Field jacket'
+    })
+    expect(formOf(push)).toEqual({ product: 'p1', choice: 'first' })
+    expect(
+      formOf(screen.getByRole('button', { name: 'Show again: Quiet tote' }))
+    ).toEqual({ product: 'p2', choice: 'none' })
+    await userEvent.click(push)
+    expect(setProductChoice).toHaveBeenCalledTimes(1)
+  })
+
+  it('lets the owner hide a lifestyle or customer photo and show it again (UI-BRAND-11)', () => {
+    const images = {
+      ...known.images,
+      lifestyle: [
+        { url: 'https://cedarlane.example/l1.jpg', alt: 'On a trail' },
+        { url: 'https://cedarlane.example/l2.jpg', alt: null, hidden: true }
+      ],
+      customer: [{ url: 'https://cedarlane.example/c1.jpg', alt: 'Jacket' }]
+    }
+    const shown = view({ known: { ...known, images } })
+    render(<BrandScreen part="photos" view={shown} />)
+    expect(
+      formOf(screen.getByRole('button', { name: 'Hide: On a trail' }))
+    ).toEqual({ url: 'https://cedarlane.example/l1.jpg', hide: 'yes' })
+    expect(
+      formOf(screen.getByRole('button', { name: 'Show again: photo' }))
+    ).toEqual({ url: 'https://cedarlane.example/l2.jpg', hide: 'no' })
+    expect(screen.getByRole('button', { name: 'Hide: Jacket' })).toBeVisible()
+    expect(card('Lifestyle photos')).toHaveTextContent('HiddenShow again')
+    // A product's own picture is hidden with its product, on Products.
+    expect(
+      within(card('Product photos')).queryByRole('button', { name: /^Hide/ })
+    ).toBeNull()
+    cleanup()
+    // Anyone else sees what is hidden, and changes nothing.
+    render(<BrandScreen part="photos" view={{ ...shown, owner: false }} />)
+    expect(card('Lifestyle photos')).toHaveTextContent('Hidden')
+    expect(
+      screen.queryByRole('button', { name: /^(Hide|Show again)/ })
+    ).toBeNull()
+  })
+
   it('shows the Klaviyo catalog with units sold, winners first, and no form', () => {
-    render(<BrandScreen part="products" view={view()} />)
+    render(<BrandScreen part="products" view={view({ owner: false })} />)
     const winners = card('Winning products')
     expect(winners).toHaveTextContent('Synced from Klaviyo')
     const rows = within(
@@ -723,7 +792,8 @@ describe('BrandScreen', () => {
     expect(look).toHaveTextContent('#1D3B2F')
     expect(look).toHaveTextContent('Canela · Headings')
     expect(look).toHaveTextContent('No logo yet')
-    expect(screen.getByText('Footer here')).toBeVisible()
+    // The footer has its own part in the menu (his list, 28 Dec).
+    expect(screen.queryByText('Footer here')).toBeNull()
     expect(
       within(look).getByLabelText('Change logo for light backgrounds')
     ).toBeEnabled()
@@ -767,6 +837,31 @@ describe('BrandScreen', () => {
     })
   })
 
+  it('gives the footer its own part, and the tone a Do and a Don’t side', () => {
+    render(
+      <>
+        <BrandScreen
+          part="footer"
+          view={view()}
+          extraLook={<p>Footer here</p>}
+        />
+        <BrandScreen part="voice" view={view()} />
+      </>
+    )
+    expect(screen.getByText('Footer here')).toBeVisible()
+    expect(
+      screen.queryByRole('region', { name: 'Logo, colors and fonts' })
+    ).toBeNull()
+    const tone = within(card('Tone of voice'))
+    expect(tone.getByRole('list', { name: 'Traits' })).toHaveTextContent(
+      'Formality Casual'
+    )
+    expect(tone.getByText('Do').parentElement).toHaveTextContent(
+      'Say what it is'
+    )
+    expect(tone.getByText('Don’t').parentElement).toHaveTextContent('No hype')
+  })
+
   it('keeps the menu beside every part, and shows one part at a time', () => {
     render(<BrandScreen part="products" view={view()} />)
     const menu = within(screen.getByRole('navigation', { name: 'Brand' }))
@@ -777,11 +872,11 @@ describe('BrandScreen', () => {
       '/brand/about',
       '/brand/voice',
       '/brand/look',
+      '/brand/footer',
       '/brand/products',
       '/brand/photos',
       '/brand/offers',
-      '/brand/angles',
-      '/brand/changes'
+      '/brand/angles'
     ])
     expect(menu.getByRole('link', { name: 'Products' })).toHaveAttribute(
       'aria-current',

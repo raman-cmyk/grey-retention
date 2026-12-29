@@ -64,6 +64,12 @@ vi.mock('./setup-panel', () => ({
 import { CampaignScreen } from './screen'
 import { CampaignChatUi } from './chat-ui'
 import type { CampaignPageData } from './data'
+import {
+  originalCards,
+  sampleBrand,
+  sequenceCards,
+  sequenceShelf
+} from './sequence-cards'
 import type { AskView } from '@/features/gros/read-model'
 
 const data: CampaignPageData = {
@@ -72,6 +78,7 @@ const data: CampaignPageData = {
   timezone: 'America/New_York',
   owner: true,
   klaviyoSync: null,
+  deletedInKlaviyo: [],
   error: null,
   holidays: {
     country: 'US',
@@ -211,6 +218,62 @@ describe('Campaigns workspace', () => {
     })
     await vi.waitFor(() =>
       expect(list.queryByText('Collection launch')).not.toBeInTheDocument()
+    )
+  })
+  it('says the campaign was already deleted in Klaviyo when he deletes it here', async () => {
+    const card = { ...data.cards[0]!, removal: { kind: 'build' as const } }
+    mocks.remove.mockResolvedValue({ state: 'removed', gone: true })
+    render(
+      <CampaignScreen
+        data={{ ...data, cards: [card] }}
+        chat={chat}
+        initial={null}
+        initialView="list"
+      />
+    )
+    const list = within(screen.getByRole('region', { name: 'Campaign list' }))
+    fireEvent.click(
+      list.getByRole('button', { name: 'Delete Collection launch' })
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Delete campaign' }))
+    expect(
+      await screen.findByText(/already deleted in Klaviyo/)
+    ).toHaveTextContent(
+      'Collection launch was already deleted in Klaviyo, so it is deleted here too.'
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }))
+    await vi.waitFor(() =>
+      expect(list.queryByText('Collection launch')).not.toBeInTheDocument()
+    )
+    expect(mocks.remove).toHaveBeenLastCalledWith({
+      op: 'seen',
+      id: card.id
+    })
+  })
+  it('says why a campaign left the plan until the owner closes the note', async () => {
+    mocks.remove.mockResolvedValue({ state: 'removed' })
+    render(
+      <CampaignScreen
+        data={{
+          ...data,
+          deletedInKlaviyo: [
+            { id: 'gone', title: 'Balm offer', date: '2026-12-30' }
+          ]
+        }}
+        chat={chat}
+        initial={null}
+      />
+    )
+    const note = screen.getByText(/was deleted in Klaviyo/)
+    expect(note).toHaveTextContent(
+      'Balm offer (Dec 30) was deleted in Klaviyo, so it was deleted here too.'
+    )
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Close the note about Balm offer' })
+    )
+    expect(note).not.toBeInTheDocument()
+    await vi.waitFor(() =>
+      expect(mocks.remove).toHaveBeenCalledWith({ op: 'seen', id: 'gone' })
     )
   })
   it('opens a saved setup from its campaign row without a separate setups section', () => {
@@ -493,14 +556,82 @@ describe('Campaigns workspace', () => {
       within(shelf).getByRole('button', { name: 'Product drop' })
     ).toBeVisible()
   })
-  it('keeps the full searchable library behind the sequence artboard’s See all button', () => {
-    render(<CampaignScreen data={data} chat={chat} initial={null} />)
-    const section = screen.getByRole('region', { name: 'Launch a sequence' })
-    fireEvent.click(within(section).getByRole('button', { name: 'See all' }))
+  it('shows the cards the admin set, in the store’s own name, and opens the planner on the one picked', () => {
+    const cards = sequenceCards([
+      {
+        id: 'restock',
+        revision: 1,
+        card: { ...originalCards.restock, name: 'Back in stock' }
+      },
+      {
+        id: 'sale-event',
+        revision: 1,
+        card: { ...originalCards['sale-event'], hidden: true }
+      }
+    ])
+    render(
+      <CampaignScreen
+        data={data}
+        chat={chat}
+        initial={null}
+        sequences={sequenceShelf(cards)}
+        cardBrand={{ ...sampleBrand, name: 'Fixture studio' }}
+      />
+    )
+    const shelf = screen.getByRole('region', { name: 'Launch a sequence' })
+    expect(within(shelf).queryByRole('button', { name: 'Sale' })).toBeNull()
+    expect(
+      within(shelf).getByRole('button', { name: 'See all 33' })
+    ).toBeVisible()
+    const restock = within(shelf).getByRole('button', { name: 'Back in stock' })
+    expect(restock).toHaveAccessibleDescription('5 messages in 5 days')
+    expect(restock).toHaveTextContent('Fixture studio')
+    fireEvent.click(restock)
     const dialog = screen.getByRole('dialog', {
       name: 'Launch a campaign sequence'
     })
-    fireEvent.click(within(dialog).getByRole('button', { name: 'See all' }))
+    expect(
+      within(dialog).getByRole('button', { name: 'Back in stock' })
+    ).toHaveAttribute('aria-pressed', 'true')
+    expect(
+      within(dialog).getAllByRole('button', { description: /messages? in/ })
+    ).toHaveLength(4)
+  })
+  it('never picks a hidden sequence for the owner', () => {
+    const cards = sequenceCards([
+      {
+        id: 'product-drop',
+        revision: 1,
+        card: { ...originalCards['product-drop'], hidden: true }
+      }
+    ])
+    render(
+      <CampaignScreen
+        data={data}
+        chat={chat}
+        initial={null}
+        sequences={sequenceShelf(cards)}
+      />
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'See all 33' }))
+    const dialog = screen.getByRole('dialog', {
+      name: 'Launch a campaign sequence'
+    })
+    expect(
+      within(dialog).getByRole('button', { name: 'Restock' })
+    ).toHaveAttribute('aria-pressed', 'true')
+    expect(within(dialog).queryByText('Product drop')).toBeNull()
+  })
+  it('See all opens every sequence card, with search and types', () => {
+    render(<CampaignScreen data={data} chat={chat} initial={null} />)
+    const section = screen.getByRole('region', { name: 'Launch a sequence' })
+    fireEvent.click(within(section).getByRole('button', { name: 'See all 34' }))
+    const dialog = screen.getByRole('dialog', {
+      name: 'Launch a campaign sequence'
+    })
+    expect(
+      within(dialog).getAllByRole('button', { description: /messages? in/ })
+    ).toHaveLength(34)
     fireEvent.change(
       within(dialog).getByRole('searchbox', { name: 'Search sequences' }),
       { target: { value: 'valentine' } }

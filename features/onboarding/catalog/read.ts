@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@/lib/supabase/database.types'
 import type { CatalogProduct } from '@/features/assembly/inputs'
+import { readSoldOutPromotions } from '../choices'
 import { maxProducts, minorUnits } from './clean'
 import { isNonProduct } from './non-product'
 
@@ -26,7 +27,7 @@ export type CatalogEntry = {
   compareAt: string | null
   image: string | null
   featurable: boolean
-  /** Why it is not featurable (no photo, a duplicate…), or null. */
+  /** Why it is not featurable (no photo, a duplicate, `owner_hidden`…), or null. */
   hiddenReason: string | null
   unitsSold30d: number
   unitsSold90d: number
@@ -35,8 +36,13 @@ export type CatalogEntry = {
   /** When it was added to the store, if known (ISO time). */
   launchedAt: string | null
   newArrival: boolean
-  /** Units in stock; null when the store does not say. */
+  /**
+   * Units in stock; null when the store does not say, or when the product
+   * is sold out and the owner wants it in his emails anyway.
+   */
   stock: number | null
+  /** The owner pushed it first on Brand (UI-BRAND-9): it leads the ranks. */
+  pushedFirst?: boolean
 }
 
 const money = (minor: number, currency: string) => {
@@ -107,9 +113,12 @@ export async function listCatalog(
       addOns = addOns.eq('synthetic', options.synthetic)
     return addOns
   }
-  const [{ data, error }, extra] = await Promise.all([
+  const [{ data, error }, extra, pushed, stillPromoted] = await Promise.all([
     query,
-    kept ? addOnRows() : { data: [], error: null }
+    kept ? addOnRows() : { data: [], error: null },
+    pushedFirst(db, tenantId),
+    // Not readable: a sold out product waits for stock, as without a choice.
+    readSoldOutPromotions(db, tenantId).catch(() => new Set<string>())
   ])
   if (error) throw error
   if (extra.error) throw extra.error
@@ -119,7 +128,23 @@ export async function listCatalog(
       .filter((p) => isNonProduct(p))
       .map((p) => ({ ...p, featurable: true, hidden_reason: null }))
   ]
-  return products.map((p) => {
+  // The owner's pushes lead (UI-BRAND-9): they take ranks 1, 2, … in the
+  // order he pushed them, and every best seller moves down behind them.
+  const lead = pushed.filter((id) =>
+    products.some((p) => p.id === id && p.featurable)
+  )
+  const rankOf = (p: { id: string; bestseller_rank: number | null }) => {
+    const at = lead.indexOf(p.id)
+    if (at >= 0) return at + 1
+    return p.bestseller_rank === null ? null : p.bestseller_rank + lead.length
+  }
+  const ordered = lead.length
+    ? [
+        ...lead.map((id) => products.find((p) => p.id === id)!),
+        ...products.filter((p) => !lead.includes(p.id))
+      ]
+    : products
+  return ordered.map((p) => {
     const price = money(p.price_minor, p.currency)
     return {
       id: p.id,
@@ -138,12 +163,46 @@ export async function listCatalog(
       hiddenReason: p.hidden_reason,
       unitsSold30d: p.units_30d ?? 0,
       unitsSold90d: p.units_90d ?? 0,
-      bestsellerRank: p.bestseller_rank,
+      bestsellerRank: rankOf(p),
       launchedAt: p.launched_at,
       newArrival: p.new_arrival,
-      stock: p.stock_known ? p.stock : null
+      stock:
+        !p.stock_known || (p.stock === 0 && stillPromoted.has(p.id))
+          ? null
+          : p.stock,
+      ...(lead.includes(p.id) ? { pushedFirst: true } : {})
     }
   })
+}
+
+/**
+ * The products the owner pushed first, earliest push first. Read apart from
+ * the catalog so a failed read only loses the order, never the products.
+ */
+async function pushedFirst(
+  db: SupabaseClient<Database>,
+  tenantId: string
+): Promise<string[]> {
+  // `owner_first_at` is newer than the generated types (UI-BRAND-9).
+  try {
+    const { data, error } = await (db as unknown as SupabaseClient)
+      .from('products')
+      .select('id,owner_first_at')
+      .eq('tenant_id', tenantId)
+      .is('retired_at', null)
+      .not('owner_first_at', 'is', null)
+      .order('owner_first_at')
+      .limit(50)
+    if (error) return []
+    // Only rows that really carry a push, each once.
+    return [
+      ...new Set(
+        (data ?? []).filter((p) => p.owner_first_at).map((p) => String(p.id))
+      )
+    ]
+  } catch {
+    return []
+  }
 }
 
 /**

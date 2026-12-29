@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { cartParts, fillCartBlock, scanCart } from './cart-block'
-import { flowKinds, flowStepOf, recipes } from './recipes'
+import { emailAt, flowKinds, flowStepOf, needsOrders, recipes } from './recipes'
 import { campaignDirectionIssues } from '@/features/client-design/campaign-direction'
 import {
   brandProducts,
   checkFlowStep,
   flowStepBrief,
-  flowStepDirection
+  flowStepDirection,
+  leavesPricesOut
 } from './step'
 
 const lead = {
@@ -29,6 +30,8 @@ const email = `<table><tr><td>
 <p data-gros-cart="price">$48.00</p>
 <a data-gros-cart="link" href="https://store.example/products/bench-mat?utm_source=klaviyo&amp;utm_medium=email&amp;utm_campaign=cart">Back to your cart</a>
 </td></tr></table>`
+const unpriced = (html: string) =>
+  html.replace('<p data-gros-cart="price">$48.00</p>', '')
 const draft = (html = email, subject = 'Still thinking it over?') => ({
   html,
   subject,
@@ -70,7 +73,7 @@ describe('a flow email’s place in its flow', () => {
 })
 
 describe('the other flows about the reader’s own product (FLOW-108)', () => {
-  const at = (kind: 'checkout' | 'browse', position = 1) => ({
+  const at = (kind: 'checkout' | 'browse' | 'order', position = 1) => ({
     ...step,
     kind,
     position,
@@ -103,17 +106,34 @@ describe('the other flows about the reader’s own product (FLOW-108)', () => {
     const last = (kind: keyof typeof recipes) =>
       recipes[kind].steps.at(-1)!.waitHours
     for (const kind of flowKinds) {
-      const { stops, recentStops, starts } = recipes[kind]
-      expect([...stops, ...recentStops.signals]).not.toContain(starts)
+      const { stops, recentStops, starts, reentryDays, steps } = recipes[kind]
+      expect(recentStops.signals).not.toContain(starts)
+      // FLOW-111: only a flow that waits, and that every order starts again,
+      // may stop on the event that starts it.
+      if (stops.includes(starts!)) {
+        expect(reentryDays).toBe(0)
+        expect(steps[0]!.waitHours).toBeGreaterThan(0)
+      }
       // Welcome looks a few days back instead: people join while ordering.
-      expect(kind === 'welcome' ? recentStops.signals : stops).toContain(
-        'order'
-      )
+      // What an order takes nobody out of: what comes after one, and news
+      // about the reader's own box or sold-out product.
+      const sells = !['order', 'shipped', 'backInStock'].includes(starts ?? '')
+      if (sells && !/^(?:sub|delivered)/.test(starts ?? ''))
+        expect(
+          kind === 'welcome'
+            ? recentStops.signals.includes('order')
+            : needsOrders(kind)
+        ).toBe(true)
       // Long enough for this flow's own last email and the other flow's.
       for (const other of flowKinds.filter(
-        (k) => k === kind || recentStops.signals.some((s) => s === k)
+        (k) =>
+          k === kind ||
+          // An order takes people out of Welcome for the days they join
+          // while ordering, not for all of Thank you.
+          (k !== 'order' && recentStops.signals.some((s) => s === k))
       ))
-        expect(recentStops.days * 24).toBeGreaterThan(last(other))
+        if (recentStops.signals.length)
+          expect(recentStops.days * 24).toBeGreaterThan(last(other))
       const waits = recipes[kind].steps.map((s) => s.waitHours)
       expect(waits).toEqual([...new Set(waits)].sort((a, b) => a - b))
     }
@@ -122,10 +142,11 @@ describe('the other flows about the reader’s own product (FLOW-108)', () => {
   it('need the marked product too, in their own words', () => {
     for (const [kind, words] of [
       ['checkout', 'left at checkout'],
-      ['browse', 'looked at']
+      ['browse', 'looked at'],
+      ['order', 'ordered']
     ] as const) {
       const mine = {
-        html: email.replace('Back to your cart', 'See it again'),
+        html: unpriced(email.replace('Back to your cart', 'See it again')),
         subject: 'Still thinking it over?',
         preview_text: 'One tap and you are there'
       }
@@ -139,6 +160,72 @@ describe('the other flows about the reader’s own product (FLOW-108)', () => {
         issues({ ...mine, subject: 'Your Bench mat is waiting' })[0]!.allowed
       ).toContain(recipes[kind].reader.say[0])
     }
+  })
+})
+
+describe('an email without a price (FLOW-110)', () => {
+  const html = email.replace('Back to your cart', 'See it again')
+  const issues = (
+    kind: 'checkout' | 'order',
+    given = unpriced(html),
+    subject = 'Thank you for your order'
+  ) =>
+    checkFlowStep(draft(given, subject), {
+      step: { ...step, kind, waitHours: recipes[kind].steps[0]!.waitHours },
+      lead,
+      leadImages: [picture]
+    })
+  it('is asked for and checked where the price would be wrong or is paid', () => {
+    for (const kind of ['checkout', 'order'] as const) {
+      expect(leavesPricesOut({ ...step, kind })).toBe(true)
+      const block = flowStepBrief({ ...step, kind }, lead).cart_block
+      expect(block?.fields).toEqual(['image', 'name', 'link'])
+      expect(block?.stand_in_product.price).toBeNull()
+      expect(issues(kind, html)[0]!.message).toContain('Leave the price out')
+    }
+    expect(leavesPricesOut(step)).toBe(false)
+    expect(flowStepBrief(step, lead).cart_block?.fields).toContain('price')
+  })
+  it('never says an order is on its way or has arrived', () => {
+    for (const subject of [
+      'Your order is on its way',
+      'It’s on its way',
+      'Your bench has arrived',
+      'Your order has already shipped',
+      'Your order’s on its way',
+      'It’s arrived',
+      'Your order just shipped',
+      'Your order was delivered',
+      'We’ve just shipped your order',
+      'Thanks for your first order'
+    ])
+      expect(issues('order', undefined, subject)[0]!.message).toContain(
+        'GROS does not know'
+      )
+    for (const subject of [
+      'Once it has arrived, wipe it dry',
+      'When your order has arrived',
+      'Once your has arrived, wipe it dry',
+      'As soon as it has arrived',
+      'If something has arrived damaged, tell us',
+      'Once your order is on its way',
+      'If this is your first order, hello',
+      'For when it arrives',
+      'Has your order arrived?',
+      'Tell us whether it has arrived',
+      'Thank you for your order'
+    ])
+      expect(issues('order', undefined, subject)).toEqual([])
+  })
+  it('reads each block of the email on its own', () => {
+    const body = (more: string) =>
+      issues('order', unpriced(email).replace('<table>', `${more}<table>`))
+    const tips = '<h1>Tips for when it arrives</h1>'
+    expect(body(`${tips}<p>Wipe it dry.</p>`)).toEqual([])
+    expect(body(`${tips}<p>Your order has shipped</p>`)).toHaveLength(1)
+    // One sentence over two lines, or with a word in bold.
+    expect(body('<p>Your order<br>has shipped</p>')).toHaveLength(1)
+    expect(body('<p>Once it <b>has arrived</b></p>')).toEqual([])
   })
 })
 
@@ -483,5 +570,178 @@ describe('Welcome, which knows no product of the reader (FLOW-109)', () => {
     expect(
       checkFlowStep(named, { ...context, products: ['Welcome Offer Box'] })
     ).toEqual([])
+  })
+})
+
+describe('customers who stayed away (FLOW-111)', () => {
+  const away = (kind: 'winback' | 'lasttry', position = 1) => ({
+    ...step,
+    kind,
+    position,
+    of: 2,
+    waitHours: recipes[kind].steps[position - 1]!.waitHours
+  })
+  const issues = (subject: string, html = '<p>Good to see you again.</p>') =>
+    checkFlowStep(
+      { html, subject, preview_text: 'Have a look around' },
+      { step: away('lasttry'), lead, leadImages: [picture] }
+    ).map((issue) => issue.message)
+
+  it('tells Claude when it is sent, and that GROS knows no product', () => {
+    expect(flowStepBrief(away('winback'), lead)).toMatchObject({
+      flow: 'Win back',
+      sent: '90 days after someone places an order, unless they order again first',
+      cart_block: null,
+      show_products: 'at least one',
+      offer: 'none'
+    })
+    expect(flowStepBrief(away('lasttry'), lead)).toMatchObject({
+      flow: 'Last try',
+      sent: '180 days after someone places an order, unless they order again first',
+      show_products: 'optional'
+    })
+    expect([1, 2].map((n) => brandProducts(away('lasttry', n)))).toEqual([1, 3])
+  })
+
+  it('keeps a wait of half a year with the email, and no longer than 210 days', () => {
+    const saved = (waitHours: number) =>
+      flowStepOf({ journeyFlow: { ...away('lasttry', 2), waitHours } })
+    expect(saved(194 * 24)?.waitHours).toBe(4656)
+    expect(saved(5040)).not.toBeNull()
+    expect(saved(5041)).toBeNull()
+  })
+
+  it('promises no code, and never says goodbye: the store keeps writing', () => {
+    for (const subject of [
+      'Your gift is waiting',
+      'Here is your gift',
+      'Your promo code',
+      'A discount for you',
+      'Our last email to you',
+      'This will be our last email',
+      'This is the last message from us',
+      'Goodbye for now',
+      'We’re taking you off our list',
+      'You’ll be removed from our list',
+      'We’ll no longer email you',
+      'You will not hear from us again',
+      'Your code is inside',
+      'Use code BACK10',
+      'This is our last email',
+      'One last email from us',
+      'We’ll stop emailing you',
+      'We will remove you from our list',
+      'Thanks again for your first order'
+    ])
+      expect(issues(subject)[0]).toContain('This is not true for this reader')
+    for (const subject of [
+      'It has been a while',
+      'Since your last order',
+      'Good to see you again',
+      'One last thing worth knowing',
+      'The last notebook you need',
+      'This is the last message bag you need',
+      'Here’s your gift guide',
+      'Open your gift list',
+      'We’ll take you from sofa to summit',
+      'We will stop sending plastic',
+      'Say goodbye to dry skin',
+      'Not sure what your first order should be?',
+      'Made to last'
+    ])
+      expect(issues(subject)).toEqual([])
+  })
+})
+
+describe('the flows for every other place (FLOW-114)', () => {
+  it('never tell Claude to say what the check refuses', () => {
+    for (const kind of flowKinds) {
+      const { reader, steps, startWords } = recipes[kind]
+      const words = [...reader.say, ...steps.map((s) => s.title), startWords]
+      for (const said of words)
+        expect(reader.untrue?.test(said) ?? false, `${kind}: ${said}`).toBe(
+          false
+        )
+    }
+  })
+
+  it.each([
+    ['shipped', 'Your package has arrived'],
+    ['shipped', 'It arrives on Friday'],
+    ['shipped', 'Track your order here'],
+    ['shipped', 'Track it here'],
+    ['shipped', 'Your order is here'],
+    ['shipped', 'It arrives in 3–5 business days'],
+    ['shipped', 'Shipping takes 3 to 5 days'],
+    ['shipped', 'It should be with you in two to three days'],
+    ['checkin', 'Your order was delivered'],
+    ['checkin', 'Get a discount for your review'],
+    ['checkin', 'Leave us a 5-star review'],
+    ['visit', 'We noticed you looking around'],
+    ['visit', 'Your cart is waiting'],
+    ['visit', 'Thanks for your visit'],
+    ['visit', 'You were just here'],
+    ['restock', 'Only 3 left'],
+    ['restock', 'We saved one for you'],
+    ['restock', 'We kept one for you'],
+    ['restock', 'Get it before it sells out again'],
+    ['restock', 'It is selling out fast'],
+    ['restock', 'While supplies last'],
+    ['firstproduct', 'Ready for your first order'],
+    ['again', 'You’re running low'],
+    ['second', 'It is on its way'],
+    ['best', 'Thank you for your third order'],
+    ['best', 'You are now a VIP'],
+    ['best', 'You are part of our VIP club'],
+    ['best', 'You have ordered 5 times'],
+    ['substart', 'Your box ships on Monday'],
+    ['substart', 'Your box ships every 30 days'],
+    ['subupcoming', 'Your next box ships in 3 days'],
+    ['subskipped', 'Your subscription was cancelled'],
+    ['subskipped', 'Your subscription is paused'],
+    ['subskipped', 'You skipped a box'],
+    ['subfailed', 'Your card has expired'],
+    ['subfailed', 'Your payment was declined'],
+    ['subfailed', 'We will try again tomorrow'],
+    ['subfailed', 'Your subscription will be cancelled'],
+    ['subcancelled', 'This is goodbye'],
+    ['subcancelled', 'You won’t hear from us again'],
+    ['subcancelled', 'Please don’t go'],
+    ['subcancelled', 'Use code COMEBACK']
+  ] as const)('%s does not say “%s”', (kind, said) => {
+    expect(recipes[kind].reader.untrue!.test(said)).toBe(true)
+  })
+
+  it.each([
+    ['shipped', 'Your order is on its way'],
+    ['shipped', 'Once it has arrived, give it a good shake'],
+    ['delivered', 'Now that your order is here, a good start'],
+    ['shipped', 'Enjoy free shipping this week'],
+    ['checkin', 'Has it arrived? Tell us how you like it'],
+    ['checkin', 'Your order should have arrived by now'],
+    ['restock', 'It is back, and one tap away'],
+    ['again', 'Time to restock? Have a look'],
+    ['second', 'Thank you for coming back'],
+    ['second', 'We have shipped thousands of orders'],
+    ['subfailed', 'If your card has expired, put in a new one'],
+    ['subskipped', 'A break is fine, take your time'],
+    ['subupcoming', 'Your next box is coming up soon'],
+    ['subfailed', 'A payment for your subscription did not go through'],
+    ['subcancelled', 'You are welcome any time']
+  ] as const)('%s may say “%s”', (kind, said) => {
+    expect(recipes[kind].reader.untrue!.test(said)).toBe(false)
+  })
+
+  it('say when a sold-out product is back, not when it was asked for', () => {
+    expect(
+      flowStepBrief(
+        { ...step, kind: 'restock', position: 1, of: 1, waitHours: 0 },
+        lead
+      ).sent
+    ).toBe(
+      'When the product is back in stock, after someone asks for a sold-out product'
+    )
+    expect(emailAt('restock', 0)).toBe('Back in stock')
+    expect(emailAt('shipped', 0)).toBe('Now')
   })
 })

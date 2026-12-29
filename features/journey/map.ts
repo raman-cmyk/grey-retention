@@ -1,4 +1,5 @@
 import type {
+  Condition,
   FlowDefinition,
   NamedMetric
 } from '@/lib/providers/klaviyo/flow-definitions'
@@ -21,6 +22,7 @@ export type SignalKey =
   | 'backInStock'
   | 'subStarted'
   | 'subUpcoming'
+  | 'subSkipped'
   | 'subFailed'
   | 'subCancelled'
 
@@ -80,26 +82,37 @@ export const signals: Record<
   },
   subStarted: {
     name: 'Starts a subscription',
-    pattern: /^subscription (started|created|activated)\b/i,
+    pattern:
+      /^([\w .]+: |[\w .]+ - |commerce |loop_)?(new )?subscription[ _]?(started|created|activated)\b/i,
     source: 'Your subscription app',
     fix: 'Connect your subscription app'
   },
   subUpcoming: {
     name: 'Next box ships soon',
     pattern:
-      /^((subscription )?order upcoming|upcoming (subscription )?order)\b/i,
+      /^([\w .]+: |commerce )?((subscription )?order upcoming|upcoming (subscription )?order)\b/i,
     source: 'Your subscription app',
     fix: 'Connect your subscription app'
   },
+  subSkipped: {
+    name: 'Skips or pauses a box',
+    pattern:
+      /^([\w .]+: |[\w .]+ - |commerce |loop_)?((subscription|(contract )?order|charge|box)[ _](skipped|paused)|skipped (order|charge|box))\b/i,
+    source: 'Your subscription app',
+    fix: 'Turn on this event in your subscription app'
+  },
   subFailed: {
     name: 'Subscription payment fails',
-    pattern: /\b(charge|payment|billing)( attempt)? failed\b/i,
+    // Not a payment that fails in the checkout.
+    pattern:
+      /^(?!.*\bcheckout\b).*\b(charge|payment|billing)( attempt)? failed\b/i,
     source: 'Your subscription app',
     fix: 'Turn on this event in your subscription app'
   },
   subCancelled: {
     name: 'Cancels a subscription',
-    pattern: /^subscription (cancell?ed|expired)\b/i,
+    pattern:
+      /^([\w .]+: |[\w .]+ - |commerce |loop_)?subscription[ _]?(cancell?ed|expired)\b/i,
     source: 'Your subscription app',
     fix: 'Turn on this event in your subscription app'
   }
@@ -111,11 +124,23 @@ export type StageKey =
   | 'visitors'
   | 'signedUp'
   | 'left'
-  | 'bought'
+  | 'first'
+  | 'repeat'
   | 'subscribers'
+  | 'best'
   | 'leaving'
   | 'lost'
-export type SlotKey = 'welcome' | 'again' | 'winBack' | 'lost' | SignalKey
+export type SlotKey =
+  | 'welcome'
+  | 'firstProduct'
+  | 'checkIn'
+  | 'again'
+  | 'second'
+  | 'subCheckIn'
+  | 'best'
+  | 'winBack'
+  | 'lost'
+  | SignalKey
 /** The three parts of the journey, in order. */
 export type PartKey = 'before' | 'bought' | 'leaving'
 export const parts: Record<PartKey, string> = {
@@ -155,7 +180,13 @@ export const stages: Stage[] = [
     who: 'On your list, no order yet',
     people: 'new sign-ups',
     slots: [
-      { key: 'welcome', name: 'Welcome', when: 'Joins a list', signal: null }
+      { key: 'welcome', name: 'Welcome', when: 'Joins a list', signal: null },
+      {
+        key: 'firstProduct',
+        name: 'Pick your first product',
+        when: 'A week or more after joining',
+        signal: null
+      }
     ]
   },
   {
@@ -198,11 +229,11 @@ export const stages: Stage[] = [
     ]
   },
   {
-    key: 'bought',
-    name: 'Buyers',
+    key: 'first',
+    name: 'First-time buyers',
     part: 'bought',
-    who: 'Ordered at least once',
-    people: 'buyers',
+    who: 'One order so far',
+    people: 'first-time buyers',
     slots: [
       {
         key: 'order',
@@ -223,9 +254,30 @@ export const stages: Stage[] = [
         signal: 'delivered'
       },
       {
+        key: 'checkIn',
+        name: 'Check in and ask for a review',
+        when: 'A week or more after it ships',
+        signal: 'shipped'
+      },
+      {
         key: 'again',
         name: 'Next order',
         when: 'A week or more after an order',
+        signal: 'order'
+      }
+    ]
+  },
+  {
+    key: 'repeat',
+    name: 'Repeat buyers',
+    part: 'bought',
+    who: 'Two orders so far',
+    people: 'repeat buyers',
+    slots: [
+      {
+        key: 'second',
+        name: 'Second order thank you',
+        when: 'Right after a second order',
         signal: 'order'
       }
     ]
@@ -244,10 +296,22 @@ export const stages: Stage[] = [
         signal: 'subStarted'
       },
       {
+        key: 'subCheckIn',
+        name: 'How is it going',
+        when: 'A week or more after they start',
+        signal: 'subStarted'
+      },
+      {
         key: 'subUpcoming',
         name: 'Box ships soon',
         when: 'Before the next box',
         signal: 'subUpcoming'
+      },
+      {
+        key: 'subSkipped',
+        name: 'Skipped a box',
+        when: 'Skips or pauses',
+        signal: 'subSkipped'
       },
       {
         key: 'subFailed',
@@ -260,6 +324,21 @@ export const stages: Stage[] = [
         name: 'Cancelled',
         when: 'Cancels a subscription',
         signal: 'subCancelled'
+      }
+    ]
+  },
+  {
+    key: 'best',
+    name: 'Best customers',
+    part: 'bought',
+    who: 'Three orders or more',
+    people: 'best customers',
+    slots: [
+      {
+        key: 'best',
+        name: 'Best customer thank you',
+        when: 'Right after a third order or later',
+        signal: 'order'
       }
     ]
   },
@@ -305,24 +384,160 @@ export function signalOf(metric: NamedMetric): SignalKey | null {
 }
 
 const week = 7 * 24
-/** Where a flow belongs, from what starts it and when it first writes. */
+/** What starts a flow: one of the store's events, or joining a list. */
+export type Start = SignalKey | 'list'
+/** Starts that several flows share: the first message's day tells them apart. */
+const along: Partial<Record<Start, [slot: SlotKey, fromHours: number][]>> = {
+  list: [
+    ['welcome', 0],
+    ['firstProduct', week]
+  ],
+  order: [
+    ['order', 0],
+    ['again', week],
+    ['winBack', 45 * 24],
+    ['lost', 180 * 24]
+  ],
+  shipped: [
+    ['shipped', 0],
+    ['checkIn', week]
+  ],
+  delivered: [
+    ['delivered', 0],
+    ['checkIn', week]
+  ],
+  subStarted: [
+    ['subStarted', 0],
+    ['subCheckIn', week]
+  ]
+}
+export const sharesItsStart = (start: Start) => !!along[start]
+export const slotAfter = (start: Start, firstHours: number): SlotKey =>
+  along[start]?.findLast(([, from]) => firstHours >= from)?.[0] ??
+  (start as SignalKey)
+/** Whether a first message that comes this late or later can be in this slot. */
+export const canStillBe = (start: Start, slot: SlotKey, fromHours: number) => {
+  const slots = (along[start] ?? []).map(([key]) => key)
+  return slots.indexOf(slotAfter(start, fromHours)) <= slots.indexOf(slot)
+}
+
+/** How many orders ever; `most` null: no limit. */
+export type OrderRange = { least: number; most: number | null }
+/**
+ * FLOW-114: whose orders these places are for, so that a customer gets one
+ * thank you for an order and not two.
+ */
+export const orderRanges: Partial<Record<SlotKey, OrderRange>> = {
+  firstProduct: { least: 0, most: 0 },
+  order: { least: 1, most: 1 },
+  second: { least: 2, most: 2 },
+  best: { least: 3, most: null }
+}
+export const overlaps = (a: OrderRange, b: OrderRange) =>
+  a.least <= (b.most ?? Infinity) && b.least <= (a.most ?? Infinity)
+
+/** The orders ever one rule asks for; null when it is not such a rule. */
+function ordersAsked(
+  c: Condition,
+  counts: (metricId: string) => boolean
+): OrderRange | null {
+  const part = (v: unknown) => (v ?? {}) as Record<string, unknown>
+  const { operator, value: n } = part(c.measurement_filter)
+  if (
+    c.type !== 'profile-metric' ||
+    !counts(String(c.metric_id)) ||
+    c.measurement !== 'count' ||
+    part(c.timeframe_filter).operator !== 'alltime' ||
+    // Orders of one product say nothing about how many orders there were.
+    (Array.isArray(c.metric_filters) && c.metric_filters.length) ||
+    typeof n !== 'number'
+  )
+    return null
+  switch (operator) {
+    case 'equals':
+      return { least: n, most: n }
+    case 'greater-than':
+      return { least: n + 1, most: null }
+    case 'greater-than-or-equal':
+      return { least: n, most: null }
+    case 'less-than':
+      return { least: 0, most: n - 1 }
+    case 'less-than-or-equal':
+      return { least: 0, most: n }
+    default:
+      return null
+  }
+}
+
+/** How many orders everyone who gets this flow has. */
+export function ordersOf(
+  flow: Pick<FlowDefinition, 'filters' | 'triggers'>,
+  /** Whether this event counts as an order here. */
+  counts: (metricId: string) => boolean
+): OrderRange {
+  // Klaviyo joins the groups with "and": one rule alone in a group holds
+  // for everyone who gets the flow.
+  return [...flow.filters, ...(flow.triggers[0]?.filters ?? [])]
+    .flatMap((group) =>
+      group.length === 1 ? (ordersAsked(group[0]!, counts) ?? []) : []
+    )
+    .reduce<OrderRange>(
+      (all, one) => ({
+        least: Math.max(all.least, one.least),
+        most:
+          all.most === null
+            ? one.most
+            : one.most === null
+              ? all.most
+              : Math.min(all.most, one.most)
+      }),
+      { least: 0, most: null }
+    )
+}
+/** Its own event's orders only: a count of another event says nothing here. */
+export const ordersAtStart = (flow: FlowDefinition) => {
+  const start = flow.triggers[0]?.id
+  return ordersOf(flow, (id) => !!start && id === start)
+}
+
+/** What a flow does, from what starts it and when it first writes. */
 export function slotOf(
   flow: FlowDefinition,
   metrics: Map<string, NamedMetric>
 ): SlotKey | null {
   const trigger = flow.triggers[0]
-  if (trigger?.type === 'list') return 'welcome'
   const metric = metrics.get(trigger?.id ?? '')
-  if (trigger?.type !== 'metric' || !metric) return null
-  const signal = signalOf(metric)
-  if (signal !== 'order') return signal
-  // Many flows start with an order: the first message's day tells them apart.
+  const start: Start | null =
+    trigger?.type === 'list'
+      ? 'list'
+      : trigger?.type === 'metric' && metric
+        ? signalOf(metric)
+        : null
+  if (!start) return null
   const first = firstMessageHours(flow)
-  if (first === null) return null
-  if (first < week) return 'order'
-  if (first < 45 * 24) return 'again'
-  return first < 180 * 24 ? 'winBack' : 'lost'
+  // An order starts so many flows that one without a message can be any.
+  if (first === null && start === 'order') return null
+  return slotAfter(start, first ?? 0)
 }
+
+/**
+ * FLOW-112: where the Journey page shows a flow. Finer than `slotOf`: right
+ * after an order, how many orders it asks for tells the flows apart.
+ */
+export function placeOf(
+  flow: FlowDefinition,
+  metrics: Map<string, NamedMetric>
+): SlotKey | null {
+  const slot = slotOf(flow, metrics)
+  if (slot !== 'order') return slot
+  const { least } = ordersOf(flow, (id) => {
+    const metric = metrics.get(id)
+    return !!metric && signalOf(metric) === 'order'
+  })
+  return least >= 3 ? 'best' : least === 2 ? 'second' : slot
+}
+/** The places right after an order, told apart by how many there were. */
+const rightAfterOrder: SlotKey[] = ['order', 'second', 'best']
 
 export type SignalState = 'arriving' | 'quiet' | 'missing' | 'unknown'
 /** No event for this long: the store may have stopped sending it. */
@@ -347,7 +562,12 @@ export type FlowCard = {
   status: FlowDefinition['status']
   channels: Message['channel'][]
 }
-export type SlotView = Slot & { flows: FlowCard[]; state: SignalState | null }
+export type SlotView = Slot & {
+  flows: FlowCard[]
+  /** Shown in another place, but they do this one's job for some people. */
+  beside: FlowCard[]
+  state: SignalState | null
+}
 export type StageView = Pick<
   Stage,
   'key' | 'name' | 'part' | 'who' | 'people'
@@ -384,7 +604,9 @@ export function journeyMap(input: {
   const byId = new Map(input.metrics.map((m) => [m.id, m]))
   const placed = input.flows.map((f) => ({
     card: card(f),
-    slot: slotOf(f, byId)
+    job: slotOf(f, byId),
+    slot: placeOf(f, byId),
+    orders: ordersAtStart(f)
   }))
   const states = signalKeys.map((key) => {
     const mine = input.metrics.filter((m) => signalOf(m) === key)
@@ -413,6 +635,16 @@ export function journeyMap(input: {
           state: slot.signal ? (stateOf.get(slot.signal) ?? 'unknown') : null,
           flows: placed
             .filter((p) => p.slot === slot.key)
+            .map((p) => p.card)
+            .sort(liveFirst),
+          beside: placed
+            .filter(
+              (p) =>
+                p.job === 'order' &&
+                p.slot !== slot.key &&
+                rightAfterOrder.includes(slot.key) &&
+                overlaps(p.orders, orderRanges[slot.key]!)
+            )
             .map((p) => p.card)
             .sort(liveFirst)
         }))

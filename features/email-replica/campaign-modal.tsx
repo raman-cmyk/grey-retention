@@ -5,7 +5,6 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import {
   Check,
   ChevronDown,
-  ChevronLeft,
   Download,
   ExternalLink,
   Link2,
@@ -38,6 +37,7 @@ import {
   type DesignRevisionReply
 } from './design-conversation'
 import { applyDraftRevision } from './draft-revision'
+import { DeliveryView, type DeliveryStage } from './delivery-view'
 import './campaign-modal.css'
 
 const subscribeClient = () => () => {}
@@ -199,7 +199,11 @@ export function ReferenceCampaignModal({
   const [busy, setBusy] = useState(false),
     [reviewRevision, setReviewRevision] = useState<number | null>(null),
     [selectedPhone, setPhone] = useState(false)
-  const review = reviewRevision !== null && data?.revision === reviewRevision
+  // Once a push is queued the revision stays, so the state decides too.
+  const review =
+    data?.state === 'ready' &&
+    reviewRevision !== null &&
+    data.revision === reviewRevision
   const [attempt, setAttempt] = useState(0)
   const [downloading, setDownloading] = useState(false)
   const [sectionOpen, setSectionOpen] = useState(false)
@@ -476,6 +480,14 @@ export function ReferenceCampaignModal({
       setReviewRevision(null)
       setAttempt((a) => a + 1)
     } catch (e) {
+      // The answer can be lost after the campaign was queued: look first.
+      const read = await campaignRequest('read', data.id).catch(() => null)
+      if (read && !('error' in read) && read.campaign.state !== 'ready') {
+        setData(read.campaign)
+        setReviewRevision(null)
+        setAttempt((a) => a + 1)
+        return
+      }
       setError(
         e instanceof Error
           ? e.message
@@ -590,6 +602,86 @@ export function ReferenceCampaignModal({
     !!data &&
     !!edits.date &&
     localTimeCandidates(`${edits.date}T${edits.time}`, data.timezone).length > 1
+  const designPreview =
+    data?.html && !(data.mobileOnly && resultImage && !data.hasDesignEdits) ? (
+      <HtmlCampaignPreview html={data.html} phone={phone} />
+    ) : resultImage ? (
+      <img
+        src={resultImage}
+        alt={
+          phone
+            ? 'Your rendered phone email design'
+            : 'Your rendered brand email design'
+        }
+      />
+    ) : null
+  const problem =
+    error || statusError || (data?.error && !data.canAcceptDraft) ? (
+      <div role="alert" className="reference-error">
+        <p>{error || statusError || data?.error}</p>
+        {data?.clonePlanGates?.length ? (
+          <ul aria-label="Design gate failures">
+            {data.clonePlanGates.map((gate, index) => (
+              <li key={gate.gate + ':' + index}>
+                <strong>{gate.gate}</strong>
+                {gate.sectionIds.length
+                  ? ' · ' + gate.sectionIds.join(', ')
+                  : ''}
+                : {gate.reason}
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        {data?.state === 'ready' &&
+        data.unverified &&
+        data.clientClaudeJobId ? (
+          <a
+            href={stealClaudeUrl(data.clientClaudeJobId)}
+            target="_blank"
+            rel="noreferrer"
+          >
+            Open in Claude
+          </a>
+        ) : null}
+        {!data || statusError || (active && !data.canAcceptDraft) ? (
+          <button type="button" onClick={() => setAttempt((a) => a + 1)}>
+            Retry status
+          </button>
+        ) : data?.canRetryGeneration ? (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={async () => {
+              if (!data) return
+              setBusy(true)
+              try {
+                const r = await campaignRequest('retry', {
+                  id: data.id,
+                  revision: data.revision,
+                  ...(state === 'unknown' ? { confirmNewAttempt: true } : {})
+                })
+                if ('error' in r) setError(r.error)
+                else {
+                  setError('')
+                  setData(r.campaign)
+                  setAttempt((a) => a + 1)
+                }
+              } catch {
+                setError(
+                  'The retry could not start. Reopen this saved campaign.'
+                )
+              } finally {
+                setBusy(false)
+              }
+            }}
+          >
+            {state === 'unknown'
+              ? 'Try again · uses GROS credits'
+              : 'Retry design'}
+          </button>
+        ) : null}
+      </div>
+    ) : null
   if (!portalHost) return null
   const sectionEditor =
     ready && data && !locked ? (
@@ -921,6 +1013,52 @@ export function ReferenceCampaignModal({
       }}
     />
   ) : null
+  const stage: DeliveryStage | null = review
+    ? 'review'
+    : data?.delivery
+      ? data.state === 'scheduled'
+        ? 'scheduled'
+        : data.state === 'pulling_back'
+          ? 'returning'
+          : data.state === 'unknown'
+            ? 'check'
+            : 'sending'
+      : null
+  if (data && stage)
+    return createPortal(
+      <dialog
+        ref={dialog}
+        className={grosRoot('reference-campaign-modal reference-delivery')}
+        aria-labelledby="reference-delivery-title"
+        onCancel={(e) => {
+          e.preventDefault()
+          onClose()
+        }}
+        onClick={(e) => {
+          if (e.target === e.currentTarget) onClose()
+        }}
+      >
+        <DeliveryView
+          stage={stage}
+          campaign={data}
+          design={designPreview}
+          tools={
+            <>
+              {previewControls}
+              {downloadButton}
+            </>
+          }
+          // The reason the last approval stopped was shown before this step.
+          problem={review && !error && !statusError ? null : problem}
+          busy={busy}
+          close={onClose}
+          back={() => setReviewRevision(null)}
+          schedule={() => void schedule()}
+          pullBack={() => void pullback()}
+        />
+      </dialog>,
+      portalHost
+    )
   return createPortal(
     <dialog
       ref={dialog}
@@ -945,18 +1083,14 @@ export function ReferenceCampaignModal({
               {campaignArtboard
                 ? !data
                   ? 'Opening your email'
-                  : state === 'scheduled'
-                    ? edits.subject || 'In Klaviyo'
-                    : data.journey === 'send'
-                      ? (data.title ?? 'Send an email')
-                      : data.clientClaudeJobId && !data.ready
-                        ? 'Building your email'
-                        : data.journey === 'steal'
-                          ? 'Your stolen email'
-                          : (data.title ?? 'Your stolen email')
-                : state === 'scheduled'
-                  ? 'Your campaign is scheduled'
-                  : 'Make this design yours'}
+                  : data.journey === 'send'
+                    ? (data.title ?? 'Send an email')
+                    : data.clientClaudeJobId && !data.ready
+                      ? 'Building your email'
+                      : data.journey === 'steal'
+                        ? 'Your stolen email'
+                        : (data.title ?? 'Your stolen email')
+                : 'Make this design yours'}
             </h2>
             {!campaignArtboard ? (
               <p>{data?.reference.title ?? 'Opening your selected design…'}</p>
@@ -996,7 +1130,9 @@ export function ReferenceCampaignModal({
                   phone={false}
                 />
               ) : (
-                <p className="reference-preview-message">Opening reference…</p>
+                <p className="reference-preview-message">
+                  {data ? 'Original not available' : 'Opening reference…'}
+                </p>
               )}
             </div>
             {campaignArtboard ? (
@@ -1032,19 +1168,7 @@ export function ReferenceCampaignModal({
                 className="reference-design-scroll reference-brand-canvas"
                 aria-busy={active && !data?.cloneBudgetPaused}
               >
-                {data?.html &&
-                !(data.mobileOnly && resultImage && !data.hasDesignEdits) ? (
-                  <HtmlCampaignPreview html={data.html} phone={phone} />
-                ) : resultImage ? (
-                  <img
-                    src={resultImage}
-                    alt={
-                      phone
-                        ? 'Your rendered phone email design'
-                        : 'Your rendered brand email design'
-                    }
-                  />
-                ) : (
+                {designPreview ?? (
                   <div className="reference-render-state">
                     {!data?.cloneBudgetPaused ? (
                       <div className="reference-render-placeholder">
@@ -1121,87 +1245,7 @@ export function ReferenceCampaignModal({
             className="reference-campaign-settings"
             aria-label="Campaign settings"
           >
-            {state === 'unknown' && data?.canPullBack ? (
-              <button
-                type="button"
-                className="reference-primary"
-                disabled={busy}
-                onClick={() => void pullback()}
-              >
-                Check pullback status
-              </button>
-            ) : null}
-            {state === 'scheduled' ? (
-              <div className="reference-scheduled">
-                <Check size={30} />
-                <h3>Scheduled in Klaviyo</h3>
-                <p>
-                  {edits.date} at {edits.time}
-                </p>
-                <p>{data?.timezone}</p>
-                <p>{edits.subject}</p>
-                {edits.preview ? <p>{edits.preview}</p> : null}
-                {eligibleAudience || plannedAudience ? (
-                  <p>{(eligibleAudience ?? plannedAudience)?.label}</p>
-                ) : null}
-                {data?.klaviyoUrl ? (
-                  <a
-                    className="reference-secondary"
-                    href={data.klaviyoUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    Open in Klaviyo
-                  </a>
-                ) : null}
-                {data?.canPullBack ? (
-                  <button
-                    type="button"
-                    className="reference-primary"
-                    disabled={busy}
-                    onClick={() => void pullback()}
-                  >
-                    Pull back to draft
-                  </button>
-                ) : null}
-                <button className="reference-primary" onClick={onClose}>
-                  Done
-                </button>
-              </div>
-            ) : review ? (
-              <div className="reference-send-review">
-                <button
-                  className="reference-back"
-                  type="button"
-                  onClick={() => setReviewRevision(null)}
-                >
-                  <ChevronLeft size={16} />
-                  Back to editing
-                </button>
-                <h3>Ready to schedule?</h3>
-                <dl>
-                  <dt>Send time</dt>
-                  <dd>
-                    {edits.date} at {edits.time}
-                    <span>{data?.timezone}</span>
-                  </dd>
-                  <dt>Audience</dt>
-                  <dd>{eligibleAudience?.label ?? 'Choose an audience'}</dd>
-                  <dt>Subject line</dt>
-                  <dd>{edits.subject}</dd>
-                  <dt>Preview text</dt>
-                  <dd>{edits.preview || 'No preview text'}</dd>
-                </dl>
-                <button
-                  type="button"
-                  className="reference-primary"
-                  disabled={busy}
-                  onClick={() => void schedule()}
-                >
-                  {busy ? 'Saving schedule…' : 'Schedule campaign'}
-                </button>
-              </div>
-            ) : campaignArtboard ? (
+            {campaignArtboard ? (
               <>
                 <div className="reference-review-fields">
                   <label>
@@ -1264,7 +1308,7 @@ export function ReferenceCampaignModal({
                 rel="noopener noreferrer"
                 className="reference-back"
               >
-                Review in Klaviyo
+                Open in Klaviyo
               </a>
             ) : null}
             {notice ? (
@@ -1304,77 +1348,7 @@ export function ReferenceCampaignModal({
                 <a href="/settings/claude">Claude setup</a>
               </div>
             ) : null}
-            {error || statusError || (data?.error && !data.canAcceptDraft) ? (
-              <div role="alert" className="reference-error">
-                <p>{error || statusError || data?.error}</p>
-                {data?.clonePlanGates?.length ? (
-                  <ul aria-label="Design gate failures">
-                    {data.clonePlanGates.map((gate, index) => (
-                      <li key={gate.gate + ':' + index}>
-                        <strong>{gate.gate}</strong>
-                        {gate.sectionIds.length
-                          ? ' · ' + gate.sectionIds.join(', ')
-                          : ''}
-                        : {gate.reason}
-                      </li>
-                    ))}
-                  </ul>
-                ) : null}
-                {data?.state === 'ready' &&
-                data.unverified &&
-                data.clientClaudeJobId ? (
-                  <a
-                    href={stealClaudeUrl(data.clientClaudeJobId)}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    Open in Claude
-                  </a>
-                ) : null}
-                {!data || statusError || (active && !data.canAcceptDraft) ? (
-                  <button
-                    type="button"
-                    onClick={() => setAttempt((a) => a + 1)}
-                  >
-                    Retry status
-                  </button>
-                ) : data?.canRetryGeneration ? (
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={async () => {
-                      if (!data) return
-                      setBusy(true)
-                      try {
-                        const r = await campaignRequest('retry', {
-                          id: data.id,
-                          revision: data.revision,
-                          ...(state === 'unknown'
-                            ? { confirmNewAttempt: true }
-                            : {})
-                        })
-                        if ('error' in r) setError(r.error)
-                        else {
-                          setError('')
-                          setData(r.campaign)
-                          setAttempt((a) => a + 1)
-                        }
-                      } catch {
-                        setError(
-                          'The retry could not start. Reopen this saved campaign.'
-                        )
-                      } finally {
-                        setBusy(false)
-                      }
-                    }}
-                  >
-                    {state === 'unknown'
-                      ? 'Try again · uses GROS credits'
-                      : 'Retry design'}
-                  </button>
-                ) : null}
-              </div>
-            ) : null}
+            {problem}
             {data?.canAcceptDraft && active ? (
               <p className="reference-muted">
                 Claude may still be improving this draft. Using it now stops
@@ -1427,7 +1401,7 @@ export function ReferenceCampaignModal({
             ) : null}
           </section>
         </div>
-        {campaignArtboard && state !== 'scheduled' && !review ? (
+        {campaignArtboard ? (
           <footer className="reference-artboard-footer">
             {approvalActions}
           </footer>

@@ -1,12 +1,10 @@
 import type { Metadata, Route } from 'next'
 import { redirect } from 'next/navigation'
 import { requireRequestContext } from '@/features/auth/application/request-context'
-import { readFooterBrand } from '@/features/brand-footer/data'
 import { setupReadModel } from '@/features/onboarding/flow'
 import { setupDestination } from '@/features/onboarding/flow-model'
-import { setupRivals } from '@/features/onboarding/rivals'
+import { setupExtras } from '@/features/onboarding/setup-page'
 import { SetupScreen } from '@/features/onboarding/setup-screen'
-import { createClient } from '@/lib/supabase/server'
 
 export const metadata: Metadata = { title: 'Set up your store' }
 
@@ -26,14 +24,8 @@ export default async function SetupPage({
     setupReadModel(context)
   ])
   const asked = typeof step === 'string' ? step : null
-  const place = view.flow ? setupDestination(view.flow, asked) : 'store'
+  const place = view.flow ? setupDestination(view.flow, asked) : 'connect'
   if (place === 'home') redirect('/home' as Route)
-  const rivals = place === 'rivals' ? await setupRivals(context) : null
-  const db = place === 'footer' ? await createClient() : null
-  const footer = db
-    ? await readFooterBrand(db, context.tenantId).catch(() => null)
-    : null
-  return (
-    <SetupScreen view={view} place={place} rivals={rivals} footer={footer} />
-  )
+  const extras = view.flow ? await setupExtras(context, place) : {}
+  return <SetupScreen view={view} place={place} extras={extras} />
 }

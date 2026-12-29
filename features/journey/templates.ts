@@ -1,7 +1,6 @@
 import type { SlotKey } from './map'
-import { recipes, type FlowKind } from './recipes'
+import { emailAt, recipes, type FlowKind } from './recipes'
 import type { Message } from './sequence'
-import { atWords } from './words'
 
 /**
  * FLOW-105: the flows an owner can browse. One with a `kind` is a recipe
@@ -47,7 +46,7 @@ const ready = (
   name,
   group,
   slot: recipes[kind].slot,
-  messages: recipes[kind].steps.map((s) => email(atWords(s.waitHours))),
+  messages: recipes[kind].steps.map((s) => email(emailAt(kind, s.waitHours))),
   kind
 })
 
@@ -56,6 +55,24 @@ export const templates: FlowTemplate[] = [
   ready('checkout', 'Checkout, quick reminder', 'checkout'),
   ready('browse', 'Browse, same product', 'browse'),
   ready('welcome', 'Welcome, brand story', 'welcome'),
+  ready('order', 'After order, how to use it', 'order'),
+  ready('winback', 'Win back, good to see you', 'winback'),
+  ready('lasttry', 'Win back, last try', 'winback'),
+  ready('firstproduct', 'Welcome, pick your first product', 'welcome'),
+  ready('visit', 'Visit, a good place to start', 'browse'),
+  ready('restock', 'Back in stock, it is back', 'browse'),
+  ready('shipped', 'On its way, look forward', 'order'),
+  ready('delivered', 'Delivered, a good start', 'order'),
+  ready('checkin', 'Check in, how do you like it', 'order'),
+  ready('second', 'Second order, good to have you back', 'order'),
+  ready('best', 'Best customer, a real thank you', 'order'),
+  ready('again', 'Next order, what to try next', 'reorder'),
+  ready('substart', 'Subscription, welcome', 'subscription'),
+  ready('subcheckin', 'Subscription, how is it going', 'subscription'),
+  ready('subupcoming', 'Subscription, box ships soon', 'subscription'),
+  ready('subskipped', 'Subscription, skipped a box', 'subscription'),
+  ready('subfailed', 'Subscription, payment failed', 'subscription'),
+  ready('subcancelled', 'Subscription, after they cancel', 'subscription'),
   planned('welcome-text', 'Welcome, emails and texts', 'welcome', 'welcome', [
     email('Now'),
     text('10 min'),
@@ -73,11 +90,6 @@ export const templates: FlowTemplate[] = [
     text('4 hours'),
     email('Day 1')
   ]),
-  planned('order-use', 'After order, how to use it', 'order', 'order', [
-    email('Now'),
-    email('Day 4'),
-    email('Day 14')
-  ]),
   planned('reorder', 'Reorder reminder', 'reorder', 'again', [
     email('Day 24'),
     text('Day 27'),
@@ -85,26 +97,18 @@ export const templates: FlowTemplate[] = [
   ]),
   planned(
     'subscription-start',
-    'Subscription start',
+    'Subscription, emails and texts',
     'subscription',
     'subStarted',
     [email('Now'), email('Day 20'), text('Day 27')]
   ),
-  planned('card-failed', 'Card failed', 'subscription', 'subFailed', [
-    email('Now'),
-    text('Day 1'),
-    email('Day 3'),
-    text('Day 5')
-  ]),
-  planned('win-back-new', 'Win back, what is new', 'winback', 'winBack', [
-    email('Day 90'),
-    email('Day 97'),
-    text('Day 104')
-  ]),
-  planned('win-back-last', 'Win back, last try', 'winback', 'lost', [
-    email('Day 180'),
-    email('Day 194')
-  ])
+  planned(
+    'card-failed',
+    'Payment failed, emails and texts',
+    'subscription',
+    'subFailed',
+    [email('Now'), text('Day 1'), email('Day 3'), text('Day 5')]
+  )
 ]
 
 /** What a place on the journey could send: the one GROS can build first. */

@@ -8,6 +8,7 @@ import {
   type KlaviyoTransport
 } from '@/lib/providers/klaviyo/client'
 import type { BuiltFlow } from './built'
+import { recipes } from './recipes'
 import {
   journeySettings,
   readFlowNow,
@@ -44,6 +45,32 @@ type Flow = {
   status: Status
   archived?: boolean
   triggers?: { type: string; id?: string }[]
+  /** What stops it; GROS's own flows stop on an order. */
+  stop?: string | null
+  /** Who agreed; GROS's own flows ask for it (FLOW-113). */
+  agreed?: false
+  /** Days until its first email; none: only its trigger is known. */
+  firstDay?: number
+  /** Only people with this many orders: an operator and a number. */
+  orders?: [operator: string, value: number]
+  /** Waits until a product is back in stock. */
+  restock?: true
+}
+const agreed = {
+  condition_groups: [
+    {
+      conditions: [
+        {
+          type: 'profile-marketing-consent',
+          consent: {
+            channel: 'email',
+            can_receive_marketing: true,
+            consent_status: { subscription: 'subscribed' }
+          }
+        }
+      ]
+    }
+  ]
 }
 type Sent = { method: string; path: string; body: unknown }
 /** A made-up Klaviyo account that keeps each flow's status. */
@@ -52,6 +79,8 @@ function account(
     flows?: Flow[]
     /** Answers before the account's own. `lost`: done, but no answer came. */
     first?: (sent: Sent) => KlaviyoResponse | 'lost' | 'ignored' | null
+    /** Orders reach this account from a second place too. */
+    twoStores?: boolean
   } = {}
 ) {
   const flows: Flow[] = over.flows ?? [
@@ -78,6 +107,66 @@ function account(
       definition: {
         triggers: f.triggers ?? [
           { type: f.metric.startsWith('Lst') ? 'list' : 'metric', id: f.metric }
+        ],
+        profile_filter: {
+          condition_groups: [
+            ...(f.stop === null
+              ? []
+              : [
+                  {
+                    conditions: [
+                      { type: 'profile-metric', metric_id: f.stop ?? 'MtrOrd' }
+                    ]
+                  }
+                ]),
+            ...(f.orders
+              ? [
+                  {
+                    conditions: [
+                      {
+                        type: 'profile-metric',
+                        metric_id: f.metric.startsWith('MtrOr')
+                          ? f.metric
+                          : 'MtrOrd',
+                        measurement: 'count',
+                        measurement_filter: {
+                          type: 'numeric',
+                          operator: f.orders[0],
+                          value: f.orders[1]
+                        },
+                        timeframe_filter: { type: 'date', operator: 'alltime' }
+                      }
+                    ]
+                  }
+                ]
+              : [])
+          ]
+        },
+        entry_action_id: 'w',
+        actions: [
+          {
+            id: 'w',
+            // GROS cannot tell how long this one takes.
+            type: f.restock
+              ? 'back-in-stock-delay'
+              : f.firstDay === undefined
+                ? 'target-date'
+                : 'time-delay',
+            data: { unit: 'days', value: f.firstDay },
+            links: { next: 'm' }
+          },
+          {
+            id: 'm',
+            type: 'send-email',
+            data: {
+              status: 'live',
+              message: {
+                name: 'Email 1',
+                ...(f.agreed === false ? {} : { additional_filters: agreed })
+              }
+            },
+            links: { next: null }
+          }
         ]
       }
     }
@@ -94,7 +183,9 @@ function account(
         data: [
           ['MtrCart', 'Added to Cart', 'API'],
           ['MtrChk', 'Checkout Started', 'Shopify'],
-          ['MtrOrd', 'Placed Order', 'Shopify']
+          ['MtrOrd', 'Placed Order', 'Shopify'],
+          ['MtrBis', 'Subscribed to Back in Stock', 'Klaviyo'],
+          ...(over.twoStores ? [['MtrOr2', 'Placed Order', 'API']] : [])
         ].map(([id, metric, from]) => ({
           type: 'metric',
           id,
@@ -790,6 +881,242 @@ describe('a flow that starts from a list (FLOW-109)', () => {
     expect((await go(a)) as { note: string }).toMatchObject({
       state: 'refused',
       note: expect.stringMatching(/read permission for Lists/)
+    })
+  })
+})
+
+describe('a flow that starts with an order (FLOW-110)', () => {
+  const thanks: Flow = {
+    ...mine(),
+    name: 'GROS · Thank you (1a2b3c4d)',
+    metric: 'MtrOrd',
+    orders: ['equals', 1]
+  }
+  const go = (there: Partial<Flow>) => {
+    const a = account({
+      flows: [{ ...thanks }, other({ metric: 'MtrOrd', ...there })]
+    })
+    return turn(a, record(), 'live', {
+      flow: { ...built(), kind: 'order', name: 'Thank you' }
+    })
+  }
+
+  it('is turned on beside a live win back, and not beside a live thank you', async () => {
+    expect(await go({ status: 'live', firstDay: 90 })).toEqual({
+      state: 'live',
+      changed: true
+    })
+    expect(await go({ status: 'live', firstDay: 1 })).toMatchObject({
+      state: 'refused',
+      note: expect.stringContaining('people would get both')
+    })
+    // Its steps cannot be read: never taken as harmless.
+    expect(await go({ status: 'live' })).toMatchObject({
+      state: 'refused',
+      note: expect.stringContaining('“Abandoned cart (old)”')
+    })
+    expect(await go({ status: 'draft', firstDay: 1 })).toMatchObject({
+      state: 'live'
+    })
+  })
+})
+
+describe('a flow for people who never agreed to marketing (FLOW-113)', () => {
+  it('waits when Klaviyo says "too many" on the last look', async () => {
+    let asked = 0
+    const a = account({
+      flows: [mine()],
+      first: (s) =>
+        s.path.startsWith('/api/flows/') && s.method === 'GET' && asked++ === 1
+          ? {
+              status: 429,
+              headers: { 'retry-after': '1' },
+              body: '{"errors":[{}]}'
+            }
+          : null
+    })
+    expect(await turn(a, record(), 'live')).toMatchObject({ state: 'live' })
+  })
+
+  it('is not turned on, and can still be turned off', async () => {
+    const a = account({ flows: [{ ...mine(), agreed: false }] })
+    expect(await turn(a, record(), 'live')).toMatchObject({
+      state: 'refused',
+      note: expect.stringContaining('only for people who agreed to marketing')
+    })
+    expect(a.sent.every((s) => s.method === 'GET')).toBe(true)
+    const on = account({
+      flows: [{ ...mine(), agreed: false, status: 'live' }]
+    })
+    expect(await turn(on, record(), 'off')).toMatchObject({ state: 'off' })
+  })
+})
+
+describe('a flow that would not stop for people who buy (FLOW-110)', () => {
+  it.each([
+    ['no filter at all', null],
+    ['a filter on something else', 'MtrChk']
+  ])('is not turned on: %s', async (_w, stop) => {
+    const a = account({ flows: [{ ...mine(), stop }] })
+    expect(await turn(a, record(), 'live')).toMatchObject({
+      state: 'refused',
+      note: expect.stringContaining('does not stop when someone places')
+    })
+    expect(a.writes()).toEqual([])
+  })
+})
+
+describe('flows for customers who stayed away (FLOW-111)', () => {
+  const go = async (
+    kind: 'winback' | 'lasttry',
+    there: Partial<Flow> | null,
+    over: Partial<Flow> = {}
+  ) => {
+    const name = kind === 'winback' ? 'Win back' : 'Last try'
+    const flows = [
+      {
+        ...mine(),
+        name: `GROS · ${name} (1a2b3c4d)`,
+        metric: 'MtrOrd',
+        ...over
+      },
+      ...(there ? [other({ metric: 'MtrOrd', status: 'live', ...there })] : [])
+    ]
+    const a = account({ flows })
+    const result = await turn(a, record(), 'live', {
+      flow: { ...built(), kind, name }
+    })
+    return { ...result, writes: a.writes().length }
+  }
+
+  it('are turned on beside a flow for another time, and not beside their own', async () => {
+    const live = { state: 'live', changed: true, writes: 1 }
+    const both = {
+      state: 'refused',
+      note: expect.stringContaining('people would get both'),
+      writes: 0
+    }
+    expect(await go('winback', { firstDay: 0 })).toEqual(live)
+    expect(await go('winback', { firstDay: 180 })).toEqual(live)
+    expect(await go('winback', { firstDay: 60 })).toEqual(both)
+    expect(await go('lasttry', { firstDay: 90 })).toEqual(live)
+    expect(await go('lasttry', { firstDay: 200 })).toEqual(both)
+  })
+
+  it('are not turned on beside a flow GROS cannot read', async () => {
+    expect(await go('winback', {})).toMatchObject({
+      state: 'refused',
+      note: expect.stringContaining('“Abandoned cart (old)”'),
+      writes: 0
+    })
+  })
+
+  it('are not turned on when a new order no longer stops them', async () => {
+    expect(await go('lasttry', null, { stop: null })).toMatchObject({
+      state: 'refused',
+      note: expect.stringContaining('does not stop when someone places'),
+      writes: 0
+    })
+  })
+})
+
+describe('the flows for every other place (FLOW-114)', () => {
+  const go = (
+    kind: 'order' | 'second' | 'best' | 'firstproduct' | 'restock',
+    over: Partial<Flow>,
+    others: Flow[] = [],
+    twoStores = false
+  ) => {
+    const { name, starts } = recipes[kind]
+    const metric = { order: 'MtrOrd', backInStock: 'MtrBis' }[starts as 'order']
+    const a = account({
+      twoStores,
+      flows: [
+        {
+          ...mine(),
+          name: `GROS · ${name} (1a2b3c4d)`,
+          metric: metric ?? 'LstNews',
+          stop: null,
+          ...over
+        },
+        ...others
+      ]
+    })
+    return turn(a, record(), 'live', {
+      flow: { ...built({ list: metric ? null : 'LstNews' }), kind, name }
+    })
+  }
+
+  it('are turned on when they are still for the same orders', async () => {
+    for (const [kind, orders] of [
+      ['order', ['equals', 1]],
+      ['second', ['equals', 2]],
+      ['best', ['greater-than', 2]],
+      // The owner asks for more: still only their best customers.
+      ['best', ['greater-than', 4]],
+      ['firstproduct', ['equals', 0]]
+    ] as const)
+      expect([kind, await go(kind, { orders: [...orders] })]).toEqual([
+        kind,
+        { state: 'live', changed: true }
+      ])
+  })
+
+  it('are not turned on when that rule is gone or wider in Klaviyo', async () => {
+    for (const [kind, orders, says] of [
+      ['order', undefined, 'two thank yous'],
+      ['second', ['greater-than', 1], 'two thank yous'],
+      ['best', ['greater-than', 1], 'two thank yous'],
+      ['firstproduct', undefined, 'People who bought'],
+      ['firstproduct', ['less-than', 3], 'People who bought']
+    ] as const)
+      expect([
+        kind,
+        await go(kind, orders ? { orders: [...orders] } : {})
+      ]).toEqual([
+        kind,
+        expect.objectContaining({
+          state: 'refused',
+          note: expect.stringContaining(says)
+        })
+      ])
+  })
+
+  it('stand beside a live thank you for other orders only', async () => {
+    const live = (orders?: Flow['orders']) => [
+      other({ metric: 'MtrOrd', firstDay: 0, ...(orders ? { orders } : {}) })
+    ]
+    const second = { orders: ['equals', 2] as [string, number] }
+    expect(await go('second', second, live(['equals', 1]))).toMatchObject({
+      state: 'live'
+    })
+    expect(await go('second', second, live())).toMatchObject({
+      state: 'refused',
+      note: expect.stringContaining('“Abandoned cart (old)”')
+    })
+  })
+
+  it('trust a count only when both flows count the same orders', async () => {
+    // One purchase can be order two here and order one there.
+    const beside = (metric: string) =>
+      go(
+        'second',
+        { orders: ['equals', 2] },
+        [other({ metric, firstDay: 0, orders: ['equals', 1] })],
+        true
+      )
+    expect(await beside('MtrOrd')).toMatchObject({ state: 'live' })
+    expect(await beside('MtrOr2')).toMatchObject({ state: 'refused' })
+  })
+
+  it('back in stock is not turned on without its wait', async () => {
+    expect(await go('restock', { restock: true })).toEqual({
+      state: 'live',
+      changed: true
+    })
+    expect(await go('restock', { firstDay: 0 })).toMatchObject({
+      state: 'refused',
+      note: expect.stringContaining('no longer waits')
     })
   })
 })

@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   refresh: vi.fn(),
   install: vi.fn(),
   turnOn: vi.fn(),
+  audience: vi.fn(),
   make: vi.fn(),
   pages: vi.fn(),
   forms: vi.fn(),
@@ -26,7 +27,8 @@ vi.mock('./actions', () => ({
   goLivePopup: mocks.goLive,
   checkInstall: mocks.install,
   turnOnWelcomeEmail: mocks.turnOn,
-  makeWelcomeEmail: mocks.make
+  makeWelcomeEmail: mocks.make,
+  setPopupAudience: mocks.audience
 }))
 vi.mock('./store-check-actions', () => ({
   checkStorePages: mocks.pages,
@@ -65,6 +67,7 @@ const view = (extra: Partial<ReadyView> = {}): ReadyView => ({
       state: 'checking'
     }
   ],
+  audience: { devices: 'all' },
   others: [],
   otherDocument: null,
   host: 'shop.example.com',
@@ -148,7 +151,9 @@ describe('Check before going live (POP-UX-201)', () => {
     expect(checks()).toHaveTextContent('Looking for it in your store')
     await passFit()
     await act(async () => answer({ line: 'found', pages: 3, tools: [] }))
-    expect(screen.getByRole('heading', { name: 'All clear' })).toBeVisible()
+    expect(
+      screen.getByRole('heading', { name: 'Ready to go live' })
+    ).toBeVisible()
     expect(checks()).toHaveTextContent('It is in your store')
     expect(checks()).toHaveTextContent('Only your new one')
     expect(checks()).toHaveTextContent('20% off (WELCOME20)')
@@ -160,8 +165,10 @@ describe('Check before going live (POP-UX-201)', () => {
     mocks.forms.mockResolvedValue({ read: false, forms: [] })
     render(<ReadyScreen view={view()} />)
     await passFit()
-    await screen.findByText(/I could not open your store myself/)
-    expect(screen.queryByText('All clear')).toBeNull()
+    await waitFor(() =>
+      expect(checks()).toHaveTextContent('GROS could not open your store')
+    )
+    expect(checks()).toHaveTextContent('GROS could not look for them')
     // Not the owner's to fix, so it never blocks.
     expect(goLive()).toBeEnabled()
   })
@@ -180,10 +187,10 @@ describe('Check before going live (POP-UX-201)', () => {
     fireEvent.click(
       screen.getByRole('button', { name: 'Turn off Old 10% popup' })
     )
-    expect(
-      screen.getByText('Old popup turns off when you go live')
-    ).toBeVisible()
-    fireEvent.click(screen.getByRole('button', { name: /^Undo/ }))
+    expect(screen.getByText('Turns off when you go live')).toBeVisible()
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Undo for Old 10% popup' })
+    )
     expect(
       screen.getByRole('button', { name: 'Fix 1 to go live' })
     ).toBeDisabled()
@@ -219,6 +226,93 @@ describe('Check before going live (POP-UX-201)', () => {
       screen.getByRole('button', { name: 'The Privy popup is off' })
     )
     expect(goLive()).toBeEnabled()
+  })
+
+  it('says each problem once: three Klaviyo popups are one thing to fix', async () => {
+    mocks.forms.mockResolvedValue({
+      read: true,
+      forms: ['One', 'Two', 'Three'].map((name) => ({ id: name, name }))
+    })
+    mocks.goLive.mockResolvedValue({ live: true, installed: true })
+    render(<ReadyScreen view={view()} />)
+    await passFit()
+    expect(
+      await screen.findByRole('heading', { name: '1 thing to fix' })
+    ).toBeVisible()
+    expect(screen.getByText('3 other popups are on')).toBeVisible()
+    expect(screen.getAllByText(/Two/)).toHaveLength(1)
+    expect(checks()).not.toHaveTextContent('Other popups')
+    fireEvent.click(screen.getByRole('button', { name: 'Keep Two on' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Turn all off' }))
+    fireEvent.click(goLive())
+    await waitFor(() =>
+      expect(mocks.goLive).toHaveBeenCalledWith(
+        expect.objectContaining({ offForms: ['One', 'Three'] })
+      )
+    )
+  })
+
+  it('lets the owner choose who sees it, saved at once, never nobody', async () => {
+    mocks.audience.mockResolvedValue({ message: 'Saved', revision: 3 })
+    mocks.goLive.mockResolvedValue({ live: true, installed: true })
+    render(
+      <ReadyScreen
+        view={view({
+          audience: { devices: 'all', hideFrom: ['returning', 'leaving'] }
+        })}
+      />
+    )
+    await passFit()
+    const who = (name: RegExp) => screen.getByRole('checkbox', { name })
+    expect(who(/New visitors/)).toBeChecked()
+    expect(who(/Came back/)).not.toBeChecked()
+    fireEvent.click(who(/Bought before/))
+    await waitFor(() =>
+      expect(mocks.audience).toHaveBeenCalledWith({
+        id: view().popup.id,
+        expected: 2,
+        hideFrom: ['returning', 'bought', 'leaving']
+      })
+    )
+    await waitFor(() => expect(who(/Came back/)).toBeEnabled())
+    expect(who(/New visitors/)).toBeDisabled()
+    // Go live uses the version that was just saved.
+    fireEvent.click(goLive())
+    await waitFor(() =>
+      expect(mocks.goLive).toHaveBeenCalledWith(
+        expect.objectContaining({ expected: 3 })
+      )
+    )
+  })
+
+  it('shows what is saved, not an old tick, once the server answers', async () => {
+    mocks.audience.mockRejectedValue(new Error('lost'))
+    const first = render(<ReadyScreen view={view()} />)
+    await passFit()
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Came back' }))
+    await screen.findByText('That was not saved. Try again.')
+    expect(mocks.refresh).toHaveBeenCalled()
+    // It was saved after all: the refreshed page says so.
+    first.rerender(
+      <ReadyScreen
+        view={view({
+          popup: { ...view().popup, revision: 3 },
+          audience: { devices: 'all', hideFrom: ['returning'] }
+        })}
+      />
+    )
+    expect(
+      screen.getByRole('checkbox', { name: 'Came back' })
+    ).not.toBeChecked()
+  })
+
+  it('puts the choice back when it could not be saved', async () => {
+    mocks.audience.mockResolvedValue({ error: 'Not saved' })
+    render(<ReadyScreen view={view()} />)
+    await passFit()
+    fireEvent.click(screen.getByRole('checkbox', { name: /Came back/ }))
+    expect(await screen.findByText('Not saved')).toBeVisible()
+    expect(screen.getByRole('checkbox', { name: /Came back/ })).toBeChecked()
   })
 
   it('shows one clear fix beside anything not ready, and waits for it', async () => {
@@ -330,7 +424,7 @@ describe('One line in your store (POP-UX-201)', () => {
     render(<ReadyScreen view={view()} />)
     await passFit()
     fireEvent.click(await screen.findByRole('button', { name: 'Add it' }))
-    expect(checks()).toHaveTextContent('Popups can’t show without it')
+    expect(checks()).not.toHaveTextContent('Popups can’t show without it')
     expect(
       screen.getByRole('button', { name: 'Fix 1 to go live' })
     ).toBeDisabled()
@@ -434,7 +528,7 @@ describe('What is missing, in the registry’s words (ONB-203)', () => {
     expect(
       await screen.findByRole('button', { name: 'Check it' })
     ).toBeVisible()
-    expect(checks()).toHaveTextContent('GROS stopped hearing from your store')
+    expect(checks()).not.toHaveTextContent('GROS line')
     expect(goLive()).toBeEnabled()
   })
 

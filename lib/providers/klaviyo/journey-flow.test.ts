@@ -1,5 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { klaviyoClient, type KlaviyoTransport } from './client'
+import {
+  klaviyoClient,
+  type KlaviyoClient,
+  type KlaviyoTransport
+} from './client'
+import { readFlowDefinition } from './flow-definitions'
 import {
   flowsStartedByPath,
   journeyFlowBody,
@@ -8,6 +13,7 @@ import {
   journeyFlowNowPath,
   journeyFlowStatusBody,
   journeyFlowStatusPath,
+  onlyWhoAgreed,
   type JourneyFlowInput
 } from './journey-flow'
 
@@ -35,6 +41,19 @@ const input: JourneyFlowInput = {
       templateId: 'Tpl2',
       subject: 'Questions before you order',
       preview: ''
+    }
+  ]
+}
+
+const agreed = {
+  conditions: [
+    {
+      type: 'profile-marketing-consent',
+      consent: {
+        channel: 'email',
+        can_receive_marketing: true,
+        consent_status: { subscription: 'subscribed' }
+      }
     }
   ]
 }
@@ -153,6 +172,54 @@ describe('the journey flow GROS makes in Klaviyo (FLOW-103)', () => {
     expect(definition.actions[1]!.data).toEqual({ unit: 'days', value: 2 })
   })
 
+  it('counts orders, and waits for a product to be back (FLOW-114)', () => {
+    const orders = (least: number, most: number | null) =>
+      journeyFlowBody({
+        ...input,
+        stopMetricIds: [],
+        orders: { metricIds: ['MtrOrd'], least, most }
+      }).data.attributes.definition.profile_filter!.condition_groups.map(
+        ({ conditions }) => conditions
+      )
+    const rule = (operator: string, value: number) => [
+      [
+        {
+          type: 'profile-metric',
+          metric_id: 'MtrOrd',
+          measurement: 'count',
+          measurement_filter: { type: 'numeric', operator, value },
+          timeframe_filter: { type: 'date', operator: 'alltime' }
+        }
+      ]
+    ]
+    expect(orders(0, 0)).toEqual(rule('equals', 0))
+    expect(orders(2, 2)).toEqual(rule('equals', 2))
+    expect(orders(3, null)).toEqual(rule('greater-than', 2))
+    // Not a number GROS can ask for in one rule, or no rule at all.
+    expect(() => orders(1, 3)).toThrow()
+    expect(() => orders(0, null)).toThrow()
+
+    const { definition } = journeyFlowBody({
+      ...input,
+      restock: true,
+      emails: [{ ...input.emails[0]!, afterHours: 0 }]
+    }).data.attributes
+    expect(definition.entry_action_id).toBe('gros-back')
+    expect(definition.actions[0]).toEqual({
+      temporary_id: 'gros-back',
+      type: 'back-in-stock-delay',
+      links: { next: 'gros-email-1' }
+    })
+    // Joining a list names no product to wait for.
+    expect(() =>
+      journeyFlowBody({
+        ...input,
+        restock: true,
+        start: { type: 'list', id: 'LstNews' }
+      })
+    ).toThrow()
+  })
+
   it('starts from a list, once per person (FLOW-109)', () => {
     const { definition } = journeyFlowBody({
       ...input,
@@ -164,6 +231,162 @@ describe('the journey flow GROS makes in Klaviyo (FLOW-103)', () => {
       duration: 1,
       unit: 'alltime'
     })
+  })
+
+  /** Who gets each email. */
+  const who = (over: Partial<JourneyFlowInput> = {}) =>
+    journeyFlowBody({ ...input, ...over })
+      .data.attributes.definition.actions.filter((a) => a.type === 'send-email')
+      .map(
+        (a) =>
+          (a.data as { message: { additional_filters: unknown } }).message
+            .additional_filters
+      )
+
+  it('sends every email only to people who agreed by then (FLOW-113)', () => {
+    expect(who()).toEqual([
+      { condition_groups: [agreed] },
+      { condition_groups: [agreed] }
+    ])
+  })
+
+  it('leaves out who has a running subscription (FLOW-113)', () => {
+    const rule = (
+      id: string,
+      operator: string,
+      time: object = { operator: 'alltime' }
+    ) => ({
+      type: 'profile-metric',
+      metric_id: id,
+      measurement: 'count',
+      measurement_filter: { type: 'numeric', operator, value: 0 },
+      timeframe_filter: { type: 'date', ...time }
+    })
+    const [first] = who({
+      subscription: {
+        started: ['MtrSub', 'MtrSb2'],
+        cancelled: ['MtrEnd'],
+        upcoming: ['MtrNxt']
+      }
+    })
+    // Never started that one, or cancelled one.
+    expect(first).toEqual({
+      condition_groups: [
+        ...['MtrSub', 'MtrSb2'].map((id) => ({
+          conditions: [rule(id, 'equals'), rule('MtrEnd', 'greater-than')]
+        })),
+        {
+          conditions: [
+            rule('MtrNxt', 'equals', {
+              operator: 'in-the-last',
+              quantity: 35,
+              unit: 'day'
+            })
+          ]
+        },
+        agreed
+      ]
+    })
+    for (const subscription of [
+      { started: ['a/b'], cancelled: [], upcoming: [] },
+      { started: ['MtrSub'], cancelled: ['MtrSub'], upcoming: [] }
+    ])
+      expect(() => who({ subscription })).toThrow('Not a journey flow')
+  })
+
+  it('does not trust a test, whose other versions it does not read', async () => {
+    const flow = await readBack((d) => {
+      const definition = JSON.parse(d)
+      const email = definition.actions[1]
+      definition.actions[1] = {
+        id: email.id,
+        type: 'ab-test',
+        links: email.links,
+        data: { status: 'draft', main_action: { ...email, links: {} } }
+      }
+      return JSON.stringify(definition)
+    })
+    expect(flow.actions.get('gros-email-1')).toMatchObject({ kind: 'message' })
+    expect(onlyWhoAgreed(flow)).toBe(false)
+  })
+
+  /** The flow as Klaviyo gives it back, read by GROS's own reader. */
+  const readBack = (change: (definition: string) => string = (d) => d) => {
+    const { definition } = journeyFlowBody(input).data.attributes
+    const text = JSON.stringify(definition).replaceAll('temporary_id', 'id')
+    return readFlowDefinition(
+      {
+        get: async () => ({
+          data: {
+            type: 'flow',
+            id: 'Flw1',
+            attributes: { name: 'x', definition: JSON.parse(change(text)) }
+          }
+        })
+      } as unknown as KlaviyoClient,
+      'Flw1'
+    )
+  }
+
+  it('knows its own rule again, also with what Klaviyo adds to it', async () => {
+    expect(onlyWhoAgreed(await readBack())).toBe(true)
+    expect(
+      onlyWhoAgreed(
+        await readBack((d) =>
+          d.replaceAll(
+            '"subscription":"subscribed"',
+            '"filters":null,"subscription":"subscribed"'
+          )
+        )
+      )
+    ).toBe(true)
+  })
+
+  it.each([
+    [
+      'one email without the rule',
+      (d: string) => d.replace('"additional_filters"', '"x"')
+    ],
+    [
+      'everyone Klaviyo may write to',
+      (d: string) => d.replaceAll('"subscribed"', '"any"')
+    ],
+    ['no emails', (d: string) => d.replaceAll('"send-email"', '"send-sms"')],
+    [
+      'a test it cannot read',
+      (d: string) => d.replace('"time-delay"', '"ab-test"')
+    ]
+  ])('does not take %s for that', async (_what, change) => {
+    expect(onlyWhoAgreed(await readBack(change))).toBe(false)
+  })
+
+  it('waits after an order and stops on the next one (FLOW-111)', () => {
+    const away = {
+      ...input,
+      start: { type: 'metric' as const, id: 'MtrOrd' },
+      stopMetricIds: ['MtrOrd'],
+      reentryDays: 0,
+      emails: [
+        { ...input.emails[0]!, afterHours: 4320 },
+        { ...input.emails[1]!, afterHours: 4656 }
+      ]
+    }
+    const { definition } = journeyFlowBody(away).data.attributes
+    expect(definition.reentry_criteria).toEqual({ duration: 0, unit: 'day' })
+    expect(definition.actions[0]!.data).toEqual({ unit: 'days', value: 180 })
+    expect(definition.actions[2]!.data).toEqual({ unit: 'days', value: 14 })
+    for (const over of [
+      // A second order would end the wait and start no other.
+      { reentryDays: 30 },
+      { reentryDays: null },
+      // The first email would go to the order that starts the flow.
+      { emails: [{ ...input.emails[0]!, afterHours: 0 }] },
+      { emails: [{ ...input.emails[0]!, afterHours: 5041 }] },
+      { stopMetricIds: [], recentStops: { metricIds: ['MtrOrd'], days: 30 } }
+    ])
+      expect(() => journeyFlowBody({ ...away, ...over })).toThrow(
+        'Not a journey flow'
+      )
   })
 
   it.each([
@@ -186,7 +409,7 @@ describe('the journey flow GROS makes in Klaviyo (FLOW-103)', () => {
       { recentStops: { metricIds: ['MtrNew'], days: 1 } }
     ],
     ['a stop named twice', { stopMetricIds: ['MtrOrd', 'MtrOrd'] }],
-    ['no way back in', { reentryDays: 0 }],
+    ['fewer than no days', { reentryDays: -1 }],
     ['no emails', { emails: [] }],
     ['emails out of order', { emails: [input.emails[1]!, input.emails[0]!] }],
     [

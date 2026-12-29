@@ -276,16 +276,20 @@ test('Campaigns follows the reference calendar, List and New flows', async ({
   await expect(composer).toBeHidden()
 
   const library = page.getByRole('region', { name: 'Launch a sequence' })
-  await library.getByRole('button', { name: 'See all' }).click()
+  await library.getByRole('button', { name: 'See all 34' }).click()
   const sequence = page.getByRole('dialog', {
     name: 'Launch a campaign sequence'
   })
-  await sequence.getByRole('button', { name: 'See all' }).click()
+  await expect(
+    sequence
+      .getByRole('list', { name: 'Choose a sequence' })
+      .getByRole('button')
+  ).toHaveCount(34)
   await sequence
     .getByRole('searchbox', { name: 'Search sequences' })
     .fill('black friday')
   await expect(
-    sequence.getByRole('button', { name: /Black Friday and Cyber Monday/ })
+    sequence.getByRole('button', { name: 'Black Friday', exact: true })
   ).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(sequence).toBeHidden()

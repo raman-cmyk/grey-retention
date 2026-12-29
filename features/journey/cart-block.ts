@@ -41,7 +41,14 @@ export type CartScan = {
   alts: string[]
   /** What a reader reads, without the marked names and prices. */
   text: string
+  /** The same with one line per block: a heading is not one with what follows. */
+  lines: string
 }
+
+/** Tags inside a line; a break may stand in the middle of a sentence. */
+const inline = new Set(
+  'a abbr b big br em font i img mark s small span strong sub sup u'.split(' ')
+)
 
 const words = (text: string) =>
   text
@@ -59,13 +66,14 @@ export function scanCart(html: string): CartScan {
     images: [],
     links: [],
     alts: [],
-    text: ''
+    text: '',
+    lines: ''
   }
   const read: string[] = []
   const walk = (nodes: T.ChildNode[], swapped: boolean) => {
     for (const node of nodes) {
       if (node.nodeName === '#text') {
-        if (!swapped) read.push((node as T.TextNode).value)
+        if (!swapped) read.push((node as T.TextNode).value.replace(/\s+/g, ' '))
         continue
       }
       if (!('tagName' in node)) continue
@@ -123,11 +131,15 @@ export function scanCart(html: string): CartScan {
               : null
         })
       }
+      const block = !inline.has(el.tagName)
+      if (block) read.push('\n')
       walk(el.childNodes, swapped || field === 'name' || field === 'price')
+      if (block) read.push('\n')
     }
   }
   walk(parse(html, { sourceCodeLocationInfo: true }).childNodes, false)
   scan.text = words(read.join(' '))
+  scan.lines = read.join(' ').split('\n').map(words).filter(Boolean).join('\n')
   return scan
 }
 export const cartParts = (html: string) => scanCart(html).parts

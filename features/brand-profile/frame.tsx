@@ -18,18 +18,12 @@ export type BrandMenuView = {
   role: Role
 }
 
-const partWords: Record<BrandPart, string> = {
-  overview: 'Everything GROS uses to plan, write and design your emails.',
-  about:
-    'What GROS says about you. Change any line and the next email uses it.',
-  voice: 'How GROS writes for you.',
-  look: 'Your logo, colors and fonts, for every email and popup.',
-  products: 'They come from Klaviyo by themselves, best sellers first.',
-  photos: 'Every picture GROS can use.',
-  offers:
-    'GROS picks the offer for each email. It never goes above your limit.',
-  angles: 'The reasons to buy that GROS writes about.',
-  changes: 'Everything that changed on your brand.'
+/** The brand could not be read: the menu still leads to every part. */
+const unreadMenu: BrandMenuView = {
+  name: '',
+  logo: null,
+  needs: null,
+  role: 'staff'
 }
 
 /** The parts that wait for this person, so the menu can point at them. */
@@ -112,7 +106,7 @@ function BrandMenu({
 
 /**
  * Every part of Brand sits in this frame: the app's top bar, the Brand
- * menu on the left, and the part's own title over its cards.
+ * menu on the left, and the part's cards beside it.
  */
 export function BrandFrame({
   current,
@@ -134,17 +128,11 @@ export function BrandFrame({
   return (
     <AppPage current="brand" title="Brand" assistant={assistant}>
       <div className="flex items-start gap-[var(--space-5)] max-lg:flex-col">
-        {menu ? <BrandMenu current={current} menu={menu} /> : null}
+        <BrandMenu current={current} menu={menu ?? unreadMenu} />
         <div className="flex min-w-0 flex-1 flex-col gap-[var(--space-5)] max-lg:w-full">
-          <div className="flex flex-wrap items-end justify-between gap-[var(--space-4)] px-[var(--space-1)] pt-[var(--space-1)]">
-            <div className="flex min-w-0 flex-col gap-[var(--space-2)]">
-              <h2 className="type-title">{title}</h2>
-              <p className="type-body text-[var(--stone)]">
-                {partWords[current].replaceAll('GROS', assistant)}
-              </p>
-            </div>
-            {action}
-          </div>
+          {/* The menu already says where he is: no title, no line under it. */}
+          <h2 className="sr-only">{title}</h2>
+          {action ? <div className="flex justify-end">{action}</div> : null}
           {children}
         </div>
       </div>

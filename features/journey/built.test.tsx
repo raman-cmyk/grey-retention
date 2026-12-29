@@ -1,4 +1,10 @@
-import { cleanup, render, screen, within } from '@testing-library/react'
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within
+} from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('server-only', () => ({}))
@@ -8,6 +14,8 @@ const mocks = vi.hoisted(() => ({
   service: vi.fn(),
   journey: vi.fn(),
   looks: vi.fn(),
+  open: vi.fn(),
+  pack: vi.fn(),
   live: vi.fn(),
   save: vi.fn(),
   turn: vi.fn(),
@@ -29,8 +37,10 @@ vi.mock('next/navigation', () => ({
 }))
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }))
 vi.mock('@/features/admin-email-catalog/references', () => ({
-  readCatalogLooks: mocks.looks
+  readCatalogLooks: mocks.looks,
+  catalogOpen: mocks.open
 }))
+vi.mock('./pack-store', () => ({ chosenPack: mocks.pack }))
 vi.mock('@/features/popups/lists', () => ({ liveKlaviyoClient: mocks.live }))
 vi.mock('./save', async (original) => ({
   ...(await original<typeof import('./save')>()),
@@ -134,6 +144,8 @@ beforeEach(() => {
   vi.stubEnv('AUTH_MODE', 'supabase')
   mocks.context.mockResolvedValue(owner)
   mocks.service.mockReturnValue({})
+  mocks.open.mockResolvedValue(true)
+  mocks.pack.mockResolvedValue({ pack: null, designs: null, failed: false })
   mocks.looks.mockResolvedValue([
     {
       id: 'look-a',
@@ -269,7 +281,8 @@ describe('the Build button', () => {
     expect(build.map((b) => b.getAttribute('aria-label'))).toEqual([
       'Build: Left a cart',
       // Its checkout place has the store's own flow, so no Build there.
-      'Build: Browsed and left'
+      'Build: Browsed and left',
+      'Build: Visited and left'
     ])
   })
   it('is not there for staff, or when Build is off', async () => {
@@ -333,6 +346,9 @@ describe('a flow being built', () => {
     expect(
       screen.getByText('Stops when they start checkout or place an order')
     ).toBeVisible()
+    expect(
+      screen.getByText('Only for people who agreed to marketing emails')
+    ).toBeVisible()
   })
   it('starts in Claude before anything is designed', async () => {
     await show([])
@@ -393,6 +409,59 @@ describe('the Build click', () => {
       'browse_abandonment'
     ])
   })
+  it('lays the flow out from the store’s own design pack (PACK-001)', async () => {
+    const store = db([])
+    mocks.db.mockResolvedValue(store)
+    mocks.journey.mockResolvedValue(await ready())
+    const email = (id: string, emailType: string) => ({
+      id,
+      emailType,
+      role: 'single',
+      quality: 3
+    })
+    mocks.pack.mockResolvedValue({
+      pack: null,
+      designs: {
+        emails: [email('sale', 'sale'), email('cart', 'abandoned_cart')]
+      },
+      failed: false
+    })
+    await expect(click({ kind: 'cart', request })).rejects.toThrow('redirect:')
+    expect(mocks.looks).not.toHaveBeenCalled()
+    expect(store.rpc).toHaveBeenCalledWith(
+      'begin_journey_flow',
+      expect.objectContaining({
+        steps: [
+          { reference: 'cart', waitHours: 1 },
+          { reference: 'sale', waitHours: 24 }
+        ]
+      })
+    )
+    // Without a real brand every design job would fail later.
+    store.rpc.mockClear()
+    mocks.open.mockResolvedValue(false)
+    expect((await click({ kind: 'cart', request })).error).toMatch(
+      /does not know your brand yet/
+    )
+    expect(store.rpc).not.toHaveBeenCalledWith(
+      'begin_journey_flow',
+      expect.anything()
+    )
+    mocks.open.mockResolvedValue(true)
+    // Never another look than the one the owner chose.
+    mocks.pack.mockResolvedValue({ pack: null, designs: null, failed: true })
+    expect((await click({ kind: 'cart', request })).error).toMatch(
+      /could not read your design pack/
+    )
+    mocks.pack.mockResolvedValue({
+      pack: null,
+      designs: { emails: [] },
+      failed: false
+    })
+    expect((await click({ kind: 'cart', request })).error).toMatch(
+      /has no emails right now/
+    )
+  })
   it('makes a flow of another kind beside the one there is (FLOW-108)', async () => {
     const store = db([row()])
     mocks.db.mockResolvedValue(store)
@@ -416,6 +485,41 @@ describe('the Build click', () => {
     )
     expect((await click({ kind: 'welcome', request }))?.error).toBeTruthy()
   })
+  it('builds no reminder that would not stop for people who buy (FLOW-110)', async () => {
+    const store = db()
+    mocks.db.mockResolvedValue(store)
+    const view = await ready()
+    mocks.journey.mockResolvedValue({
+      ...view,
+      journey: {
+        ...view.journey,
+        signals: [{ key: 'order', state: 'missing', last: null }]
+      }
+    })
+    expect((await click()).error).toContain('does not send orders to Klaviyo')
+    expect(store.rpc).not.toHaveBeenCalledWith(
+      'begin_journey_flow',
+      expect.anything()
+    )
+  })
+  it('builds nothing beside a flow that starts the same way (FLOW-112)', async () => {
+    const store = db()
+    mocks.db.mockResolvedValue(store)
+    const view = await ready()
+    const slot = view.journey.stages
+      .flatMap((s) => s.slots)
+      .find((s) => s.key === 'order')!
+    slot.beside = [{ ...slot.flows[0]!, name: 'Come again' }]
+    slot.flows = []
+    mocks.journey.mockResolvedValue(view)
+    expect((await click({ kind: 'order', request })).error).toBe(
+      'Your flow “Come again” starts the same way, so some people would get both.'
+    )
+    expect(store.rpc).not.toHaveBeenCalledWith(
+      'begin_journey_flow',
+      expect.anything()
+    )
+  })
   it('opens the flow that is already being built, without making another', async () => {
     const store = db([row()])
     mocks.db.mockResolvedValue(store)
@@ -432,7 +536,7 @@ describe('the Build click', () => {
     vi.stubEnv('JOURNEY_BUILD', 'on')
     mocks.context.mockResolvedValueOnce({ ...owner, tenantRole: 'staff' })
     expect(await refusal()).toBe('Only the workspace owner can do this.')
-    expect((await click({ kind: 'winback', request })).error).toBe(
+    expect((await click({ kind: 'other', request })).error).toBe(
       'Reload the page and try again.'
     )
     mocks.journey.mockResolvedValueOnce({ ...(await ready()), sample: true })
@@ -830,12 +934,12 @@ describe('turning a saved flow on and off (FLOW-104)', () => {
     ...row(...(both as [object?, object?])),
     save: { state: 'saved', flow: 'FlwNew1', note: '', held: true, ...save }
   })
-  const show = async (save: object, props: object = {}) => {
-    const flow = (await builtFlow(
-      db([savedRow(save)]) as never,
-      tenant,
-      flowId
-    ))!
+  const show = async (
+    save: object,
+    props: object = {},
+    flowRow: object = savedRow(save)
+  ) => {
+    const flow = (await builtFlow(db([flowRow]) as never, tenant, flowId))!
     render(
       <BuiltFlowScreen
         changes={[]}
@@ -872,6 +976,32 @@ describe('turning a saved flow on and off (FLOW-104)', () => {
     ).toBeVisible()
     expect(button('Turn off')).toBeVisible()
     expect(button('Turn on')).toBeNull()
+  })
+
+  it('says how long it takes before a late flow writes (FLOW-111)', async () => {
+    const late = {
+      ...savedRow(),
+      kind: 'winback',
+      messages: savedRow().messages.map((m, i) => ({
+        ...m,
+        wait_hours: [90, 97][i]! * 24
+      }))
+    }
+    const soon = /It can take that long before anyone gets one/
+    await show({}, { klaviyo: { status: 'draft', archived: false } }, late)
+    expect(screen.getByText(soon)).toBeVisible()
+    const asked = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    fireEvent.click(button('Turn on')!)
+    expect(asked).toHaveBeenCalledWith(
+      expect.stringContaining('90 days after someone places an order')
+    )
+    asked.mockRestore()
+    cleanup()
+    await show({}, { klaviyo: { status: 'live', archived: false } }, late)
+    expect(
+      screen.getByText(/^On in Klaviyo. Its first email goes out 90 days after/)
+    ).toBeVisible()
+    expect(screen.queryByText(soon)).toBeNull()
   })
 
   it('goes by what Klaviyo says now, not by what GROS last recorded', async () => {

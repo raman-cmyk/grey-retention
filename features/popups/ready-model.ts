@@ -2,7 +2,12 @@ import 'server-only'
 import type { ClientRequestContext } from '@/features/auth/domain/types'
 import { createClient } from '@/lib/supabase/server'
 import { buildPopup } from './build'
-import { offerCode, sendsCodeByEmail, showsSuccessCode } from './content'
+import {
+  offerCode,
+  sendsCodeByEmail,
+  showsSuccessCode,
+  type DisplayRules
+} from './content'
 import {
   approvedCodes,
   readBrandInputs,
@@ -81,6 +86,8 @@ export type ReadyView = {
   /** The code a preview sign-up shows on screen (only when shown there). */
   code: string | null
   items: ReadyItem[]
+  /** Who it shows to (POP-VISIT-302). */
+  audience: Pick<DisplayRules, 'hideFrom' | 'devices' | 'mode'>
   /** The other popups live on this store now. */
   others: { id: string; name: string }[]
   /** The picture of the first one, when it can be drawn. */
@@ -237,6 +244,11 @@ export async function readyPage(
     teaser,
     code: showsSuccessCode(delivered) ? offerCode(delivered.offer) : null,
     items: readyChecklist({ ...input, preflight: checks, welcome }, fill),
+    audience: {
+      hideFrom: content.display.hideFrom,
+      devices: content.display.devices,
+      mode: content.display.mode
+    },
     others: live,
     otherDocument: shown?.version
       ? buildPopup(shown.version.compiled, shown.popup.content, {

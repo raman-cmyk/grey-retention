@@ -1,5 +1,5 @@
 import { isEventKey, type CartField, type CartTags } from './cart-block'
-import type { FlowKind } from './recipes'
+import { recipes, type FlowKind } from './recipes'
 
 /**
  * FLOW-103: which fields of the store's own event carry the product a reader
@@ -47,8 +47,9 @@ const product: Record<CartField, readonly string[]> = {
 
 /**
  * FLOW-108: a checkout holds a list of products and one link back to all of
- * them. The name, picture and price come from the first product of ONE list,
- * so they never belong to two different products.
+ * them. The name and picture come from the first product of ONE list, so they
+ * never belong to two different products. Its price is not used: it is a bare
+ * number in the shopper's own currency (`reader.noPrice` in recipes.ts).
  */
 const checkoutLinks = [
   'extra.checkout_url',
@@ -58,24 +59,29 @@ const checkoutLinks = [
   'checkout_url'
 ]
 const checkoutItems: ({ list: string } & Record<
-  Exclude<CartField, 'link'>,
+  'name' | 'image',
   readonly string[]
 >)[] = [
   {
     // Shopify, as Klaviyo syncs it.
     list: 'extra.line_items.0',
     name: ['title', 'product.title', 'name'],
-    image: ['product.images.0.src', 'product.image.src'],
-    price: ['price']
+    image: ['product.images.0.src', 'product.image.src']
   },
   ...['Items.0', 'extra.Items.0', 'items.0', 'extra.items.0'].map((list) => ({
     // Klaviyo's guide for stores that send their own events, and others.
     list,
     name: ['ProductName', 'Name', 'product_name', 'title', 'name'],
-    image: ['ImageURL', 'Images.0.URL', 'image_url', 'image'],
-    price: ['ItemPrice', 'Price', 'item_price', 'price']
+    image: ['ImageURL', 'Images.0.URL', 'image_url', 'image']
   }))
 ]
+
+/**
+ * FLOW-110: an order is such a list too, and each product may have its own
+ * page (Klaviyo's guide says `ProductURL`; Shopify sends none, and then the
+ * links lead to the store).
+ */
+const orderLinks = ['ProductURL', 'URL', 'product_url', 'url']
 
 const https = (value: unknown) => {
   if (typeof value !== 'string' || /\s/.test(value) || value.length > 2000)
@@ -141,19 +147,23 @@ export function cartEventFields(
     if (key) fields[part] = key
     else if (part === 'price') put('priceText', keys)
   }
-  if (kind !== 'checkout') {
+  // FLOW-114: a shipped and a delivered order carry the same list.
+  const ordered = recipes[kind].reader.product === 'ordered'
+  if (kind !== 'checkout' && !ordered) {
     for (const part of Object.keys(product) as CartField[])
       put(part, product[part])
     return fields
   }
-  put('link', checkoutLinks)
+  if (kind === 'checkout') put('link', checkoutLinks)
   const inside = (list: string, keys: readonly string[]) =>
     keys.map((key) => `${list}.${key}`)
   const items = checkoutItems.find(({ list, name }) =>
     sent('name', inside(list, name))
   )
-  if (items)
-    for (const part of ['name', 'image', 'price'] as const)
-      put(part, inside(items.list, items[part]))
+  if (items) {
+    put('name', inside(items.list, items.name))
+    put('image', inside(items.list, items.image))
+    if (ordered) put('link', inside(items.list, orderLinks))
+  }
   return fields
 }

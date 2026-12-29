@@ -4,13 +4,14 @@ import { Settings } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 import { LoadingSignal } from './loading-signal'
+import { ConnectionMarks } from './connection-marks'
 import { grosRoot } from './font'
 import { Mark } from './mark'
 import { NoticesButton, type NoticeCount } from './notices-button'
 
 /**
- * Stable member navigation: GROS identity, seven destinations, notifications
- * and settings. Page titles live in the content; Home contains Ask GROS.
+ * Stable member navigation: GROS identity, seven destinations, whether
+ * Klaviyo and Claude are active, notifications and settings. Page titles live in the content; Home contains Ask GROS.
  * The identity and geometry stay consistent through loading and navigation.
  */
 // Until each GROS screen lands, an item opens the old screen that does its
@@ -87,7 +88,7 @@ export function MenuBar({
                 )}
                 aria-current={item.key === current ? 'page' : undefined}
                 className={cn(
-                  'inline-flex min-h-11 items-center rounded-xl px-4 text-[15px]',
+                  'inline-flex min-h-11 items-center rounded-xl px-4 text-[16px]',
                   item.key === current
                     ? 'bg-[var(--lime-soft)] font-semibold text-[var(--forest)]'
                     : 'font-medium text-[var(--stone)] hover:bg-[var(--white)] hover:text-[var(--ink)]'
@@ -130,6 +131,7 @@ export function TopBar({
       current={current === 'ask' ? 'home' : current}
       end={
         <>
+          <ConnectionMarks wait={notices === 'wait'} />
           <NoticesButton
             current={current === 'notices'}
             className={roundPillClass}
@@ -158,9 +160,12 @@ export function TopBar({
 export function PageFrame({
   bar,
   surface = 'mist',
+  className,
   children
 }: {
   bar: ReactNode
+  /** For the content only, never the bar. */
+  className?: string
   /** `white`: a white page with mist cards on it (Popups). */
   surface?: 'mist' | 'white'
   children: ReactNode
@@ -187,7 +192,10 @@ export function PageFrame({
         <main
           id="main-content"
           tabIndex={-1}
-          className="flex flex-col gap-[var(--space-5)] outline-none"
+          className={cn(
+            'flex flex-col gap-[var(--space-5)] outline-none',
+            className
+          )}
         >
           {children}
         </main>
@@ -246,6 +254,8 @@ export function AppPage({
   return (
     <PageFrame
       surface={surface}
+      // FLOW-112: the Flows pages have their own type sizes (gros.css).
+      className={current === 'flows' ? 'gros-flows' : undefined}
       bar={
         <TopBar
           current={current}

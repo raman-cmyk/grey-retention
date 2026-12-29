@@ -114,12 +114,15 @@ export function Picture({
 export function Gallery({
   images,
   columns = 6,
-  caption
+  caption,
+  whole = !!caption
 }: {
   images: readonly KnownImage[]
   columns?: 4 | 6
   /** What to say under each picture; then it is shown whole. */
   caption?: (image: KnownImage) => ReactNode
+  /** Show each picture whole (product photos); default with a caption. */
+  whole?: boolean
 }) {
   return (
     <ul
@@ -131,10 +134,12 @@ export function Gallery({
     >
       {images.map((image) => (
         <li key={image.url}>
-          <div className="aspect-square overflow-hidden rounded-[var(--radius-md)] bg-[var(--mist)]">
+          <div
+            className={`aspect-square overflow-hidden rounded-[var(--radius-md)] bg-[var(--mist)] ${image.hidden ? 'opacity-40' : ''}`}
+          >
             <Picture
               image={image}
-              className={caption ? 'size-full object-contain' : undefined}
+              className={whole ? 'size-full object-contain' : undefined}
             />
           </div>
           {caption ? caption(image) : null}
@@ -171,16 +176,23 @@ export function EditLink({
 export function LogoBox({
   url,
   dark = false,
-  className = 'h-[88px] w-[200px]'
+  className = 'h-[88px] w-[200px]',
+  onMist = false
 }: {
   url: string | null
   dark?: boolean
   className?: string
+  /** On a mist card the light box is white, so it still shows. */
+  onMist?: boolean
 }) {
   return (
     <div
       className={`flex shrink-0 items-center justify-center rounded-[var(--radius-md)] p-[var(--space-4)] ${className} ${
-        dark ? 'bg-[var(--ink)]' : 'bg-[var(--mist)]'
+        dark
+          ? 'bg-[var(--ink)]'
+          : onMist
+            ? 'bg-[var(--white)]'
+            : 'bg-[var(--mist)]'
       }`}
     >
       {url ? (

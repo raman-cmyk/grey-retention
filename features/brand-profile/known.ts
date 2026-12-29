@@ -26,6 +26,8 @@ export type KnownProduct = {
   newArrival: boolean
   /** Why no email features it (no photo, a duplicate…), or null. */
   hiddenReason: string | null
+  /** The owner pushed it first: new emails lead with it (UI-BRAND-9). */
+  pushedFirst?: boolean
 }
 
 export type KnownImage = {
@@ -34,6 +36,8 @@ export type KnownImage = {
   alt: string | null
   photoLabel?: CatalogPhotoLabel
   photoCheckFailed?: boolean
+  /** UI-BRAND-11: the owner hid it; no email or popup uses it. */
+  hidden?: boolean
 }
 
 export type KnownFact = { topic: string; statement: string; source: string }
@@ -206,10 +210,18 @@ export function groupedFacts(facts: readonly KnownFact[]): FactGroup[] {
 export function splitProducts(products: readonly KnownProduct[]) {
   const byTitle = (a: KnownProduct, b: KnownProduct) =>
     a.title.localeCompare(b.title)
+  // What the owner pushed first leads, whatever it sold (UI-BRAND-9).
+  const leads = (p: KnownProduct) => !!p.pushedFirst
   const winners = products
-    .filter((p) => p.sold90 > 0)
-    .sort((a, b) => b.sold90 - a.sold90 || b.sold30 - a.sold30 || byTitle(a, b))
-  const quiet = products.filter((p) => p.sold90 <= 0).sort(byTitle)
+    .filter((p) => leads(p) || p.sold90 > 0)
+    .sort(
+      (a, b) =>
+        Number(leads(b)) - Number(leads(a)) ||
+        b.sold90 - a.sold90 ||
+        b.sold30 - a.sold30 ||
+        byTitle(a, b)
+    )
+  const quiet = products.filter((p) => !leads(p) && p.sold90 <= 0).sort(byTitle)
   return { winners, quiet }
 }
 

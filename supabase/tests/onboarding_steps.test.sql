@@ -28,11 +28,11 @@ select throws_ok($$select public.save_onboarding_step('00000000-0000-4000-8000-0
 select throws_ok($$select public.save_onboarding_step('00000000-0000-4000-8000-000000000101',null)$$,'23514',null,'a step is needed');
 select throws_ok($$select public.save_onboarding_step('00000000-0000-4000-8000-000000000101','finish')$$,'PT409',null,'finishing before the Brand step is a conflict');
 select is((select count(*) from public.onboarding_steps),0::bigint,'a refused step saves nothing');
-select is(pg_temp.todo('00000000-0000-4000-8000-000000000101'),'brand','the conflict names Brand as the step to do');
+select is(pg_temp.todo('00000000-0000-4000-8000-000000000101'),'connect','the conflict names Connect as the step to do');
 reset role;
 update public.brand_profiles set domain='' where tenant_id='00000000-0000-4000-8000-000000000101';
 set local role authenticated;
-select is(pg_temp.todo('00000000-0000-4000-8000-000000000101'),'store','with no website the conflict names Store');
+select is(pg_temp.todo('00000000-0000-4000-8000-000000000101'),'connect','with no website the conflict names Connect');
 reset role;
 update public.brand_profiles set domain='cedar-lane.example' where tenant_id='00000000-0000-4000-8000-000000000101';
 set local role authenticated;
@@ -54,32 +54,36 @@ select lives_ok($$select public.save_brand('00000000-0000-4000-8000-000000000101
 select is((select brand_site from public.onboarding_steps),'cedar-lane.example','the same website keeps the Brand mark');
 
 -- Klaviyo: not connected, then expired, both block; connected counts.
-select is(pg_temp.todo('00000000-0000-4000-8000-000000000101'),'klaviyo','then Klaviyo is the step to do');
+select is(pg_temp.todo('00000000-0000-4000-8000-000000000101'),'connect','then Klaviyo is still to connect');
 select lives_ok($$select public.set_fixture_connection('00000000-0000-4000-8000-000000000101','klaviyo','expired')$$,'an expired sample connection');
-select is(pg_temp.todo('00000000-0000-4000-8000-000000000101'),'klaviyo','an expired Klaviyo blocks Finish');
+select is(pg_temp.todo('00000000-0000-4000-8000-000000000101'),'connect','an expired Klaviyo blocks Finish');
 select lives_ok($$select public.set_fixture_connection('00000000-0000-4000-8000-000000000101','klaviyo','connected')$$,'the owner connects the sample Klaviyo');
-select is(pg_temp.todo('00000000-0000-4000-8000-000000000101'),'discount','then the max discount');
+select is(pg_temp.todo('00000000-0000-4000-8000-000000000101'),'look','then Look, whose footer is not chosen');
+select lives_ok($$select public.set_brand_footer('00000000-0000-4000-8000-000000000101','simple')$$,'the owner chooses a footer');
+select is(pg_temp.todo('00000000-0000-4000-8000-000000000101'),'products','then Products');
+select lives_ok($$select public.save_setup_choice('00000000-0000-4000-8000-000000000101',s) from unnest(array['products','customers','angles']) s$$,'products, customers and angles are looked at');
+select lives_ok($$select public.save_setup_choice('00000000-0000-4000-8000-000000000101','words','{"feel":"note","signer":"team","link":"text","logo":false,"photo":false,"ps":true}')$$,'words');
+select lives_ok($$select public.save_setup_choice('00000000-0000-4000-8000-000000000101','growth','{"mix":{"offer":0,"product":5,"education":0,"story":5},"goal":"loyal","slow":"stay"}')$$,'growth');
+select is(pg_temp.todo('00000000-0000-4000-8000-000000000101'),'offers','then the max discount');
 
 -- A live connection counts only with its live key active.
 reset role;
 update public.workspace_connections set mode='live' where tenant_id='00000000-0000-4000-8000-000000000101' and provider='klaviyo';
 set local role authenticated;
-select is(pg_temp.todo('00000000-0000-4000-8000-000000000101'),'klaviyo','a live connection without its live key blocks Finish');
+select is(pg_temp.todo('00000000-0000-4000-8000-000000000101'),'connect','a live connection without its live key blocks Finish');
 reset role;
 insert into public.klaviyo_credentials(tenant_id,secret_id,key_hint,klaviyo_account_id,api_revision,status)
   values('00000000-0000-4000-8000-000000000101',gen_random_uuid(),'pk_abcde••••••••wxyz','ACCT01','2026-10-15','revoked');
 set local role authenticated;
-select is(pg_temp.todo('00000000-0000-4000-8000-000000000101'),'klaviyo','a refused live key blocks Finish');
+select is(pg_temp.todo('00000000-0000-4000-8000-000000000101'),'connect','a refused live key blocks Finish');
 reset role;
 update public.klaviyo_credentials set status='active' where tenant_id='00000000-0000-4000-8000-000000000101';
 set local role authenticated;
-select is(pg_temp.todo('00000000-0000-4000-8000-000000000101'),'discount','an active live key counts');
+select is(pg_temp.todo('00000000-0000-4000-8000-000000000101'),'offers','an active live key counts');
 reset role;
 update public.workspace_connections set mode='fixture' where tenant_id='00000000-0000-4000-8000-000000000101' and provider='klaviyo';
 set local role authenticated;
 select lives_ok($$select public.set_max_discount('00000000-0000-4000-8000-000000000101',20,0)$$,'the owner sets a max discount');
-select is(pg_temp.todo('00000000-0000-4000-8000-000000000101'),'footer','then Footer');
-select lives_ok($$select public.set_brand_footer('00000000-0000-4000-8000-000000000101','simple')$$,'the owner chooses a footer');
 select is(pg_temp.todo('00000000-0000-4000-8000-000000000101'),'rivals','then Rivals');
 
 -- Staff, an admin and another workspace's owner set nothing.
@@ -135,13 +139,16 @@ select lives_ok($$select public.save_onboarding_step('00000000-0000-4000-8000-00
 reset role;
 update public.brand_profiles set domain='north-studio-b.example' where tenant_id='00000000-0000-4000-8000-000000000102';
 set local role authenticated;
-select is(pg_temp.todo('00000000-0000-4000-8000-000000000102'),'brand','website B: Brand is to do again');
+select lives_ok($$select public.set_fixture_connection('00000000-0000-4000-8000-000000000102','klaviyo','connected')$$,'Klaviyo');
+select is(pg_temp.todo('00000000-0000-4000-8000-000000000102'),'look','website B: Look is to do again');
 reset role;
 update public.brand_profiles set domain='north-studio.example' where tenant_id='00000000-0000-4000-8000-000000000102';
 set local role authenticated;
-select is(pg_temp.todo('00000000-0000-4000-8000-000000000102'),'brand','back to website A: Brand still needs a new look');
+select is(pg_temp.todo('00000000-0000-4000-8000-000000000102'),'look','back to website A: Look is still to do');
 select lives_ok($$select public.save_onboarding_step('00000000-0000-4000-8000-000000000102','brand','north-studio.example')$$,'the owner confirms website A again');
-select lives_ok($$select public.set_fixture_connection('00000000-0000-4000-8000-000000000102','klaviyo','connected')$$,'Klaviyo');
+select lives_ok($$select public.save_setup_choice('00000000-0000-4000-8000-000000000102',s) from unnest(array['products','customers','angles']) s$$,'products, customers and angles are looked at');
+select lives_ok($$select public.save_setup_choice('00000000-0000-4000-8000-000000000102','words','{"feel":"note","signer":"team","link":"text","logo":false,"photo":false,"ps":true}')$$,'words');
+select lives_ok($$select public.save_setup_choice('00000000-0000-4000-8000-000000000102','growth','{"mix":{"offer":0,"product":5,"education":0,"story":5},"goal":"loyal","slow":"stay"}')$$,'growth');
 select lives_ok($$select public.set_max_discount('00000000-0000-4000-8000-000000000102',10,0)$$,'a max discount');
 select lives_ok($$select public.set_brand_footer('00000000-0000-4000-8000-000000000102','logo')$$,'a footer');
 select lives_ok($$select public.subscribe_competitor('00000000-0000-4000-8000-000000000102','northwind.example')$$,'the owner follows a brand');

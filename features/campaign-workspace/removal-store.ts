@@ -2,6 +2,9 @@ import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@/lib/supabase/database.types'
 
+/** In `error` of a removed row: Klaviyo no longer had it; not read yet. */
+export const deletedInKlaviyo = 'deleted_in_klaviyo'
+
 export type RemovalDb = SupabaseClient<Database>
 export type RemovalRow = {
   tenant_id: string
@@ -36,6 +39,16 @@ type RemovalDatabase = {
           message?: string
         }
         Returns: RemovalRow['state']
+      }
+      settle_klaviyo_removal: {
+        Args: {
+          p_tenant: string
+          p_card: string
+          p_kind: 'reference' | 'build' | 'provider'
+          p_campaign: string
+          p_gone: boolean
+        }
+        Returns: boolean
       }
     }
     Enums: Record<string, never>

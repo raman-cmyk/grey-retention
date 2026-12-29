@@ -26,6 +26,7 @@ import { keyPart, ruleWords } from '@/features/fallback/entry'
 import type { FallbackLog } from '@/features/fallback/log'
 import type { AgentCtx } from '@/features/strategy/retry'
 import { letterProblems, type LetterProblem } from './checks'
+import type { LetterChoice } from '@/features/onboarding/choices'
 import type { FounderVoice } from './voice/profile'
 import {
   founderParagraphs,
@@ -59,7 +60,7 @@ import {
  * plainer letter that code writes from the store's name and product only,
  * logged (D16). Nothing waits for a person.
  */
-export const letterWriterVersion = '2026-11-16.6'
+export const letterWriterVersion = '2026-12-28.1'
 
 export type LetterBrief = {
   /** The locked content: its products, offer, facts and founder. */
@@ -71,6 +72,8 @@ export type LetterBrief = {
   kind?: LetterKind
   /** PIC-23 part 3b: how the founder writes, from their own sent emails. */
   voice?: FounderVoice
+  /** ONB-NEW-001: how the owner wants his text emails; absent: as before. */
+  choice?: LetterChoice
 }
 
 /**
@@ -175,6 +178,24 @@ const voiceRules = (brief: LetterBrief) =>
   brief.voice
     ? [
         'Write the way the founder writes ("founderVoice", from their own emails), when it fits the other rules: their greeting and sign-off, "I" or "we" when it is given, sentences of about their length, exclamation marks and contractions as often as they use them. Its examples show how they sound: never copy one, and never take a fact from one.'
+      ]
+    : []
+
+/** ONB-NEW-001: how the owner said his text emails feel, and the P.S. */
+const feelRules: Record<LetterChoice['feel'], string> = {
+  note: 'The store owner wants a personal note: one person writing to one customer about one thing, calm and warm.',
+  update:
+    'The store owner wants a quick update: the news in the first sentence, then two or three very short paragraphs.',
+  story:
+    'The store owner wants a small story: open on one concrete moment about the product or the store, using only what the data says, then say why it matters to the reader.'
+}
+const choiceRules = (brief: LetterBrief) =>
+  brief.choice
+    ? [
+        feelRules[brief.choice.feel],
+        brief.choice.ps
+          ? 'The store owner wants a P.S.: write one.'
+          : 'The store owner wants no P.S.: leave ps empty and put the links in the paragraphs.'
       ]
     : []
 
@@ -290,6 +311,8 @@ export const letterWriter = (
     ...kindRules(brief),
     // PIC-23 part 3b: the founder's own voice, when their emails show it.
     ...voiceRules(brief),
+    // ONB-NEW-001: how the owner wants his text emails.
+    ...choiceRules(brief),
     // DST-PIC #28: the industry’s reading level.
     readingRule(industry)
   ].join('\n'),
@@ -333,7 +356,7 @@ export function letterFrom(answer: LetterAnswer, brief: LetterBrief) {
       : answer.body,
     signoff: answer.signoff,
     ...letterSigner(brief),
-    ps: opt(answer.ps),
+    ps: brief.choice?.ps === false ? undefined : opt(answer.ps),
     ...(offer ? { offer } : {}),
     links: letterLinks(brief).map((l) => ({ url: l.url }))
   })
@@ -464,9 +487,11 @@ export function plainLetter(brief: LetterBrief): Letter {
     signoff: 'Warmly,',
     ...letterSigner(brief),
     ps:
-      links.length > 1
-        ? 'Everything else we make is [in the shop](2).'
-        : 'You can always reply to this email with a question.',
+      brief.choice?.ps === false
+        ? undefined
+        : links.length > 1
+          ? 'Everything else we make is [in the shop](2).'
+          : 'You can always reply to this email with a question.',
     ...(offer ? { offer } : {}),
     links: links.map((l) => ({ url: l.url }))
   })

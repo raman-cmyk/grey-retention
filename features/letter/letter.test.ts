@@ -170,6 +170,37 @@ describe('a text email drawn as a letter (TXT-001)', () => {
         .html
     ).not.toContain('<img')
   })
+
+  it('draws one product photo and one button when the owner asked for them (ONB-NEW-001)', () => {
+    const photo = {
+      url: 'https://cdn.cedar-lane.example/candle.jpg',
+      alt: 'Cedar "candle"'
+    }
+    const { html, text } = renderLetter(letter(), {
+      brand,
+      mode: 'klaviyo',
+      photo,
+      button: true
+    })
+    expect(html.match(/<img\b/g)).toHaveLength(1)
+    expect(html).toContain('alt="Cedar &quot;candle&quot;"')
+    // The button carries the link, so the words do not carry it twice.
+    const page = 'https://cedar-lane.example/products/cedar-candle'
+    expect(html.split(page)).toHaveLength(2)
+    expect(html).toContain('>Take a look</a>')
+    expect(html).toContain('the candle is here')
+    expect(text).toContain(`Take a look: ${page}`)
+    expect(letterHtmlProblems(html, { logo: false, photo: true })).toEqual([])
+    expect(letterHtmlProblems(html, { logo: false })).toHaveLength(1)
+    // A link that is not safe is no button.
+    expect(
+      renderLetter(letter({ links: [] }), {
+        brand,
+        mode: 'klaviyo',
+        button: true
+      }).html
+    ).not.toContain('Take a look')
+  })
 })
 
 describe('the text checks (TXT-001)', () => {

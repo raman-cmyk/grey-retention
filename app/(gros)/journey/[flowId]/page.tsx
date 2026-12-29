@@ -28,7 +28,10 @@ export default async function JourneyFlowPage({
   const view = await flowView(context, flowId)
   if (view.state === 'not_found') notFound()
   return (
-    <PageFrame bar={<TopBar current="flows" title="Flow" />}>
+    <PageFrame
+      className="gros-flows"
+      bar={<TopBar current="flows" title="Flow" />}
+    >
       {view.state === 'ready' ? (
         <>
           <SampleNote sample={view.sample} />
