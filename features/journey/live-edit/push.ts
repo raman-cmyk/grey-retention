@@ -18,6 +18,7 @@ import {
   type FlowStep,
   type StepChange
 } from '@/lib/providers/klaviyo/flow-step'
+import { readFlowEmailBody } from '@/lib/providers/klaviyo/history'
 import type { FlowDefinition } from '@/lib/providers/klaviyo/flow-definitions'
 import { patiently } from '../same-place'
 import { scopeWords } from '../save'
@@ -265,6 +266,23 @@ export function jobsBack(items: PushItem[]): Job[] {
     }))
 }
 
+/**
+ * The design a step sends: by its template, or by the message when Klaviyo
+ * does not give that template (FLOW-EMAIL-001). Null: it gives neither.
+ */
+async function designOf(client: KlaviyoClient, step: FlowStep) {
+  const { templateId, messageId } = stepNow(step)
+  const design = templateId ? await templateParts(client, templateId) : null
+  if (design || !messageId) return design
+  try {
+    const body = await readFlowEmailBody(client, { messageId })
+    return body.truncated ? null : { html: body.html, text: body.text }
+  } catch (error) {
+    if (kindOf(error) === 'rejected') return null
+    throw error
+  }
+}
+
 const flat = (html: string) => html.replace(/\s+/g, '')
 /** The same email to a reader, however Klaviyo stored its source. */
 const reads = (html: string) => {
@@ -383,7 +401,7 @@ export async function pushLiveFlow(input: {
         if (!at.templateId) return refused(input.moved(job.place))
         room()
         const template = at.templateId
-        const design = await ask(() => templateParts(client, template))
+        const design = await ask(() => designOf(client, outer))
         if (!design)
           return refused(`Klaviyo did not give the design of the ${job.place}.`)
         before.template = { id: template, ...design }
@@ -574,8 +592,7 @@ export async function pushLiveFlow(input: {
         }
         let shown = ''
         if (want.templateId !== undefined) {
-          const id = takes.templateId!
-          const design = await ask(() => templateParts(client, id))
+          const design = await ask(() => designOf(client, after))
           if (
             !design ||
             reads(design.html) !== reads(item.after.template!.html)

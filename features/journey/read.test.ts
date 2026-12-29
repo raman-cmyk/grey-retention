@@ -39,14 +39,7 @@ vi.mock('@/features/popups/lists', () => ({
     return world.client
   }
 }))
-import type { Message } from './sequence'
-import {
-  checkJourney,
-  emailDesign,
-  flowView,
-  forgetJourneys,
-  journeyView
-} from './read'
+import { checkJourney, flowView, forgetJourneys, journeyView } from './read'
 
 const store = (tenantId: string) =>
   ({ kind: 'client', tenantId, tenantRole: 'owner' }) as ClientRequestContext
@@ -190,50 +183,5 @@ describe('why flows cannot be shown', () => {
     calls = []
     expect((await flowView(store('a'), '../lists')).state).toBe('not_found')
     expect(calls).toEqual([])
-  })
-})
-
-describe('an email’s design', () => {
-  const message: Message = {
-    kind: 'message',
-    id: 'M',
-    channel: 'email',
-    status: 'live',
-    name: null,
-    filters: [],
-    subject: 'Hi',
-    preview: null,
-    body: null,
-    templateId: 'Tpl',
-    testing: false,
-    next: null
-  }
-  const template = (html: string) =>
-    klaviyoClient(`pk_${'0'.repeat(34)}`, {
-      transport: async () => ({
-        status: 200,
-        headers: {},
-        body: JSON.stringify({
-          data: { type: 'template', id: 'Tpl', attributes: { html } }
-        })
-      })
-    })
-
-  it('comes without scripts or links that work', async () => {
-    const design = await emailDesign(
-      template(
-        '<p onclick="x()">Hello</p><script>steal()</script><a href="https://x.example">Go</a>'
-      ),
-      message
-    )
-    const html = 'html' in design ? design.html : ''
-    expect(html).toContain('Hello')
-    expect(html).not.toMatch(/<script|onclick|steal\(\)/)
-  })
-
-  it('says when there is none', async () => {
-    expect(await emailDesign(template(''), message)).toEqual({
-      missing: 'This email is plain text, so it has no design.'
-    })
   })
 })

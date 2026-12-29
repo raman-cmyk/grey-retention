@@ -204,6 +204,71 @@
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr));
   gap: var(--space-5);
 }
+/* FLOW-LIB-002: the kinds of flow on the left, the cards beside them. */
+.library {
+  display: grid;
+  gap: var(--space-5);
+  align-items: start;
+}
+.kinds {
+  display: flex;
+  flex-wrap: wrap;
+  padding: var(--space-3);
+  border-radius: var(--radius-lg);
+  background: var(--white);
+}
+.kind {
+  display: flex;
+  align-items: center;
+  min-height: var(--control-sm);
+  padding: 0 var(--space-4);
+  border-radius: 10px;
+  color: var(--stone);
+}
+.kind:hover {
+  color: var(--ink);
+}
+.kind[aria-current] {
+  background: var(--lime-soft);
+  color: var(--forest);
+}
+.search {
+  flex: 0 1 300px;
+  min-width: 220px;
+  height: var(--control-sm);
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-sm);
+  background: var(--white);
+  color: var(--stone);
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+.search:focus-within {
+  outline: 2px solid var(--forest);
+}
+.search > svg {
+  flex: none;
+}
+.search > input {
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  background: transparent;
+  color: var(--ink);
+  outline: none;
+}
+@media (min-width: 1024px) {
+  .library {
+    grid-template-columns: 212px minmax(0, 1fr);
+  }
+  .kinds {
+    position: sticky;
+    top: var(--space-5);
+    flex-direction: column;
+    flex-wrap: nowrap;
+  }
+}
 .template,
 .pack {
   display: flex;

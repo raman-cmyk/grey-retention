@@ -2,6 +2,7 @@ import type { Route } from 'next'
 import { Suspense } from 'react'
 import { buttonClasses, ButtonLink } from '@/components/gros/button'
 import { Card } from '@/components/gros/card'
+import { NavigationLink as Link } from '@/components/gros/navigation-link'
 import { cn } from '@/lib/utils'
 import type { KlaviyoClient } from '@/lib/providers/klaviyo/client'
 import type {
@@ -12,7 +13,7 @@ import { FlowSteps } from './flow-steps'
 import { signalOf, signals } from './map'
 import styles from './journey.module.css'
 import { channelNames, FlowStatus, journeyHref } from './parts'
-import { emailDesign } from './read'
+import { emailDesign } from './email-design'
 import {
   choicesParam,
   openMessage,
@@ -174,7 +175,11 @@ export function FlowScreen({
                       </p>
                     }
                   >
-                    <EmailDesign client={client} message={open} />
+                    <EmailDesign
+                      client={client}
+                      message={open}
+                      here={flowStateHref(flow.id, choices, open.id)}
+                    />
                   </Suspense>
                 ) : (
                   <p className={cn(styles.text, 'type-body')}>
@@ -200,10 +205,12 @@ export function FlowScreen({
 /** The store's own email, cleaned on the server and shown without scripts. */
 async function EmailDesign({
   client,
-  message
+  message,
+  here
 }: {
   client: KlaviyoClient
   message: Message
+  here: Route
 }) {
   const design = await emailDesign(client, message)
   return 'html' in design ? (
@@ -222,6 +229,13 @@ async function EmailDesign({
       ) : null}
     </div>
   ) : (
-    <p className="type-body text-[var(--stone)]">{design.missing}</p>
+    <div className="flex flex-col items-center gap-[var(--space-3)] text-center">
+      <p className="type-body text-[var(--stone)]">{design.missing}</p>
+      {design.retry ? (
+        <Link href={here} scroll={false} className={buttonClasses('quiet')}>
+          Try again
+        </Link>
+      ) : null}
+    </div>
   )
 }

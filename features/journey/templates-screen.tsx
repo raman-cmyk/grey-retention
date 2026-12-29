@@ -1,8 +1,7 @@
 import type { Route } from 'next'
+import type { ReactNode } from 'react'
 import { ActionAnswers, ActionButton } from '@/components/gros/action'
 import { ButtonLink } from '@/components/gros/button'
-import { NavigationLink as Link } from '@/components/gros/navigation-link'
-import { cn } from '@/lib/utils'
 import { buildFlow } from './actions'
 import type { BuiltFlow } from './built'
 import { builtHref } from './built-screen'
@@ -19,12 +18,9 @@ import {
 } from './parts'
 import type { JourneyView } from './read'
 import { recipes, sendsWhen } from './recipes'
-import {
-  templateGroups,
-  templates,
-  type FlowTemplate,
-  type TemplateGroup
-} from './templates'
+import { templateGroups } from './template-groups'
+import { templates, type FlowTemplate } from './templates'
+import { TemplatesBrowser } from './templates-browser'
 
 export type TemplateNext =
   | { do: 'build'; request: string }
@@ -100,66 +96,73 @@ export function templateNext(
  * a store's emails, or those of a design pack, never show here.
  */
 export function TemplatesScreen({
-  group,
+  head,
+  problem = null,
   next
 }: {
-  group: TemplateGroup | null
+  head: ReactNode
+  problem?: ReactNode
   next: (template: FlowTemplate) => TemplateNext
 }) {
-  const shown = group ? templates.filter((t) => t.group === group) : templates
+  return (
+    <TemplatesBrowser
+      head={head}
+      problem={problem}
+      cards={templates.map((template) => ({
+        key: template.key,
+        group: template.group,
+        words: searchWords(template),
+        card: <Card template={template} next={next(template)} />
+      }))}
+    />
+  )
+}
+
+/** What a search looks in: the name, the kind and what each message says. */
+export const searchWords = (template: FlowTemplate) =>
+  [
+    template.name,
+    recipes[template.kind].name,
+    templateGroups.find(([key]) => key === template.group)?.[1],
+    ...template.messages.flatMap((m) =>
+      m.channel === 'text'
+        ? ['text sms', m.title, m.words]
+        : ['email', m.title, m.email.title, m.email.body]
+    )
+  ]
+    .join(' ')
+    .toLowerCase()
+
+function Card({
+  template,
+  next
+}: {
+  template: FlowTemplate
+  next: TemplateNext
+}) {
   return (
     <>
-      <nav
-        aria-label="Kind of flow"
-        className="flex flex-wrap gap-[var(--space-2)]"
-      >
-        {[[null, 'All'] as const, ...templateGroups].map(([key, name]) => (
-          <Link
-            key={name}
-            href={
-              key ? (`${templatesHref}?kind=${key}` as Route) : templatesHref
-            }
-            scroll={false}
-            aria-current={key === group ? 'true' : undefined}
-            className={cn(
-              'gros-tab inline-flex items-center rounded-[var(--radius-pill)] text-[var(--ink)]',
-              key === group ? 'bg-[var(--lime)]' : 'bg-[var(--white)]'
-            )}
-          >
-            {name}
-          </Link>
-        ))}
-      </nav>
-      <ul className={styles.cards}>
-        {shown.map((template) => {
-          const step = next(template)
-          return (
-            <li key={template.key} className={styles.template}>
-              <TemplateStrip template={template} />
-              <div className="flex items-start justify-between gap-[var(--space-3)] px-1.5 pb-1">
-                <div className="min-w-0">
-                  <h2 className="type-body-strong">{template.name}</h2>
-                  <p className="type-caption mt-0.5 text-[var(--stone)]">
-                    {[
-                      messageWords(template.messages.map((m) => m.channel)),
-                      step.do === 'open' && step.have
-                    ]
-                      .filter(Boolean)
-                      .join(' · ')}
-                  </p>
-                </div>
-                <ButtonLink
-                  href={templateHref(template.key)}
-                  label="See template"
-                  spoken={`See template: ${template.name}`}
-                  kind="outline"
-                  size="row"
-                />
-              </div>
-            </li>
-          )
-        })}
-      </ul>
+      <TemplateStrip template={template} />
+      <div className="flex items-start justify-between gap-[var(--space-3)] px-1.5 pb-1">
+        <div className="min-w-0">
+          <h2 className="type-body-strong">{template.name}</h2>
+          <p className="type-caption mt-0.5 text-[var(--stone)]">
+            {[
+              messageWords(template.messages.map((m) => m.channel)),
+              next.do === 'open' && next.have
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+          </p>
+        </div>
+        <ButtonLink
+          href={templateHref(template.key)}
+          label="See template"
+          spoken={`See template: ${template.name}`}
+          kind="outline"
+          size="row"
+        />
+      </div>
     </>
   )
 }

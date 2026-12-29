@@ -394,6 +394,38 @@ describe('pushing changes to a live flow', () => {
     expect(edited.writes()).toEqual([])
   })
 
+  it('reads a design by its message when Klaviyo does not give the template', async () => {
+    const it = account((s) =>
+      s.path === '/api/flow-messages/Msg1/template'
+        ? {
+            status: 200,
+            headers: {},
+            body: JSON.stringify({
+              data: {
+                type: 'template',
+                id: 'Other1',
+                attributes: {
+                  editor_type: 'CODE',
+                  html: design('First'),
+                  text: null,
+                  updated: '2026-12-29T10:00:00Z'
+                }
+              }
+            })
+          }
+        : null
+    )
+    message(it, 'A1').id = 'Msg1'
+    it.templates.delete('T1')
+    const { result } = await run(it, [
+      change('A1', headline('T1', 'First', 'Still waiting'))
+    ])
+    expect(result.state).toBe('done')
+    expect(it.templates.get(String(message(it, 'A1').template_id))).toBe(
+      design('Still waiting')
+    )
+  })
+
   it('leaves a design alone that was edited in Klaviyo after the push', async () => {
     const it = account()
     const { result } = await run(it, [

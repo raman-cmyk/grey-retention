@@ -102,6 +102,8 @@ export function stepNow(step: FlowStep) {
   return {
     /** The message itself, inside a test or not. */
     messageStep: text(main.id),
+    /** Klaviyo's id of the message, not of the step. */
+    messageId: text(message.id),
     channel:
       main.type === 'send-email'
         ? ('email' as const)

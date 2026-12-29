@@ -1,7 +1,7 @@
 import 'server-only'
 import { logger } from '@/lib/logger'
 import type { KlaviyoClient } from '@/lib/providers/klaviyo/client'
-import { readMessageBodies } from '@/lib/providers/klaviyo/history'
+import { emailBody } from '../email-design'
 import type { Message } from '../sequence'
 import { liveChanges, type LiveChange } from './draft'
 import { pushItems, type PushItem, type PushPorts } from './push'
@@ -207,32 +207,15 @@ export async function rawEmail(
   client: KlaviyoClient,
   message: Message
 ): Promise<RawEmail> {
-  try {
-    const read = await readMessageBodies(
-      client,
-      [{ id: message.id, templateId: message.templateId, channel: 'email' }],
-      () => true
-    )
-    const body = read.records[0]
-    if (!body)
-      return {
-        missing: read.scopeMissing
-          ? 'Your Klaviyo key cannot read templates. Give it read access to Templates in Klaviyo.'
-          : 'Klaviyo did not give us this design.'
+  const body = await emailBody(client, message)
+  if ('missing' in body) return { missing: body.missing }
+  return body.truncated
+    ? {
+        missing: 'This email is too long to change its design here.',
+        html: body.html
       }
-    if (!body.html.trim())
-      return { missing: 'This email is plain text, so it has no design.' }
-    return body.truncated
-      ? {
-          missing: 'This email is too long to change its design here.',
-          html: body.html
-        }
-      : {
-          html: body.html,
-          dragAndDrop:
-            body.editor === 'drag_and_drop' || body.editor === 'hybrid'
-        }
-  } catch {
-    return { missing: 'Klaviyo did not give us this design. Try again soon.' }
-  }
+    : {
+        html: body.html,
+        dragAndDrop: body.editor === 'drag_and_drop' || body.editor === 'hybrid'
+      }
 }

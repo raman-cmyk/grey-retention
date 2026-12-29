@@ -6,6 +6,7 @@ import {
   textPlans,
   type FlowKind
 } from './recipes'
+import type { TemplateGroup } from './template-groups'
 import { sampleEmails, sampleTexts, type SampleEmail } from './template-samples'
 
 /**
@@ -13,18 +14,6 @@ import { sampleEmails, sampleTexts, type SampleEmail } from './template-samples'
  * and its messages come from that recipe. FLOW-115: some have a second
  * version with texts beside the emails.
  */
-export const templateGroups = [
-  ['welcome', 'Welcome'],
-  ['browse', 'Browse'],
-  ['cart', 'Cart'],
-  ['checkout', 'Checkout'],
-  ['order', 'After order'],
-  ['reorder', 'Reorder'],
-  ['subscription', 'Subscription'],
-  ['winback', 'Win back']
-] as const
-export type TemplateGroup = (typeof templateGroups)[number][0]
-
 /** What one message says in the example: an email, or a text's words. */
 export type TemplateMessage = {
   at: string
@@ -116,5 +105,3 @@ export const templateOf = (key: string) =>
 /** What a place on the journey could send: the version with emails only. */
 export const templateFor = (slot: SlotKey) =>
   templates.find((t) => t.slot === slot) ?? null
-export const isTemplateGroup = (value: unknown): value is TemplateGroup =>
-  templateGroups.some(([key]) => key === value)

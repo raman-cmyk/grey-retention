@@ -182,6 +182,6 @@ it('opens Claude with the flow way of working, not the clone skill', () => {
   expect(prompt).not.toContain('steal')
   // Words before design, in the playbook itself.
   expect(flowStepInstructions.indexOf('WRITE THE WORDS')).toBeLessThan(
-    flowStepInstructions.indexOf('DESIGN IT IN THE OWNER')
+    flowStepInstructions.indexOf('DESIGN IT FOR THIS STORE')
   )
 })
