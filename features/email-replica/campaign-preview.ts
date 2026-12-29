@@ -49,8 +49,9 @@ export function campaignHtmlPreview(
   draft: NonNullable<ReferenceCampaign['draft']>,
   edits: CampaignEdits,
   site: string,
-  brandName: string | null
+  brandName: string | null,
+  ownPages: readonly string[] = []
 ) {
-  const edited = editedCampaign(draft, edits, site)
+  const edited = editedCampaign(draft, edits, site, ownPages)
   return originalPreviewHtml(previewFooterTags(edited.html, brandName))
 }

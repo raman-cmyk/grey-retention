@@ -16,6 +16,7 @@ import {
 import {
   briefLimit,
   isMessage,
+  needsProduct,
   setupInputSchema,
   setupNeedOf
 } from './setup-contract'
@@ -446,7 +447,7 @@ export function CampaignSetupPanel({
   )
   /** Only his own words: no product and no offer to choose. */
   const message = isMessage(input)
-  const productNeeded = hasEmail && !message
+  const productNeeded = hasEmail && needsProduct(input)
   /** Picked in the planner's Info step: named here, not asked again. */
   const pickedBefore =
     !changing &&
@@ -859,11 +860,11 @@ export function CampaignSetupPanel({
                   open={productNeeded && !input.productIds.length}
                 >
                   <summary>
-                    {productNeeded
+                    {hasEmail && !message
                       ? 'Products and campaign details'
                       : 'Campaign details'}
                   </summary>
-                  {productNeeded ? (
+                  {hasEmail && !message ? (
                     <fieldset className="campaign-setup-products">
                       <legend>Products · choose up to 3</legend>
                       <input

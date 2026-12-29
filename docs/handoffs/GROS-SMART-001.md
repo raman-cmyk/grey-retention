@@ -27,7 +27,7 @@ Six new reads for Ask GROS. They use what the app already saved: no Klaviyo call
 - It can show up to two page buttons under a reply (the `links` block already existed). The model gives an address; `pageLinks` drops everything that is not an app page or an item a tool returned, and writes the words itself.
 - Advice ("what should I send next?") and short follow-ups to real numbers ("and last month?") use the deep model. Finding a page stays on the cheap one. `GROS_DEEP_CHAT=off` still turns the deep model off.
 - It replies in the owner's language; email copy stays in the brand's language.
-- Prompt library: `gros-assistant` 2026-12-29.8, guide updated. An admin edit of the older version no longer applies, as with every new version.
+- Prompt library: `gros-assistant` 2026-12-29.9, guide updated. An admin edit of the older version no longer applies, as with every new version.
 - Contracts: `toolNames` has six more names; `decisionSchema` has `open` (default empty). Old saved answers and checkpoints still read.
 - Tests: `sent-emails`, `store-reads`, `app-pages`, `worker-reader`, `model-route`, `campaign-workspace/data`.
 

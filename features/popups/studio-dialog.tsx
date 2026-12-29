@@ -74,6 +74,7 @@ export function StudioDialog({
           {tools}
           <Link
             href={closeHref as Route}
+            scroll={false}
             aria-label="Close"
             className={styles.round}
           >

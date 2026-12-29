@@ -52,7 +52,11 @@ export function PickScreen({
             GROS puts your words, photos and code into the one you pick.
           </strong>
           <div className={styles.footActions}>
-            <Link href={'/popups' as Route} className={styles.grey}>
+            <Link
+              href={'/popups' as Route}
+              scroll={false}
+              className={styles.grey}
+            >
               Back
             </Link>
             <button

@@ -455,6 +455,34 @@ test('every step of the campaign windows shows its main button without scrolling
   await press('No, just come')
   await expect(dialog.getByText('Who gets it?')).toBeVisible()
   await shot('chat-open-day-who')
+
+  // GROS-ASK-005: a designed email about no product, straight to the designs.
+  await press('Start over')
+  answer = {
+    text: 'Nice, a weekend sale on the whole shop. I’ll make it a design: something this big should be seen at once.',
+    ui: {
+      title: '20% off this weekend',
+      message:
+        '20% off everything, from Saturday, January 2 to Sunday, January 3.',
+      format: 'design',
+      ask: []
+    }
+  }
+  await tell('20% off everything this weekend, prices are already lower')
+  await expect(dialog.getByText('Who gets it?')).toBeVisible()
+  await shot('chat-no-product')
+  await press('Engaged 90 days')
+  await expect(dialog.getByRole('article').first()).toBeAttached()
+  await expect(dialog.getByText(/which products/i)).toHaveCount(0)
+  await shot('chat-no-product-designs')
+  await dialog.getByRole('article').first().getByRole('button').first().click()
+  await press('Use this design')
+  await expect(dialog.getByLabel('Brief')).toHaveValue(/^20% off everything/)
+  await seesCard('Design it right now')
+  await expect(
+    dialog.getByRole('button', { name: 'Design it right now' })
+  ).toBeEnabled()
+  await shot('chat-no-product-check')
   expect(setupCalls).not.toContain('build')
 
   await page.goto('/plan')
@@ -546,4 +574,72 @@ test('the admin store window keeps Close and Save store in view', async ({
         `${name} at ${size.width}×${size.height}`
       )
   }
+})
+
+test('a popup window opens over the Popups page, and closing goes back to it', async ({
+  page
+}) => {
+  test.slow()
+  await newOwner(page, { prefix: 'modal-behind', name: 'Popup page behind' })
+  await page.setViewportSize(laptops[0]!)
+  const behind = page.getByText('What popup are we building today?')
+  const reachable = page.getByRole('heading', {
+    name: 'What popup are we building today?'
+  })
+  const pick = page.getByRole('heading', { name: 'Pick a popup you like' })
+  const back = async () => {
+    await expect(page).toHaveURL(/\/popups$/)
+    await expect(pick).toHaveCount(0)
+    await expect(reachable).toBeVisible()
+  }
+
+  // From See all: the same page, where he left it, dimmed.
+  await page.goto('/popups')
+  const all = page.getByRole('link', { name: 'See all' })
+  await all.scrollIntoViewIfNeeded()
+  await page.evaluate(() => window.scrollBy(0, 120))
+  const place = await page.evaluate(() => window.scrollY)
+  await all.click()
+  await expect(pick).toBeVisible()
+  await expect(behind).toBeVisible()
+  await expect(reachable).toHaveCount(0)
+  expect(await page.evaluate(() => window.scrollY)).toBe(place)
+  await page.getByRole('link', { name: 'Close', exact: true }).click()
+  await back()
+  expect(await page.evaluate(() => window.scrollY)).toBe(place)
+  await all.click()
+  await page.getByRole('link', { name: 'Back', exact: true }).click()
+  await back()
+  await all.click()
+  await expect(pick).toBeVisible()
+  await page.goBack()
+  await back()
+
+  // Its own address and a reload show the page behind too.
+  await page.goto('/popups/new')
+  await expect(pick).toBeVisible()
+  await expect(behind).toBeVisible()
+  await page.reload()
+  await expect(pick).toBeVisible()
+  await expect(behind).toBeVisible()
+
+  // So do the next windows; the new popup is on the page once closed.
+  await page.getByRole('button', { name: 'Use this popup' }).click()
+  await expect(page).toHaveURL(/\/popups\/[0-9a-f-]{36}$/, { timeout: 20_000 })
+  await expect(page.getByLabel('Popup name')).toBeVisible()
+  await expect(behind).toBeVisible()
+  const popup = page.url()
+  for (const next of ['ready', 'tests']) {
+    await page.goto(`${popup}/${next}`)
+    await expect(
+      page.getByRole('link', { name: 'Close', exact: true })
+    ).toBeVisible()
+    await expect(behind).toBeVisible()
+  }
+  await page.goto(popup)
+  await page.getByRole('link', { name: 'Close', exact: true }).click()
+  await back()
+  await expect(
+    page.getByRole('table', { name: 'Your popups' }).getByRole('row')
+  ).toHaveCount(2)
 })

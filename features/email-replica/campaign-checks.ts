@@ -30,6 +30,11 @@ import { createImageFetcher } from '@/features/inbox/image-fetch'
 import { emailLinks } from '@/features/release-qa/checks'
 import type { CampaignDb } from './campaign-store'
 import { brandPhotoAssets, storagePath } from './photo-assets'
+import {
+  ownMessageOf,
+  setupReference
+} from '@/features/campaign-workspace/setup-reference'
+import { ownLinksIn } from '@/features/letter/own-links'
 import { replicaLinkIssues } from './link-issues'
 import {
   designClaimEvidence,
@@ -115,7 +120,15 @@ export async function checkCampaignContent(
         ['pushing', 'scheduling'].includes(row.state) ? 60000 : 15 * 60000
       )
     : new Date().toISOString()
-  const content = editedCampaign(row.draft, row.edits, store.brand.site)
+  // GROS-ASK-005: an email about no product says what he wrote himself.
+  const ownerMessage = ownMessageOf(setupReference(row.checkpoint))
+  const ownPages = ownLinksIn(ownerMessage)
+  const content = editedCampaign(
+    row.draft,
+    row.edits,
+    store.brand.site,
+    ownPages
+  )
   const offers = await offersAt(new SupabaseOfferSource(db), row.tenant_id, at)
   const draft = row.draft
   const ownerAccepted = row.checkpoint.ownerAccepted === true
@@ -147,6 +160,7 @@ export async function checkCampaignContent(
         ]
       },
       ...offers,
+      ownerMessage,
       productNames: store.products.map((p) => p.title),
       sendAt: at
     }).failures.map((f) => f.reason)
@@ -184,11 +198,10 @@ export async function checkCampaignContent(
     )
   else if (
     addresses &&
-    !ownLinks(
-      addresses.links,
-      store.brand.site,
-      await readBrandSocials(db, row.tenant_id)
-    )
+    !ownLinks(addresses.links, store.brand.site, [
+      ...(await readBrandSocials(db, row.tenant_id)),
+      ...ownPages.map((url) => ({ url }))
+    ])
   )
     problems.push(
       'A link in this email leaves your store. Open it in Claude to change it.'
@@ -273,11 +286,10 @@ export async function schedulePreflight(
     )
   }
   const socials = claude ? await readBrandSocials(db, row.tenant_id) : []
-  await checkCampaignLinks(
-    content.html,
-    store.brand.site,
-    socials.map(({ url }) => url)
-  )
+  await checkCampaignLinks(content.html, store.brand.site, [
+    ...socials.map(({ url }) => url),
+    ...ownLinksIn(ownMessageOf(setupReference(row.checkpoint)))
+  ])
   return { ...checked, client }
 }
 
@@ -402,6 +414,7 @@ export async function checkCampaignLinks(
     ports: ['443'],
     allowHost: (h) => h.replace(/^www\./, '') === host
   })
+  // His own pages may be on another site, which is never opened from here.
   // The footer's profile links leave the store on purpose; GROS checked them
   // when the owner saved them.
   const links = emailLinks(withoutFooter(html)).filter(

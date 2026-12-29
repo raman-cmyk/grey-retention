@@ -137,7 +137,11 @@ function ReplaceScreen({
             </span>
           </div>
           <div className={styles.footActions}>
-            <Link href={'/popups' as Route} className={styles.grey}>
+            <Link
+              href={'/popups' as Route}
+              scroll={false}
+              className={styles.grey}
+            >
               Keep the old one
             </Link>
             <button
@@ -1069,7 +1073,11 @@ function LiveScreen({
                 See it on my store
               </a>
             ) : null}
-            <Link href={'/popups' as Route} className={styles.dark}>
+            <Link
+              href={'/popups' as Route}
+              scroll={false}
+              className={styles.dark}
+            >
               Done
             </Link>
           </div>

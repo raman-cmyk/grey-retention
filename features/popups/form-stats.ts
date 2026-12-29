@@ -65,3 +65,39 @@ export async function readFormStats(
     return new Map()
   }
 }
+
+const keepFor = 60_000
+const kept = new Map<
+  string,
+  { at: number; ids: Set<string>; stats: Promise<Map<string, FormStats>> }
+>()
+
+/**
+ * POP-BACK-001: one store's numbers, kept for a minute. The Popups page is
+ * drawn again behind every window and after every save there, and Klaviyo
+ * allows only a few of these reports. No answer is never kept.
+ */
+export async function keptFormStats(
+  tenantId: string,
+  formIds: string[],
+  read: (ids: string[]) => Promise<Map<string, FormStats>>,
+  now = Date.now()
+): Promise<Map<string, FormStats>> {
+  const had = kept.get(tenantId)
+  if (had && now - had.at < keepFor && formIds.every((id) => had.ids.has(id)))
+    return had.stats
+  for (const [key, k] of kept) if (now - k.at >= keepFor) kept.delete(key)
+  const entry = { at: now, ids: new Set(formIds), stats: read(formIds) }
+  kept.set(tenantId, entry)
+  const drop = () => {
+    if (kept.get(tenantId) === entry) kept.delete(tenantId)
+  }
+  try {
+    const stats = await entry.stats
+    if (stats.size === 0) drop()
+    return stats
+  } catch (error) {
+    drop()
+    throw error
+  }
+}

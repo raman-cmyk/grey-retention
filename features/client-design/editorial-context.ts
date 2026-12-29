@@ -5,7 +5,11 @@ import { SupabaseMemoryStore } from '@/features/agents/supabase-stores'
 import type { Store } from '@/features/email-build/ports'
 import type { ReferenceCampaign } from '@/features/email-replica/campaign-contract'
 import { campaignTable } from '@/features/email-replica/campaign-store'
-import type { setupReference } from '@/features/campaign-workspace/setup-reference'
+import {
+  ownMessageOf,
+  type setupReference
+} from '@/features/campaign-workspace/setup-reference'
+import { ownLinksIn } from '@/features/letter/own-links'
 import { listFindings } from '@/features/onboarding/findings'
 import { readKlaviyoHistory } from '@/features/onboarding/history/read'
 import { discoverOffers } from '@/features/offers/discovery'
@@ -42,7 +46,8 @@ function proofFor(sources: EditorialSources): Evidence[] {
     const id = kind.replaceAll('_', '') + ':' + visualDigest(text).slice(0, 20)
     if (!proof.some((item) => item.id === id)) proof.push({ id, text, kind })
   }
-  for (const product of sources.products) add('catalog', product.title)
+  if (ownMessageOf(sources.setup) === undefined)
+    for (const product of sources.products) add('catalog', product.title)
   for (const claim of sources.store.facts.approvedClaims.slice(0, 20))
     add('brand_fact', claim)
   for (const review of (sources.store.confirmed?.reviews ?? []).slice(0, 3))
@@ -51,11 +56,21 @@ function proofFor(sources: EditorialSources): Evidence[] {
 }
 
 function landingPages(sources: EditorialSources) {
-  const pages = sources.products.map(({ id, title, url }) => ({
-    product_id: id as string | null,
-    label: title,
-    url
-  }))
+  const own = ownMessageOf(sources.setup)
+  const pages =
+    own === undefined
+      ? sources.products.map(({ id, title, url }) => ({
+          product_id: id as string | null,
+          label: title,
+          url
+        }))
+      : ownLinksIn(own)
+          .filter((url) => url.startsWith('https:'))
+          .map((url) => ({
+            product_id: null as string | null,
+            label: 'The owner’s own link',
+            url
+          }))
   const home = sources.store.brand.site
   if (home && linkKey(home))
     pages.push({ product_id: null, label: 'Storefront', url: home })
@@ -387,7 +402,7 @@ export function verifyEditorialPlan(
       angle: copy.angle,
       lead_product_id: lead.id,
       lead_product_title:
-        lead.title
+        (ownMessageOf(sources.setup) === undefined ? lead.title : 'No product')
           .replace(/[<>{}]/g, '')
           .trim()
           .slice(0, 250) || 'Selected product',
