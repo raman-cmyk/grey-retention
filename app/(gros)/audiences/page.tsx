@@ -6,8 +6,8 @@ import { audiencesReadModel } from '@/features/audiences/read-model'
 import { AudiencesScreen, audienceTab } from '@/features/audiences/screen'
 
 export const metadata: Metadata = { title: 'Audiences' }
-// The Klaviyo read after the page is sent (`after`) may take up to a minute.
-export const maxDuration = 60
+// The Klaviyo read after the page is sent (`after`) may take up to 70 seconds.
+export const maxDuration = 120
 
 /**
  * Audiences (AUD-INSIGHTS-001): what the store's own Klaviyo data says

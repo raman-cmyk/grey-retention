@@ -61,6 +61,51 @@ beforeEach(() => {
 })
 afterEach(cleanup)
 describe('saved campaign setup journey', () => {
+  it.each([
+    ['names products picked in the planner', ['one'], false],
+    ['asks again when a picked product is gone', ['gone'], true]
+  ])('%s', async (_, productIds, asks) => {
+    render(
+      <CampaignSetupPanel
+        opening={{ mode: 'sequence', date: '2027-02-01', purpose: 'restock' }}
+        today="2026-12-15"
+        references={[]}
+        seed={{
+          mode: 'sequence',
+          playbook: 'restock',
+          productIds,
+          brief: 'It is back'
+        }}
+        onDone={vi.fn()}
+      />
+    )
+    expect(
+      await screen.findByText(
+        asks ? 'Products · choose up to 3' : 'Products: Our product'
+      )
+    ).toBeVisible()
+    expect(
+      screen.queryByRole('checkbox', { name: 'Our product' }) !== null
+    ).toBe(asks)
+    if (!asks) fireEvent.click(screen.getByRole('button', { name: 'Change' }))
+    const box = screen.getByRole('checkbox', { name: 'Our product' })
+    // A product that is gone is not kept where nobody can untick it.
+    if (asks) {
+      expect(box).not.toBeChecked()
+      expect(screen.getByRole('button', { name: 'Review' })).toBeDisabled()
+      fireEvent.click(box)
+    }
+    expect(box).toBeChecked()
+    fireEvent.click(screen.getByRole('button', { name: 'Save draft' }))
+    await waitFor(() =>
+      expect(call).toHaveBeenCalledWith(
+        expect.objectContaining({
+          op: 'save',
+          input: expect.objectContaining({ productIds: ['one'] })
+        })
+      )
+    )
+  })
   it('offers a sync check without claiming that a missing audience needs a connection', async () => {
     call.mockResolvedValueOnce({
       options: { timezone: 'UTC', products: [], audiences: [], offers: [] }

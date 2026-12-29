@@ -30,7 +30,7 @@ import {
   rankPopupPhotos,
   type PhotoCandidate
 } from './photo-pick'
-import { cleanPhoto } from './photo-check'
+import { cleanPhoto, labelIsNotText, type PhotoLook } from './photo-check'
 import type { CompiledTemplate } from './compile'
 import { untyped } from './data'
 
@@ -194,7 +194,11 @@ export async function checkPhotosNow(
     const all = Promise.allSettled(
       rows.map(async (row) => {
         const o = await checkClaimedPhoto(db, check, row)
-        if (o.state === 'checked') found.set(row.url, o.check)
+        if (o.state === 'checked')
+          found.set(
+            row.url,
+            labelIsNotText(o.check, o.check as Partial<PhotoLook>)
+          )
       })
     )
     const left = Math.max(0, (options.budgetMs ?? 8_000) - (now() - started))

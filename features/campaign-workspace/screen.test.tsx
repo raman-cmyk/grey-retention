@@ -816,7 +816,7 @@ describe('Campaigns workspace', () => {
     ['Sale', 'sale-event', 'Sale starts', '2026-12-11']
   ])(
     'walks the %s sequence through the five artboard steps and retains setup choices',
-    (name, id, anchor, firstDate) => {
+    async (name, id, anchor, firstDate) => {
       render(<CampaignScreen data={data} chat={chat} initial={null} />)
       const section = screen.getByRole('region', { name: 'Launch a sequence' })
       fireEvent.click(within(section).getByRole('button', { name }))
@@ -840,6 +840,13 @@ describe('Campaigns workspace', () => {
         within(dialog).getByRole('heading', { name: 'Info needed' })
       ).toBeVisible()
       expect(within(dialog).getByLabelText(anchor)).toHaveValue(firstDate)
+      // CAMP-SEQ-PRODUCT-001: the best seller is on; he can see and change it here.
+      expect(
+        within(dialog).queryByPlaceholderText('Enter a product')
+      ).toBeNull()
+      expect(
+        await within(dialog).findByRole('button', { name: 'Tallow Balm' })
+      ).toHaveAttribute('aria-pressed', 'true')
       fireEvent.change(within(dialog).getByLabelText('Time'), {
         target: { value: '13:00' }
       })
@@ -861,12 +868,86 @@ describe('Campaigns workspace', () => {
             playbook: id,
             intensity: 'aggressive',
             time: '13:00',
-            date: firstDate
+            date: firstDate,
+            productIds: ['balm'],
+            brief: expect.stringContaining('Tallow Balm')
           })
         })
       )
     }
   )
+  const toInfo = () => {
+    render(<CampaignScreen data={data} chat={chat} initial={null} />)
+    fireEvent.click(
+      within(
+        screen.getByRole('region', { name: 'Launch a sequence' })
+      ).getByRole('button', { name: 'Restock' })
+    )
+    const dialog = screen.getByRole('dialog', {
+      name: 'Launch a campaign sequence'
+    })
+    for (let i = 0; i < 2; i++)
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Next' }))
+    return within(dialog)
+  }
+  it('picks up to three real products in Info, best sellers first', async () => {
+    mocks.setupCall.mockResolvedValue({
+      options: {
+        timezone: 'UTC',
+        products: [
+          ...Array.from({ length: 9 }, (_, i) => ({
+            id: `p${i}`,
+            title: `Soap ${i}`,
+            unitsSold90d: 50 - i
+          })),
+          { id: 'rare', title: 'Rare oil' },
+          { id: 'new', title: 'New serum', pushedFirst: true },
+          { id: 'ship', title: 'Shipping protection', unitsSold90d: 900 }
+        ],
+        audiences: [],
+        offers: []
+      }
+    })
+    const info = toInfo()
+    const first = await info.findByRole('button', { name: 'New serum' })
+    expect(first).toHaveAttribute('aria-pressed', 'true')
+    expect(info.queryByText('Shipping protection')).toBeNull()
+    expect(info.queryByRole('button', { name: 'Rare oil' })).toBeNull()
+    // Nothing chosen: he picks one before going on.
+    fireEvent.click(first)
+    expect(info.getByRole('button', { name: 'Next' })).toBeDisabled()
+    expect(info.getByText('Not chosen yet')).toBeVisible()
+    fireEvent.change(info.getByRole('searchbox', { name: 'Search products' }), {
+      target: { value: 'rare' }
+    })
+    fireEvent.click(info.getByRole('button', { name: 'Rare oil' }))
+    fireEvent.change(info.getByRole('searchbox', { name: 'Search products' }), {
+      target: { value: '' }
+    })
+    // A pick from further down stays in view.
+    expect(info.getByRole('button', { name: 'Rare oil' })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    )
+    fireEvent.click(info.getByRole('button', { name: 'Soap 1' }))
+    fireEvent.click(info.getByRole('button', { name: 'Soap 2' }))
+    expect(info.getByRole('button', { name: 'Soap 3' })).toBeDisabled()
+    expect(info.getByText('Rare oil, Soap 1, Soap 2')).toBeVisible()
+    expect(info.getByRole('button', { name: 'Next' })).toBeEnabled()
+  })
+  it('says when the products could not be read, and reads them again', async () => {
+    mocks.setupCall.mockRejectedValueOnce(new Error('Not read just now.'))
+    const info = toInfo()
+    expect(await info.findByRole('alert')).toHaveTextContent(
+      'Not read just now.'
+    )
+    // The setup after Review asks for them then.
+    expect(info.getByRole('button', { name: 'Next' })).toBeEnabled()
+    fireEvent.click(info.getByRole('button', { name: 'Try again' }))
+    expect(
+      await info.findByRole('button', { name: 'Tallow Balm' })
+    ).toHaveAttribute('aria-pressed', 'true')
+  })
   it('opens an arriving campaign link when the workspace is already mounted', () => {
     const { rerender } = render(
       <CampaignScreen data={data} chat={chat} initial={null} />

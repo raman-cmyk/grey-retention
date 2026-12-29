@@ -33,6 +33,7 @@ import { stealClaudeUrl } from '@/features/client-design/skill'
 import {
   defaultAudience,
   defaultProducts,
+  keepListed,
   referenceBrief,
   setupProducts,
   type SetupProduct
@@ -195,7 +196,7 @@ export function CampaignSetupPanel({
             initialReferences.current.find((r) => r.id === opening.reference)
               ?.subject ?? 'Our products'
           setInput((i) => ({
-            ...i,
+            ...keepListed(i, loaded.products),
             // A chosen group that is not a Klaviyo segment yet is never
             // swapped for another audience without a word.
             audience:
@@ -224,6 +225,8 @@ export function CampaignSetupPanel({
       live = false
     }
   }, [resume, group, opening.reference, loadAttempt])
+  /** He asked for the product list although he picked in the planner. */
+  const [changing, setChanging] = useState(false)
   const change = (patch: Partial<SetupInput>) => {
     setInput((i) => ({ ...i, ...patch }))
     guided?.onInput({ ...input, ...patch })
@@ -295,7 +298,11 @@ export function CampaignSetupPanel({
           const fresh = await setupCall<{ options: Options }>({
             op: 'options'
           }).catch(() => null)
-          if (fresh) setOptions(fresh.options)
+          if (fresh) {
+            setOptions(fresh.options)
+            // Guided setups keep their own answers.
+            if (!guided) setInput((i) => keepListed(i, fresh.options.products))
+          }
           setFix({ need, message, open: true })
         } else setError(message)
       } finally {
@@ -400,6 +407,15 @@ export function CampaignSetupPanel({
   /** Only his own words: no product and no offer to choose. */
   const message = isMessage(input)
   const productNeeded = hasEmail && !message
+  /** Picked in the planner's Info step: named here, not asked again. */
+  const pickedBefore =
+    !changing &&
+    input.mode === 'sequence' &&
+    !resume &&
+    seed?.productIds?.length &&
+    seed.productIds.every((id) => products.some((p) => p.id === id))
+      ? products.filter((p) => input.productIds.includes(p.id))
+      : null
   /** No product at all: the main button says what to do instead. */
   const missingProduct =
     productNeeded && options && !products.length
@@ -1083,7 +1099,18 @@ export function CampaignSetupPanel({
                 onChange={(e) => change({ brief: e.target.value })}
               />
             </label>
-            {message ? null : (
+            {message ? null : pickedBefore ? (
+              <p className="campaign-setup-picked">
+                Products: {pickedBefore.map((p) => p.title).join(', ')}
+                <button
+                  type="button"
+                  className="campaign-text-button"
+                  onClick={() => setChanging(true)}
+                >
+                  Change
+                </button>
+              </p>
+            ) : (
               <fieldset className="campaign-setup-products">
                 <legend>Products · choose up to 3</legend>
                 {options.products.map((product) => (

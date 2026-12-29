@@ -170,7 +170,7 @@ describe('popup gallery read performance', () => {
     expect(reads.library).toHaveBeenCalledExactlyOnceWith(
       gallery[0]!.version.compiled,
       brand,
-      { askFirst: false }
+      { askFirst: false, used: expect.any(Set) }
     )
     expect(view.rows[0]).toMatchObject({
       counts: '10 views · 2 sign-ups · 20% converted',
@@ -192,7 +192,7 @@ describe('popup gallery read performance', () => {
     expect(reads.library).toHaveBeenCalledWith(
       gallery[0]!.version.compiled,
       null,
-      { askFirst: false }
+      { askFirst: false, used: expect.any(Set) }
     )
     expect(view.gallery[0]!.preview).toBe('<section>Library popup</section>')
     expect(view.canEdit).toBe(false)

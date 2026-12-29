@@ -5,6 +5,7 @@ vi.mock('server-only', () => ({}))
 import { klaviyoClient, type KlaviyoTransport } from './client'
 import {
   customerEventsPath,
+  readLongHistory,
   orderDiscounted,
   orderItems,
   readCustomerEvents,
@@ -52,6 +53,86 @@ describe('customer reads (AUD-INSIGHTS-001)', () => {
     )
     expect(url.searchParams.get('page[size]')).toBe('1000')
     expect(() => customerEventsPath('bad id"', new Date(), [])).toThrow()
+  })
+
+  describe('a long history (FLOW-JOURNEY-001)', () => {
+    const now = Date.parse('2026-12-29T12:00:00.500Z')
+    const day = 86_400_000
+    /** One event a day for 40 days, answered as Klaviyo filters them. */
+    const read = async (endless?: number, down?: number) => {
+      const windows: [number, number][] = []
+      const transport: KlaviyoTransport = async ({ url }) => {
+        const filter = decodeURIComponent(url)
+        const since = Date.parse(
+          /greater-than\(datetime,([^)]+)\)/.exec(filter)![1]!
+        )
+        const until = Date.parse(
+          /less-or-equal\(datetime,([^)]+)\)/.exec(filter)?.[1] ??
+            '2027-01-01T00:00:00Z'
+        )
+        windows.push([since, until])
+        if (
+          down !== undefined &&
+          now - down * day > since &&
+          now - down * day <= until
+        )
+          return { status: 500, headers: {}, body: '' }
+        const data = Array.from({ length: 40 }, (_, i) => now - i * day)
+          .filter((at) => at > since && at <= until)
+          .map((at) => ({
+            type: 'event',
+            attributes: { datetime: new Date(at).toISOString() },
+            relationships: { profile: { data: { id: `p${at}` } } }
+          }))
+        const more = endless !== undefined && now - endless * day > since
+        const inside = more && now - endless * day <= until
+        return {
+          status: 200,
+          headers: {},
+          body: JSON.stringify({ data, links: { next: inside ? url : null } })
+        }
+      }
+      const found = await readLongHistory(
+        klaviyoClient(key, { transport }),
+        'M1',
+        new Date(now - 40 * day),
+        now,
+        [],
+        1,
+        () => true
+      )
+      return { windows, found }
+    }
+
+    it('reads the parts at once, every event once and newest first', async () => {
+      const { windows, found } = await read()
+      expect(windows).toHaveLength(4)
+      expect(found.complete).toBe(true)
+      const at = found.records.map((r) => r.at)
+      expect(new Set(at).size).toBe(40)
+      expect(at).toHaveLength(40)
+      expect(at).toEqual([...at].sort((a, b) => b - a))
+    })
+
+    it('leaves out what is older than a part it could not finish', async () => {
+      const { found } = await read(15)
+      expect(found.complete).toBe(false)
+      expect(found.records.length).toBeGreaterThanOrEqual(19)
+      expect(found.records.length).toBeLessThanOrEqual(21)
+    })
+
+    it('keeps the newer parts when Klaviyo fails on an older one', async () => {
+      const { found } = await read(undefined, 25)
+      expect(found.complete).toBe(false)
+      expect(found.records.length).toBeGreaterThanOrEqual(19)
+      expect(found.records.length).toBeLessThanOrEqual(21)
+    })
+
+    it('fails when the newest part fails', async () => {
+      await expect(read(undefined, 2)).rejects.toMatchObject({
+        kind: 'unavailable'
+      })
+    })
   })
 
   it('keeps each event’s customer id, follows the next page and skips events without one', async () => {
