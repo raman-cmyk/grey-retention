@@ -1,3 +1,4 @@
+import { parse, type DefaultTreeAdapterTypes as T } from 'parse5'
 import type { SectionFont } from '@/features/onboarding/brand-fonts'
 
 /**
@@ -107,34 +108,91 @@ const maxFiles = 6
 /** The design as Claude wrote it. Any other style element stays and is refused. */
 export const withoutFlowFonts = (html: string) => html.replace(fontStyle, '')
 
+const onlyFaces = new RegExp(`^(?:${rule})+$`)
+/** The style element GROS itself adds: font files and nothing else. */
+export const isFlowFontStyle = (node: T.Element) =>
+  node.tagName === 'style' &&
+  node.attrs.length === 1 &&
+  node.attrs[0]!.name === 'data-gros-fonts' &&
+  node.childNodes.length === 1 &&
+  node.childNodes[0]!.nodeName === '#text' &&
+  onlyFaces.test((node.childNodes[0] as T.TextNode).value)
+
+/** Where the head really is, as a mail app reads it: "</head>" can also stand
+ * inside a title or an attribute. */
+function headOffset(html: string) {
+  const doc = parse(html, { sourceCodeLocationInfo: true })
+  const root = doc.childNodes.find(
+    (node): node is T.Element => node.nodeName === 'html'
+  )
+  const head = root?.childNodes.find(
+    (node): node is T.Element => node.nodeName === 'head'
+  )
+  return (
+    head?.sourceCodeLocation?.endTag?.startOffset ??
+    head?.sourceCodeLocation?.startTag?.endOffset ??
+    root?.sourceCodeLocation?.startTag?.endOffset ??
+    doc.childNodes.find((node) => node.nodeName === '#documentType')
+      ?.sourceCodeLocation?.endOffset ??
+    0
+  )
+}
+
+/** Regular and bold first, so every family a design names gets its turn
+ * before one family with many files uses them all. */
+const wanted = [
+  { weight: 400, italic: false },
+  { weight: 700, italic: false },
+  { weight: 700, italic: true },
+  { weight: 400, italic: true }
+]
+
 export function withFlowFonts(html: string, brand: readonly Face[]) {
   const email = withoutFlowFonts(html)
+  const css = email.replace(/&(?:quot|apos|#39|#x27);/gi, "'")
   const own = new Set(brand.map(({ family }) => family.toLowerCase()))
-  const files = new Set<string>()
-  const faces = [
+  const families = new Map<string, Face[]>()
+  for (const f of [
     ...brand,
     ...[...headline, ...common].filter(
       ({ family }) => !own.has(family.toLowerCase())
     )
-  ].filter((f) => {
+  ]) {
     const weight = f.weight ?? 400
     if (
-      !familyName.test(f.family) ||
-      !fontFile.test(f.url) ||
-      !(weight >= 100 && weight <= 900) ||
-      !new RegExp(`font(?:-family)?\\s*:[^;<>]*${f.family}`, 'i').test(email)
+      familyName.test(f.family) &&
+      fontFile.test(f.url) &&
+      weight >= 100 &&
+      weight <= 900 &&
+      new RegExp(
+        `font(?:-family)?\\s*:[^;<>]*(?<![\\w-])${f.family}(?![\\w-]| \\w)`,
+        'i'
+      ).test(css)
     )
-      return false
-    if (!files.has(f.url) && files.size >= maxFiles) return false
-    files.add(f.url)
-    return true
-  })
-  if (!faces.length) return email
-  const style = `<style data-gros-fonts="">${faces.map(face).join('')}</style>`
-  const close = email.toLowerCase().indexOf('</head>')
-  return close < 0
-    ? style + email
-    : email.slice(0, close) + style + email.slice(close)
+      families.set(f.family, [...(families.get(f.family) ?? []), f])
+  }
+  const italics = /italic|<(?:em|i)\b/i.test(css)
+  const files = new Set<string>()
+  const faces = new Set<Face>()
+  for (const { weight, italic } of wanted) {
+    if (italic && !italics) continue
+    for (const all of families.values()) {
+      const [best] = all
+        .filter((f) => !!f.italic === italic)
+        .sort(
+          (a, b) =>
+            Math.abs((a.weight ?? 400) - weight) -
+            Math.abs((b.weight ?? 400) - weight)
+        )
+      if (!best || (!files.has(best.url) && files.size >= maxFiles)) continue
+      files.add(best.url)
+      faces.add(best)
+    }
+  }
+  if (!faces.size) return email
+  const style = `<style data-gros-fonts="">${[...faces].map(face).join('')}</style>`
+  const at = headOffset(email)
+  return email.slice(0, at) + style + email.slice(at)
 }
 
 /** What get_job tells Claude it may name in font-family. */

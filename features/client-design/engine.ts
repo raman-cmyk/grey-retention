@@ -780,7 +780,9 @@ export function clientDesignTools(
     // the footer are not checked as if Claude had placed them.
     const input = {
       ...draft,
-      html: withGrosFooter(withoutFlowFonts(draft.html))
+      html: withGrosFooter(
+        job.playbook?.flow_design ? withoutFlowFonts(draft.html) : draft.html
+      )
     }
     const {
       campaign,
@@ -946,6 +948,8 @@ export function clientDesignTools(
         375,
         {
           inspectArtwork: requireLeadArtwork,
+          // GROS added the fonts, so Claude cannot repair one that is down.
+          skipMissingFonts: true,
           onMissingResource: recoverable
             ? (url) => missing.push(url)
             : undefined,

@@ -98,9 +98,15 @@ const discountAfter = /^\s*(off|discount|sale|savings|saving)\b/i
 
 /** A percent worded as something to get, not as a fact ("97% natural"). */
 const offerBefore =
-  /\b(?:your|flat|another|further|grab|have|claim|here(?:[’']s| is))\s+(?:an?\s+|the\s+|your\s+)?(?:flat\s+|extra\s+)?$/i
+  /(?:^|\b(?:your|flat|another|further|grab|have|claim|here(?:[’']s| is))\s+(?:an?\s+|the\s+|your\s+)?(?:flat\s+|extra\s+)?)$/i
+const offerEnds = /^\s*(?:$|[.!?,])/
 const offerAfter =
-  /^\s*(?:$|[.!?,]|(?:for|on|back|less|cheaper|lower|is waiting|reduction|credit|towards?|when you|with (?:the )?code)\b)/i
+  /^\s*(?:for you|on (?:us|your|everything|all)|back|cheaper|less (?:on|for|to pay)|is waiting|reduction|credit|code|coupon|offer|deal|gift|treat|towards?|when you|with (?:the )?code)\b/i
+/** No store gives this much away: "100% cotton" is always a fact. */
+const offerPercent = (value: number, before: string, after: string) =>
+  value < 90 &&
+  (offerAfter.test(after) ||
+    (offerBefore.test(before) && offerEnds.test(after)))
 
 /** Reduces HTML to the text a reader sees: no tags, styles, scripts or attributes. */
 export function visibleText(input: string) {
@@ -247,8 +253,7 @@ export function checkCopy(input: {
         )
       else if (!isDiscount)
         fail(
-          !usablePercents.has(value) &&
-            (offerBefore.test(before) || offerAfter.test(after))
+          !usablePercents.has(value) && offerPercent(value, before, after)
             ? 'percent_offer'
             : 'unsupported_percent',
           field,

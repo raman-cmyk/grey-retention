@@ -5,7 +5,7 @@ import { checkCopy, factRules } from '@/features/copy-qa/check'
 import { drawnText } from '@/features/email-build/drawn-text'
 import { replicaCssProperty } from '@/features/email-replica/compile'
 import type { Store } from '@/features/email-build/ports'
-import { withoutFlowFonts } from './flow-fonts'
+import { isFlowFontStyle } from './flow-fonts'
 import {
   locateDesignIssue,
   type DesignIssue,
@@ -30,10 +30,9 @@ const unsafeCss = /(?:expression|image-set|var)\s*\(|[\\{}<>@]/i
 /** Every picture and link in an email, or null when it holds markup, styles
  * or template tags that GROS designs may not use. Without those, `<img src>`,
  * an inline `background-image` and `<a href>` are the only places an address
- * can sit. Read from the parsed email, as a mail app reads it. */
-export function emailAddresses(design: string) {
-  // The font files GROS itself added to a flow email.
-  const html = withoutFlowFonts(design)
+ * can sit. Read from the parsed email, as a mail app reads it. Only a flow
+ * email may hold the font files GROS adds (`flowFonts`). */
+export function emailAddresses(html: string, flowFonts = false) {
   const images = new Set<string>(),
     links = new Set<string>()
   if (
@@ -51,6 +50,7 @@ export function emailAddresses(design: string) {
     )
       return null
     if (!('tagName' in node)) continue
+    if (flowFonts && isFlowFontStyle(node)) continue
     if (!safeElements.has(node.tagName)) return null
     for (const { name, value } of node.attrs) {
       if (!safeAttribute.test(name)) return null
