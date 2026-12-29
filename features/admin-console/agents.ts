@@ -25,6 +25,12 @@ import {
   flowTalkPromptKey,
   flowTalkPromptVersion
 } from '@/features/journey/talk'
+import {
+  segmentDescribeInstructions,
+  segmentDescribeOutput,
+  segmentDescribePromptKey,
+  segmentDescribePromptVersion
+} from '@/features/segments/describe'
 import 'server-only'
 import {
   v9MapAgent,
@@ -289,6 +295,18 @@ const entries: AgentEntry[] = [
     purpose: 'copy',
     instructions: flowTalkInstructions,
     schema: flowTalkOutput,
+    locked: null,
+    tierFixed: true
+  },
+  {
+    key: segmentDescribePromptKey,
+    label: 'Describe a segment',
+    does: 'Turns the owner’s own words about who an email is for into segment rules.',
+    stage: 'Planning',
+    codeVersion: segmentDescribePromptVersion,
+    purpose: 'copy',
+    instructions: segmentDescribeInstructions,
+    schema: segmentDescribeOutput,
     locked: null,
     tierFixed: true
   },

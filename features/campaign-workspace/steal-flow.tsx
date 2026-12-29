@@ -5,6 +5,8 @@ import type { Route } from 'next'
 import { ArrowUpRight, Check } from 'lucide-react'
 import { NavigationLink as Link } from '@/components/gros/navigation-link'
 import { CreditNote } from '@/features/credits/note'
+import { SegmentSelect } from '@/features/segments/segment-select'
+import type { MadeSegment } from '@/features/segments/service'
 import { runStealSkill, stealClaudeUrl } from '@/features/client-design/skill'
 import { CampaignPreview } from './preview'
 import { referenceBrief, type SetupProduct } from './setup-defaults'
@@ -62,6 +64,7 @@ export function StealCheck({
   occurrence,
   missingProduct,
   build,
+  onMade,
   steps = true
 }: {
   /** False inside a window that shows the steps itself. */
@@ -83,6 +86,8 @@ export function StealCheck({
   /** GROS has no product to show: the buttons say what to do instead. */
   missingProduct?: () => void
   build: (intent: 'scheduled' | 'now') => void
+  /** A segment he described here joins the window's list. */
+  onMade: (segment: MadeSegment) => void
 }) {
   const [search, setSearch] = useState('')
   const selected = products.filter(({ id }) => input.productIds.includes(id))
@@ -234,20 +239,17 @@ export function StealCheck({
               ))}
             </select>
           </label>
-          <label>
+          <div className="campaign-steal-who">
             <strong>Who</strong>
-            <select
+            <SegmentSelect
+              label="Who"
+              segments={options.audiences}
               value={input.audience}
-              onChange={(event) => change({ audience: event.target.value })}
-            >
-              <option value="">Choose an engaged audience</option>
-              {options.audiences.map(({ id, label }) => (
-                <option key={id} value={id}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </label>
+              empty="Choose an engaged audience"
+              choose={(audience) => change({ audience })}
+              onMade={onMade}
+            />
+          </div>
           <div className="campaign-steal-date">
             <strong>When</strong>
             <input

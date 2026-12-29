@@ -1,6 +1,7 @@
 'use client'
 import { useEffect, useState } from 'react'
 import type { SmsDraft } from './sms-drafts'
+import { SegmentMaker } from '@/features/segments/segment-maker'
 import { setupCall } from './setup-client'
 import { localDateTime } from '@/lib/local-time'
 export function SmsDraftEditor({ setup }: { setup: string }) {
@@ -113,19 +114,31 @@ function SmsDraftFields({ initial }: { initial: SmsDraft }) {
         />
       </label>
       <span>{body.length}/1000 characters</span>
-      <label>
-        Klaviyo SMS segment ID
-        <input
-          className="campaign-input"
-          maxLength={64}
-          readOnly={locked}
-          value={segment}
-          onChange={(e) => {
-            setSegment(e.target.value)
-            setSaved(false)
-          }}
-        />
-      </label>
+      <div className="campaign-sms-segment">
+        <label>
+          Klaviyo SMS segment ID
+          <input
+            className="campaign-input"
+            maxLength={64}
+            readOnly={locked}
+            value={segment}
+            onChange={(e) => {
+              setSegment(e.target.value)
+              setSaved(false)
+            }}
+          />
+        </label>
+        {locked ? null : (
+          <SegmentMaker
+            channel="sms"
+            label="Describe a segment"
+            onMade={(made) => {
+              setSegment(made.id)
+              setSaved(false)
+            }}
+          />
+        )}
+      </div>
       {error ? <p role="alert">{error}</p> : null}
       {!locked ? (
         <button

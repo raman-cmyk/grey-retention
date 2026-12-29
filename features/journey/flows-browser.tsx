@@ -3,10 +3,11 @@
 import { Search } from 'lucide-react'
 import type { Route } from 'next'
 import { useSearchParams } from 'next/navigation'
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { NavigationLink as Link } from '@/components/gros/navigation-link'
 import type { FlowRange } from '@/lib/providers/klaviyo/flow-totals'
 import { cn } from '@/lib/utils'
+import { rememberList } from './back-to-list'
 import styles from './journey.module.css'
 import { ranges } from './live'
 
@@ -95,12 +96,14 @@ export function FlowsBrowser({
   const all = draft ? drafts : live
   const shown = matches(all)
   const others = matches(draft ? live : drafts).length
-  const keep = (changes: Record<string, string | null>) =>
-    window.history.replaceState(
-      null,
-      '',
-      addressWith(window.location.search, changes)
-    )
+  const address = addressWith(params.toString(), {})
+  useEffect(() => rememberList(address), [address])
+  const keep = (changes: Record<string, string | null>) => {
+    const next = addressWith(window.location.search, changes)
+    window.history.replaceState(null, '', next)
+    // At once: a click on a flow leaves the search and opens it in one go.
+    rememberList(next)
+  }
   const show = (next: 'live' | 'draft') =>
     keep({
       show: next === 'draft' ? next : null,
