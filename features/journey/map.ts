@@ -90,7 +90,7 @@ export const signals: Record<
   subUpcoming: {
     name: 'Next box ships soon',
     pattern:
-      /^((subscription )?order upcoming|upcoming (subscription )?order)\b/i,
+      /^([\w .]+: |commerce )?((subscription )?order upcoming|upcoming (subscription )?order)\b/i,
     source: 'Your subscription app',
     fix: 'Connect your subscription app'
   },

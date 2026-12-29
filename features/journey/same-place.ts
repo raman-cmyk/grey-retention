@@ -52,6 +52,26 @@ const secondMs = 1_100
 const longestPauseMs = 5_000
 const sleep = (ms: number) => new Promise<void>((done) => setTimeout(done, ms))
 
+/** Reads again after Klaviyo's "too many", when there is time for it. */
+export async function patiently<T>(
+  read: () => Promise<T>,
+  fits: () => void,
+  pause: (ms: number) => Promise<void> = sleep
+): Promise<T> {
+  for (let tries = 0; ; tries++)
+    try {
+      return await read()
+    } catch (error) {
+      const wait =
+        error instanceof KlaviyoError && error.kind === 'rate_limited'
+          ? (error.details.retryAfterSeconds ?? 1) * 1000
+          : Infinity
+      if (tries >= 3 || wait > longestPauseMs) throw error
+      await pause(Math.max(wait, secondMs))
+      fits()
+    }
+}
+
 /**
  * The first of these flows that does the same job, and the first GROS
  * cannot tell of. Reads nothing when the start is not shared. `fits` stops
@@ -71,20 +91,9 @@ export async function inTheWay<F extends { id: string }>(
     fits()
     const some = flows.slice(i, i + together)
     const verdicts = await Promise.all(
-      some.map(async (f) => {
-        for (let tries = 0; ; tries++)
-          try {
-            return await verdictOf(client, kind, f.id)
-          } catch (error) {
-            const wait =
-              error instanceof KlaviyoError && error.kind === 'rate_limited'
-                ? (error.details.retryAfterSeconds ?? 1) * 1000
-                : Infinity
-            if (tries >= 3 || wait > longestPauseMs) throw error
-            await pause(Math.max(wait, secondMs))
-            fits()
-          }
-      })
+      some.map((f) =>
+        patiently(() => verdictOf(client, kind, f.id), fits, pause)
+      )
     )
     const same = some[verdicts.indexOf('same')]
     if (same) return { same, unread: null }

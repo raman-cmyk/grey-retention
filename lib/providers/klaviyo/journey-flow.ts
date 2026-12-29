@@ -8,7 +8,8 @@
  * The flow is started by one event, or by joining one list (FLOW-109). It
  * stops for anyone who did one of the `stops` events after entering, lets a
  * person in again only after `reentryDays`, or never, and sends its emails
- * after fixed waits. Klaviyo makes every new flow a draft and every email here
+ * after fixed waits, each only to people who agreed to marketing emails by
+ * then (FLOW-113). Klaviyo makes every new flow a draft and every email here
  * is a draft too: nothing is sent until the owner turns it on.
  *
  * The shape is Klaviyo's Create Flow at revision 2026-10-15 (a metric
@@ -16,6 +17,7 @@
  * `send-email` actions). It has not been tried against a real account yet:
  * docs/FLOW_LEFT_A_CART_PLAN.md, "Must be proved first".
  */
+import type { FlowDefinition } from './flow-definitions'
 
 /** The longest wait before an email, in hours: 210 days. */
 const longestWait = 5040
@@ -99,6 +101,12 @@ export type JourneyFlowInput = {
    */
   recentStops?: { metricIds: string[]; days: number }
   /**
+   * Events of a subscription (FLOW-113): an email leaves out who started one
+   * and never cancelled any, and whose next box was announced in the last
+   * weeks. Klaviyo cannot ask whether a start or a cancellation came last.
+   */
+  subscription?: { started: string[]; cancelled: string[]; upcoming: string[] }
+  /**
    * A person comes in again only after this many days; 0: every time; null:
    * never.
    */
@@ -122,6 +130,74 @@ const never = (metricId: string, timeframe: Record<string, unknown>) => ({
   ]
 })
 
+/** A box announced this many days ago or less: the subscription runs. */
+const upcomingDays = 35
+
+/**
+ * FLOW-113, the owner's decision of 28 Dec 2026: every email goes only to
+ * people who agreed to marketing emails. Without it Klaviyo also sends to
+ * buyers who never signed up. This rule and the one on subscriptions belong to
+ * each email, checked when it is due. In the flow's own filter they would also
+ * be checked at the start, and someone who agrees or cancels later would never
+ * come in.
+ */
+const agreed = {
+  conditions: [
+    {
+      type: 'profile-marketing-consent',
+      consent: {
+        channel: 'email',
+        can_receive_marketing: true,
+        consent_status: { subscription: 'subscribed' }
+      }
+    }
+  ]
+}
+
+const cancelledOnce = (metricId: string) => ({
+  type: 'profile-metric',
+  metric_id: metricId,
+  measurement: 'count',
+  measurement_filter: { type: 'numeric', operator: 'greater-than', value: 0 },
+  timeframe_filter: { type: 'date', operator: 'alltime' }
+})
+
+/** Is one of these rules, as Klaviyo gives them back, exactly that? */
+const asksWhoAgreed = (
+  filters: readonly (readonly Record<string, unknown>[])[]
+) =>
+  filters.some((group) => {
+    const [only] = group
+    if (group.length !== 1 || only!.type !== 'profile-marketing-consent')
+      return false
+    const part = (v: unknown) => (v ?? {}) as Record<string, unknown>
+    const consent = part(only!.consent)
+    return (
+      consent.channel === 'email' &&
+      consent.can_receive_marketing === true &&
+      part(consent.consent_status).subscription === 'subscribed'
+    )
+  })
+
+/** Does every email of a flow, as Klaviyo gives it back, ask for that? */
+export function onlyWhoAgreed(flow: FlowDefinition) {
+  const actions = [...flow.actions.values()]
+  // A test GROS cannot read may hold an email.
+  if (actions.some((a) => a.kind === 'other' && /test|experiment/.test(a.type)))
+    return false
+  const emails = actions.filter(
+    (a) => a.kind === 'message' && a.channel === 'email'
+  )
+  return (
+    asksWhoAgreed(flow.filters) ||
+    (emails.length > 0 &&
+      emails.every(
+        // Another version of an email in a test may ask nobody (not read).
+        (a) => a.kind === 'message' && !a.versions && asksWhoAgreed(a.filters)
+      ))
+  )
+}
+
 /** A wait in whole days when it is one, in hours otherwise. */
 const delay = (hours: number) =>
   hours % 24 === 0
@@ -133,12 +209,21 @@ export function journeyFlowBody(input: JourneyFlowInput) {
   const waits = input.emails.map((e) => e.afterHours)
   const recent = input.recentStops ?? { metricIds: [], days: 1 }
   const stops = [...input.stopMetricIds, ...recent.metricIds]
+  const { started, cancelled, upcoming } = input.subscription ?? {
+    started: [],
+    cancelled: [],
+    upcoming: []
+  }
+  const subscription = [...started, ...cancelled, ...upcoming]
   if (
     !/^GROS · [^{}<>\r\n]{1,60} \([a-f0-9]{8}\)$/i.test(input.name) ||
     (input.start.type !== 'metric' && input.start.type !== 'list') ||
     !kid.test(input.start.id) ||
     stops.length > 10 ||
     !stops.every((id) => kid.test(id)) ||
+    subscription.length > 10 ||
+    !subscription.every((id) => kid.test(id)) ||
+    new Set(subscription).size !== subscription.length ||
     new Set(stops).size !== stops.length ||
     recent.metricIds.includes(input.start.id) ||
     // FLOW-111: an order may start the flow and the next one stop it. Then
@@ -177,6 +262,25 @@ export function journeyFlowBody(input: JourneyFlowInput) {
       (input.fromLabel.length > 100 || /[<>{}\r\n]/.test(input.fromLabel)))
   )
     throw new Error('Not a journey flow')
+  // Klaviyo joins the groups with "and", and the rules in one with "or".
+  const who = {
+    condition_groups: [
+      ...started.map((id) => ({
+        conditions: [
+          ...never(id, { operator: 'alltime' }).conditions,
+          ...cancelled.map(cancelledOnce)
+        ]
+      })),
+      ...upcoming.map((id) =>
+        never(id, {
+          operator: 'in-the-last',
+          quantity: upcomingDays,
+          unit: 'day'
+        })
+      ),
+      agreed
+    ]
+  }
   const actions: Record<string, unknown>[] = []
   input.emails.forEach((e, i) => {
     const n = i + 1
@@ -208,7 +312,8 @@ export function journeyFlowBody(input: JourneyFlowInput) {
           preview_text: e.preview,
           template_id: e.templateId,
           smart_sending_enabled: input.smartSending,
-          transactional: false
+          transactional: false,
+          additional_filters: who
         },
         status: 'draft'
       }

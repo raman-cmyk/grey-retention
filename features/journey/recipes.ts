@@ -97,6 +97,11 @@ export const recipes: Record<
      * reader out, so it has to begin the wait again. Not set: after 30 days.
      */
     everyTime?: true
+    /**
+     * Not for people with a running subscription: their next box can be three
+     * months or more away, and they never left (FLOW-113).
+     */
+    noSubscribers?: true
     /** Library email types whose layout suits this flow, best first. */
     emailTypes: string[]
     /** What Claude is told about the reader of this flow's emails. */
@@ -350,6 +355,7 @@ export const recipes: Record<
     recentStops: { signals: [], days: 1 },
     stopWords: 'they order again',
     everyTime: true,
+    noSubscribers: true,
     emailTypes: ['winback', 'story', 'social_proof', 'education'],
     reader: {
       product: null,
@@ -388,6 +394,7 @@ export const recipes: Record<
     recentStops: { signals: [], days: 1 },
     stopWords: 'they order again',
     everyTime: true,
+    noSubscribers: true,
     emailTypes: ['winback', 'story', 'social_proof', 'education'],
     reader: {
       product: null,

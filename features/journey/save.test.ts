@@ -1905,6 +1905,67 @@ describe('flows for customers who stayed away (FLOW-111)', () => {
     }
   )
 
+  it('leave out who has a running subscription (FLOW-113)', async () => {
+    const save1 = async (more: [string, string, string][]) => {
+      const a = account({ more })
+      const r = row()
+      expect(await save(a, r, { flow: winback })).toMatchObject({
+        state: 'saved'
+      })
+      const { actions } = (
+        a.sent.find((s) => s.method === 'POST' && s.path === '/api/flows')!
+          .body as {
+          data: {
+            attributes: {
+              definition: {
+                actions: {
+                  type: string
+                  data: {
+                    message: {
+                      additional_filters: {
+                        condition_groups: {
+                          conditions: { metric_id?: string }[]
+                        }[]
+                      }
+                    }
+                  }
+                }[]
+              }
+            }
+          }
+        }
+      ).data.attributes.definition
+      const emails = actions.filter((x) => x.type === 'send-email')
+      const who = emails.map((e) =>
+        e.data.message.additional_filters.condition_groups.map((g) =>
+          g.conditions.map((c) => c.metric_id ?? 'agreed').join(' or ')
+        )
+      )
+      expect(who[1]).toEqual(who[0])
+      return [who[0], r.state.note]
+    }
+    const from = 'Recharge'
+    const started: [string, string, string] = [
+      'MtrSub',
+      'Subscription started on Recharge',
+      from
+    ]
+    expect(
+      await save1([
+        started,
+        ['MtrEnd', 'Subscription cancelled on Recharge', from]
+      ])
+    ).toEqual([['MtrSub or MtrEnd', 'agreed'], ''])
+    expect(await save1([started])).toEqual([
+      ['MtrSub', 'agreed'],
+      expect.stringContaining('nobody who ever subscribed')
+    ])
+    // Only the next box says that there is a subscription.
+    expect(
+      await save1([['MtrNxt', 'Order upcoming on Recharge', from]])
+    ).toEqual([['MtrNxt', 'agreed'], ''])
+  })
+
   it('stand beside a thank you and each other, not beside a second of their own', async () => {
     const save1 = async (flow: BuiltFlow, days: number[]) => {
       const r = row()

@@ -345,6 +345,9 @@ describe('a flow being built', () => {
     expect(
       screen.getByText('Stops when they start checkout or place an order')
     ).toBeVisible()
+    expect(
+      screen.getByText('Only for people who agreed to marketing emails')
+    ).toBeVisible()
   })
   it('starts in Claude before anything is designed', async () => {
     await show([])

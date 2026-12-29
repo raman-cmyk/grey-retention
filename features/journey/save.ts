@@ -480,6 +480,11 @@ export async function saveFlowToKlaviyo(input: {
     }))
     const stops = [...idsOf(recipe.stops), ...extra.flatMap((e) => e.ids)]
     const recent = idsOf(recipe.recentStops.signals)
+    const subscription = {
+      started: recipe.noSubscribers ? idsOf(['subStarted']) : [],
+      cancelled: recipe.noSubscribers ? idsOf(['subCancelled']) : [],
+      upcoming: recipe.noSubscribers ? idsOf(['subUpcoming']) : []
+    }
 
     // 2. Again: a flow this event already starts. GROS's own (an answer
     //    lost on the way back) is adopted; anyone else's stops the save.
@@ -695,6 +700,7 @@ export async function saveFlowToKlaviyo(input: {
             : { type: 'metric', id: start!.id },
           stopMetricIds: stops,
           recentStops: { metricIds: recent, days: recipe.recentStops.days },
+          subscription,
           // A welcome is sent to a person once.
           reentryDays: list ? null : recipe.everyTime ? 0 : reentryDays,
           smartSending: input.smartSending ?? true,
@@ -738,6 +744,9 @@ export async function saveFlowToKlaviyo(input: {
               ? ''
               : 'The event your store sends does not carry every product detail GROS knows, so some parts use the version without them.',
             ...extra.flatMap((e) => (e.ids.length ? [] : [e.missing])),
+            subscription.started.length && !subscription.cancelled.length
+              ? 'Your store sends no cancelled subscriptions to Klaviyo, so nobody who ever subscribed gets these emails.'
+              : '',
             // It stops on an order from any place, so one order that comes in
             // twice takes the reader out at once.
             recipe.everyTime && starts.length > 1
