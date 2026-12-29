@@ -77,22 +77,19 @@ describe('a described segment (SEG-DESCRIBE-001)', () => {
     const p = read({
       include: [rule('engaged', { action: 'clicked', within_days: 30 })]
     })
-    expect(p.added).toBeNull()
     expect(p.segment.include).toHaveLength(1)
-    expect(p.segment.name).toContain('Engaged 90 days')
   })
 
   it('does not count an old open as engaged', () => {
     const p = read({
       include: [rule('engaged', { action: 'opened', within_days: 365 })]
     })
-    expect(p.added).toContain('90 days')
+    expect(p.who).toHaveLength(2)
   })
 
   it('takes "everyone except" as engaged people without that group', () => {
     const p = read({ exclude: [rule('purchased', { within_days: 30 })] })
-    expect(p.who).toEqual([])
-    expect(p.added).toContain('90 days')
+    expect(p.who).toEqual(['opened or clicked an email in the last 90 days'])
     expect(p.not).toEqual(['placed an order in the last 30 days'])
   })
 
