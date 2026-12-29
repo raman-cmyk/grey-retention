@@ -833,10 +833,10 @@ export const promptGuides: Record<string, PromptGuide> = {
       'Question and conversation history',
       'A fresh workspace snapshot: brand profile, approved offers and discount limit, approved angles with the order to use them in, recent GROS campaigns and the Klaviyo connection',
       'Authorized tool observations, including live stock and discount codes from the brand’s Shopify store when it is connected',
-      'Available attachments, active campaign choices and local time. In “Send an email”: the question on screen, his answers and the store’s products, codes and audiences'
+      'Available attachments, active campaign choices and local time. In “Send an email” and “Launch a sequence”: the question on screen, his answers and the store’s products, codes and audiences'
     ],
     'A reply, structured proposal or authorized tool requests.',
-    'Answer the current question, use verified context, and preserve choices during edits. Hard steps (“Send an email”, account analysis, audits, strategy, segments, flows, month or sequence plans, uploaded tables, reading account evidence) run on Claude Sonnet when the Anthropic key is set and fall back to the copy model on failure; GROS_DEEP_CHAT=off keeps every step on the copy model. The worker supplies evidence and the runtime adds relevant memory. Tool allowlists, tenant access and confirmations are enforced separately.',
+    'Answer the current question, use verified context, and preserve choices during edits. Hard steps (“Send an email”, “Launch a sequence”, account analysis, audits, strategy, segments, flows, month or sequence plans, uploaded tables, reading account evidence) run on Claude Sonnet when the Anthropic key is set and fall back to the copy model on failure; GROS_DEEP_CHAT=off keeps every step on the copy model. The worker supplies evidence and the runtime adds relevant memory. Tool allowlists, tenant access and confirmations are enforced separately.',
     'features/gros/agent.ts',
     'features/gros/worker.ts',
     'features/gros/model-route.ts'

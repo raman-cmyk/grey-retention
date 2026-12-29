@@ -1,7 +1,13 @@
 import type { Metadata } from 'next'
 import { AppPage } from '@/components/gros/nav'
 import { requireRequestContext } from '@/features/auth/application/request-context'
-import { Problem, SampleNote, setupHref, Tabs } from '@/features/journey/parts'
+import {
+  Problem,
+  SampleNote,
+  setupHref,
+  Tabs,
+  Updating
+} from '@/features/journey/parts'
 import { journeyView } from '@/features/journey/read'
 import { SetupScreen } from '@/features/journey/setup-screen'
 
@@ -24,6 +30,7 @@ export default async function JourneySetupPage({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Tabs current="setup" />
         <SampleNote sample={view.state === 'ready' && view.sample} />
+        <Updating view={view} />
       </div>
       {view.state === 'ready' ? (
         <SetupScreen journey={view.journey} now={new Date()} asked={signal} />

@@ -82,6 +82,16 @@ test('FLOW-101 Flows asks for Klaviyo, then shows the journey and both sides of 
     page.getByText('Sales from live flows, last 90 days')
   ).toBeVisible()
   await expect(page.getByText('$8,821')).toHaveCount(0)
+  // FLOW-FIND-001: the drafts and the search, kept on the way back.
+  await page.getByRole('button', { name: 'Draft', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Draft flows' })).toBeVisible()
+  await page.getByRole('searchbox', { name: 'Search flows' }).fill('comeback')
+  await expect(page.getByRole('link', { name: /^See flow/ })).toHaveCount(1)
+  await page.getByRole('link', { name: 'See flow comeback test' }).click()
+  await expect(page).toHaveURL(/\/journey\/FlwWin/)
+  await page.goBack()
+  await expect(page).toHaveURL(/days=90&show=draft&find=comeback/)
+  await expect(page.getByRole('link', { name: /^See flow/ })).toHaveCount(1)
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)
   ).toBe(false)
