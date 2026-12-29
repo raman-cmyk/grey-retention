@@ -98,8 +98,11 @@ test('PACK-001 the admin makes a pack of emails and an owner chooses it', async 
 
     // Templates stays GROS's own library, whatever pack the store chose.
     await shop.goto('/journey/templates')
-    await expect(shop.getByRole('heading', { level: 2 }).first()).toBeVisible()
-    await expect(shop.locator('ol img, ol iframe')).toHaveCount(0)
+    const library = shop.getByRole('dialog', { name: 'Add new flow' })
+    await expect(
+      library.getByRole('button', { name: /^See template: / }).first()
+    ).toBeVisible()
+    await expect(library.locator('img, iframe')).toHaveCount(0)
     expect(
       await shop.evaluate(
         () => document.documentElement.scrollWidth > innerWidth

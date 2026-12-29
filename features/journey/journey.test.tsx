@@ -17,7 +17,7 @@ import {
 } from '@/lib/providers/klaviyo/flow-definitions'
 import { recordedFlowsTransport } from '@/lib/providers/klaviyo/recorded-flows'
 import { FlowScreen } from './flow-screen'
-import { JourneyScreen } from './journey-screen'
+import { flowGroups } from './flow-types'
 import { journeyMap, placeOf, signalOf, signalState, slotOf } from './map'
 import { readJourney } from './read'
 import {
@@ -481,22 +481,12 @@ describe('reading Klaviyo', () => {
     ])
     expect(journey.other).toHaveLength(1)
     // One flow was not read, so an empty place may not be empty.
-    render(<JourneyScreen journey={journey} stage="left" />)
-    expect(screen.queryByText('Not built yet')).toBeNull()
-    expect(screen.getByText('Not found yet')).toBeVisible()
-    expect(
-      screen.getByText(
-        'GROS has not read all of your flows yet, so some may be missing here'
-      )
-    ).toBeVisible()
-    // Flows without a place are on Live flows only, never listed here.
-    expect(screen.queryByText('Other flows in Klaviyo')).toBeNull()
-    expect(screen.queryByText('VIP by country')).toBeNull()
-    // The arch does not say "0 of 5 live" either: that one may be live.
-    expect(
-      screen.getByRole('link', { name: /Abandoners\s*0 live found/ })
-    ).toBeVisible()
-    expect(screen.queryByText('0 of 5 live')).toBeNull()
+    const left = flowGroups(journey, []).find((g) => g.key === 'left')!
+    expect(left.built).toBe(0)
+    expect(left.types.map((t) => t.state)).toEqual([
+      ...Array(4).fill('unread'),
+      'connect'
+    ])
   })
 
   it('waits out a short rate limit', async () => {
@@ -672,106 +662,6 @@ describe('what a flow really does is never left out', () => {
 })
 
 describe('the screens', () => {
-  it('shows a live flow with the store’s own name, and what is missing', async () => {
-    const journey = await readJourney(client, now)
-    render(
-      <JourneyScreen
-        journey={journey}
-        stage="left"
-        building={{
-          flows: [],
-          request: null,
-          why: 'The workspace owner can build it'
-        }}
-      />
-    )
-    expect(screen.getByText('Checkout reminder (Jan)')).toBeVisible()
-    expect(
-      screen.getAllByRole('link', {
-        name: 'See flow Checkout reminder (Jan)'
-      })[0]
-    ).toHaveAttribute('href', '/journey/FlwChk')
-    // Back in stock never reached Klaviyo; Added to cart did.
-    expect(screen.getByRole('link', { name: 'Connect' })).toHaveAttribute(
-      'href',
-      '/journey/setup?signal=backInStock'
-    )
-    // The places without a flow stand apart, and are the owner's to build.
-    const empty = within(screen.getByRole('region', { name: 'Not built yet' }))
-    expect(
-      empty
-        .getAllByRole('listitem')
-        .map((row) => row.querySelector('p')?.textContent)
-    ).toEqual([
-      'Left a cart',
-      'Browsed and left',
-      'Visited and left',
-      'Back in stock'
-    ])
-    // FLOW-ICONS-001: icons and a count, never a picture of a design.
-    const [cart] = empty.getAllByRole('listitem')
-    expect(cart).toHaveTextContent('2 emails')
-    expect(cart!.querySelectorAll('.lucide-mail')).toHaveLength(2)
-    expect(cart!.querySelector('img, iframe')).toBeNull()
-    expect(empty.queryByText('Live')).toBeNull()
-    expect(empty.getAllByText('The workspace owner can build it')).toHaveLength(
-      3
-    )
-    expect(screen.queryByRole('link', { name: 'See template' })).toBeNull()
-    expect(
-      screen.getByRole('link', { name: 'Browse templates' })
-    ).toHaveAttribute('href', '/journey/templates')
-  })
-
-  it('CAMP-NEXT-001: says which flows are missing, and nothing for live ones', async () => {
-    const journey = await readJourney(client, now)
-    const full = { ...journey, complete: true, other: [] }
-    const bare = {
-      ...full,
-      afterOrder: [],
-      stages: full.stages.map((s) => ({
-        ...s,
-        live: 0,
-        slots: s.slots.map((slot) => ({
-          ...slot,
-          flows: [],
-          beside: [],
-          state: slot.signal ? ('arriving' as const) : null
-        }))
-      }))
-    }
-    const pair = { bought: 'Day Cream', show: 'Night Oil' }
-    const { rerender } = render(
-      <JourneyScreen journey={bare} stage="first" crossSell={pair} />
-    )
-    // Next order, and the cross-sell for new buyers.
-    expect(screen.getAllByText('You’re missing this flow')).toHaveLength(2)
-    expect(screen.getByText('Show Night Oil to new buyers')).toBeVisible()
-    expect(
-      screen.getByRole('link', { name: /Slipping away.*1 missing/ })
-    ).toBeVisible()
-    const live = {
-      ...bare,
-      afterOrder: ['Meet Night Oil'],
-      stages: bare.stages.map((s) => ({
-        ...s,
-        slots: s.slots.map((slot) => ({
-          ...slot,
-          flows: [
-            {
-              id: slot.key,
-              name: slot.name,
-              status: 'live' as const,
-              channels: ['email' as const]
-            }
-          ]
-        }))
-      }))
-    }
-    rerender(<JourneyScreen journey={live} stage="first" crossSell={pair} />)
-    expect(screen.queryByText(/missing/)).toBeNull()
-  })
-
   it('opens each side of a split from its own link', async () => {
     const [post, metrics] = await Promise.all([
       flow('FlwPost'),

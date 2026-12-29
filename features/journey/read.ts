@@ -598,6 +598,8 @@ export type LiveView =
   | {
       state: 'ready'
       sample: boolean
+      /** The same flows on the customer journey. */
+      journey: JourneyRead
       live: LiveFlows
       currency: string | null
       /** What is missing, in plain words. */
@@ -633,6 +635,7 @@ export async function liveView(
   ): LiveView => ({
     state: 'ready',
     sample,
+    journey,
     live,
     currency: opened.currency,
     notes: [

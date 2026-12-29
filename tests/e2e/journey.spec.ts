@@ -34,19 +34,22 @@ test('FLOW-101 Flows asks for Klaviyo, then shows the journey and both sides of 
 
   // FLOW-110: the popup that is live on the website.
   await page
-    .getByRole('navigation', { name: 'Customer journey' })
-    .getByRole('link', { name: /^Visitors.*1 popup live/ })
+    .getByRole('group', { name: 'Customer journey' })
+    .getByRole('button', { name: /^Visitors.*1 popup live/ })
     .click()
   await expect(page.getByText('Get 10% off your first mat')).toBeVisible()
 
   await page
-    .getByRole('navigation', { name: 'Customer journey' })
-    .getByRole('link', { name: /First-time buyers/ })
+    .getByRole('group', { name: 'Customer journey' })
+    .getByRole('button', { name: /First-time buyers/ })
     .click()
   await expect(
     page.getByRole('heading', { name: 'Flows for first-time buyers' })
   ).toBeVisible()
-  await page.getByRole('link', { name: 'See flow' }).first().click()
+  await page
+    .getByRole('link', { name: /^See flow/ })
+    .first()
+    .click()
   await expect(
     page.getByRole('heading', { name: 'Post purchase v3', level: 1 })
   ).toBeVisible()
@@ -84,18 +87,19 @@ test('FLOW-101 Flows asks for Klaviyo, then shows the journey and both sides of 
   await expect(
     page.getByRole('heading', { name: 'Flows for first-time buyers' })
   ).toBeVisible()
-  // FLOW-106: the live flows and their numbers, for the days asked.
-  await page.getByRole('link', { name: 'Live flows', exact: true }).click()
+  // FLOW-ONE-001: the numbers open above the journey, for the days asked.
+  await expect(page.getByText('$8,821')).toHaveCount(0)
+  await page.getByRole('link', { name: '30 days', exact: true }).click()
+  await page.getByRole('button', { name: 'Numbers', exact: true }).click()
   await expect(page.getByText('$8,821')).toBeVisible()
   await page.getByRole('link', { name: '90 days', exact: true }).click()
   await expect(page).toHaveURL(/days=90/)
-  await expect(
-    page.getByText('Sales from live flows, last 90 days')
-  ).toBeVisible()
+  await expect(page.getByText('Sales from flows, last 90 days')).toBeVisible()
   await expect(page.getByText('$8,821')).toHaveCount(0)
   // FLOW-FIND-001: the drafts and the search, kept on the way back.
-  await page.getByRole('button', { name: 'Draft', exact: true }).click()
-  await expect(page.getByRole('heading', { name: 'Draft flows' })).toBeVisible()
+  await page.getByRole('button', { name: 'Show all' }).click()
+  await page.getByRole('button', { name: /^Draft \d/ }).click()
+  await expect(page.getByRole('heading', { name: 'All flows' })).toBeVisible()
   await page.getByRole('searchbox', { name: 'Search flows' }).fill('comeback')
   await expect(page.getByRole('link', { name: /^See flow/ })).toHaveCount(1)
   await page.getByRole('link', { name: 'See flow comeback test' }).click()
@@ -105,13 +109,13 @@ test('FLOW-101 Flows asks for Klaviyo, then shows the journey and both sides of 
   // FLOW-BACK-001: the flow's own Back returns there too.
   await page.getByRole('link', { name: 'See flow comeback test' }).click()
   await page.getByRole('link', { name: 'Back', exact: true }).click()
-  await expect(page).toHaveURL(/live\?days=90&show=draft&find=comeback/)
+  await expect(page).toHaveURL(/\/journey\?.*days=90&show=draft&find=comeback/)
   await expect(page.getByRole('link', { name: /^See flow/ })).toHaveCount(1)
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)
   ).toBe(false)
 
-  await page.getByRole('link', { name: 'Setup', exact: true }).click()
+  await page.getByRole('link', { name: /^Setup/ }).click()
   await expect(
     page.getByRole('heading', { name: '5 signals are missing' })
   ).toBeVisible()
@@ -124,31 +128,40 @@ test('FLOW-105 the owner browses templates and chooses a design pack', async ({
   page
 }) => {
   const owner = await newOwner(page, { prefix: 'packs', name: 'Pack studio' })
+  // The old address of the templates opens their window (FLOW-ONE-001).
   await page.goto('/journey/templates')
-  await expect(page.getByRole('heading', { level: 2 })).toHaveCount(29)
+  await expect(page).toHaveURL(/\/journey\?add=all$/)
+  await page
+    .getByRole('dialog', { name: 'Add new flow' })
+    .getByRole('button', { name: 'Close' })
+    .click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Add new flow' }).click()
+  const library = page.getByRole('dialog', { name: 'Add new flow' })
+  const cards = library.getByRole('button', { name: /^See template: / })
+  await expect(cards).toHaveCount(29)
   // GROS's own examples, never a store's emails (FLOW-LIB-001).
-  await expect(page.locator('ol img, ol iframe')).toHaveCount(0)
-  await page
-    .getByRole('navigation', { name: 'Kind of flow' })
-    .getByRole('link', { name: 'Welcome' })
+  await expect(library.locator('img, iframe')).toHaveCount(0)
+  await library
+    .getByRole('group', { name: 'Kind of flow' })
+    .getByRole('button', { name: 'Welcome', exact: true })
     .click()
-  await expect(page).toHaveURL(/kind=welcome/)
-  await expect(page.getByRole('heading', { level: 2 })).toHaveCount(3)
+  await expect(cards).toHaveCount(3)
   // The search looks through every kind (FLOW-LIB-002).
-  const search = page.getByRole('searchbox', { name: 'Search templates' })
+  const search = library.getByRole('searchbox', { name: 'Search templates' })
   await search.fill('back in stock')
-  await expect(page.getByRole('heading', { level: 2 })).toHaveCount(1)
+  await expect(cards).toHaveCount(1)
   await search.fill('')
-  await expect(page.getByRole('heading', { level: 2 })).toHaveCount(3)
-  await page
-    .getByRole('link', { name: 'See template: Welcome, brand story' })
+  await expect(cards).toHaveCount(3)
+  await library
+    .getByRole('button', { name: 'See template: Welcome, brand story' })
     .click()
-  await expect(page).toHaveURL(/\/journey\/templates\/welcome$/)
-  await expect(page.getByText('Hello, good to meet you')).toBeVisible()
+  await expect(library.getByText('Hello, good to meet you')).toBeVisible()
   // Without Klaviyo there is nothing to build into: the flow asks for it.
   await expect(
-    page.getByRole('link', { name: 'Connect Klaviyo' })
+    library.getByRole('link', { name: 'Connect Klaviyo' })
   ).toBeVisible()
+  await library.getByRole('button', { name: 'Close' }).click()
 
   await page.getByRole('link', { name: 'Design pack', exact: true }).click()
   await expect(
@@ -197,11 +210,8 @@ test('FLOW-102 the owner builds Left a cart, sees each email, and deletes it', a
   // A sample store is told why it cannot build; nothing is made.
   await page.goto('/journey')
   const build = page.getByRole('button', { name: 'Build it: Left a cart' })
-  await expect(
-    page.getByRole('heading', { name: 'Not built yet' })
-  ).toBeVisible()
-  await expect(page.getByRole('link', { name: 'See template' })).toHaveCount(0)
   await build.click()
+  await page.getByRole('button', { name: /^Use this template/ }).click()
   await expect(
     page.getByText(
       'This is a sample store. Connect your Klaviyo account to build a flow.'
@@ -272,7 +282,7 @@ test('FLOW-102 the owner builds Left a cart, sees each email, and deletes it', a
   )
   expect(saved.error).toBeNull()
 
-  await page.goto('/journey')
+  await page.goto('/journey?show=draft')
   await expect(
     page.getByText('GROS is building this: 1 of 2 emails ready')
   ).toBeVisible()
