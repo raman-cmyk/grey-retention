@@ -1,3 +1,5 @@
+import { readFileSync, readdirSync } from 'node:fs'
+import { join } from 'node:path'
 import sharp from 'sharp'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
@@ -13,6 +15,7 @@ import {
 } from './brand-values'
 import { buildPopup } from './build'
 import { readPhotoChecks } from './data'
+import { bestPopupPhoto } from './photo-pick'
 import { ChatPhotoPicker } from './chat-photo-picker'
 import { compileTemplate, suggestSchema } from './compile'
 import { parseContent } from './content'
@@ -939,6 +942,91 @@ describe('reading the checks', () => {
     )
     expect(read.done.size).toBe(2)
     expect(read.waiting).toBe(1)
+  })
+})
+
+describe('reading the checks as a member (POP-PHOTO-304)', () => {
+  // Real answers for one store: a label in her hand, and a scene without one.
+  const row = (n: string, extra: Record<string, unknown>) => ({
+    url: `https://cdn.example.com/${n}.png`,
+    status: 'done',
+    attempts: 1,
+    checked_by: 'model',
+    photo_type: 'lifestyle',
+    has_badges_or_arrows: false,
+    has_watermark: false,
+    plain_background: false,
+    crop_safe: false,
+    width: 768,
+    height: 768,
+    focal_x: '0.580',
+    focal_y: '0.430',
+    ...extra
+  })
+  const jar = row('jar', {
+    kind: 'model',
+    people: true,
+    has_text: true,
+    text_coverage: '0.020',
+    promotional: []
+  })
+  const honeycomb = row('honeycomb', {
+    kind: 'lifestyle',
+    people: false,
+    has_text: false,
+    text_coverage: '0.000',
+    promotional: []
+  })
+  let columns = ''
+  const db = {
+    from: () => ({
+      select: (c: string) => {
+        columns = c
+        return {
+          eq: () => ({
+            in: async () => ({ data: [honeycomb, jar], error: null })
+          })
+        }
+      }
+    })
+  }
+
+  it('picks the person holding the product', async () => {
+    const read = await readPhotoChecks(db as never, 'tenant', [
+      honeycomb.url,
+      jar.url
+    ])
+    const best = bestPopupPhoto(
+      [honeycomb, jar].map((r) => ({
+        url: r.url,
+        kind: 'lifestyle' as const,
+        source: 'site' as const,
+        check: read.done.get(r.url) ?? null,
+        look: read.looks!.get(r.url) ?? null
+      })),
+      { ratio: 1.1, phoneStrip: false }
+    )
+    expect(best).toMatchObject({ url: jar.url, checked: true })
+  })
+
+  it('asks only for columns a member may read: one refused fails them all', async () => {
+    await readPhotoChecks(db as never, 'tenant', [jar.url])
+    const folder = join(process.cwd(), 'supabase/migrations')
+    const sql = readdirSync(folder)
+      .map((name) => readFileSync(join(folder, name), 'utf8'))
+      .join('\n')
+    const granted = new Set(
+      [
+        ...sql.matchAll(
+          /grant select \(([^)]*)\)\s+on public\.brand_photo_checks to authenticated/g
+        )
+      ].flatMap((m) => m[1]!.split(',').map((c) => c.trim()))
+    )
+    expect(granted.size).toBeGreaterThan(10)
+    const asked = columns
+      .split(',')
+      .map((c) => c.split(':').at(-1)!.split('->')[0]!)
+    expect(asked.filter((c) => !granted.has(c))).toEqual([])
   })
 })
 
