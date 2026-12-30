@@ -2675,3 +2675,14 @@
 .campaign-page .campaign-send-card .campaign-modal-error {
   padding: 0;
 }
+
+/* PLAN-APPROVE-001: the button stands beside its words, above the campaigns. */
+.campaign-plan-approve {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+}
+.campaign-plan-approve > button {
+  flex: none;
+}

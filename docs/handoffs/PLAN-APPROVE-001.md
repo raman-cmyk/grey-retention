@@ -20,6 +20,8 @@ Owner, 30 Dec 2026: "I haven't even approved the campaigns. There's not even an 
 
 Rules: `features/campaign-workspace/plan-approval.ts`. No migration, no new dependency. `answerSchema` got `proposed` and `approved` (both optional). `gros-assistant` prompt version 2026-12-31.1.
 
+Browser test: `tests/e2e/plan-approve.spec.ts` (made-up store and plans).
+
 ## Not tried
 
 The live AI, and the owner's real workspace.

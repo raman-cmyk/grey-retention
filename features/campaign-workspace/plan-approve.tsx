@@ -52,22 +52,24 @@ export function PlanApprove({
   }
   return (
     <>
-      <p>
-        Not on your calendar yet.
-        {replaces
-          ? ' Approving replaces the older ideas of this month. Emails you already made stay.'
-          : ''}
-      </p>
+      <div className="campaign-plan-approve">
+        <p>
+          Not on your calendar yet.
+          {replaces
+            ? ' Approving replaces the older ideas of this month. Emails you already made stay.'
+            : ''}
+        </p>
+        <button
+          type="button"
+          className="campaign-button"
+          disabled={busy || disabled}
+          aria-busy={busy || undefined}
+          onClick={() => void approve()}
+        >
+          Approve plan
+        </button>
+      </div>
       {error ? <p role="alert">{error}</p> : null}
-      <button
-        type="button"
-        className="campaign-button"
-        disabled={busy || disabled}
-        aria-busy={busy || undefined}
-        onClick={() => void approve()}
-      >
-        Approve plan
-      </button>
     </>
   )
 }

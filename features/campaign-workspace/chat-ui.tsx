@@ -82,6 +82,14 @@ export function CampaignChatUi({
   return (
     <section className="campaign-chat-card" aria-label={ui.title}>
       <h3 className="type-heading">{ui.title}</h3>
+      {chat || approved ? (
+        <PlanApprove
+          chat={chat ?? ''}
+          plan={{ title: ui.title, campaigns: ui.campaigns }}
+          approved={approved}
+          disabled={disabled}
+        />
+      ) : null}
       <ol className="campaign-plan-rows">
         {ui.campaigns.map((c, i) => {
           const Icon = campaignIcon[c.channel]
@@ -126,14 +134,6 @@ export function CampaignChatUi({
           )
         })}
       </ol>
-      {chat || approved ? (
-        <PlanApprove
-          chat={chat ?? ''}
-          plan={{ title: ui.title, campaigns: ui.campaigns }}
-          approved={approved}
-          disabled={disabled}
-        />
-      ) : null}
       <button
         type="button"
         className="campaign-text-button"
