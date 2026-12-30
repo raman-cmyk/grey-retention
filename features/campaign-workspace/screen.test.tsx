@@ -1903,7 +1903,7 @@ describe('Campaigns workspace', () => {
           ...data,
           waitingPlans: [
             { chat: 'saved', count: 12, month: '2026-12', wholeMonth: true },
-            { chat: 'other', count: 3, month: '2027-02' }
+            { chat: 'other', count: 3, month: '2027-02', wholeMonth: false }
           ]
         }}
         chat={chat}
