@@ -1,3 +1,4 @@
+import { copyStyle } from '@/features/copy-styles/styles'
 import { photoKey } from './site/photos'
 import { describe, expect, it, vi } from 'vitest'
 import type { Correction } from '@/features/onboarding/brand-book-corrections'
@@ -563,6 +564,13 @@ describe('storeFrom (ONB-057b part 2)', () => {
     expect(own({ domain: 'new-shop.example' })).not.toHaveProperty('confirmed')
     // A live store never counts the sample rules'.
     expect(own({}, { pass: 'sample' })).not.toHaveProperty('confirmed')
+  })
+
+  it('gives the writers the style the owner chose (COPY-STYLE-001)', () => {
+    expect(storeFrom(parts())).not.toHaveProperty('writingStyle')
+    expect(
+      storeFrom(parts({ ownVoice: copyStyle('bold')!.voice })).writingStyle
+    ).toMatchObject({ name: 'Bold' })
   })
 
   it('gives "Create email" the photos customers posted with reviews on this website, never the sample’s (REL-ONB2 part e)', () => {

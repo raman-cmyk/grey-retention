@@ -3,6 +3,7 @@ import type { DesignPreferences } from '@/features/brand-data/design'
 import type { LetterChoice } from '@/features/onboarding/choices'
 import type { DesignTokens } from '@/features/design-engine/tokens'
 import type { FounderVoice } from '@/features/letter/voice/profile'
+import type { WritingStyle } from '@/features/copy-styles/writer'
 import type { PastSubject } from './subject-traits'
 import type { BlockBrand } from '@/features/blocks/brand'
 import type { WebFont } from '@/features/studio/design-step'
@@ -127,6 +128,11 @@ export type Store = {
   founderVoice?: FounderVoice
   /** UI-BRAND-12: the owner's tone sliders in words (`toneWords`). */
   tone?: string
+  /**
+   * COPY-STYLE-001: how the owner chose his emails to sound (his approved
+   * `brand_profiles.voice`), for every writer. Absent when he chose none.
+   */
+  writingStyle?: WritingStyle
   /**
    * Pick #3: the brand's own web fonts, heading fonts first, as the Site
    * reader kept them from the workspace's current website (`brandFonts`),

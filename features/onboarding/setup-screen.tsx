@@ -19,7 +19,7 @@ import type { SetupExtras } from './setup-page'
 import { Facts, OwnerOnly, setupPath, Title } from './setup-parts'
 import { OffersStep, RivalsStep } from './setup-steps'
 import { StepFocus } from './setup-title'
-import { pickedVoice, voiceLines } from './voice-lines'
+import { copyStyle, pickedVoice } from '@/features/copy-styles/styles'
 
 /**
  * Onboarding (UI-ONBb, ten steps since ONB-NEW-001) on the focused shell:
@@ -151,7 +151,7 @@ function WordsStep({ view, extras }: { view: SetupView; extras: SetupExtras }) {
                 'Voice',
                 pick === null
                   ? 'Not chosen yet'
-                  : (voiceLines.find((v) => v.key === pick)?.name ?? voice)
+                  : (copyStyle(pick)?.name ?? voice)
               ]
             ]}
           />

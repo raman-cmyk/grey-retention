@@ -1345,30 +1345,6 @@
 .campaign-conversation-input {
   padding: 14px 4px 0;
 }
-.campaign-compact-composer {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: end;
-  gap: 8px;
-  margin-top: auto;
-}
-.campaign-compact-composer ul {
-  flex: 0 0 100%;
-}
-.campaign-compact-composer textarea {
-  flex: 1;
-  min-width: 0;
-  min-height: 52px;
-  padding: 14px 20px;
-  border-radius: 999px;
-  background: var(--mist);
-  line-height: 24px;
-}
-.campaign-compact-composer .gros-composer-actions > button[type='submit'] {
-  width: 52px;
-  height: 52px;
-  background: var(--forest);
-}
 .campaign-page .campaign-conversation .campaign-chat-card {
   gap: 12px;
   padding: 16px 18px;

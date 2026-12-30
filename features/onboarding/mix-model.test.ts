@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { moved, picked, type Mix, type MixKey } from './mix-model'
-import { pickedVoice, voiceLines } from './voice-lines'
+import { copyStyles, pickedVoice } from '@/features/copy-styles/styles'
 
 const mix = (
   offer: number,
@@ -55,7 +55,7 @@ describe('the ten emails (Growth)', () => {
 
 describe('the voice he picked (Words)', () => {
   it('knows its own lines, his words and none', () => {
-    for (const v of voiceLines) expect(pickedVoice(` ${v.voice} `)).toBe(v.key)
+    for (const v of copyStyles) expect(pickedVoice(` ${v.voice} `)).toBe(v.key)
     expect(pickedVoice('Calm, like a quiet Sunday')).toBe('own')
     expect(pickedVoice('  ')).toBeNull()
   })
