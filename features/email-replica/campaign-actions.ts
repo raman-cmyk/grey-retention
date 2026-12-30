@@ -28,7 +28,8 @@ import { resolveRequestContext } from '@/features/auth/application/request-conte
 import { createClient } from '@/lib/supabase/server'
 import { createServiceClient } from '@/lib/supabase/service'
 import { SupabaseBudgetLedger } from '@/features/ai/budget-ledger'
-import { runAi } from '@/features/ai/run'
+import { chatAi } from '@/features/ai/chat'
+import { fits } from '@/features/ai/chat-rules'
 import { readReferenceOriginal } from '@/features/campaign-workspace/reference-layout'
 import { originalPreviewHtml } from '@/features/inbox/original-preview-html'
 import { previewFooterTags } from '@/features/blocks/klaviyo-tags'
@@ -533,7 +534,8 @@ export async function suggestReferenceCampaignCopy(input: unknown) {
     const current =
       row.edits?.copy?.find((edit) => edit.position === position)?.text ??
       field.text
-    const result = await runAi(
+    const answer = z.strictObject({ text: campaignCopyText })
+    const result = await chatAi(
       {
         tenantId: context.tenantId,
         purpose: 'copy',
@@ -551,21 +553,24 @@ export async function suggestReferenceCampaignCopy(input: unknown) {
             instruction,
             owner_rules: rulesAsData(await rulesToWrite(db, context.tenantId))
           }),
-          maxOutputTokens: 256,
+          maxOutputTokens: 2500,
           temperature: 0.4,
+          reasoningEffort: 'low',
           responseKind: 'json',
           schema: referenceCopyOutput
         }
       },
-      { ledger: new SupabaseBudgetLedger(service), timeoutMs: 20000 }
+      {
+        ledger: new SupabaseBudgetLedger(service),
+        timeoutMs: 40_000,
+        check: fits(answer)
+      }
     )
     if (!result.ok && result.code === 'cap_reached')
       throw new Error(
         'This design reached its AI limit, or your GROS credits ran out. You can edit the line directly.'
       )
-    const suggestion = z
-      .strictObject({ text: campaignCopyText })
-      .safeParse(result.ok ? result.content : null)
+    const suggestion = answer.safeParse(result.ok ? result.content : null)
     if (!suggestion.success)
       throw new Error(
         'GROS could not produce a rewrite. You can edit the line directly.'
@@ -626,55 +631,55 @@ export async function suggestReferenceDraftRevision(input: unknown) {
       return now ? { ...picture, src: now.to, alt: now.alt } : picture
     })
     const positions = new Set(lines.map(({ position }) => position))
-    const ask = () =>
-      runAi(
-        {
-          tenantId: context.tenantId,
-          purpose: 'copy',
-          callerKey: `reference-draft-revision:${id}`,
-          budgetGroup: { kind: 'reference-email', id },
-          request: {
-            prompt: {
-              key: 'reference-draft-revision',
-              version: draftRevisionPromptVersion
-            },
-            system: draftRevisionInstructions,
-            user: JSON.stringify({
-              instruction,
-              history,
-              subject: row.edits?.subject ?? draft.subject,
-              preview: row.edits?.preview ?? draft.preview,
-              lines,
-              pictures: pictures.map(({ alt, above, below }) => ({
-                alt,
-                above,
-                below
-              })),
-              ...brandContext
-            }),
-            // Room for a whole-email rewrite (up to 80 lines) as JSON.
-            maxOutputTokens: 6000,
-            temperature: 0.35,
-            responseKind: 'json',
-            schema: draftRevisionOutput
-          }
-        },
-        { ledger: new SupabaseBudgetLedger(service), timeoutMs: 25000 }
-      )
+    const result = await chatAi(
+      {
+        tenantId: context.tenantId,
+        purpose: 'copy',
+        callerKey: `reference-draft-revision:${id}`,
+        budgetGroup: { kind: 'reference-email', id },
+        request: {
+          prompt: {
+            key: 'reference-draft-revision',
+            version: draftRevisionPromptVersion
+          },
+          system: draftRevisionInstructions,
+          user: JSON.stringify({
+            instruction,
+            history,
+            subject: row.edits?.subject ?? draft.subject,
+            preview: row.edits?.preview ?? draft.preview,
+            lines,
+            pictures: pictures.map(({ alt, above, below }) => ({
+              alt,
+              above,
+              below
+            })),
+            ...brandContext
+          }),
+          // Thinking, and a whole-email rewrite (up to 80 lines) as JSON.
+          maxOutputTokens: 14000,
+          temperature: 0.35,
+          reasoningEffort: 'medium',
+          responseKind: 'json',
+          schema: draftRevisionOutput
+        }
+      },
+      {
+        ledger: new SupabaseBudgetLedger(service),
+        timeoutMs: 80_000,
+        // An unreadable answer is GROS's problem, not his words: it is
+        // asked again before he hears about it.
+        check: (content) =>
+          readDraftRevision(content, positions)
+            ? null
+            : 'reply, changes or next did not fit the schema, or a position is not one of lines'
+      }
+    )
     const limit =
       'This design reached its AI limit, or your GROS credits ran out. You can edit the copy directly.'
-    let result = await ask()
-    let suggestion = result.ok
+    const suggestion = result.ok
       ? readDraftRevision(result.content, positions)
       : null
-    // A busy model or an unreadable answer is GROS's problem, not his words:
-    // one more try before he hears about it.
-    if (!suggestion && (result.ok || result.code !== 'cap_reached')) {
-      result = await ask()
-      suggestion = result.ok
-        ? readDraftRevision(result.content, positions)
-        : null
-    }
     if (!result.ok && result.code === 'cap_reached') throw new Error(limit)
     if (!suggestion)
       throw new Error(

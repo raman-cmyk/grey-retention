@@ -481,6 +481,8 @@ export type FoundProduct = {
   title: string
   /** active, draft, archived or unlisted, as the store has it. */
   status: string
+  /** What the store writes about it, such as what it is made of. */
+  description: string | null
   url: string | null
   stock: number | null
   price: number
@@ -519,6 +521,7 @@ export async function searchProducts(
   const node = z.object({
     title: z.string(),
     status: z.string().toLowerCase(),
+    description: z.string().nullish(),
     onlineStoreUrl: z.string().nullish(),
     totalInventory: z.number().int(),
     tracksInventory: z.boolean(),
@@ -554,6 +557,7 @@ export async function searchProducts(
         {
           title: p.data.title.slice(0, 200),
           status: p.data.status,
+          description: p.data.description?.trim().slice(0, 800) || null,
           url: p.data.onlineStoreUrl ?? null,
           stock: p.data.tracksInventory ? p.data.totalInventory : null,
           price: p.data.priceRangeV2.minVariantPrice.amount,

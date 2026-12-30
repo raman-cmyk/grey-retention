@@ -2,7 +2,8 @@ import 'server-only'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { SupabaseBudgetLedger } from '@/features/ai/budget-ledger'
-import { runAi } from '@/features/ai/run'
+import { chatAi } from '@/features/ai/chat'
+import { chatRules, fits } from '@/features/ai/chat-rules'
 import { ruleHeard, ruleHeardJson } from '@/features/brand-rules/heard'
 import { ruleInstructions } from '@/features/brand-rules/rules'
 import { rulesAsData, type OwnerRule } from '@/features/brand-rules/words'
@@ -35,8 +36,9 @@ import { metricNames, resultsData, whoGetsIt, type FlowFacts } from './facts'
  * them and clicks Push.
  */
 export const liveFlowEditPromptKey = 'live-flow-edit'
-export const liveFlowEditPromptVersion = '2026-12-30.1'
+export const liveFlowEditPromptVersion = '2026-12-30.2'
 export const liveFlowEditInstructions = `You are GROS, editing an automated email and text flow together with the store owner. The flow is already in their Klaviyo. You make changes in a draft; the owner checks them and pushes them live. Return typed JSON with reply, steps, email_label and email_edits.
+${chatRules}
 Work out what the owner wants from the latest message, the conversation and the flow. Owners write quickly, often in a second language. When they ask for a change, make it now. When they ask a question or want an opinion, answer it and return no changes. Only ask back when you truly cannot tell which message or which part they mean.
 
 steps changes the flow, one entry per change. step is an id from flow.steps. do is one of:
@@ -434,7 +436,7 @@ export async function askAboutLiveFlow(input: {
   const service = createServiceClient()
   if (!service) return null
   try {
-    const result = await runAi(
+    const result = await chatAi(
       {
         tenantId: input.tenantId,
         purpose: 'copy',
@@ -460,14 +462,18 @@ export async function askAboutLiveFlow(input: {
             owner_rules: rulesAsData(input.own?.rules ?? []),
             rules_turned_down: input.own?.turnedDown ?? []
           }),
-          maxOutputTokens: 4000,
+          maxOutputTokens: 12000,
           temperature: 0.3,
-          reasoningEffort: 'low',
+          reasoningEffort: 'medium',
           responseKind: 'json',
           schema: liveFlowEditOutput
         }
       },
-      { ledger: new SupabaseBudgetLedger(service), timeoutMs: 40_000 }
+      {
+        ledger: new SupabaseBudgetLedger(service),
+        timeoutMs: 75_000,
+        check: fits(output)
+      }
     )
     const read = output.safeParse(result.ok ? result.content : null)
     if (!read.success)

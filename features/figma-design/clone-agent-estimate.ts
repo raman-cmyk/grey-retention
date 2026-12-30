@@ -49,7 +49,7 @@ export async function estimateCloneAgent<I, O>(
       ...process.env,
       AI_V2_PROVIDER: provider
     },
-    claudePreparation
+    claudePreparation ? 'preparation' : 'design'
   )
   if (!setup.ready || setup.provider !== provider)
     throw Error('clone_estimate_requires_configured_provider')

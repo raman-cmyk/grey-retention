@@ -66,7 +66,7 @@ export async function askStore(
         ...source,
         products: items,
         more: found.more || cut,
-        note: 'Read from the store just now. stock null: the store does not count it. canBuy says whether a variant can be ordered; left can be below zero. status draft or archived, or url null: not for sale online. more: other products match too; use more words of the title.'
+        note: 'Read from the store just now. description is the store’s own text. stock null: the store does not count it. canBuy says whether a variant can be ordered; left can be below zero. status draft or archived, or url null: not for sale online. more: other products match too; use more words of the title.'
       }
     }
     const code = words ? parseCode(words) : null
