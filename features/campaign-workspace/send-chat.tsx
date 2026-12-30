@@ -109,6 +109,7 @@ export function SendChat({
   building = false,
   restart,
   done,
+  notice,
   onStore
 }: {
   talk: SendTalk
@@ -133,6 +134,16 @@ export function SendChat({
   restart: () => void
   /** CAMP-SEQ-CHAT-001: the chat only asks; this is said at the end. */
   done?: string
+  /** CAMP-SEQ-CHAT-002: a problem GROS tells him about before going on. */
+  notice?: {
+    text: string
+    choices: {
+      label: string
+      choose: () => void
+      /** His typed words mean this choice. */
+      says?: (words: string) => boolean
+    }[]
+  }
   /** What the store has, once it is read and after he makes a segment. */
   onStore?: (store: SendStore) => void
 }) {
@@ -238,7 +249,7 @@ export function SendChat({
   )
   // An answer the store lost is asked again, also while he picks a design.
   const question =
-    talk.step === 3 || (talk.step === 2 && !options)
+    notice || talk.step === 3 || (talk.step === 2 && !options)
       ? undefined
       : nextQuestion(log, answers)
   const step = question ? 1 : talk.step
@@ -474,6 +485,12 @@ export function SendChat({
   async function say(words = text.trim(), quick = false) {
     if (!words || thinking || locked || !options) return
     setError('')
+    const choice = notice?.choices.find(({ says }) => says?.(words))
+    if (choice) {
+      setText('')
+      choice.choose()
+      return
+    }
     const own =
       // GROS reads what he wants to say: "next Friday" becomes a date.
       question === 'message' && (answers.topic || answers.sequence)
@@ -523,13 +540,15 @@ export function SendChat({
         context: sendContext(
           answers,
           store,
-          question
-            ? questionText(question, answers)
-            : step === 2
-              ? 'Which design should this email follow? He picks it on the card.'
-              : answers.channel === 'email_text'
-                ? 'He is reading the written email on the card, and creates it there. Does he want anything different?'
-                : 'Is everything right? He checks it and starts the build on the card.'
+          notice
+            ? `${notice.text} He presses his choice on the card, or gives a new date here. You can not remove messages yourself.`
+            : question
+              ? questionText(question, answers)
+              : step === 2
+                ? 'Which design should this email follow? He picks it on the card.'
+                : answers.channel === 'email_text'
+                  ? 'He is reading the written email on the card, and creates it there. Does he want anything different?'
+                  : 'Is everything right? He checks it and starts the build on the card.'
         ),
         campaign: null,
         attachments: [],
@@ -557,7 +576,7 @@ export function SendChat({
     const chat = now?.parentElement
     // A wide card starts at its question; a short one ends the chat.
     if (chat) chat.scrollTop = step === 1 ? chat.scrollHeight : now.offsetTop
-  }, [lines, step, question, thinking])
+  }, [lines, step, question, thinking, notice?.text])
 
   const said = (q: SendQuestion): string => {
     switch (q) {
@@ -744,6 +763,21 @@ export function SendChat({
                 >
                   Choose it myself
                 </button>
+              ) : null}
+            </>
+          ) : notice ? (
+            <>
+              <p role="status" className="campaign-conversation-bubble">
+                {notice.text}
+              </p>
+              {notice.choices.length ? (
+                <Choices label="What to do about the date">
+                  {notice.choices.map(({ label, choose }) => (
+                    <Choice key={label} on={false} choose={choose}>
+                      {label}
+                    </Choice>
+                  ))}
+                </Choices>
               ) : null}
             </>
           ) : question ? (

@@ -222,6 +222,25 @@ test('every step of the campaign windows shows its main button without scrolling
           ).toBeVisible()
           continue
         }
+        if (answer === 'Use this date') {
+          // CAMP-SEQ-CHAT-002: GROS says it in the chat when it is too soon.
+          const date = dialog.getByLabel('Date', { exact: true })
+          await date.fill((await date.getAttribute('min'))!)
+          await press(answer)
+          await expect(dialog.getByText(/is too soon for/)).toBeVisible()
+          await seesButton(page, dialog, 'Next')
+          const change = dialog.getByRole('button', { name: /^Change to / })
+          await inView(change, 'Change to a later date')
+          await expect(
+            dialog.getByRole('button', { name: /^Remove these / })
+          ).toBeVisible()
+          await change.click()
+          await expect(change).toBeHidden()
+          await expect(
+            dialog.getByText(/Every message can go out/)
+          ).toBeVisible()
+          continue
+        }
         await press(answer)
       }
     }

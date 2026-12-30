@@ -11,12 +11,22 @@ import {
   nextQuestion,
   noAnswers,
   offersFor,
+  questionText,
   sendQuestions,
   usableAnswers,
-  type SendAnswers
+  type SendAnswers,
+  type SendLine
 } from './send-brief'
 import { SendChat, type SendStore, type SendTalk } from './send-chat'
-import { firstDay, sequenceAsk, setupBrief } from './sequence-questions'
+import {
+  firstDay,
+  holidayDay,
+  sendableFrom,
+  saysRemove,
+  sequenceAsk,
+  setupBrief,
+  tooSoon
+} from './sequence-questions'
 import { designScore } from './design-model'
 import { CampaignPreview } from './preview'
 import { CampaignReplyContext } from './reply-context'
@@ -253,12 +263,18 @@ export function SequencePlanner({
   // Staff can't read the store here: they plan on in the GROS chat.
   const [time, setTime] = useState('10:00')
   const [launchBrief, setLaunchBrief] = useState('')
-  const anchor = talk.answers.date ?? firstDay(playbook, date, today, closed)
+  /** CAMP-SEQ-CHAT-002: he chose to go on without the messages that are too late. */
+  const [kept, setKept] = useState('')
+  const from = sendableFrom(today, talk.answers.time, store?.timezone)
+  const anchor =
+    talk.answers.date ??
+    holidayDay(playbook, today) ??
+    firstDay(playbook, date, from, closed)
   const [picks, setPicks] = useState<Record<number, string | undefined>>({})
   const [active, setActive] = useState<number | null>(null)
   const [manualDesign, setManualDesign] = useState(false)
   const touchpoints = touchpointsFor(playbook, intensity)
-  const plan = datePlan(touchpoints, anchor, today)
+  const plan = datePlan(touchpoints, anchor, from)
   const live = plan.filter((tp) => !tp.past && !tp.needsNonOpeners)
   const counts = mix(live)
   const given: SendAnswers = {
@@ -271,9 +287,54 @@ export function SequencePlanner({
     ? usableAnswers(given, { ...store, offers: offersFor(store.offers, given) })
     : given
   const log = neededLog(talk.log, answers)
+  const dated = log.some((l) => 'answer' in l && l.answer === 'date')
+  const soon = dated ? tooSoon(playbook, plan, anchor, from, closed) : null
+  /** What GROS tells him about his day, until he changed it or removed messages. */
+  const early = soon && soon.key !== kept ? soon : null
+  if (kept && soon?.key !== kept) setKept('')
+  // The chat keeps what GROS told him and what he chose.
+  const moveDay = (asked: string, day: string, done: string) =>
+    setTalk((t) => ({
+      ...t,
+      answers: { ...t.answers, date: day },
+      log: [
+        ...t.log.flatMap((line): SendLine[] =>
+          !('answer' in line) || line.answer !== 'date'
+            ? [line]
+            : line.heard
+              ? []
+              : [
+                  {
+                    from: 'gros',
+                    text: line.asked ?? questionText('date', answers)
+                  },
+                  {
+                    from: 'you',
+                    text: `${dayLabel(anchor, { weekday: 'long', month: 'long', day: 'numeric' })}, ${answers.time}`,
+                    quick: true
+                  }
+                ]
+        ),
+        { answer: 'date', asked },
+        { from: 'gros', text: done }
+      ]
+    }))
+  const removeLate = (asked: string, label: string, done: string) => {
+    setKept(early!.key)
+    setTalk((t) => ({
+      ...t,
+      log: [
+        ...t.log,
+        { from: 'gros', text: asked },
+        { from: 'you', text: label, quick: true },
+        { from: 'gros', text: done }
+      ]
+    }))
+  }
   /** Something is still open in the chat: Next waits. */
   const open =
-    !!onSetup && (!store || !!talk.ask || !!nextQuestion(log, answers))
+    !!onSetup &&
+    (!store || !!talk.ask || !!early || !!nextQuestion(log, answers))
   const told = {
     products: (store?.products ?? talk.products)
       .filter(({ id }) => answers.productIds.includes(id))
@@ -336,7 +397,7 @@ export function SequencePlanner({
       used.add(next.id)
     }
   }
-  const pastCount = plan.filter((tp) => tp.past).length
+  const pastCount = plan.filter((tp) => tp.past && !tp.needsNonOpeners).length
   const hasDesigns = designed.length > 0
   const order: Step[] = [
     'sequence',
@@ -356,6 +417,7 @@ export function SequencePlanner({
     setPicks({})
     setActive(null)
     if (p.id === playbook.id) return
+    setKept('')
     // Another sequence asks other questions. Only who gets it stays answered;
     // the products stay ticked on the card.
     setTalk((t) => ({
@@ -395,6 +457,8 @@ export function SequencePlanner({
   }
 
   function saveSequence() {
+    // A send time passed while he chose designs: GROS asks first.
+    if (early) return go('dates')
     onSetup?.({
       title: playbook.name,
       date: anchor,
@@ -522,13 +586,48 @@ export function SequencePlanner({
                 today={today}
                 asked={audience?.name}
                 change={(update) => setTalk((t) => ({ ...t, ...update(t) }))}
-                restart={() => setTalk(newTalk)}
+                restart={() => {
+                  setKept('')
+                  setTalk(newTalk)
+                }}
                 onStore={setStore}
-                done={
-                  live.length
-                    ? 'I have everything I need. Go on when you’re ready.'
-                    : 'Every message would land before today. Change the date.'
+                notice={
+                  early
+                    ? {
+                        text: early.text,
+                        choices: [
+                          ...(early.later
+                            ? [
+                                {
+                                  label: early.later.label,
+                                  choose: () =>
+                                    moveDay(
+                                      early.text,
+                                      early.later!.date,
+                                      early.later!.done
+                                    )
+                                }
+                              ]
+                            : []),
+                          ...(early.keep
+                            ? [
+                                {
+                                  label: early.keep.label,
+                                  says: saysRemove,
+                                  choose: () =>
+                                    removeLate(
+                                      early.text,
+                                      early.keep!.label,
+                                      early.keep!.done
+                                    )
+                                }
+                              ]
+                            : [])
+                        ]
+                      }
+                    : undefined
                 }
+                done="I have everything I need. Go on when you’re ready."
               />
             </>
           ) : null}
@@ -732,6 +831,7 @@ export function SequencePlanner({
           <p>
             {intensities.find((l) => l.id === intensity)?.name} ·{' '}
             {plural(live.length, 'message')}
+            {soon && !early && onSetup ? ` · ${pastCount} removed` : ''}
           </p>
           {step === 'dates' ? (
             <>
@@ -747,7 +847,7 @@ export function SequencePlanner({
                   ))}
                 </dl>
               ) : null}
-              {pastCount ? (
+              {pastCount && !onSetup ? (
                 <p className="sequence-warning" role="status">
                   {plural(pastCount, 'touchpoint')} would land before today and
                   will be skipped. Pick a later date to keep{' '}
