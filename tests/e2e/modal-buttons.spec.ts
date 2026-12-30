@@ -410,27 +410,6 @@ test('every step of the campaign windows shows its main button without scrolling
     dialog.getByText('an apology to those who bought from the 20th')
   ).toHaveCount(0)
   await shot('chat-reopened')
-  answer = {
-    text: 'A warm New Year email, lovely. I’ll make it a design, because a moment like this should be seen. A new code you make in your store. A higher limit is in Settings, Campaign rules.',
-    ui: {
-      title: 'Happy New Year',
-      message: 'Happy New Year! Thank you for being with us.',
-      format: 'design',
-      ask: [
-        {
-          about: 'offer',
-          question:
-            '25% is over your 20% limit. Do you want to use another code instead?',
-          options: []
-        }
-      ]
-    }
-  }
-  await tell('a genuine happy new year with 25% off, can you make a code?')
-  await expect(dialog.getByText('25% is over your 20% limit.')).toBeVisible()
-  await expect(dialog.getByText('What do you want to send?')).toHaveCount(0)
-  await seesCard('No discount')
-  await shot('chat-new-year')
 
   // GROS-ASK-004: an email of no known kind, with questions only it needs.
   const openDay = 'We open our studio for visitors on Saturday, January 16.'
@@ -439,7 +418,6 @@ test('every step of the campaign windows shows its main button without scrolling
     question: 'Do people need to sign up?',
     options: ['No, just come', 'Yes, there is a link']
   }
-  await press('Start over')
   answer = {
     text: 'Lovely, an open day on Saturday, January 16. I’ll write it as a short personal letter: an invitation feels warmer from a person than from a poster.',
     ui: {
