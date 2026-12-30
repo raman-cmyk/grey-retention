@@ -1,5 +1,6 @@
 import { parse, type DefaultTreeAdapterTypes as T } from 'parse5'
 import { fontStack } from '@/features/blocks/brand'
+import { styleEdits } from './style-edits'
 import {
   closestCreative,
   creativeFonts,
@@ -278,7 +279,7 @@ export function settleFonts(html: string, rule: Rule) {
   }
   for (const el of switched) target.set(el, storeStack)
 
-  const edits = new Map<number, { end: number; text: string }>()
+  const styles = new Map<T.Element, string>()
   for (const [el, stack] of target) {
     const css = styleOf(el)
     if (
@@ -287,32 +288,16 @@ export function settleFonts(html: string, rule: Rule) {
         .toLowerCase() === names(stack).join().toLowerCase()
     )
       continue
-    const place = el.sourceCodeLocation
-    const at = place?.attrs?.style
     const important = [...css.matchAll(familyRule)].some(([all]) =>
       /!important/i.test(all)
     )
     const rest = css.replace(familyRule, '').replace(/^[\s;]+|[\s;]+$/g, '')
-    const value = `${rest ? `${rest};` : ''}font-family:${stack}${important ? ' !important' : ''}`
-    const text = `style="${value.replace(/&/g, '&amp;').replace(/"/g, '&quot;')}"`
-    if (at) edits.set(at.startOffset, { end: at.endOffset, text })
-    else if (place) {
-      const after =
-        (place.startTag ?? place).startOffset + 1 + el.tagName.length
-      edits.set(after, { end: after, text: ` ${text}` })
-    }
+    styles.set(
+      el,
+      `${rest ? `${rest};` : ''}font-family:${stack}${important ? ' !important' : ''}`
+    )
   }
-  const all = [...edits].sort(([a], [b]) => b - a)
-  /** The whole email, or one section of it: the same edits in both. */
-  const fix = (part: string) => {
-    const from = part === html ? 0 : html.indexOf(part)
-    if (from < 0) return part
-    let fixed = part
-    for (const [start, { end, text }] of all)
-      if (start >= from && end <= from + part.length)
-        fixed = fixed.slice(0, start - from) + text + fixed.slice(end - from)
-    return fixed
-  }
+  const fix = styleEdits(html, styles)
   return {
     fix,
     creative: creativeIn(fix(html), store),

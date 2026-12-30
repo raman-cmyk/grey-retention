@@ -50,7 +50,7 @@ export const packs: Pack[] = [
   {
     key: 'clean',
     name: 'Clean',
-    likes: ['White space', 'Centered text', 'Round buttons'],
+    likes: ['White space', 'Centered text', 'Sharp corners'],
     sample: { title: 'Good to have you', body: 'Start with what people love.' },
     look: {
       ground: '#ffffff',
@@ -58,16 +58,16 @@ export const packs: Pack[] = [
       align: 'center',
       headline: [22, 26, 600],
       photo: 'afterName',
-      photoRadius: 12,
+      photoRadius: 0,
       tint: '#e3e6de',
       otherTint: '#d3d7cd',
       shape: '#5f665e',
       button: '#0f1410',
       buttonInk: '#ffffff',
-      buttonRadius: 999
+      buttonRadius: 0
     },
     guide:
-      'White ground with generous empty space. Everything is centered. A medium headline in the brand’s sans font, one picture with softly rounded corners, short text and one fully round button. No boxes, lines or second colour ground.'
+      'White ground with generous empty space. Everything is centered. A medium headline in the brand’s sans font, one picture with square corners, short text and one square button. No boxes, lines or second colour ground.'
   },
   {
     key: 'bold',
@@ -143,7 +143,7 @@ export const packs: Pack[] = [
   {
     key: 'colorful',
     name: 'Colorful',
-    likes: ['Strong color', 'Playful words', 'Round shapes'],
+    likes: ['Strong color', 'Playful words', 'Big blocks'],
     sample: { title: 'Hello, you', body: 'Good things are here.' },
     look: {
       ground: '#2f4bd8',
@@ -151,16 +151,16 @@ export const packs: Pack[] = [
       align: 'center',
       headline: [28, 31, 600],
       photo: 'afterName',
-      photoRadius: 28,
+      photoRadius: 0,
       tint: '#ffc94d',
       otherTint: '#8fa0f5',
       shape: '#1b2c86',
       button: '#ffc94d',
       buttonInk: '#0f1410',
-      buttonRadius: 999
+      buttonRadius: 0
     },
     guide:
-      'The brand’s strongest colour fills the ground and a second brand colour marks the picture’s ground and the button. Centered text with strong contrast, a big friendly headline, very round picture corners and a fully round button. Playful, light words. Use flat colours only: no gradients.'
+      'The brand’s strongest colour fills the ground and a second brand colour marks the picture’s ground and the button. Centered text with strong contrast, a big friendly headline, a picture with square corners and a large square button. Playful, light words. Use flat colours only: no gradients.'
   },
   {
     key: 'photo',

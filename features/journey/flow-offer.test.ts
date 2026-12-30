@@ -5,7 +5,7 @@ import {
 } from '@/features/client-design/campaign-direction'
 import { checkCampaignCopy } from '@/features/client-design/copy'
 import { sampleStoreSource } from '@/features/email-build/ports'
-import { flowOffer } from './flow-offer'
+import { flowOffer, missingOffer } from './flow-offer'
 import { recipes, type FlowKind } from './recipes'
 import { checkFlowStep, flowStepBrief, flowStepDirection } from './step'
 
@@ -39,12 +39,13 @@ const back: OfferDirection = {
 }
 
 describe('the offer of a flow email (FLOW-OFFER-001)', () => {
-  it('gives Last try the best code and Win back a smaller one', () => {
+  it('starts Win back small and ends with the best code, as Last try does', () => {
     const codes = [code('SMALL5', 5), code('BACK10', 10), code('BACK20', 20)]
     expect(flowOffer(at('lasttry'), codes)).toMatchObject({ code: 'BACK20' })
     expect(flowOffer(at('lasttry', 2), codes)).toMatchObject({ code: 'BACK20' })
-    expect(flowOffer(at('winback', 2), codes)).toMatchObject({ code: 'BACK10' })
-    for (const step of [at('winback'), at('cart'), at('welcome')])
+    expect(flowOffer(at('winback'), codes)).toMatchObject({ code: 'BACK10' })
+    expect(flowOffer(at('winback', 2), codes)).toMatchObject({ code: 'BACK20' })
+    for (const step of [at('cart'), at('welcome')])
       expect(flowOffer(step, codes)).toMatchObject({ kind: 'none' })
   })
 
@@ -234,5 +235,20 @@ describe('facts in a flow email', () => {
     expect(issues(fact, false).length).toBeGreaterThan(0)
     expect(issues(fact, true)).toEqual([])
     expect(issues('Take 40% off with code MADEUP40', true)).not.toEqual([])
+  })
+
+  it('tells the owner why an email that should have a discount has none', () => {
+    const none = { kind: 'none', reason: '' } as OfferDirection
+    const codes = [code('BACK15', 15)]
+    expect(missingOffer(at('winback'), codes, none)).toEqual({
+      code: { code: 'BACK15', percent: 15 },
+      why: null
+    })
+    expect(missingOffer(at('winback'), [], none)?.why).toContain('max discount')
+    expect(
+      missingOffer(at('winback'), [code('X', 10, '2099-01-01')], none)?.why
+    ).toContain('end date')
+    expect(missingOffer(at('winback'), codes, back)).toBeNull()
+    expect(missingOffer(at('cart'), codes, none)).toBeNull()
   })
 })

@@ -23,6 +23,7 @@ import { cartMarker } from './cart-block'
 import { ChangePanel } from './change-panel'
 import type { FlowChange } from './changes'
 import { EmailFrame } from './email-frame'
+import type { MissingOffer } from './flow-offer'
 import { BuiltNumbers, ResultsCard } from './flow-results'
 import { BackLink } from './back-to-list'
 import styles from './journey.module.css'
@@ -216,6 +217,7 @@ export function BuiltFlowScreen({
   klaviyo,
   changes,
   reported = {},
+  offerless = {},
   results = null,
   request
 }: {
@@ -236,6 +238,8 @@ export function BuiltFlowScreen({
   changes: FlowChange[] | null
   /** What Claude asks the owner to decide on, by job (FLOW-NOTES-001). */
   reported?: Record<string, string>
+  /** Emails that should carry a discount and do not, by job (FLOW-SHARP-001). */
+  offerless?: Record<string, MissingOffer>
   /** What it did in Klaviyo; it may come after the page (FLOW-124). */
   results?: {
     range: FlowRange
@@ -553,6 +557,7 @@ export function BuiltFlowScreen({
               flow={flow}
               email={open}
               reported={reported[open.job]}
+              offerless={offerless[open.job]}
               plain={version === 'plain'}
               range={results?.range}
               owner={owner}
@@ -708,10 +713,41 @@ function OpenText({
   )
 }
 
+/** Why this email has no discount, and what the owner can do about it. */
+function NoDiscount({
+  missing: { code, why },
+  owner,
+  canAsk
+}: {
+  missing: MissingOffer
+  owner: boolean
+  /** Talk to GROS can change this email now. */
+  canAsk: boolean
+}) {
+  return (
+    <p className="type-body mt-[var(--space-2)] break-words">
+      This email has no discount yet.{' '}
+      {code
+        ? `Your code ${code.code} (${code.percent}% off) fits.${
+            owner && canAsk
+              ? ' Write “Add the discount” to GROS on this page.'
+              : ''
+          }`
+        : `${why} It needs a code without an end date.`}{' '}
+      {!code && owner ? (
+        <Link href="/brand/offers?edit=1" className="underline">
+          Add a code
+        </Link>
+      ) : null}
+    </p>
+  )
+}
+
 function OpenEmail({
   flow,
   email,
   reported,
+  offerless,
   plain,
   range,
   owner,
@@ -720,6 +756,7 @@ function OpenEmail({
   flow: BuiltFlow
   email: BuiltEmail
   reported?: string
+  offerless?: MissingOffer
   plain: boolean
   range?: FlowRange
   owner: boolean
@@ -735,6 +772,17 @@ function OpenEmail({
         reported={reported}
         store={store}
       >
+        {offerless ? (
+          <NoDiscount
+            missing={offerless}
+            owner={owner}
+            canAsk={
+              (email.state === 'ready' || email.state === 'look') &&
+              !flow.save?.held &&
+              flow.save?.state !== 'saved'
+            }
+          />
+        ) : null}
         {email.html && swaps ? (
           <>
             <nav

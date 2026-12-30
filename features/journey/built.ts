@@ -3,12 +3,16 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { z } from 'zod'
 import { previewFooterTags } from '@/features/blocks/klaviyo-tags'
 import { originalPreviewHtml } from '@/features/inbox/original-preview-html'
-import { designDb } from '@/features/client-design/store'
+import { designDb, type DesignJob } from '@/features/client-design/store'
+import { SupabaseOfferSource } from '@/features/offers/source'
+import { campaignTable } from '@/features/email-replica/campaign-store'
 import { cleanOrigin } from '@/features/popups/content'
 import type { Database } from '@/lib/supabase/database.types'
 import { fillCartBlock } from './cart-block'
+import { missingOffer, type MissingOffer } from './flow-offer'
 import {
   addedTitle,
+  flowStepOf,
   flowKinds,
   messagesOf,
   recipes,
@@ -268,6 +272,59 @@ export async function reportedProblems(
       (data ?? []).flatMap(({ id, problem }) =>
         problem?.trim() ? [[id, problem.trim()]] : []
       )
+    )
+  } catch {
+    return {}
+  }
+}
+
+/**
+ * FLOW-SHARP-001: which emails should carry a discount and do not, and what
+ * the owner can do. An email Claude has not made yet is not one. None when
+ * something cannot be read.
+ */
+export async function missingOffers(
+  service: Db | null,
+  tenantId: string,
+  flow: BuiltFlow
+): Promise<Record<string, MissingOffer>> {
+  const jobs = flow.emails.filter((e) => e.html).map((e) => e.job)
+  if (!service || !jobs.length) return {}
+  try {
+    const [read, offers] = await Promise.all([
+      designDb(service)
+        .from('client_design_jobs')
+        .select('id,campaign_id,playbook')
+        .eq('tenant_id', tenantId)
+        .in('id', jobs),
+      new SupabaseOfferSource(service).offers(tenantId)
+    ])
+    const rows = (read.data ?? []) as Pick<
+      DesignJob,
+      'id' | 'campaign_id' | 'playbook'
+    >[]
+    if (!rows.length || !offers) return {}
+    const campaigns = await campaignTable(service)
+      .select('id,checkpoint')
+      .eq('tenant_id', tenantId)
+      .in(
+        'id',
+        rows.map((row) => row.campaign_id)
+      )
+    const steps = new Map(
+      (campaigns.data ?? []).map((c) => [c.id, flowStepOf(c.checkpoint)])
+    )
+    const eligible = offers.codes.filter(
+      ({ percent }) => percent <= (offers.maxDiscountPercent ?? 0)
+    )
+    return Object.fromEntries(
+      rows.flatMap(({ id, campaign_id, playbook }) => {
+        const step = steps.get(campaign_id)
+        const missing =
+          step &&
+          missingOffer(step, eligible, playbook?.campaign_direction?.offer)
+        return missing ? [[id, missing]] : []
+      })
     )
   } catch {
     return {}
