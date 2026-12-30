@@ -1,5 +1,7 @@
 # GROS-INS-ALL — Browse every Exemplary brand
 
+> Superseded on 30 December 2026 by [GROS-INS-013](GROS-INS-013.md): the owner asked to show only his connected competitors, so this collection and its tab are removed.
+
 Status: implementation complete; PR #1176, owner authorized merge and deployment on 30 December 2026 after checks pass; browser acceptance is running. Owner request: make Competitors show all Observer-approved Exemplary brands, with automatic intake continuing.
 
 Owned paths: features/inspiration/exemplary-read.ts and its tests; features/inspiration/read-model.ts, screen.tsx, browse-filters.tsx and affected tests; tests/e2e/inspirations.spec.ts and scheduled-sweep.spec.ts, campaigns.spec.ts and first-draft.spec.ts; docs/PROJECT_TODOS.md; this handoff.

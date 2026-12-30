@@ -45,7 +45,7 @@ it('applies a brand immediately and keeps the current search words', async () =>
     'cedar.example'
   )
   expect(mocks.push).toHaveBeenCalledWith(
-    '/inspiration?source=competitors&brand=cedar.example&q=new+collection',
+    '/inspiration?brand=cedar.example&q=new+collection',
     { scroll: false }
   )
 })

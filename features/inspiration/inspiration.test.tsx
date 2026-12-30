@@ -37,7 +37,6 @@ const mocks = vi.hoisted(() => ({
   revalidatePath: vi.fn(),
   nicheEmails: vi.fn(),
   bestPicks: vi.fn(),
-  exemplaryEmails: vi.fn(),
   originalPreviews: vi.fn()
 }))
 vi.mock('@/features/inbox/original-previews', () => ({
@@ -48,7 +47,6 @@ vi.mock('@/features/admin-email-catalog/references', () => ({
 }))
 vi.mock('./niche-read', () => ({ nicheEmails: mocks.nicheEmails }))
 vi.mock('./picks-read', () => ({ bestPicks: mocks.bestPicks }))
-vi.mock('./exemplary-read', () => ({ exemplaryEmails: mocks.exemplaryEmails }))
 vi.mock('@/features/library/reference-library/data', async (original) => ({
   ...(await original<
     typeof import('@/features/library/reference-library/data')
@@ -198,17 +196,10 @@ const suggestions = [
   }
 ]
 
-const competitorSelection = {
-  source: 'competitors',
-  show: 'all',
-  brand: null
-} as const
-
 const input = (over: Partial<InspirationInput> = {}): InspirationInput => ({
   context,
   library: library(),
   suggestions,
-  selection: competitorSelection,
   ...over
 })
 
@@ -253,7 +244,7 @@ describe('inspirationReadModel: Your niche (GROS-INS-002)', () => {
     mocks.nicheEmails.mockResolvedValue([
       item('n1', '2026-11-14T10:00:00Z', { domain: 'bark.example' })
     ])
-    await inspirationReadModel(context, competitorSelection)
+    await inspirationReadModel(context)
     expect(mocks.nicheEmails).not.toHaveBeenCalled()
     const view = await inspirationReadModel(context, niche)
     expect(mocks.nicheEmails).toHaveBeenCalledWith(
@@ -342,7 +333,7 @@ describe('inspirationReadModel (UI-INSa)', () => {
           finish = resolve
         })
     )
-    const prepared = await prepareInspiration(context, competitorSelection)
+    const prepared = await prepareInspiration(context)
     expect(prepared.view.total).toBe(1)
     expect(prepared.view.emails[0]?.original).toBeUndefined()
     finish(
@@ -461,7 +452,7 @@ describe('inspirationReadModel (UI-INSa)', () => {
     mocks.createServiceClient.mockReturnValue(service)
     mocks.referenceLibrary.mockResolvedValue(library())
     mocks.readCompetitorSuggestions.mockResolvedValue(suggestions)
-    const view = await inspirationReadModel(context, competitorSelection)
+    const view = await inspirationReadModel(context)
     expect(mocks.referenceLibrary).toHaveBeenCalledWith('tenant-1', {
       originals: expect.any(Function)
     })
@@ -477,15 +468,15 @@ describe('inspirationReadModel (UI-INSa)', () => {
     mocks.createClient.mockResolvedValue({})
     mocks.createServiceClient.mockReturnValue(null)
     mocks.referenceLibrary.mockRejectedValue(new Error('down'))
-    const view = await inspirationReadModel(context, competitorSelection)
+    const view = await inspirationReadModel(context)
     expect(mocks.readCompetitorSuggestions).not.toHaveBeenCalled()
     expect(view.unread).toEqual(['library', 'suggestions'])
     mocks.createServiceClient.mockReturnValue({})
     mocks.referenceLibrary.mockResolvedValue(library())
     mocks.readCompetitorSuggestions.mockRejectedValue(new Error('42501'))
-    expect(
-      (await inspirationReadModel(context, competitorSelection)).unread
-    ).toEqual(['suggestions'])
+    expect((await inspirationReadModel(context)).unread).toEqual([
+      'suggestions'
+    ])
   })
 })
 
@@ -804,7 +795,7 @@ describe('Competitors states (UI-INSb)', () => {
     cleanup()
     render(<InspirationScreen view={empty('owner')} timezone="UTC" />)
     expect(region('Latest emails')).toHaveTextContent(
-      'No emails yet. Follow a brand and its emails arrive here.'
+      'No emails yet. Add a competitor and its emails arrive here.'
     )
   })
 
@@ -932,10 +923,7 @@ describe('Competitors answers (UI-INSb review)', () => {
       within(region('Brands you follow')).getByRole('link', {
         name: 'View 10 emails from Northwind'
       })
-    ).toHaveAttribute(
-      'href',
-      '/inspiration?source=competitors&brand=northwind.example'
-    )
+    ).toHaveAttribute('href', '/inspiration?brand=northwind.example')
   })
 })
 
@@ -960,7 +948,7 @@ describe('Competitors sources and filters (GROS-INS-002)', () => {
 
   it('reads the choice from the address and writes it back, defaults left out', () => {
     expect(selectionOf({})).toEqual({
-      source: 'exemplary',
+      source: 'competitors',
       show: 'all',
       brand: null
     })
@@ -980,10 +968,10 @@ describe('Competitors sources and filters (GROS-INS-002)', () => {
     // Anything unknown is "all": never an error page.
     expect(
       selectionOf({ source: 'x', show: 'video', brand: 'not a site' })
-    ).toEqual({ source: 'exemplary', show: 'all', brand: null })
+    ).toEqual({ source: 'competitors', show: 'all', brand: null })
     expect(
       selectionHref({ source: 'competitors', show: 'all', brand: null })
-    ).toBe('/inspiration?source=competitors')
+    ).toBe('/inspiration')
   })
 
   it('splits Email Design from Email Text and lists one brand', () => {
@@ -1079,7 +1067,7 @@ describe('Competitors sources and filters (GROS-INS-002)', () => {
     ).toHaveAttribute('aria-current', 'true')
     expect(
       within(whose).getByRole('link', { name: 'Your competitors' })
-    ).toHaveAttribute('href', '/inspiration?source=competitors')
+    ).toHaveAttribute('href', '/inspiration')
     expect(
       within(within(emails).getByRole('search', { name: 'Search emails' }))
         .getByRole('navigation', { name: 'Kind of email' })
@@ -1174,7 +1162,7 @@ describe('GROS best picks and Show more (GROS-INS-003)', () => {
     mocks.referenceLibrary.mockResolvedValue(library())
     mocks.readCompetitorSuggestions.mockResolvedValue(suggestions)
     mocks.bestPicks.mockResolvedValue(picks)
-    await inspirationReadModel(context, competitorSelection)
+    await inspirationReadModel(context)
     expect(mocks.bestPicks).not.toHaveBeenCalled()
     const view = await inspirationReadModel(context, pickSelection)
     expect(mocks.bestPicks).toHaveBeenCalledWith(
@@ -1211,7 +1199,7 @@ describe('GROS best picks and Show more (GROS-INS-003)', () => {
       String(mostEmails + 24)
     ])
       expect(selectionOf({ shown })).toEqual({
-        source: 'exemplary',
+        source: 'competitors',
         show: 'all',
         brand: null
       })
@@ -1571,10 +1559,7 @@ describe('Your competitors, brand by brand (INS-BRK-001)', () => {
     )
     expect(
       within(brand).getByRole('link', { name: 'Northwind' })
-    ).toHaveAttribute(
-      'href',
-      '/inspiration?source=competitors&brand=northwind.example'
-    )
+    ).toHaveAttribute('href', '/inspiration?brand=northwind.example')
     expect(within(brand).queryByRole('link', { name: 'See all' })).toBeNull()
     expect(brand).not.toHaveTextContent('Newest first')
     expect(brand).toHaveTextContent('How they’re sending')
@@ -1746,52 +1731,66 @@ describe('Email type filter (Competitors)', () => {
   })
 })
 
-describe('all Exemplary brands as the default collection', () => {
-  it('opens all approved originals without following and preserves the collection in filters', async () => {
-    const own = { member: true },
-      service = { service: true }
-    mocks.createClient.mockResolvedValue(own)
-    mocks.createServiceClient.mockReturnValue(service)
-    mocks.referenceLibrary.mockResolvedValue(library({ tracked: [] }))
-    mocks.readCompetitorSuggestions.mockResolvedValue([])
-    mocks.exemplaryEmails.mockResolvedValue([
-      item('one', '2026-12-29', { domain: 'first.com', sample: false }),
-      item('two', '2026-12-30', { domain: 'second.com', sample: false })
-    ])
-    const view = await inspirationReadModel(context)
-    expect(mocks.exemplaryEmails).toHaveBeenCalledWith(
-      own,
-      service,
-      context.tenantId,
-      { originals: expect.any(Function) }
+describe('only the connected competitors (GROS-INS-013)', () => {
+  it('opens on the followed brands and has no tab for every other brand', () => {
+    // An old link to the removed collection opens the competitors.
+    expect(selectionOf({ source: 'exemplary', shown: '240' })).toEqual({
+      source: 'competitors',
+      show: 'all',
+      brand: null,
+      shown: 240
+    })
+    const stranger = item('x', '2026-12-30', { domain: 'stranger.example' })
+    const view = inspirationView(
+      input({
+        selection: selectionOf({}),
+        niche: [stranger],
+        picks: [stranger]
+      })
     )
-    expect(view.emails.map((e) => e.id)).toEqual(['two', 'one'])
-    expect(view.followed).toEqual([])
-    expect(view.selection.source).toBe('exemplary')
-    expect(selectionHref(view.selection)).toBe('/inspiration')
-    expect(view.brands.map((b) => b.domain)).toEqual([
-      'first.com',
-      'second.com'
-    ])
     renderPage(<InspirationScreen view={view} timezone="UTC" />)
-    expect(
-      screen.getByRole('link', { name: 'All Exemplary brands' })
-    ).toHaveAttribute('aria-current', 'true')
-    expect(
-      screen.getByRole('link', { name: 'Your competitors' })
-    ).toHaveAttribute('href', '/inspiration?source=competitors')
+    const tabs = within(
+      screen.getByRole('navigation', { name: 'Whose emails' })
+    ).getAllByRole('link')
+    expect(tabs.map((t) => t.textContent)).toEqual([
+      'Your competitors',
+      'Your niche',
+      'GROS best picks'
+    ])
+    expect(tabs[0]).toHaveAttribute('aria-current', 'true')
+    const followed = view.tracked.map((t) => t.domain)
+    expect(view.emails.length).toBeGreaterThan(0)
+    for (const brand of view.brands) expect(followed).toContain(brand.domain)
+    expect(view.emails.map((e) => e.id)).not.toContain('x')
   })
 
-  it('shows a source error instead of falling back to the followed brands on an Observer outage', async () => {
-    mocks.createClient.mockResolvedValue({})
-    mocks.createServiceClient.mockReturnValue({})
-    mocks.referenceLibrary.mockResolvedValue(library())
-    mocks.readCompetitorSuggestions.mockResolvedValue([])
-    mocks.exemplaryEmails.mockRejectedValue(new Error('sheet down'))
-    const view = await inspirationReadModel(context)
-    expect(view.unread).toContain('exemplary')
-    expect(view.emails).toEqual([])
-    renderPage(<InspirationScreen view={view} timezone="UTC" />)
-    expect(screen.getByText(/The emails could not be read/)).toBeInTheDocument()
+  it('lets an owner with no competitors add one from the empty page', () => {
+    const empty = library({ tracked: [], items: [] })
+    const { unmount } = renderPage(
+      <InspirationScreen
+        view={inspirationView(input({ library: empty }))}
+        timezone="UTC"
+      />
+    )
+    expect(screen.getByText('Add your first competitor')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Add a competitor' }))
+    expect(
+      screen.getByRole('dialog', { name: 'Manage brands' })
+    ).toBeInTheDocument()
+    unmount()
+    renderPage(
+      <InspirationScreen
+        view={inspirationView(
+          input({
+            library: empty,
+            context: { ...context, tenantRole: 'staff' }
+          })
+        )}
+        timezone="UTC"
+      />
+    )
+    expect(
+      screen.queryByRole('button', { name: 'Add a competitor' })
+    ).toBeNull()
   })
 })
