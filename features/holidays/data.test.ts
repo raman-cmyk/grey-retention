@@ -137,6 +137,36 @@ describe('holidaysPage', () => {
     expect(failed.platform.length).toBeGreaterThan(0)
   })
 
+  it('shows closed days, and never "none" when they could not be read (GROS-SMART-011)', async () => {
+    const closed = { starts_on: '2027-01-03', ends_on: '2027-01-10', id: 'a' }
+    const read = (rows: Result) => {
+      const usual = database(
+        { data: [], error: null },
+        { data: null, error: null }
+      )
+      const chain = {
+        select: () => chain,
+        eq: () => chain,
+        gte: () => chain,
+        order: () => chain,
+        limit: async () => rows
+      }
+      supabase.createClient.mockResolvedValue({
+        from: (table: string) =>
+          table === 'closed_days' ? chain : usual.from(table)
+      })
+      return holidaysPage(context, now)
+    }
+    expect((await read({ data: [closed], error: null })).closed).toEqual([
+      { id: 'a', from: '2027-01-03', to: '2027-01-10' }
+    ])
+    expect(await read({ data: null, error: { code: 'XX000' } })).toMatchObject({
+      state: 'ready',
+      own: [],
+      closed: null
+    })
+  })
+
   it('reads nothing in the demo or without a database', async () => {
     env.values = { AUTH_MODE: 'demo' }
     expect(await holidaysPage(context, now)).toMatchObject({

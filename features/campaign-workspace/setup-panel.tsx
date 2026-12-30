@@ -31,6 +31,7 @@ import type {
 import { setupCall } from './setup-client'
 import { localTimeCandidates } from '@/lib/local-time'
 import { CreditNote } from '@/features/credits/note'
+import { openDay, type ClosedDays } from '@/features/holidays/closed-days'
 import { SegmentSelect } from '@/features/segments/segment-select'
 import type { MadeSegment } from '@/features/segments/service'
 import { DesignFinder } from './design-finder'
@@ -84,6 +85,7 @@ export type GuidedCheck = {
 export function CampaignSetupPanel({
   opening,
   today,
+  closed,
   references,
   resume,
   seed,
@@ -96,6 +98,8 @@ export function CampaignSetupPanel({
 }: {
   opening: CampaignOpening
   today: string
+  /** GROS-SMART-011: a day this window suggests is never one of these. */
+  closed?: ClosedDays[] | null
   references: Reference[]
   resume?: string
   seed?: Partial<SetupInput>
@@ -143,7 +147,9 @@ export function CampaignSetupPanel({
       date:
         opening.mode === 'sequence'
           ? addDays(today, leadDays(p) + 1)
-          : addDays(opening.date, opening.date <= today ? 1 : 0),
+          : opening.date <= today
+            ? openDay(addDays(opening.date, 1), closed)
+            : opening.date,
       time: '10:00',
       channel: 'email_design',
       playbook: p.id,

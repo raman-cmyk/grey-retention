@@ -9,7 +9,14 @@ vi.mock('@/features/auth/application/request-context', () => auth)
 vi.mock('@/lib/supabase/server', () => supabase)
 vi.mock('@/lib/env/server', () => ({ getServerEnvironment: () => env.values }))
 
-import { deleteHoliday, saveHoliday, setHolidayCountry } from './actions'
+import {
+  addClosedDays,
+  addHolidayOnce,
+  deleteClosedDays,
+  deleteHoliday,
+  saveHoliday,
+  setHolidayCountry
+} from './actions'
 
 const tenant = '00000000-0000-4000-8000-000000000101'
 const entry = '00000000-0000-4000-8000-000000000777'
@@ -110,6 +117,89 @@ describe('saveHoliday', () => {
   })
 })
 
+describe('addHolidayOnce, the button under a GROS reply (GROS-SMART-008)', () => {
+  const asked = { ...good, kind: 'event' }
+  let limit: ReturnType<typeof vi.fn>
+  let eq: ReturnType<typeof vi.fn>
+  const had = (rows: unknown[] | null) => {
+    limit = vi.fn(async () =>
+      rows
+        ? { data: rows, error: null }
+        : { data: null, error: { code: 'XX000' } }
+    )
+    eq = vi.fn(() => ({ limit }))
+    supabase.createClient.mockResolvedValue({
+      rpc,
+      from: () => ({ select: () => ({ eq }) })
+    })
+  }
+  const row = {
+    name: 'Brand  Anniversary',
+    event_date: '2020-03-14',
+    repeats_annually: true
+  }
+
+  it('adds the day once', async () => {
+    had([])
+    expect(await addHolidayOnce({}, form(asked))).toEqual({
+      message: 'Added “Brand anniversary”.'
+    })
+    expect(eq).toHaveBeenCalledWith('tenant_id', tenant)
+    expect(rpc).toHaveBeenCalledWith(
+      'save_holiday',
+      expect.objectContaining({ t: tenant, holiday_id: null, kind: 'event' })
+    )
+  })
+
+  it('adds nothing when it is already there', async () => {
+    had([row])
+    expect(await addHolidayOnce({}, form(asked))).toEqual({
+      message: '“Brand anniversary” is already in your Holidays.'
+    })
+    expect(rpc).not.toHaveBeenCalled()
+    // The same name on another day, or another year's one-off, is another entry.
+    had([
+      { ...row, event_date: '2020-04-14' },
+      { ...row, repeats_annually: false }
+    ])
+    expect((await addHolidayOnce({}, form(asked))).message).toMatch(/^Added/)
+  })
+
+  it('says so when it is there for one year only (GROS-SMART-010)', async () => {
+    const once = { ...row, event_date: '2027-03-14', repeats_annually: false }
+    had([once])
+    expect(await addHolidayOnce({}, form(asked))).toEqual({
+      error: expect.stringMatching(/for 2027 only.*every year/)
+    })
+    expect(rpc).not.toHaveBeenCalled()
+    had([once])
+    // Without "every year" that entry is all he asked for.
+    const single = form(asked)
+    single.delete('repeats')
+    expect((await addHolidayOnce({}, single)).message).toMatch(/already/)
+  })
+
+  it('saves nothing when the list cannot be read, for staff, or with an id', async () => {
+    had(null)
+    expect((await addHolidayOnce({}, form(asked))).error).toMatch(
+      /Nothing was changed/
+    )
+    had([])
+    expect(
+      (await addHolidayOnce({}, form({ ...asked, id: entry, revision: '1' })))
+        .error
+    ).toMatch(/Settings, Holidays/)
+    auth.requireRequestContext.mockResolvedValue({
+      tenantId: tenant,
+      tenantRole: 'staff'
+    })
+    expect((await addHolidayOnce({}, form(asked))).error).toMatch(
+      /Only the workspace owner/
+    )
+    expect(rpc).not.toHaveBeenCalled()
+  })
+})
+
 describe('deleteHoliday', () => {
   it('deletes with the revision the owner saw', async () => {
     rpc.mockResolvedValueOnce({ data: null, error: null })
@@ -198,5 +288,66 @@ describe('setHolidayCountry', () => {
     expect(
       (await setHolidayCountry({}, form({ country: 'AU' }))).error
     ).toMatch(/Only the workspace owner/)
+  })
+})
+
+describe('closed days (GROS-SMART-011)', () => {
+  const days = { from: '2027-01-03', to: '2027-01-10' }
+  it('saves them once for the owner’s workspace', async () => {
+    rpc.mockResolvedValueOnce({ data: true, error: null })
+    expect((await addClosedDays({}, form(days))).message).toContain('Saved.')
+    expect(rpc).toHaveBeenCalledWith('save_closed_days', {
+      t: tenant,
+      first_day: '2027-01-03',
+      last_day: '2027-01-10'
+    })
+    rpc.mockResolvedValueOnce({ data: false, error: null })
+    expect(await addClosedDays({}, form(days))).toEqual({
+      message: 'Sun 3 January to Sun 10 January 2027: already saved.'
+    })
+  })
+
+  it('refuses staff and days that do not hold, before the database', async () => {
+    for (const bad of [
+      { from: 'soon', to: '2027-01-10' },
+      { from: 'x', to: 'x' },
+      { from: '5', to: '5' },
+      { from: '2027-1-5', to: '2027-1-5' },
+      { from: '2027-02-30', to: '2027-02-30' },
+      { from: '', to: '' },
+      { from: '2027-01-10', to: '2027-01-03' },
+      { from: '2027-01-03', to: '2027-05-03' }
+    ])
+      expect((await addClosedDays({}, form(bad))).error).toBeTruthy()
+    expect((await deleteClosedDays({}, form({ id: 'x' }))).error).toBeTruthy()
+    auth.requireRequestContext.mockResolvedValue({
+      tenantId: tenant,
+      tenantRole: 'staff'
+    })
+    expect((await addClosedDays({}, form(days))).error).toContain('owner')
+    expect((await deleteClosedDays({}, form({ id: entry }))).error).toContain(
+      'owner'
+    )
+    expect(rpc).not.toHaveBeenCalled()
+  })
+
+  it('removes them, and says plainly when the database refuses', async () => {
+    rpc.mockResolvedValueOnce({ data: null, error: null })
+    expect(await deleteClosedDays({}, form({ id: entry }))).toEqual({
+      message: 'Deleted.'
+    })
+    expect(rpc).toHaveBeenCalledWith('delete_closed_days', {
+      t: tenant,
+      days: entry
+    })
+    for (const [code, words] of [
+      ['PT409', '50 closed periods'],
+      ['42501', 'Only the workspace owner'],
+      ['23514', 'over, or longer'],
+      ['XX000', 'Nothing was changed']
+    ] as const) {
+      rpc.mockResolvedValueOnce({ data: null, error: { code } })
+      expect((await addClosedDays({}, form(days))).error).toContain(words)
+    }
   })
 })

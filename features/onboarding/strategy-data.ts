@@ -28,6 +28,11 @@ import {
   readSendTimes,
   type StoredSendTimes
 } from '@/features/onboarding/history/send-times-store'
+import {
+  closedDates,
+  readClosedDays,
+  type ClosedDays
+} from '@/features/holidays/closed-days'
 import { sampleStrategyData, type StrategyData } from '@/features/strategy/data'
 import { readOfferPercents } from '@/features/strategy/offer-memory'
 import { addDays } from '@/features/strategy/pulse'
@@ -82,6 +87,8 @@ export type OnboardedParts = {
   offerPercents?: ReadonlyMap<string, number>
   /** BDI-003: the owner chose "Never" for text emails. */
   noTextEmails?: boolean
+  /** GROS-SMART-011: days he wants no campaign emails. */
+  closed?: ClosedDays[]
 }
 
 /** The store's own date of a moment (a launch at 02:00 UTC may be the day before). */
@@ -253,7 +260,8 @@ export function strategyFrom(
         }
       }),
       audiences: fromHistory.audiences,
-      blackouts: [],
+      // GROS-SMART-011: the days he is closed.
+      blackouts: closedDates(parts.closed ?? [], start, last),
       existing: fromHistory.existing,
       ...(fromHistory.saleOffers ? { saleOffers: fromHistory.saleOffers } : {}),
       ...(parts.noTextEmails ? { noTextEmails: true } : {})
@@ -339,6 +347,13 @@ export function onboardedStrategyData(
         logger.warn('Plan: drafted offers unreadable; the sale starts low')
         return new Map<string, number>()
       })
+      // GROS-SMART-011: a failed read stops the plan, which is tried again:
+      // planned without, it would put emails on days he is closed.
+      const closed = await readClosedDays(db, tenantId, start).catch(() => {
+        throw Object.assign(new Error('key_dates_unreadable'), {
+          code: 'key_dates_unreadable'
+        })
+      })
       const keyDates = await planningKeyDates(db, {
         tenantId,
         timezone,
@@ -364,6 +379,7 @@ export function onboardedStrategyData(
           findings,
           corrections,
           keyDates: keyDates.dates,
+          closed,
           sendTimes,
           offerPercents,
           noTextEmails: design?.prefs.textEmails === 'never'

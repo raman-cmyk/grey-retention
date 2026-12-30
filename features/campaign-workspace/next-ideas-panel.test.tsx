@@ -120,6 +120,15 @@ describe('what to send next', () => {
     cleanup()
     answer({ ...ready, ideas: [] })
     await show()
-    expect(screen.getByRole('status')).toHaveTextContent('Nothing new')
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Your calendar has it covered.'
+    )
+    cleanup()
+    // GROS-SMART-011: free days he is closed on are no full calendar.
+    answer({ ...ready, ideas: [], closed: true })
+    await show()
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Nothing new to suggest on the days you are open.'
+    )
   })
 })

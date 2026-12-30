@@ -34,7 +34,7 @@ export type StoreReader = {
 }
 
 /** Below the 10,000 characters one tool result may take. */
-const maxChars = 9_000
+export const maxChars = 9_000
 const day = 86_400_000
 const shift = (date: string, days: number) =>
   new Date(Date.parse(`${date}T00:00:00Z`) + days * day)
@@ -53,7 +53,7 @@ export function toolQuery(question: string | null): unknown {
   }
 }
 
-const today = (timezone: string, now: number) =>
+export const today = (timezone: string, now: number) =>
   new Intl.DateTimeFormat('en-CA', {
     timeZone: timezone,
     year: 'numeric',
@@ -193,7 +193,7 @@ export function calendarReport(
 }
 
 /** Only he can see this chat. Anything unclear counts as shared. */
-async function privateChat(db: Db, reader: StoreReader) {
+export async function privateChat(db: Db, reader: StoreReader) {
   if (!reader.chat) return false
   const { data, error } = await db
     .from('conversations')

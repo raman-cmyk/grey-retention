@@ -2,6 +2,9 @@ import { z } from 'zod'
 import { draftSchema, workflowSchema } from './agent-contract'
 import { workRefSchema } from './work-contract'
 import { ruleOfferSchema } from '@/features/brand-rules/words'
+import { codeOfferSchema } from './code-offer'
+import { closedOfferSchema } from './closed-offer'
+import { dateOfferSchema } from './date-offer'
 import { campaignUiSchema } from '@/features/campaign-workspace/contracts'
 
 const short = z.string().max(500)
@@ -68,7 +71,15 @@ export const answerSchema = z.object({
     .optional(),
   actions: z.array(workflowSchema).max(2).optional(),
   /** BRAND-RULES-001: a hard rule GROS offers under this answer. */
-  rule: ruleOfferSchema.optional().catch(undefined)
+  rule: ruleOfferSchema.optional().catch(undefined),
+  /** GROS-SMART-002: a discount code to save, under this answer. */
+  code: codeOfferSchema.optional().catch(undefined),
+  /** GROS-SMART-008: a day to add to Holidays, under this answer. */
+  event: dateOfferSchema.optional().catch(undefined),
+  /** GROS-SMART-011: days to keep free of campaign emails. */
+  closed: closedOfferSchema.optional().catch(undefined),
+  /** He named closed days in words the app could not check. */
+  closedHelp: z.literal(true).optional().catch(undefined)
 })
 export type RichAnswer = z.infer<typeof answerSchema>
 

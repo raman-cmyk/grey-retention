@@ -32,6 +32,7 @@ import { queryGrosFile } from './file-store'
 import { toolSchemaView } from './tool-schema'
 import { draftToolNames } from '@/lib/providers/klaviyo/mcp-policy'
 import { z } from 'zod'
+import { readClosedDays, shiftDay } from '@/features/holidays/closed-days'
 import { planningKeyDates } from '@/features/holidays/key-dates'
 import { originalReferenceLayout } from '@/features/campaign-workspace/reference-layout'
 import {
@@ -48,6 +49,9 @@ import {
   readStoreStatus,
   type StoreReader
 } from './store-reads'
+import { readEarlierChats } from './earlier-chats'
+import { readOneFlow } from './one-flow'
+import { readPopupResults } from './popup-results'
 
 type Db = SupabaseClient<Database>
 export interface GrosTools {
@@ -62,7 +66,7 @@ export const toolLabels: Record<ChatTool['name'], string> = {
   catalog: 'Saved product catalog',
   metrics: 'Klaviyo metrics',
   campaign_detail: 'Klaviyo campaign detail',
-  flow_detail: 'Klaviyo flow detail',
+  flow_detail: 'One flow and its messages',
   forms: 'Klaviyo signup forms',
   form_detail: 'Klaviyo signup form detail',
   inspiration: 'Followed-brand inspiration',
@@ -79,7 +83,9 @@ export const toolLabels: Record<ChatTool['name'], string> = {
   flow_results: 'Flow results',
   customers: 'Customer groups',
   store_status: 'What GROS needs',
-  learned: 'What GROS learned'
+  learned: 'What GROS learned',
+  earlier_chats: 'Earlier chats',
+  popup_results: 'Popup results'
 }
 
 function providerFailure(error: unknown) {
@@ -288,7 +294,7 @@ export function databaseGrosTools(
         return r.data
       }
       case 'workspace': {
-        const [profile, campaigns, offers, connection, shopify] =
+        const [profile, campaigns, offers, connection, shopify, closed] =
           await Promise.all([
             db
               .from('brand_profiles')
@@ -311,7 +317,13 @@ export function databaseGrosTools(
               .eq('tenant_id', tenant)
               .eq('provider', 'klaviyo')
               .maybeSingle(),
-            storeConnected(db, tenant)
+            storeConnected(db, tenant),
+            // GROS-SMART-011: from yesterday, so no timezone misses today.
+            readClosedDays(
+              db,
+              tenant,
+              shiftDay(new Date().toISOString().slice(0, 10), -1)
+            ).catch(() => null)
           ])
         if (profile.error || campaigns.error || connection.error)
           throw new Error('workspace_unavailable')
@@ -333,7 +345,15 @@ export function databaseGrosTools(
           })),
           offers: offers && { ...offers, codes: offers.codes.slice(0, 10) },
           connection: connection.data,
-          ...(shopify ? { shopify: 'connected' } : {})
+          ...(shopify ? { shopify: 'connected' } : {}),
+          closed_days: closed
+            ? [
+                ...closed.slice(0, 20).map(({ from, to }) => ({ from, to })),
+                ...(closed.length > 20
+                  ? [{ more_later: closed.length - 20 }]
+                  : [])
+              ]
+            : 'could not be read: unknown, not none'
         }
         // ANGLE-002: only what still fits the tool limit is added.
         const withAngles = { ...read, approved_angles: approvedAngles }
@@ -375,6 +395,10 @@ export function databaseGrosTools(
         return readStoreStatus(db, reader())
       case 'learned':
         return readLearned(db, reader())
+      case 'earlier_chats':
+        return readEarlierChats(db, reader(), tool)
+      case 'popup_results':
+        return readPopupResults(db, reader(), options)
       case 'results':
         return {
           items: (await listEmailResults(db, tenant, 30)).map(resultLine),
@@ -548,6 +572,11 @@ export function databaseGrosTools(
         dispatched = { ...tool, question }
       }
       try {
+        if (tool.name === 'flow_detail') {
+          // GROS-SMART-005. Without a live key here, the older way below.
+          const data = await readOneFlow(db, { tenant }, tool, options)
+          if (data) return { tool, label: toolLabels.flow_detail, data }
+        }
         if (
           !options.client &&
           !options.analytics &&

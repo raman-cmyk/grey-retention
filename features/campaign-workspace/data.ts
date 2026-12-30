@@ -11,6 +11,10 @@ import type { ClientRequestContext } from '@/features/auth/domain/types'
 import type { Database } from '@/lib/supabase/database.types'
 import { createClient } from '@/lib/supabase/server'
 import { storeToday } from '@/features/strategy/load'
+import {
+  readClosedDays,
+  type ClosedDays
+} from '@/features/holidays/closed-days'
 import { planningKeyDates } from '@/features/holidays/key-dates'
 import { builtEmail } from '@/features/email-build/build'
 import { htmlToText } from '@/features/email-generation/html'
@@ -68,16 +72,19 @@ export async function campaignPageData(
       ...base,
       cards: [] as CampaignCard[],
       holidays: null,
+      closed: null as ClosedDays[] | null,
       klaviyoSync: null as KlaviyoSyncView | null,
       deletedInKlaviyo: [] as DeletedInKlaviyo[],
       audiences: [] as { id: string; label: string }[],
       references: [],
       error: 'Sign in to read your saved campaigns.'
     }
-  const { view } = await campaignCalendar(db, context, [month], {
-    withReferences
-  })
-  return { ...base, ...view }
+  const [{ view }, closed] = await Promise.all([
+    campaignCalendar(db, context, [month], { withReferences }),
+    // For the days the page suggests by itself; null when unreadable.
+    readClosedDays(db, context.tenantId, today).catch(() => null)
+  ])
+  return { ...base, ...view, closed }
 }
 
 /**

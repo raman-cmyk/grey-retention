@@ -43,6 +43,7 @@ import { liftWords, testingWords } from './experiment'
 import type { GalleryItem, PopupRow, SeesStep } from './gallery'
 import { klaviyoGate } from './klaviyo-gate'
 import { whereWords } from './details-words'
+import { stateWords } from './fact-words'
 import { brandFonts } from '@/features/onboarding/brand-fonts'
 
 /**
@@ -50,35 +51,12 @@ import { brandFonts } from '@/features/onboarding/brand-fonts'
  * (the row rules decide what they see).
  */
 
+export { stateWords }
+
 async function db() {
   const client = await createClient()
   if (!client) throw new Error('No database client')
   return client
-}
-
-/** A popup's state in the owner's words: published is never "installed". */
-export function stateWords(
-  p: Pick<BrandPopup, 'status' | 'revision' | 'publishedRevision' | 'klaviyo'>
-) {
-  const changed =
-    p.publishedRevision != null && p.revision > p.publishedRevision
-      ? ' · has unpublished changes'
-      : ''
-  switch (p.status) {
-    case 'draft':
-      return 'Draft: not on your website'
-    case 'paused':
-      if (p.klaviyo.formId && p.klaviyo.state !== 'off')
-        return `Waiting: pause has not been confirmed in Klaviyo. ${p.klaviyo.note ?? ''}`.trim()
-      return `Off: your website does not show it${changed}`
-    case 'archived':
-      if (p.klaviyo.formId && p.klaviyo.state !== 'off')
-        return `Waiting: archived in GROS; Klaviyo has not confirmed it is off. ${p.klaviyo.note ?? ''}`.trim()
-      return 'Archived'
-    case 'published':
-      // The GROS embed shows it (POP-AUTO-102): no Klaviyo form to wait for.
-      return `Live: your store shows it${changed}`
-  }
 }
 
 export function countWords(stats: PopupStats | null) {
@@ -371,16 +349,25 @@ export function attention(
   return out
 }
 
+/** Who counted: Klaviyo the last 30 days, GROS everything so far. */
+export type PopupNumbers = {
+  stats: PopupStats | null
+  from: 'klaviyo' | 'gros'
+}
+
 /** One popup's numbers: Klaviyo's report for a popup that lives there. */
-async function popupStats(
+export async function popupNumbers(
   client: Parameters<typeof listBrandPopups>[0],
   tenantId: string,
   popup: BrandPopup
-): Promise<PopupStats | null> {
+): Promise<PopupNumbers> {
   const stats = await readPopupStats(client, tenantId, popup.id)
-  if (!popup.klaviyo.formId) return stats
-  const reported = await klaviyoNumbers(client, tenantId, [{ popup, stats }])
-  return reported.get(popup.id) ?? stats
+  const reported = popup.klaviyo.formId
+    ? (await klaviyoNumbers(client, tenantId, [{ popup, stats }])).get(popup.id)
+    : null
+  return reported
+    ? { stats: reported, from: 'klaviyo' }
+    : { stats, from: 'gros' }
 }
 
 export async function popupEditorPage(
@@ -401,7 +388,7 @@ export async function popupEditorPage(
       brandFonts(client, context.tenantId).catch(() => []),
       appOrigin(),
       readPopupAnswers(client, context.tenantId, id),
-      popupStats(client, context.tenantId, found.popup),
+      popupNumbers(client, context.tenantId, found.popup).then((n) => n.stats),
       readPopupTests(client, context.tenantId),
       readPopupAlerts(client, context.tenantId, id)
     ])

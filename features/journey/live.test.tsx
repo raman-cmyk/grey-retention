@@ -45,7 +45,8 @@ vi.mock('@/features/popups/lists', () => ({
 import { flowsPath } from '@/lib/providers/klaviyo/history'
 import type { BuiltFlow } from './built'
 import { clickRate, liveFlows, rangeOf, type LiveFlows } from './live'
-import { countsMore, messageLine } from './flow-results'
+import { countsMore } from './did'
+import { messageLine } from './flow-results'
 import {
   flowResults,
   flowView,

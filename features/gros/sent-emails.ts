@@ -240,14 +240,16 @@ export function flowReport(
     read_at: options.readAt,
     currency: history.currency,
     flows: flows.slice(0, 40).map((flow) => ({
+      id: flow.id,
       name: flow.name.slice(0, 90),
       status: flow.status,
       trigger: flow.trigger,
       emails_delivered: flow.sends90d,
       orders: flow.orders90d,
-      revenue: flow.revenue90d
+      revenue: flow.revenue90d,
+      open: `/journey/${flow.id}`
     })),
     total_flows: flows.length,
-    note: 'null means Klaviyo gave no number, not zero. A flow that is draft or manual sends nothing. Revenue is what Klaviyo credits to the flow. For the emails inside one flow use flow_detail.'
+    note: 'null means Klaviyo gave no number, not zero. A flow that is draft or manual sends nothing. Revenue is what Klaviyo credits to the flow. For the messages inside one flow use flow_detail with its id.'
   }
 }

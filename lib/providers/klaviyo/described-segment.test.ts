@@ -6,7 +6,9 @@ const metrics = {
   openedEmail: 'Opn',
   clickedEmail: 'Clk',
   placedOrder: 'Ord',
-  viewedProduct: 'Viw'
+  viewedProduct: 'Viw',
+  addedToCart: 'Crt',
+  startedCheckout: 'Chk'
 }
 const engaged: SegmentRule = {
   kind: 'engaged',
@@ -136,4 +138,45 @@ it('takes buyers as they are, anyone else only when engaged', () => {
       }
     }
   ])
+})
+
+it('takes a cart or a checkout for “left something in the cart” (GROS-SMART-009)', () => {
+  const cart: SegmentRule = { kind: 'cart', withinDays: 30 }
+  const [, left, , open] = groups([
+    cart,
+    { kind: 'not_purchased', withinDays: 30 },
+    engaged
+  ])
+  const last30 = {
+    type: 'date',
+    operator: 'in-the-last',
+    unit: 'day',
+    quantity: 30
+  }
+  // Either one is enough: conditions inside a group are joined with OR.
+  expect(left).toMatchObject([
+    { metric_id: 'Crt', timeframe_filter: last30 },
+    { metric_id: 'Chk', timeframe_filter: last30 }
+  ])
+  expect(open).toHaveLength(2)
+  // Left out: neither a cart nor a checkout, so two groups.
+  expect(groups([engaged], [cart]).slice(2)).toMatchObject([
+    [{ metric_id: 'Crt', measurement_filter: { operator: 'less-than' } }],
+    [{ metric_id: 'Chk', measurement_filter: { operator: 'less-than' } }]
+  ])
+  // Someone who only left a cart did not buy: an email needs a reader.
+  expect(() => groups([cart])).toThrow()
+  const body = (more: Partial<typeof metrics>) =>
+    JSON.stringify(
+      describedSegmentBody({
+        channel: 'sms',
+        segment: { name: 'Test', include: [cart], exclude: [] },
+        metrics: { ...metrics, ...more } as never,
+        timezone: 'UTC'
+      })
+    )
+  expect(body({ addedToCart: null as never })).not.toContain('Crt')
+  expect(() =>
+    body({ addedToCart: null as never, startedCheckout: null as never })
+  ).toThrow()
 })

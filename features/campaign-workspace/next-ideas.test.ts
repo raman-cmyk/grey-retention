@@ -126,6 +126,33 @@ describe('what to send next', () => {
     )
   })
 
+  it('puts no idea on a day he is closed (GROS-SMART-011)', () => {
+    const closed = [{ from: '2027-01-01', to: '2027-01-05' }]
+    expect(only({ dates: [valentine], closed }, 'date')[0]!.date).toBe(
+      '2027-01-06'
+    )
+    // A sale on a closed day moves to an open one before it.
+    const sale = {
+      ...valentine,
+      name: 'Black Friday',
+      kind: 'sale' as const,
+      date: '2027-01-08'
+    }
+    expect(
+      only(
+        { dates: [sale], closed: [{ from: '2027-01-08', to: '2027-01-09' }] },
+        'date'
+      )[0]!.date < '2027-01-08'
+    ).toBe(true)
+    // Closed all the time: nothing is suggested.
+    expect(
+      ideas({
+        dates: [valentine],
+        closed: [{ from: '2026-12-29', to: '2027-03-30' }]
+      })
+    ).toEqual([])
+  })
+
   it('does not repeat a date that is on the calendar', () => {
     const cards = [card({ title: 'Valentines gift guide', date: '2027-01-08' })]
     expect(only({ dates: [valentine], cards }, 'date')).toEqual([])

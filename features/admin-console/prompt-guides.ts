@@ -76,12 +76,15 @@ export const promptGuides: Record<string, PromptGuide> = {
     [
       'The owner’s latest message, up to eight earlier turns, and the part of the email they clicked',
       'The flow with the draft’s changes in it: each step with its id, time, wait, status, subject, preview text or words',
+      'Who the flow is for: what starts it, its filters, a message’s own filter and the question of each split',
+      'What the live flow and each message did in the last 30 days: sent, clicked and sales, the same numbers as on the flow’s page; or why there are none',
       'The open email: its texts, pictures (alt text and file name), links and colors, each with a number',
       'The owner’s hard rules (Brand, Do’s and don’ts) and the rules he turned down'
     ],
     'A short answer, and when the owner wants a change: typed changes to steps and numbered edits to the open email. Very rarely also a hard rule to offer, shown under the answer.',
-    'Code checks every change before it is kept: the step or piece exists, the tags Klaviyo fills in stay the same, the unsubscribe link stays, a link is https, a wait is between 1 minute and 1 year. Changes wait in live_flow_drafts. Nothing reaches Klaviyo before the owner checks them and clicks Push. Without an answer (no AI, no credits, more than 40 seconds) nothing changes and the owner is told.',
+    'Code checks every change before it is kept: the step or piece exists, the tags Klaviyo fills in stay the same, the unsubscribe link stays, a link is https, a wait is between 1 minute and 1 year. Changes wait in live_flow_drafts. Nothing reaches Klaviyo before the owner checks them and clicks Push. Without an answer (no AI, no credits, more than 40 seconds) nothing changes and the owner is told. The numbers are kept for an hour and the chat waits at most 5 seconds for them; without them GROS says so and gives none. Under 100 sent it says it is too early to tell.',
     'features/journey/live-edit/talk.ts',
+    'features/journey/live-edit/facts.ts',
     'features/journey/live-edit/draft.ts',
     'features/journey/live-edit/email-edit.ts',
     'features/journey/live-edit/actions.ts'
@@ -104,10 +107,11 @@ export const promptGuides: Record<string, PromptGuide> = {
     [
       'The owner’s description, up to 500 characters',
       'Today’s date in the store’s time zone and the store’s currency',
-      'Up to 200 product names, best sellers first'
+      'Email or SMS',
+      'Up to 200 product names: those that share a word with the description first, then the best sellers'
     ],
-    'A name, up to four rules for who is in, up to four for who is left out, and the part no rule can express.',
-    'Code checks every rule, drops product names the store does not have, and adds “opened or clicked in the last 90 days” (180 for people who went quiet) to an email segment of people who are not described as buyers. Buyers always get his emails. One press of Make segment reads the words and makes the segment in Klaviyo; its rules are shown right after. When a part cannot be expressed, nothing is made. No AI answer means no segment.',
+    'A name, up to four rules for who is in, up to four for who is left out, and the part no rule can express with the closest group that works.',
+    'Code checks every rule, drops product names the store does not have, and adds “opened or clicked in the last 90 days” (180 for people who went quiet) to an email segment of people who are not described as buyers. Buyers always get his emails. One press of Make segment reads the words and makes the segment in Klaviyo; its rules are shown right after. When a part cannot be expressed, nothing is made: he reads which part, and a description he can type instead. “Left something in the cart” is a cart or a checkout without an order in the same days; it needs Klaviyo’s Added to Cart or Started Checkout data. No AI answer means no segment.',
     'features/segments/describe.ts',
     'features/segments/service.ts',
     'features/segments/rules.ts'
@@ -474,12 +478,14 @@ export const promptGuides: Record<string, PromptGuide> = {
       'Selected visitor step',
       'Current local popup draft',
       'Recent conversation',
+      'What the page shows about the popup: its state, visitors and sign-ups with their period, answers, tests and what needs attention',
       'Real brand photos and fonts'
     ],
     'A validated, undoable draft patch and explanation, and the control to open when only the owner can make the change; no save or publish action.',
-    'Runtime adds the brand book and learned rules. The chat opens a control by itself only for a request that names nothing else (“change the photo”). Code protects offers, list destinations, consent and asset provenance.',
+    'Runtime adds the brand book and learned rules. The chat opens a control by itself only for a request that names nothing else (“change the photo”). Code protects offers, list destinations, consent and asset provenance. The results are read with the owner’s own rights for each message; what cannot be read is given as unknown. The display and version buttons do not get them.',
     'features/popups/edit-agent.ts',
-    'features/popups/edit-action.ts'
+    'features/popups/edit-action.ts',
+    'features/popups/chat-facts.ts'
   ),
   'popup-photo-ranker': guide(
     'Once when the owner chooses a popup style (“Use this”), after the popup’s top candidate photos were checked on the spot, when two or more are clean and a vision model is set up (POP-IMG-101).',
@@ -875,18 +881,27 @@ export const promptGuides: Record<string, PromptGuide> = {
       'Question and conversation history',
       'A fresh workspace snapshot: brand profile, approved offers and discount limit, approved angles with the order to use them in, recent GROS campaigns and the Klaviyo connection',
       'Saved store reads on request: the campaign calendar, sent email results, flow results, customer groups, what GROS needs, and the store’s own learned rules',
+      'One flow on request: what starts it, who is left out, and each message with its time, subject, sent, clicked and sales of 7, 30 or 90 days, the same numbers as on its page; also what its emails say, read from Klaviyo',
+      'Earlier chats on request: the chats the person who asks may see, and the older part of a long chat. In a chat shared with the team, only shared chats; never saved with the reply’s evidence',
       'The app’s pages with what each is for, so it can send the owner to the right one',
+      'The days he is closed, in the workspace snapshot of every question',
+      'His popups on request: on or off, visitors and sign-ups with their period, GROS’s tests and open warnings; never a visitor or an email address',
       'Authorized tool observations, including live stock and discount codes from the brand’s Shopify store when it is connected',
       'Available attachments, active campaign choices and local time. In “Send an email” and “Launch a sequence”: the question on screen, his answers and the store’s products, codes and audiences',
       'The owner’s hard rules (Brand, Do’s and don’ts) and the rules he turned down'
     ],
-    'A reply with up to two page buttons, structured proposal or authorized tool requests. Very rarely also a hard rule for every email, offered only when the owner’s own words say it is lasting; code checks the quote, and nothing is saved before he says yes (features/brand-rules/rules.ts, added after these instructions).',
+    'A reply with up to two page buttons, structured proposal or authorized tool requests. When the owner names a discount code of his store and its percent, an offer to save it: code checks that he typed both himself in this chat, the percent as a percent and next to the code, and only the owner’s click saves it; nothing is offered while “Send an email” or “Launch a sequence” is open (features/gros/code-offer.ts). When he names a day of his brand, such as its anniversary or a launch, an offer to add it to Holidays under the same rules: code checks that he typed the day next to a word of its name, and only the owner’s click adds it (features/gros/date-offer.ts). When he says he is closed or wants no emails on certain days, an offer to keep those days free under the same rules: new plans and ideas then leave them empty, while scheduled emails and flows still go out. Two stretches are never joined into one; when code can’t find the days in his words, the owner reads how to write them instead. A month plan with an email on a closed day names that email under the reply (features/gros/closed-offer.ts). Very rarely also a hard rule for every email, offered only when the owner’s own words say it is lasting; code checks the quote, and nothing is saved before he says yes (features/brand-rules/rules.ts, added after these instructions).',
     'Answer the current question in the owner’s language, use verified context, and preserve choices during edits. Everyday questions (what goes out, how emails did, who the customers are, what is broken) are answered from saved reads before a paid analytics question. Page addresses are checked by the app: only its own pages and items a tool returned. In “Send an email” it takes any email the owner describes, never one from a list: it decides text or designed for that email, makes its own short list of questions for it (a detail only this email needs, or products, a discount, who gets it, the day), gives words to find fitting designs, and passes on a change to the written email. Hard steps (“Send an email”, “Launch a sequence”, account analysis, audits, strategy, segments, flows, month or sequence plans, advice such as what to send next, uploaded tables, reading account evidence and short follow-ups to it) run on Claude Sonnet when the Anthropic key is set and fall back to the copy model on failure; GROS_DEEP_CHAT=off keeps every step on the copy model. The worker supplies evidence and the runtime adds relevant memory. Tool allowlists, tenant access and confirmations are enforced separately.',
     'features/gros/agent.ts',
     'features/gros/worker.ts',
     'features/gros/model-route.ts',
     'features/gros/app-pages.ts',
-    'features/gros/store-reads.ts'
+    'features/gros/store-reads.ts',
+    'features/gros/earlier-chats.ts',
+    'features/gros/one-flow.ts',
+    'features/gros/popup-results.ts',
+    'features/gros/date-offer.ts',
+    'features/gros/closed-offer.ts'
   ),
   'section-labeller': {
     ...guide(

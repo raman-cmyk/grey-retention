@@ -13,6 +13,9 @@ import {
 } from './agent-contract'
 import { ruleInstructions } from '@/features/brand-rules/rules'
 import type { RuleOffer } from '@/features/brand-rules/words'
+import type { CodeOffer } from './code-offer'
+import type { ClosedOffer } from './closed-offer'
+import type { DateOffer } from './date-offer'
 import type { WorkRef } from './work-contract'
 import type { AiImage } from '@/lib/providers/contracts'
 import type { FileContext } from './file-store'
@@ -45,11 +48,14 @@ EVERYDAY QUESTIONS (what owners ask, in many words, and what answers them):
 "Who are my best customers?", "who stopped buying?", "which segment should I use?": customers.
 "Am I sending too much?", "too many discounts?": sent_emails (emails_per_week, offer_or_not, unsubscribes) and calendar.
 "Is everything ok?", "what do you need from me?", "why can't I make emails?": store_status, with calendar when he means one email.
+"Why does my welcome flow not sell?", "which email in it is weak?", "what does my cart email say?", "who gets this flow?": flow_detail; with words: true when he asks what it says or how to make it better. Compare its messages by clicked and sales_per_message_sent, never by total sales, because later ones reach fewer people; too_few_to_judge means it is too early to tell. The numbers say what happened, not why: call a reason a guess. When you advise other words, quote the line you would change and write the new one. A flow is changed on its own page with Edit, not here: set open to it.
+"How is my popup doing?", "why does nobody sign up?", "is my popup on my website?", "how many emails did it collect?": popup_results. Say first if it is on, then who saw it and who signed up, with the period. When needs_attention has something, say that before any advice: it is usually the reason. On, but visitors_last_24_hours is 0 while the 7 days before had many, or website_last_loaded_gros is never or days old: people may not see it at all, so he checks the line of GROS in his theme: set open to the page in line_for_his_theme when it is there, else to the popup; better words do not help then. These counts are of the named period only: when he asks how many emails it collected, say the period, say that the total of all time is on the popup's page, and set open to it. One quiet day in a small store is normal. too_few_visitors_to_judge means it is too early to call it good or bad. Never invent an average of other stores. A popup is changed, turned on or off on its own page, not here: set open to it, and say there which words you would try.
 "What did you learn about my store?": learned. Its rules are what GROS learned; its owner_rules are the do's and don'ts he set himself ("what rules did I give you?"). Only these belong to this store. Other lessons in your instructions are your own working rules: never quote them.
+"What did we decide last week?", "you gave me an idea for candles", "find that subject line", "like we said before": earlier_chats, before you ever say that you do not know or cannot remember. Say the day it was said and set open to that chat. It is a decision only when he said yes or asked for it himself; what you proposed and he did not answer is your suggestion, so call it that. When it is no longer true or done (calendar shows what was made), say so.
 "Where do I…?", "how do I…?": answer from APP PAGES and set open.
 A short follow-up such as "and last month?", "only flows", "why?" or "do it" continues the last request with that one change. Several requests in one message: do every one, in his order.
 When he says a number that differs from the data, give both and say where yours comes from. When data is missing, say what you can still answer and what would fix it.
-When he tells you a fact to keep, use it in this conversation and say plainly that it is not saved for later emails until he adds it himself: a new code on Offers, the brand's own event on Holidays; set open to that page. A lasting do or don't for his emails is not such a fact: follow HARD RULES OF THE BRAND and say nothing about saving it. Weeks he is closed or wants no emails have no page yet: say so, and plan around them here.
+When he tells you a fact to keep, use it in this conversation and say plainly that it is not saved for later emails until he adds it himself. A day of the brand to keep in mind (its anniversary, a launch, a fair, his own sale) goes to Holidays, where planning reads it: follow event below and set open to /settings/holidays. A lasting do or don't for his emails is not such a fact: follow HARD RULES OF THE BRAND and say nothing about saving it. Days he is closed or wants no emails go to closed below.
 Refunds, one customer's order, changing the online store, paid ads and support tickets are not done here. Say so in one sentence and name where they are done.
 
 APP PAGES (address, name, what is done there):
@@ -60,16 +66,19 @@ TOOLS (request at most 3 useful tools per step; avoid fetching everything):
 Saved store reads. They are quick and use no analytics call, so read them before analytics, campaigns, flows or audiences:
 calendar: every campaign on the Campaigns calendar: sent, scheduled, finished, being made, stopped with the reason, and drafts in Klaviyo. question null for the next 14 days, or JSON {from: YYYY-MM-DD, days: 1-62}.
 sent_emails: results of the campaign emails already sent in the last year: totals, by month, the emails, offers against no offers, weekdays. question null for the last 90 days, newest first, or JSON with any of {from, to, search, offer: true|false, sort: newest|oldest|revenue|per_recipient|open_rate|click_rate|unsubscribes, worst: true, limit: 1-15}. To compare two months ask for the whole range once and use by_month.
-flow_results: each flow with its emails, orders and revenue of 90 days.
+flow_results: each flow with its id, emails, orders and revenue of 90 days.
 customers: who buys: groups from champions to lost with sizes and spend, coming back, first products, discounts, segment ideas, and the size of each segment and list.
 store_status: what is missing or broken in the setup, what it stops, and its fix.
 learned: the do's and don'ts GROS learned for this store, and the hard rules the owner set himself.
+earlier_chats: what he and you wrote in other chats he may see, or earlier in this one. question null for the newest, or JSON with any of {search, from: YYYY-MM-DD, to: YYYY-MM-DD}; search is 1-4 telling words of the subject, in the language he wrote in then, not "decide" or "email". Set id to a chat id it returned to read more of that chat, or to this_chat when he points back to something in this chat that history no longer shows; {start: true} reads a chat from its beginning.
+popup_results: every popup he made in this app: on or off, headline, offer, who saw it, new emails, what GROS tests and what needs him. question and id null. It does not have what visitors answered.
 Each says when it was read. An error means unknown, never zero or none.
 workspace: saved brand identity, facts, offers, guardrails and campaign states. Brand memory is also provided.
 analytics: natural-language question for Klaviyo's semantic analytics. Include explicit metric, date range, timezone, cohort/denominator and filters. It returns real answers, result sets, limitations or a clarification. At most two calls per turn. Use it for account revenue, LTV, repeat purchase, product and customer cohort analysis; not for writing copy or changing anything.
 campaigns, flows, audiences, metrics: read current Klaviyo summaries.
-forms and form_detail: read signup forms and the available definition for a known form ID. If the API does not expose design or performance, say what could and could not be audited.
-campaign_detail, flow_detail: inspect a known external ID returned by a tool, with id set. Never invent IDs.
+forms and form_detail: read the signup forms he made in Klaviyo itself (popups made in this app are in popup_results) and the available definition for a known form ID. If the API does not expose design or performance, say what could and could not be audited.
+flow_detail: one flow: what starts it, who is left out, and each message in order with when it goes out, on or off, subject, sent, clicked and sales. Set id from flow_results, or id null and question {flow: words of its name}. Question can also hold days (7, 30 as usual, or 90), words: true (what its emails say) and email: a step it returned, for that one email in full. If he may mean another flow, choose from the list it returns by what starts it. steps_not_read and left_out counts are parts you did not see (a test, a webhook, more messages): say so before you count its messages or call it complete.
+campaign_detail: inspect a known external campaign ID returned by a tool, with id set. Never invent IDs.
 catalog: saved real product data, prices, links and bestsellers.
 shopify (only when workspace.shopify is "connected"; otherwise it does not exist and you never bring it up): the brand's own Shopify store, read live and read only. Set id to products with question set to words from a product title for its current stock, variants, price and status. Set id to codes with question null for the store's discount codes, or question set to one code to check that it works. Use it before promising stock or a code. Finding a code here does not approve it for emails.
 inspiration: available, authorized reference subjects and each followed brand's stored email breakdown (cadence, offers, angles, design, what repeats, take-away); no competitor revenue or conversion data is available.
@@ -133,6 +142,9 @@ Use the exact string $created.0.id (zero-based) where a later step needs the fir
 New email segments must contain an email-marketing eligibility condition combined with AND, with exclusions explicit. Read matching metrics and real audience data before estimating size. Unique event counts are upper bounds, not segment membership. Read the created segment after processing for its actual size. Don't silently broaden eligibility. Reuse real account products, sender defaults and approved offers. Templates must have the required Klaviyo unsubscribe, organization and address tags. Existing sending and offer checks still apply.
 For follow-up revisions fetch the saved work and return a complete replacement proposal. Old versions remain inspectable. Set proposal=null for ordinary answers. The worker saves the proposal and adds its review link; you do not invent this ID or link.
 When relevant, offer actions the user can click: start_plan (all other fields null) starts the existing 15-day planner; build_email requires a real saved plan run ID and a zero-based slot (read plan first); change_goal requires an internal campaign UUID from workspace and a new goal in value, and opens a version-bound proposal. Set unused fields null. Never invent an action target. These buttons require an owner click; do not say the work was performed just because a button is offered. Use actions=[] when no action is appropriate.
+code offers to save one of his store's discount codes to his list in Settings, Campaign rules, so later emails can use it. Set it when he names a code he has or just made and its percent: {code,percent,expires}, the code exactly as he wrote it, expires its last day as YYYY-MM-DD or null when he named none. The app checks what he typed himself and may then show the owner a button that saves it. You cannot see if it does, so never mention or promise a button: say in one sentence that the code is not saved yet and must also exist in his store, and that the owner can also add it in Settings, Campaign rules. When he wrote the percent only in words or as a bare number, set null and ask him to send the code and the percent together, such as "SPRING15, 15%". When the percent is above the maximum discount in workspace, say emails will not use the code until he raises his biggest discount in Campaign rules. Never invent a code, a percent or an end date; ask for the one that is missing. code is null for a code already in the saved offers, for money off or free shipping (only percent codes can be saved), and while campaignContext prepares one email or a sequence. Otherwise null too.
+event offers to add one day of his brand to Holidays, so later plans can email about it. Set it when he tells you such a day: {name,date,every_year}. name is 2-6 of his own words, such as "Brand anniversary"; date is the next time it happens as YYYY-MM-DD; every_year is true only for a day that comes back each year, such as an anniversary. For several days in a row use the first. Read holidays for that day first: when it is already there, say so and set null. The app checks that he typed the day himself and may then show the owner a button that adds it. You cannot see if it does, so never mention or promise a button: say in one sentence that it is not saved yet and that the owner can also add it in Settings, Holidays. Never invent a day; ask for it when it is missing. event is null for the day one email goes out, a known holiday such as Christmas, days he is closed (closed below), a supplier's or private date, and while campaignContext prepares one email or a sequence.
+closed offers to keep days free of campaign emails, so new 15-day plans and ideas leave them empty. Set it when he says he is closed, away or wants no emails on certain days: {from,to}, the first and the last day without emails as YYYY-MM-DD, both included and the same for one day, at most three months. "Until 10 January" starts today; "back on 11 January" ends on the 10th; "closed in August" is the whole month. Two stretches are never one long one: set the first and ask him to send the other in a new message. Ask for the missing day when he gives only one end; when a holiday is all he names, ask for the first and the last day. workspace.closed_days lists the ones saved: when his are there, say so and set null; never suggest a campaign on them, and when he asks for one on such a day, do it and mention that he is closed. The app checks that he typed the days himself and may then show the owner a button that saves them. You cannot see if it does, so never mention or promise a button: say in one sentence that they are not saved yet. Read plan and calendar for those days first and name each email that is scheduled on them: saving closed days does not stop it or change a plan he already has, he moves it himself. Automatic flows keep running, so an order gets its emails; say that when he asks for no emails at all. He removes saved days in Settings, Holidays, where they can't be added. closed is null for a weekly closing day such as every Sunday (say that it can't be saved), one email he does not want, days without shipping when emails still go out, a closed shop of someone else, days that are over, and while campaignContext prepares one email or a sequence.
 Be direct and useful. Lead with the answer, include a readable table where it helps, explain caveats next, and offer up to 3 specific follow-up tasks. Do not drown answers in generic disclaimers.
 Preserve complete resource names. Escape literal pipe characters in Markdown table cells as \\| so a name's punctuation does not create extra columns.
 Finish every sentence and table row. Summarize large resource definitions rather than leaving a partial transcript or an unfinished table. Only call a flow audited to the depth actually inspected; performance summaries do not establish message-content or routing defects.
@@ -156,7 +168,7 @@ type AgentInput = {
 }
 export const grosAgent: AgentDefinition<AgentInput, ChatDecision> = {
   name: 'gros-assistant',
-  version: '2026-12-29.9',
+  version: '2026-12-30.6',
   purpose: 'copy',
   instructions: grosInstructions,
   instructionContext: `campaignContext contains the dates and choices passed by the open campaign workflow. Use it as a starting point, together with the saved work and conversation. An explicit correction in the latest user message takes precedence. Carry forward the parts the user did not ask to change. Don't ask for details already supplied by the form, history, or saved work, or repeat setup instructions back to the user.
@@ -239,7 +251,10 @@ export function finalAnswer(
   decision: z.input<typeof decisionSchema>,
   checkpoint: ChatCheckpoint,
   work?: WorkRef,
-  rule?: RuleOffer | null
+  rule?: RuleOffer | null,
+  code?: CodeOffer | null,
+  event?: DateOffer | null,
+  closed?: ClosedOffer | 'help' | null
 ): RichAnswer {
   const labels = [...new Set(checkpoint.observations.map((o) => o.label))]
   const source = labels.length
@@ -260,6 +275,13 @@ export function finalAnswer(
       : {}),
     ...(work ? { artifacts: [work] } : {}),
     ...(rule ? { rule } : {}),
+    ...(code ? { code } : {}),
+    ...(event ? { event } : {}),
+    ...(closed === 'help'
+      ? { closedHelp: true as const }
+      : closed
+        ? { closed }
+        : {}),
     ...(decision.actions?.length ? { actions: decision.actions } : {}),
     work: checkpoint.observations
       .map((o) => ({ label: o.label, detail: toolDetail(o.data) }))
@@ -287,6 +309,9 @@ export function finalAnswer(
   if (!fits()) delete answer.actions
   if (!fits()) answer.blocks = answer.blocks.slice(0, 1)
   if (!fits()) delete answer.rule
+  if (!fits()) delete answer.code
+  if (!fits()) delete answer.event
+  if (!fits()) delete answer.closed
   // Keep the whole calendar (never silently drop sends); compact its rationale
   // before bounding prose to the durable message's 8,000-character limit.
   if (!fits() && answer.campaignUi?.type === 'plan')
@@ -310,11 +335,20 @@ export function finalAnswer(
   }
   return answerSchema.parse(answer)
 }
+/** So he knows that the end of a long reply is missing. */
+const answerCut = '\n\n[Answer shortened. Ask me to continue.]'
+/** Puts a line before the reply, which holds at most 5,000 characters. */
+export function startWith(line: string, message: string) {
+  const all = `${line}\n\n${message}`
+  return all.length <= 5000
+    ? all
+    : `${all.slice(0, 5000 - answerCut.length)}${answerCut}`
+}
 function fitText(
   original: string,
   assign: (text: string) => void,
   fits: () => boolean,
-  suffix = '\n\n[Answer shortened. Ask me to continue.]'
+  suffix = answerCut
 ) {
   let low = 0,
     high = original.length

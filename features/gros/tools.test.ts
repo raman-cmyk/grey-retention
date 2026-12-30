@@ -101,6 +101,59 @@ describe('workspace snapshot', () => {
     expect(JSON.stringify(data).length).toBeLessThan(10000)
   })
 })
+describe('days he is closed (GROS-SMART-011)', () => {
+  it('are in the snapshot of every question, and unknown is never none', async () => {
+    let closed: unknown = {
+      data: [{ id: 'a', starts_on: '2027-01-03', ends_on: '2027-01-10' }],
+      error: null
+    }
+    const seen: unknown[][] = []
+    const db = {
+      from: (table: string) => {
+        const query = {
+          select: () => query,
+          eq: (...args: unknown[]) => {
+            seen.push([table, ...args])
+            return query
+          },
+          is: () => query,
+          gte: () => query,
+          order: () => query,
+          limit: async () =>
+            table === 'closed_days' ? closed : { data: [], error: null },
+          maybeSingle: async () => ({ data: null, error: null })
+        }
+        return query
+      }
+    } as unknown as SupabaseClient<Database>
+    const read = async () =>
+      (
+        await databaseGrosTools(db, tenant).execute({
+          name: 'workspace',
+          question: null,
+          id: null
+        })
+      ).data as { closed_days: unknown }
+    expect((await read()).closed_days).toEqual([
+      { from: '2027-01-03', to: '2027-01-10' }
+    ])
+    expect(seen).toContainEqual(['closed_days', 'tenant_id', tenant])
+    // A long list says that it goes on.
+    closed = {
+      data: Array.from({ length: 23 }, (_, i) => ({
+        id: `c${i}`,
+        starts_on: `2027-${String(1 + (i % 12)).padStart(2, '0')}-01`,
+        ends_on: `2027-${String(1 + (i % 12)).padStart(2, '0')}-02`
+      })),
+      error: null
+    }
+    const long = (await read()).closed_days as unknown[]
+    expect(long).toHaveLength(21)
+    expect(long.at(-1)).toEqual({ more_later: 3 })
+    closed = { data: null, error: { code: 'XX000' } }
+    expect((await read()).closed_days).toContain('unknown')
+  })
+})
 describe('the connected Shopify store', () => {
   it('is named in the workspace only when there is one to ask', async () => {
     const query = {

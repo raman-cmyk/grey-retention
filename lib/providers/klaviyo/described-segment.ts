@@ -18,6 +18,8 @@ export type SegmentMetrics = {
   /** The store's own Placed Order metric. */
   placedOrder: string | null
   viewedProduct: string | null
+  addedToCart: string | null
+  startedCheckout: string | null
 }
 export type DescribedSegment = {
   channel: 'email' | 'sms'
@@ -126,6 +128,13 @@ function groups(
     ]
   ]
   switch (rule.kind) {
+    case 'cart': {
+      // Many stores send only one of the two.
+      const ids = [m.addedToCart, m.startedCheckout].filter((id) => id !== null)
+      if (!ids.length) throw new Error('No cart metric')
+      const each = ids.map((id) => some(id, rule.withinDays)[0]![0]!)
+      return leaveOut ? each.map((c) => [c]) : [each]
+    }
     case 'engaged': {
       const ids =
         rule.action === 'opened'

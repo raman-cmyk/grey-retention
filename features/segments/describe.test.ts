@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { defaultAudience } from '@/features/campaign-workspace/setup-defaults'
-import { proposeSegment, safeSegment } from './describe'
+import { productsFor, proposeSegment, safeSegment } from './describe'
 
 vi.mock('server-only', () => ({}))
 
@@ -169,5 +169,117 @@ describe('a described segment (SEG-DESCRIBE-001)', () => {
     )
     expect(segment.name).not.toMatch(/["\\]/)
     expect(segment.name.length).toBeLessThanOrEqual(58)
+  })
+})
+
+describe('more of what owners ask for (GROS-SMART-009)', () => {
+  it('reads “left something in their cart” and keeps the reader rule', () => {
+    const p = read({
+      include: [
+        rule('cart', { within_days: 30 }),
+        rule('not_purchased', { within_days: 30 })
+      ]
+    })
+    expect(p.who).toEqual([
+      'put something in their cart or started to check out in the last 30 days',
+      'have not ordered in the last 30 days',
+      'opened or clicked an email in the last 90 days'
+    ])
+    // Leaving out the same people leaves nobody.
+    expect(
+      proposeSegment(
+        heard({
+          include: [rule('cart', { within_days: 30 })],
+          exclude: [rule('cart', { within_days: 60 })]
+        }),
+        'email',
+        []
+      )
+    ).toEqual({ error: expect.stringContaining('nobody matches') })
+  })
+
+  it('takes every candle of a store with many candles', () => {
+    const candles = Array.from({ length: 24 }, (_, i) => `Candle ${i + 1}`)
+    const p = read(
+      { include: [rule('bought_product', { products: candles })] },
+      'email',
+      candles
+    )
+    expect(p.segment.include[0]).toMatchObject({ products: candles })
+    // He reads a short line, not 24 names.
+    expect(p.who).toEqual([
+      'have bought any of 24 products (Candle 1, Candle 2, Candle 3, Candle 4, Candle 5, Candle 6 and 18 more)'
+    ])
+    const many = Array.from({ length: 51 }, (_, i) => `Candle ${i + 1}`)
+    expect(
+      proposeSegment(
+        heard({ include: [rule('bought_product', { products: many })] }),
+        'email',
+        many
+      )
+    ).toEqual({ error: expect.stringContaining('more than 50 products') })
+  })
+
+  it('shows GROS the products he speaks of first, in a big store', () => {
+    const store = [
+      ...Array.from({ length: 300 }, (_, i) => `Mug ${i + 1}`),
+      'Winter Candle',
+      'CANDLE set'
+    ]
+    const shown = productsFor('everyone who bought candles', store)
+    expect(shown).toHaveLength(200)
+    expect(shown.slice(0, 3)).toEqual(['Winter Candle', 'CANDLE set', 'Mug 1'])
+    expect(productsFor('VIPs', store)[0]).toBe('Mug 1')
+    expect(productsFor('acheteurs de bougies', ['Mug', 'Bougie'])[0]).toBe(
+      'Bougie'
+    )
+  })
+
+  it.each([
+    ['hats', 'Straw Hat'],
+    ['bags', 'Leather Handbags'],
+    ['mugs', 'Blue Mug'],
+    ['tea', 'Green Tea'],
+    ['knives', 'Chef Knife'],
+    ['candies', 'Mint Candy'],
+    ['dresses', 'Linen Dress'],
+    ['kaars', 'Geurkaars']
+  ])('finds %s in a big store', (word, title) => {
+    const store = [...Array.from({ length: 300 }, (_, i) => `Item ${i}`), title]
+    expect(productsFor(`people who bought ${word}`, store)[0]).toBe(title)
+    expect(productsFor('people who bought tea', ['Teak Bowl', 'Tea'])[0]).toBe(
+      'Tea'
+    )
+  })
+
+  it('puts the product he names before words that only end like it', () => {
+    const many = (name: string) =>
+      Array.from({ length: 220 }, (_, i) => `${name} ${i}`)
+    for (const [said, others, title] of [
+      ['men who bought a cap', 'Women Shirt', 'Baseball Cap'],
+      ['spent less than 50 on mugs', 'Candles', 'Blue Mug'],
+      ['bought mugs in the last 30 days', 'Birthday Card', 'Blue Mug']
+    ] as const)
+      expect(productsFor(said, [...many(others), title])).toContain(title)
+  })
+
+  it('says what he can type instead when a part cannot be done', () => {
+    const answer = (instead: unknown) =>
+      proposeSegment(
+        heard({ left_out: 'GROS cannot rank customers.', instead }),
+        'email',
+        []
+      )
+    expect(answer('people who spent at least "$300" in all')).toEqual({
+      error:
+        'GROS cannot rank customers. Try: “people who spent at least $300 in all”'
+    })
+    expect(
+      proposeSegment(heard({ left_out: 'No cities' }), 'email', [])
+    ).toEqual({ error: 'No cities. Describe them another way.' })
+    for (const none of [null, undefined, '', 7, 'x'.repeat(300)])
+      expect(answer(none)).toEqual({
+        error: 'GROS cannot rank customers. Describe them another way.'
+      })
   })
 })

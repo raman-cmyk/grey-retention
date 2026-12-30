@@ -14,10 +14,12 @@ import { requireRequestContext } from '@/features/auth/application/request-conte
 import { liveKlaviyoClient } from '@/features/popups/lists'
 import { createClient } from '@/lib/supabase/server'
 import { createServiceClient } from '@/lib/supabase/service'
-import { flowView, forgetFlows } from '../read'
+import { defaultRange } from '../live'
+import { flowResults, flowView, forgetFlows } from '../read'
 import { talkTurns } from '../talk'
 import { emailEditsOf, goingOut, toPush, type LiveChange } from './draft'
 import { editEmail } from './email-edit'
+import { within } from './facts'
 import { clearPhoneTemplates, sendToPhone } from './phone'
 import { jobsBack, jobsOf, pushCallMs, pushLiveFlow } from './push'
 import {
@@ -94,6 +96,12 @@ export async function askLiveFlow(
   if (view.state !== 'ready')
     return { error: 'Klaviyo did not give this flow just now. Try again.' }
   const { flow } = view
+  // Kept for an hour, so mostly there at once. A draft sends nothing: no
+  // question to Klaviyo, as on the flow's page.
+  const did =
+    flow.status === 'draft'
+      ? null
+      : within(5_000, flowResults(context, id, defaultRange))
   const at = flow.actions.get(message)
   let open: OpenEmail | null = null
   if (at?.kind === 'message' && at.channel === 'email' && at.templateId) {
@@ -129,7 +137,8 @@ export async function askLiveFlow(
     open,
     words,
     part: part || null,
-    turns
+    turns,
+    facts: { metrics: view.metrics, results: await did }
   })
   if (!answer)
     return {

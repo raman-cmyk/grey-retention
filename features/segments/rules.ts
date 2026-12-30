@@ -32,6 +32,9 @@ function isCountry(code: string) {
   }
 }
 
+/** One rule names at most this many products ("any of our candles"). */
+export const mostProducts = 50
+
 export const segmentRule = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('engaged'),
@@ -62,7 +65,10 @@ export const segmentRule = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('bought_product'),
     /** Product names as the store's orders carry them; any one counts. */
-    products: z.array(z.string().trim().min(1).max(200)).min(1).max(10),
+    products: z
+      .array(z.string().trim().min(1).max(200))
+      .min(1)
+      .max(mostProducts),
     withinDays: days(730).nullable()
   }),
   /**
@@ -76,6 +82,8 @@ export const segmentRule = z.discriminatedUnion('kind', [
   }),
   /** Looked at a product page in the store. */
   z.object({ kind: z.literal('viewed'), withinDays: days(365) }),
+  /** GROS-SMART-009: put something in the cart or started to check out. */
+  z.object({ kind: z.literal('cart'), withinDays: days(365) }),
   z.object({ kind: z.literal('joined'), withinDays: days(365) }),
   z.object({
     kind: z.literal('country'),
@@ -121,7 +129,12 @@ export const isBuyerRule = (rule: SegmentRule) =>
 export type SegmentData =
   | {
       metric:
-        'Opened Email' | 'Clicked Email' | 'Placed Order' | 'Viewed Product'
+        | 'Opened Email'
+        | 'Clicked Email'
+        | 'Placed Order'
+        | 'Viewed Product'
+        | 'Added to Cart'
+        | 'Started Checkout'
     }
   | { profile: 'subscribed_at' | 'country' }
 
@@ -190,6 +203,8 @@ function emptiedBy(included: SegmentRule, excluded: SegmentRule) {
           (included.to !== null && excluded.to >= included.to)))
     )
   if (included.kind === 'viewed' && excluded.kind === 'viewed')
+    return excluded.withinDays >= included.withinDays
+  if (included.kind === 'cart' && excluded.kind === 'cart')
     return excluded.withinDays >= included.withinDays
   if (included.kind === 'joined' && excluded.kind === 'joined')
     return excluded.withinDays >= included.withinDays
@@ -319,6 +334,12 @@ const list = (items: string[]) =>
     ? (items[0] ?? '')
     : `${items.slice(0, -1).join(', ')} or ${items.at(-1)}`
 
+/** The first few names; he can count on the number for the rest. */
+const productList = (products: string[]) =>
+  products.length > 8
+    ? `any of ${products.length} products (${products.slice(0, 6).join(', ')} and ${products.length - 6} more)`
+    : list(products)
+
 const amount = (value: number, currency?: string) => {
   if (!currency) return String(value)
   try {
@@ -354,8 +375,8 @@ export function ruleWords(rule: SegmentRule, currency?: string): string {
         : `spent at least ${amount(rule.atLeast, currency)} ${span(rule.withinDays)}`
     case 'bought_product':
       return rule.withinDays === null
-        ? `have bought ${list(rule.products)}`
-        : `bought ${list(rule.products)} ${span(rule.withinDays)}`
+        ? `have bought ${productList(rule.products)}`
+        : `bought ${productList(rule.products)} ${span(rule.withinDays)}`
     case 'purchased_between':
       return rule.to === null
         ? `placed an order on or after ${dayWords(rule.from)}`
@@ -364,6 +385,8 @@ export function ruleWords(rule: SegmentRule, currency?: string): string {
           : `placed an order from ${dayWords(rule.from)} to ${dayWords(rule.to)}`
     case 'viewed':
       return `looked at a product in your store ${span(rule.withinDays)}`
+    case 'cart':
+      return `put something in their cart or started to check out ${span(rule.withinDays)}`
     case 'joined':
       return `joined ${span(rule.withinDays)}`
     case 'country':
@@ -406,7 +429,10 @@ export function segmentNeeds(segment: SegmentDefinition): SegmentData[] {
     )
       add({ metric: 'Placed Order' })
     else if (rule.kind === 'viewed') add({ metric: 'Viewed Product' })
-    else if (rule.kind === 'joined') add({ profile: 'subscribed_at' })
+    else if (rule.kind === 'cart') {
+      add({ metric: 'Added to Cart' })
+      add({ metric: 'Started Checkout' })
+    } else if (rule.kind === 'joined') add({ profile: 'subscribed_at' })
     else add({ profile: 'country' })
   }
   return [...found.values()]
@@ -415,7 +441,8 @@ export function segmentNeeds(segment: SegmentDefinition): SegmentData[] {
 /**
  * Metrics the segment needs that the store's Klaviyo account does not have.
  * Pass Klaviyo's own metrics (`findStoreMetrics`), not ones another app
- * sends under the same name. "Opened or clicked" works with either one.
+ * sends under the same name. "Opened or clicked" works with either one, and
+ * so does a cart or a checkout.
  */
 export function missingMetrics(
   segment: SegmentDefinition,
@@ -444,6 +471,14 @@ export function missingMetrics(
       missing.add('Placed Order')
     else if (rule.kind === 'viewed' && !have.has('Viewed Product'))
       missing.add('Viewed Product')
+    else if (
+      rule.kind === 'cart' &&
+      !have.has('Added to Cart') &&
+      !have.has('Started Checkout')
+    ) {
+      missing.add('Added to Cart')
+      missing.add('Started Checkout')
+    }
   }
   return [...missing]
 }

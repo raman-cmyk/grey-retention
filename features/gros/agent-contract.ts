@@ -1,6 +1,9 @@
 import { z } from 'zod'
 import { workProposalSchema } from './work-contract'
 import { ruleHeard } from '@/features/brand-rules/heard'
+import { codeHeard } from './code-offer'
+import { closedHeard } from './closed-offer'
+import { dateHeard } from './date-offer'
 import { campaignUiSchema } from '@/features/campaign-workspace/contracts'
 import {
   replicaRequestSchema,
@@ -34,7 +37,11 @@ export const toolNames = [
   'flow_results',
   'customers',
   'store_status',
-  'learned'
+  'learned',
+  // GROS-SMART-003: what was said in other chats, or earlier in this one.
+  'earlier_chats',
+  // GROS-SMART-007: his popups, who saw them and who signed up.
+  'popup_results'
 ] as const
 export const toolSchema = z.object({
   name: z.enum(toolNames),
@@ -73,7 +80,13 @@ export const decisionSchema = z.object({
    */
   open: z.array(z.string().max(200)).max(3).default([]),
   /** BRAND-RULES-001: a hard rule to offer; almost always null. */
-  rule: ruleHeard.default(null)
+  rule: ruleHeard.default(null),
+  /** GROS-SMART-002: a discount code he named, to save with one click. */
+  code: codeHeard.default(null),
+  /** GROS-SMART-008: a day of the brand he named, to keep with one click. */
+  event: dateHeard.default(null),
+  /** GROS-SMART-011: days he is closed, to keep free with one click. */
+  closed: closedHeard.default(null)
 })
 export type ChatDecision = z.infer<typeof decisionSchema>
 export type ToolObservation = {

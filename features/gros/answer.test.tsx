@@ -1,7 +1,21 @@
-import { cleanup, render, screen, within } from '@testing-library/react'
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within
+} from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 vi.mock('./workflow-actions', () => ({ WorkflowActions: () => null }))
 vi.mock('@/features/brand-rules/actions', () => ({ answerRuleOffer: vi.fn() }))
+const offers = vi.hoisted(() => ({ addDiscountCode: vi.fn() }))
+vi.mock('@/features/offers/actions', () => offers)
+const holidays = vi.hoisted(() => ({
+  addHolidayOnce: vi.fn(),
+  addClosedDays: vi.fn()
+}))
+vi.mock('@/features/holidays/actions', () => holidays)
 import { AnswerBody } from './answer-body'
 import { answerPlainText, readAnswer } from './answer'
 import { workspaceAnswer, type AnswerContext } from './workspace-answer'
@@ -26,6 +40,114 @@ it('offers a hard rule under the answer, to the owner only (BRAND-RULES-001)', (
   expect(screen.getByRole('button', { name: 'Save as a rule' })).toBeVisible()
   rerender(<AnswerBody body={body} />)
   expect(screen.queryByText('Never say “cheap”.')).toBeNull()
+})
+
+it('saves a discount code he named with one click, for the owner only (GROS-SMART-002)', async () => {
+  offers.addDiscountCode.mockResolvedValue({ message: 'Added SPRING15.' })
+  const answer = {
+    format: 'gros-answer-v1',
+    blocks: [{ type: 'text', text: 'Not saved yet.' }],
+    source: ''
+  }
+  const body = JSON.stringify({
+    ...answer,
+    code: { code: 'SPRING15', percent: 15, expires: '2027-01-10' }
+  })
+  const { rerender } = render(<AnswerBody body={body} />)
+  expect(screen.queryByRole('button', { name: /SPRING15/ })).toBeNull()
+  rerender(<AnswerBody body={body} owner />)
+  // Showing the button saves nothing.
+  expect(offers.addDiscountCode).not.toHaveBeenCalled()
+  fireEvent.click(
+    screen.getByRole('button', {
+      name: 'Save SPRING15: 15% off, until 10 Jan 2027'
+    })
+  )
+  await waitFor(() => expect(offers.addDiscountCode).toHaveBeenCalledOnce())
+  const sent = offers.addDiscountCode.mock.calls[0]![1] as FormData
+  expect(Object.fromEntries(sent)).toEqual({
+    code: 'SPRING15',
+    percent: '15',
+    expires: '2027-01-10'
+  })
+  expect(await screen.findByText('Added SPRING15.')).toBeVisible()
+  // A stored code that is not whole is left out; the reply still shows.
+  const bad = { code: 'A!', percent: 15, expires: null }
+  expect(
+    readAnswer(JSON.stringify({ ...answer, code: bad }))?.code
+  ).toBeUndefined()
+})
+it('adds a day he named to Holidays with one click, for the owner only (GROS-SMART-008)', async () => {
+  holidays.addHolidayOnce.mockResolvedValue({ message: 'Added.' })
+  const answer = {
+    format: 'gros-answer-v1',
+    blocks: [{ type: 'text', text: 'Not saved yet.' }],
+    source: ''
+  }
+  const body = (event: unknown) => JSON.stringify({ ...answer, event })
+  const yearly = {
+    name: 'Brand anniversary',
+    date: '2027-03-14',
+    everyYear: true
+  }
+  const { rerender } = render(<AnswerBody body={body(yearly)} />)
+  expect(screen.queryByRole('button', { name: /anniversary/ })).toBeNull()
+  rerender(<AnswerBody body={body(yearly)} owner />)
+  expect(holidays.addHolidayOnce).not.toHaveBeenCalled()
+  fireEvent.click(
+    screen.getByRole('button', {
+      name: 'Add to Holidays: Brand anniversary, 14 March, every year'
+    })
+  )
+  await waitFor(() => expect(holidays.addHolidayOnce).toHaveBeenCalledOnce())
+  const sent = holidays.addHolidayOnce.mock.calls[0]![1] as FormData
+  expect(Object.fromEntries(sent)).toEqual({
+    revision: '0',
+    kind: 'event',
+    name: 'Brand anniversary',
+    date: '2027-03-14',
+    repeats: 'on'
+  })
+  expect(await screen.findByText('Added.')).toBeVisible()
+  // A stored day that is not whole is left out; the reply still shows.
+  const bad = readAnswer(body({ ...yearly, date: 'soon' }))
+  expect(bad?.event).toBeUndefined()
+  expect(bad?.blocks).toHaveLength(1)
+})
+it('keeps his closed days free with one click, for the owner only (GROS-SMART-011)', async () => {
+  holidays.addClosedDays.mockResolvedValue({ message: 'Saved.' })
+  const days = { from: '2027-01-03', to: '2027-01-10' }
+  const body = (closed: unknown) =>
+    JSON.stringify({
+      format: 'gros-answer-v1',
+      blocks: [{ type: 'text', text: 'Not saved yet.' }],
+      source: '',
+      closed
+    })
+  const { rerender } = render(<AnswerBody body={body(days)} />)
+  expect(screen.queryByRole('button', { name: /campaign emails/ })).toBeNull()
+  rerender(<AnswerBody body={body(days)} owner />)
+  expect(holidays.addClosedDays).not.toHaveBeenCalled()
+  fireEvent.click(
+    screen.getByRole('button', {
+      name: 'No campaign emails: Sun 3 January to Sun 10 January 2027'
+    })
+  )
+  await waitFor(() => expect(holidays.addClosedDays).toHaveBeenCalledOnce())
+  const sent = holidays.addClosedDays.mock.calls[0]![1] as FormData
+  expect(Object.fromEntries(sent)).toEqual(days)
+  expect(await screen.findByText('Saved.')).toBeVisible()
+  // Words the app could not check: how to write them, for him only.
+  const help = JSON.stringify({
+    ...JSON.parse(body(undefined)),
+    closedHelp: true
+  })
+  rerender(<AnswerBody body={help} owner />)
+  expect(screen.getByText(/closed 3 to 10 January\.$/)).toBeVisible()
+  rerender(<AnswerBody body={help} />)
+  expect(screen.queryByText(/closed 3 to 10 January\.$/)).toBeNull()
+  expect(readAnswer(body({ from: 'soon' }))?.closed).toBeUndefined()
+  expect(readAnswer(body({ from: 'soon' }))?.blocks).toHaveLength(1)
 })
 const context: AnswerContext = {
   campaigns: [

@@ -9,7 +9,7 @@ import type {
 import { asksOf, isStale, placesOf, toPush, withChanges } from './draft'
 import { changesFrom, editContext, type EditAnswer } from './talk'
 
-const none = { condition_groups: [] } as never
+const none: FlowDefinition['filters'] = []
 const email = (id: string, next: string | null): FlowAction => ({
   kind: 'message',
   id,

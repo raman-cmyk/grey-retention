@@ -2,6 +2,7 @@
 import { useContext, useState, type ReactNode } from 'react'
 import { Check, Search, X } from 'lucide-react'
 import type { AudienceIntent } from '@/features/audiences/campaign-intent'
+import type { ClosedDays } from '@/features/holidays/closed-days'
 import { campaignIcon } from './chat-ui'
 import { formatLabel } from './contracts'
 import type { CampaignPageData } from './data'
@@ -203,6 +204,7 @@ export function SequencePlanner({
   purpose,
   date,
   today,
+  closed,
   references,
   holidays,
   audience,
@@ -219,6 +221,8 @@ export function SequencePlanner({
   purpose?: string
   date: string
   today: string
+  /** GROS-SMART-011: days the suggested dates stay away from. */
+  closed?: ClosedDays[] | null
   references: CampaignPageData['references']
   holidays: string[]
   audience?: AudienceIntent
@@ -249,7 +253,7 @@ export function SequencePlanner({
   // Staff can't read the store here: they plan on in the GROS chat.
   const [time, setTime] = useState('10:00')
   const [launchBrief, setLaunchBrief] = useState('')
-  const anchor = talk.answers.date ?? firstDay(playbook, date, today)
+  const anchor = talk.answers.date ?? firstDay(playbook, date, today, closed)
   const [picks, setPicks] = useState<Record<number, string | undefined>>({})
   const [active, setActive] = useState<number | null>(null)
   const [manualDesign, setManualDesign] = useState(false)

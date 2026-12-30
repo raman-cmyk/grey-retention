@@ -19,7 +19,7 @@ export const appPages = [
   {
     href: '/journey',
     label: 'Flows',
-    does: 'automatic emails (welcome, abandoned cart, after a purchase, win-back) and what each earned; make or edit one'
+    does: 'automatic emails (welcome, abandoned cart, after a purchase, win-back) and what each earned; make one, or open one to see each message and, as the owner, change it with Edit'
   },
   {
     href: '/audiences',
@@ -29,7 +29,7 @@ export const appPages = [
   {
     href: '/popups',
     label: 'Popups',
-    does: 'signup popups for his website: make one, change it by chat, see its signups, run a test'
+    does: 'signup popups for his website: make one, open one to change it by chat, see its signups and what visitors answered, turn it on or off'
   },
   {
     href: '/inspiration',
@@ -44,7 +44,7 @@ export const appPages = [
   {
     href: '/brand/offers',
     label: 'Offers',
-    does: 'the discount codes emails may use and the maximum discount'
+    does: 'what the store gives shoppers: his limit, his offers with their codes, who gets which'
   },
   {
     href: '/brand/products',
@@ -112,14 +112,19 @@ export const appPages = [
     does: 'credits left and what used them'
   },
   {
+    href: '/settings?section=campaigns',
+    label: 'Campaign rules',
+    does: 'the list of discount codes emails may use, add or remove one; the biggest discount and the margin to keep'
+  },
+  {
     href: '/settings/holidays',
     label: 'Holidays',
-    does: 'the brand’s own events and holidays, used in planning'
+    does: 'the brand’s own events and holidays, used in planning, and the days he is closed: see and delete them'
   },
   {
     href: '/settings',
     label: 'Settings',
-    does: 'store timezone, campaign rules, help'
+    does: 'store timezone, help'
   }
 ] as const
 
@@ -139,7 +144,9 @@ const linking = new Set<ToolObservation['tool']['name']>([
   'flow_results',
   'customers',
   'store_status',
-  'learned'
+  'learned',
+  'earlier_chats',
+  'popup_results'
 ])
 
 /** The links of saved items a tool returned: `{open: '/plan/…', title}`. */
@@ -168,6 +175,11 @@ export function pageLinks(
   const items = new Map<string, string>()
   for (const { data, tool } of observations)
     if (linking.has(tool.name)) openedItems(data, items)
+    else if (tool.name === 'flow_detail') {
+      // It can also hold Klaviyo's own answer: only what we wrote on top.
+      const { open, name, flows } = (data ?? {}) as Record<string, unknown>
+      openedItems({ open, name, flows }, items)
+    }
   const links: { label: string; href: string }[] = []
   for (const href of new Set(asked.map((value) => value.trim()))) {
     if (links.length >= maxLinks) break

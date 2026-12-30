@@ -1,6 +1,6 @@
 import type { Route } from 'next'
 import Link from 'next/link'
-import { CalendarDays, Gift } from 'lucide-react'
+import { CalendarDays, CalendarOff, Gift } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { ActionAnswers, ActionButton } from '@/components/gros/action'
 import { ButtonLink, buttonClasses } from '@/components/gros/button'
@@ -9,11 +9,13 @@ import { Field } from '@/components/gros/input'
 import { ListRow, RowList } from '@/components/gros/list-row'
 import { AppPage, CardRow, defaultAssistant } from '@/components/gros/nav'
 import {
+  deleteClosedDays,
   deleteHoliday,
   saveHoliday,
   setHolidayCountry
 } from '@/features/holidays/actions'
 import type { HolidaysPage } from '@/features/holidays/data'
+import { closedWords } from '@/features/holidays/closed-days'
 import { shortDate, type OwnEntry } from '@/features/holidays/entries'
 import {
   holidayCountries,
@@ -128,10 +130,36 @@ function DatesCard({ page, owner }: { page: HolidaysPage; owner: boolean }) {
             <p className="type-body text-[var(--stone)]">
               {unread[page.state]}
             </p>
-          ) : page.own.length === 0 ? (
+          ) : page.own.length === 0 && page.closed?.length === 0 ? (
             <p className="type-body text-[var(--stone)]">No dates yet.</p>
           ) : (
             <RowList label={title}>
+              {(page.closed ?? []).map((days) => (
+                <ListRow
+                  key={days.id}
+                  wrap
+                  thumbnail={
+                    <Thumb>
+                      <CalendarOff size={18} strokeWidth={2} />
+                    </Thumb>
+                  }
+                  title="Closed"
+                  details={[closedWords(days), 'No campaign emails']}
+                  end={
+                    owner ? (
+                      <ActionButton
+                        action={deleteClosedDays}
+                        label="Delete"
+                        spokenLabel={`Closed, ${closedWords(days)}`}
+                        kind="quiet"
+                        size="row"
+                        fields={{ id: days.id }}
+                        confirm="Delete these closed days? New plans can have emails on them again."
+                      />
+                    ) : null
+                  }
+                />
+              ))}
               {page.own.map((entry) => (
                 <ListRow
                   key={entry.id}
@@ -178,6 +206,12 @@ function DatesCard({ page, owner }: { page: HolidaysPage; owner: boolean }) {
               ))}
             </RowList>
           )}
+          {page.own && !page.closed ? (
+            <p className="type-body text-[var(--stone)]">
+              Your closed days could not be read just now. Open this page again
+              in a minute.
+            </p>
+          ) : null}
         </ActionAnswers>
       </div>
     </Card>

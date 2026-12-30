@@ -195,7 +195,9 @@ export function NextIdeasPanel({
               ? 'Looking at your calendar, products and past emails…'
               : data.state === 'reading'
                 ? 'GROS is still reading your past emails. Come back in a few minutes.'
-                : 'Nothing new to suggest. Your calendar has it covered.'}
+                : data.closed
+                  ? 'Nothing new to suggest on the days you are open.'
+                  : 'Nothing new to suggest. Your calendar has it covered.'}
           </p>
         </div>
       )}

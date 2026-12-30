@@ -1,5 +1,15 @@
 import 'server-only'
 import { ruleOffer } from '@/features/brand-rules/rules'
+import { codeOffer } from './code-offer'
+import {
+  closedClash,
+  closedHelp,
+  closedOffer,
+  type ClosedHeard
+} from './closed-offer'
+import { logger } from '@/lib/logger'
+import { dateOffer } from './date-offer'
+import { readClosedDays } from '@/features/holidays/closed-days'
 import { rulesForChat } from '@/features/brand-rules/store'
 import { readAnswer } from './answer'
 import { figmaBackendEnabled } from '@/features/figma-design/runtime'
@@ -16,7 +26,7 @@ import { runAi } from '@/features/ai/run'
 import { aiSetup, cappedAiEnv } from '@/features/ai/setup'
 import { runAgent, type AiCall } from '@/features/agents/runtime'
 import { localDateTime } from '@/lib/local-time'
-import { finalAnswer, grosAgent } from './agent'
+import { finalAnswer, grosAgent, startWith } from './agent'
 import { checkpointSchema, emptyCheckpoint } from './agent-contract'
 import { databaseGrosTools, toolLabels, type GrosTools } from './tools'
 import {
@@ -25,6 +35,7 @@ import {
   saveTurn,
   priorGrosEvidence
 } from './turn-store'
+import { hisMessages, relativeDays } from './owner-words'
 import { persistWorkProposal } from './work-store'
 import { loadGrosFiles } from './file-store'
 import { runReplica } from '@/features/email-replica/run'
@@ -32,6 +43,24 @@ import { ReplicaSourceError } from '@/features/email-replica/source'
 import { unpackQuestion } from './message-context'
 import { isSendChat } from '@/features/campaign-workspace/send-brief'
 import { chatTier, deepChatEnv } from './model-route'
+
+/**
+ * The closed days under a reply: the button, the help line or nothing. It is
+ * an extra, so a mistake in it never costs him the reply.
+ */
+function closedUnder(
+  heard: ClosedHeard | undefined,
+  said: Parameters<typeof closedOffer>[1]
+) {
+  try {
+    return closedOffer(heard, said) ?? (closedHelp(heard, said) ? 'help' : null)
+  } catch (error) {
+    logger.error('GROS could not read the closed days under a reply', {
+      error: error instanceof Error ? error.message : 'unknown'
+    })
+    return null
+  }
+}
 
 export async function runGrosTurn(
   db: SupabaseClient<Database>,
@@ -393,7 +422,10 @@ export async function runGrosTurn(
               proposal: null,
               replica: null,
               actions: [],
-              open: []
+              open: [],
+              code: null,
+              event: null,
+              closed: null
             }
           : result.output
         if (decision.replica) {
@@ -442,10 +474,36 @@ export async function runGrosTurn(
           const work = proposal
             ? await persistWorkProposal(db, turn, proposal)
             : undefined
+          // GROS-SMART-002, 008 and 011: only what he typed himself is offered.
+          const his =
+            decision.code || decision.event || decision.closed
+              ? await hisMessages(db, turn)
+              : []
+          const today = localDateTime(
+            new Date(now()).toISOString(),
+            timezone
+          ).slice(0, 10)
+          // "Next Friday" counts from the message he sent now.
+          const justSaid = his.at(-1) === question
+          const closedSaid = { messages: his, today, now: justSaid }
+          // A month plan names what it puts on days he is closed.
+          const clash =
+            decision.campaignUi?.type === 'plan'
+              ? closedClash(
+                  decision.campaignUi.campaigns,
+                  await readClosedDays(db, turn.tenant, today).catch(() => [])
+                )
+              : null
           await saveTurn(db, turn, checkpoint, 'Reply ready', {
             answer: JSON.stringify(
               finalAnswer(
-                decision,
+                clash
+                  ? {
+                      ...decision,
+                      // First, because the end of a long reply can be cut.
+                      message: startWith(clash, decision.message)
+                    }
+                  : decision,
                 {
                   ...checkpoint,
                   observations: [
@@ -467,7 +525,14 @@ export async function runGrosTurn(
                     ...turnedDown,
                     ...offered
                   ]
-                })
+                }),
+                codeOffer(decision.code, { messages: his, today }),
+                dateOffer(decision.event, {
+                  messages: his,
+                  today,
+                  relative: justSaid ? relativeDays(question, today) : []
+                }),
+                closedUnder(decision.closed, closedSaid)
               )
             )
           })

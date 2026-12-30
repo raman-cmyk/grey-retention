@@ -3,6 +3,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('server-only', () => ({}))
 const m = vi.hoisted(() => ({ agent: vi.fn() }))
 vi.mock('@/features/agents/runtime', () => ({ runAgent: m.agent }))
+vi.mock('./closed-said', async (original) => {
+  const real = await original<typeof import('./closed-said')>()
+  return { ...real, closedStretches: vi.fn(real.closedStretches) }
+})
+import { closedStretches } from './closed-said'
 import { runGrosTurn } from './worker'
 import type { AiCall } from '@/features/agents/runtime'
 import { emptyCheckpoint } from './agent-contract'
@@ -31,7 +36,12 @@ const decision = (
   ok: true,
   output: { message, tools, followUps: [], draft: null, actions: [] }
 })
-function database(claim: unknown = turn, prior: unknown[] = []) {
+function database(
+  claim: unknown = turn,
+  prior: unknown[] = [],
+  messages: unknown[] = [],
+  closed: unknown[] = []
+) {
   const rpc = vi.fn(async (name: string) => ({
     data: name === 'claim_gros_turn' ? claim : null,
     error: null
@@ -43,23 +53,46 @@ function database(claim: unknown = turn, prior: unknown[] = []) {
     order: vi.fn(() => evidenceQuery),
     limit: vi.fn(async () => ({ data: prior, error: null }))
   }
+  const messagesQuery = {
+    select: () => messagesQuery,
+    eq: vi.fn(() => messagesQuery),
+    order: () => messagesQuery,
+    limit: async () => ({ data: messages.toReversed(), error: null })
+  }
+  const closedQuery = {
+    select: () => closedQuery,
+    eq: vi.fn(() => closedQuery),
+    gte: () => closedQuery,
+    order: () => closedQuery,
+    limit: async () => ({ data: closed, error: null })
+  }
   const db = {
     rpc,
     from: (table: string) =>
-      table === 'gros_turns'
-        ? evidenceQuery
-        : {
-            select: () => ({
-              eq: () => ({
-                single: async () => ({
-                  data: { timezone: 'Asia/Kathmandu' },
-                  error: null
+      table === 'closed_days'
+        ? closedQuery
+        : table === 'gros_turns'
+          ? evidenceQuery
+          : table === 'chat_messages'
+            ? messagesQuery
+            : {
+                select: () => ({
+                  eq: () => ({
+                    single: async () => ({
+                      data: { timezone: 'Asia/Kathmandu' },
+                      error: null
+                    })
+                  })
                 })
-              })
-            })
-          }
+              }
   }
-  return { db: db as unknown as SupabaseClient<Database>, rpc, evidenceQuery }
+  return {
+    db: db as unknown as SupabaseClient<Database>,
+    rpc,
+    evidenceQuery,
+    messagesQuery,
+    closedQuery
+  }
 }
 beforeEach(() => vi.clearAllMocks())
 describe('durable GROS investigation', () => {
@@ -483,46 +516,54 @@ describe('durable GROS investigation', () => {
     ).find(([name]) => name === 'save_gros_work_proposal')!
     expect(persisted[1].proposal).toEqual(proposal)
   })
-  it('never saves the calendar with the chat, so nobody else in it can read it', async () => {
-    const { db, rpc } = database(turn)
-    m.agent
-      .mockResolvedValueOnce({
-        ok: true,
-        output: {
-          message: 'Checking',
-          tools: [
-            { name: 'calendar', question: null, id: null },
-            { name: 'flow_results', question: null, id: null }
-          ],
-          followUps: [],
-          draft: null
+  it.each(['calendar', 'earlier_chats'])(
+    'never saves the %s read with the chat, so nobody else in it can read it',
+    async (name) => {
+      const { db, rpc } = database(turn)
+      m.agent
+        .mockResolvedValueOnce({
+          ok: true,
+          output: {
+            message: 'Checking',
+            tools: [
+              { name, question: null, id: null },
+              { name: 'flow_results', question: null, id: null }
+            ],
+            followUps: [],
+            draft: null
+          }
+        })
+        .mockResolvedValueOnce({
+          ok: true,
+          output: {
+            message: 'One email.',
+            tools: [],
+            followUps: [],
+            draft: null
+          }
+        })
+      await runGrosTurn(db, id, {
+        ai: vi.fn(),
+        tools: {
+          execute: vi.fn(async (tool) => ({
+            tool,
+            label: tool.name,
+            data: { title: `private ${tool.name}` }
+          }))
         }
       })
-      .mockResolvedValueOnce({
-        ok: true,
-        output: { message: 'One email.', tools: [], followUps: [], draft: null }
-      })
-    await runGrosTurn(db, id, {
-      ai: vi.fn(),
-      tools: {
-        execute: vi.fn(async (tool) => ({
-          tool,
-          label: tool.name,
-          data: { title: `private ${tool.name}` }
-        }))
-      }
-    })
-    // The model itself did see it in this run.
-    expect(JSON.stringify(m.agent.mock.calls.at(-1)?.[1])).toContain(
-      'private calendar'
-    )
-    const saved = (
-      rpc.mock.calls as unknown as [string, Record<string, unknown>][]
-    ).filter(([name]) => name === 'save_gros_turn')
-    expect(saved.length).toBeGreaterThan(3)
-    expect(JSON.stringify(saved)).not.toContain('private calendar')
-    expect(JSON.stringify(saved)).toContain('private flow_results')
-  })
+      // The model itself did see it in this run.
+      expect(JSON.stringify(m.agent.mock.calls.at(-1)?.[1])).toContain(
+        `private ${name}`
+      )
+      const saved = (
+        rpc.mock.calls as unknown as [string, Record<string, unknown>][]
+      ).filter(([name]) => name === 'save_gros_turn')
+      expect(saved.length).toBeGreaterThan(3)
+      expect(JSON.stringify(saved)).not.toContain(`private ${name}`)
+      expect(JSON.stringify(saved)).toContain('private flow_results')
+    }
+  )
   it('keeps the newest resource evidence and bounds history without cutting a JSON result', async () => {
     const observation = {
       tool: { name: 'flow_detail', question: null, id: 'flow123' },
@@ -695,6 +736,380 @@ describe('durable GROS investigation', () => {
     expect(JSON.stringify(saves.at(-1)?.[1].answer)).toContain(
       'Klaviyo analytics'
     )
+  })
+  it('offers a discount code only when he wrote it himself (GROS-SMART-002)', async () => {
+    const teammate = '00000000-0000-4000-8000-000000000999'
+    const stored = async (
+      question: string,
+      earlier: { role: string; actor_id: string | null; body: string }[] = []
+    ) => {
+      const { db, rpc, messagesQuery } = database(
+        { ...turn, question, history: [] },
+        [],
+        [...earlier, { role: 'user', actor_id: id, body: question }]
+      )
+      m.agent.mockResolvedValueOnce({
+        ok: true,
+        output: {
+          ...decision().output,
+          code: { code: 'SPRING15', percent: 15, expires: '2027-01-10' }
+        }
+      })
+      await runGrosTurn(db, id, {
+        ai: vi.fn(),
+        tools: { execute: vi.fn() },
+        now: () => Date.parse('2026-12-29T12:00:00Z')
+      })
+      const saved = rpc.mock.calls.flatMap((call) => {
+        const answer = (call as unknown as [string, { answer?: string }])[1]
+          ?.answer
+        return answer ? [JSON.parse(answer)] : []
+      })
+      expect(saved).toHaveLength(1)
+      for (const own of [
+        ['tenant_id', id],
+        ['conversation_id', id]
+      ])
+        expect(messagesQuery.eq).toHaveBeenCalledWith(...own)
+      return saved[0].code
+    }
+    expect(
+      await stored('I made code SPRING15, 15% off until January 10')
+    ).toEqual({ code: 'SPRING15', percent: 15, expires: '2027-01-10' })
+    expect(await stored('Can you think of a spring code?')).toBeUndefined()
+    const code = 'I made code SPRING15'
+    expect(
+      await stored('It gives 15%', [{ role: 'user', actor_id: id, body: code }])
+    ).toMatchObject({ code: 'SPRING15' })
+    // A teammate wrote it, or GROS suggested it and he only clicked.
+    expect(
+      await stored('Save it, 15%', [
+        { role: 'user', actor_id: teammate, body: code }
+      ])
+    ).toBeUndefined()
+    expect(
+      await stored('Save SPRING15 with 15% off', [
+        {
+          role: 'assistant',
+          actor_id: null,
+          body: JSON.stringify({
+            format: 'gros-answer-v1',
+            blocks: [{ type: 'text', text: 'What next?' }],
+            followUps: ['Save SPRING15 with 15% off '],
+            source: ''
+          })
+        }
+      ])
+    ).toBeUndefined()
+  })
+  it('offers a day only when he wrote it himself (GROS-SMART-008)', async () => {
+    const stored = async (
+      question: string,
+      event: unknown,
+      earlier: { role: string; actor_id: string | null; body: string }[] = []
+    ) => {
+      const { db, rpc } = database(
+        { ...turn, question, history: [] },
+        [],
+        [...earlier, { role: 'user', actor_id: id, body: question }]
+      )
+      m.agent.mockResolvedValueOnce({
+        ok: true,
+        output: { ...decision().output, event }
+      })
+      await runGrosTurn(db, id, {
+        ai: vi.fn(),
+        tools: { execute: vi.fn() },
+        // A Tuesday.
+        now: () => Date.parse('2026-12-29T12:00:00Z')
+      })
+      const saved = rpc.mock.calls.flatMap((call) => {
+        const answer = (call as unknown as [string, { answer?: string }])[1]
+          ?.answer
+        return answer ? [JSON.parse(answer)] : []
+      })
+      expect(saved).toHaveLength(1)
+      return saved[0].event
+    }
+    const yearly = {
+      name: 'Brand anniversary',
+      date: '2027-03-14',
+      every_year: true
+    }
+    expect(await stored('Our anniversary is 14 March', yearly)).toEqual({
+      name: 'Brand anniversary',
+      date: '2027-03-14',
+      everyYear: true
+    })
+    expect(await stored('When is our anniversary?', yearly)).toBeUndefined()
+    const launch = {
+      name: 'Candle launch',
+      date: '2027-01-08',
+      every_year: false
+    }
+    const said = 'The candle launch is next Friday'
+    expect(await stored(said, launch)).toMatchObject({ date: '2027-01-08' })
+    // "Next Friday" in an older message was another Friday.
+    expect(
+      await stored('thanks', launch, [
+        { role: 'user', actor_id: id, body: said }
+      ])
+    ).toBeUndefined()
+    // A teammate said it.
+    expect(
+      await stored('Remember that day', yearly, [
+        {
+          role: 'user',
+          actor_id: '00000000-0000-4000-8000-000000000999',
+          body: 'Our anniversary is 14 March'
+        }
+      ])
+    ).toBeUndefined()
+  })
+  it('offers closed days only when he wrote them himself (GROS-SMART-011)', async () => {
+    const stored = async (
+      question: string,
+      closed: unknown,
+      earlier: { role: string; actor_id: string | null; body: string }[] = []
+    ) => {
+      const { db, rpc } = database(
+        { ...turn, question, history: [] },
+        [],
+        [...earlier, { role: 'user', actor_id: id, body: question }]
+      )
+      m.agent.mockResolvedValueOnce({
+        ok: true,
+        output: { ...decision().output, closed }
+      })
+      await runGrosTurn(db, id, {
+        ai: vi.fn(),
+        tools: { execute: vi.fn() },
+        // A Tuesday.
+        now: () => Date.parse('2026-12-29T12:00:00Z')
+      })
+      const saved = rpc.mock.calls.flatMap((call) => {
+        const answer = (call as unknown as [string, { answer?: string }])[1]
+          ?.answer
+        return answer ? [JSON.parse(answer)] : []
+      })
+      expect(saved).toHaveLength(1)
+      return saved[0].closed
+    }
+    const days = { from: '2027-01-04', to: '2027-01-10' }
+    expect(await stored('We are closed 4 to 10 January', days)).toEqual(days)
+    expect(await stored('No emails next week please', days)).toEqual(days)
+    expect(await stored('When are we closed?', days)).toBeUndefined()
+    // A mistake in reading his days costs the button, not the reply.
+    vi.mocked(closedStretches).mockImplementationOnce(() => {
+      throw new Error('no such day')
+    })
+    expect(await stored('We are closed 4 to 10 January', days)).toBeUndefined()
+    // "Next week" in an older message was another week.
+    expect(
+      await stored('thanks', days, [
+        { role: 'user', actor_id: id, body: 'No emails next week please' }
+      ])
+    ).toBeUndefined()
+    // A teammate said it.
+    expect(
+      await stored('Remember that', days, [
+        {
+          role: 'user',
+          actor_id: '00000000-0000-4000-8000-000000000999',
+          body: 'We are closed 4 to 10 January'
+        }
+      ])
+    ).toBeUndefined()
+  })
+  it('shows how to write closed days it could not check, and names a planned email on them (GROS-SMART-011)', async () => {
+    const said = 'We are closed the second week after New Year'
+    const { db, rpc, closedQuery } = database(
+      { ...turn, question: said, history: [] },
+      [],
+      [{ role: 'user', actor_id: id, body: said }],
+      [{ id: 'c1', starts_on: '2027-01-03', ends_on: '2027-01-05' }]
+    )
+    const campaign = {
+      title: 'Winter tea',
+      channel: 'email_design',
+      date: '2027-01-04',
+      goal: 'Sell tea',
+      reference: null
+    }
+    m.agent.mockResolvedValueOnce({
+      ok: true,
+      output: {
+        ...decision().output,
+        campaignUi: {
+          type: 'plan',
+          title: 'January',
+          campaigns: [
+            campaign,
+            { ...campaign, title: 'Open again', date: '2027-01-06' }
+          ]
+        },
+        closed: { from: '2027-01-11', to: '2027-01-17' }
+      }
+    })
+    await runGrosTurn(db, id, {
+      ai: vi.fn(),
+      tools: { execute: vi.fn() },
+      now: () => Date.parse('2026-12-29T12:00:00Z')
+    })
+    const saved = rpc.mock.calls.flatMap((call) => {
+      const answer = (call as unknown as [string, { answer?: string }])[1]
+        ?.answer
+      return answer ? [JSON.parse(answer)] : []
+    })[0]
+    expect(saved.closed).toBeUndefined()
+    expect(saved.closedHelp).toBe(true)
+    expect(JSON.stringify(saved.blocks)).toContain(
+      'You are closed on the day of: “Winter tea”'
+    )
+    expect(JSON.stringify(saved.blocks)).not.toContain('Open again')
+    // Nothing is dropped from the plan without a word.
+    expect(saved.campaignUi.campaigns).toHaveLength(2)
+    expect(closedQuery.eq).toHaveBeenCalledWith('tenant_id', turn.tenant)
+  })
+  it.each([4, 15])(
+    'keeps a very long reply, its plan of %i emails and the line about closed days (GROS-SMART-011)',
+    async (emails) => {
+      const said = `Plan ${emails} emails for January`
+      const { db, rpc } = database(
+        { ...turn, question: said, history: [] },
+        [],
+        [{ role: 'user', actor_id: id, body: said }],
+        [{ id: 'c1', starts_on: '2027-01-03', ends_on: '2027-01-05' }]
+      )
+      m.agent.mockResolvedValueOnce({
+        ok: true,
+        output: {
+          ...decision().output,
+          message: 'Here is why. '.repeat(380),
+          campaignUi: {
+            type: 'plan',
+            title: 'January',
+            campaigns: Array.from({ length: emails }, (_, n) => ({
+              title: `Winter tea ${n + 1} ${'for cold evenings '.repeat(3)}`,
+              channel: 'email_design',
+              date: `2027-01-${String(n + 1).padStart(2, '0')}`,
+              goal: 'Sell more winter tea to people who bought it before. '.repeat(
+                3
+              ),
+              reference: null
+            }))
+          }
+        }
+      })
+      await runGrosTurn(db, id, {
+        ai: vi.fn(),
+        tools: { execute: vi.fn() },
+        now: () => Date.parse('2026-12-29T12:00:00Z')
+      })
+      const saved = rpc.mock.calls.flatMap((call) => {
+        const answer = (call as unknown as [string, { answer?: string }])[1]
+          ?.answer
+        return answer ? [answer] : []
+      })[0]!
+      expect(saved.length).toBeLessThanOrEqual(8000)
+      const answer = JSON.parse(saved)
+      expect(answer.blocks[0].text).toMatch(
+        /^You are closed on the day of: “Winter tea 3 /
+      )
+      // The end of the reply is cut, and he can read that it is.
+      expect(answer.blocks[0].text).toMatch(
+        /Here is why\.[^]*\[Answer shortened/
+      )
+      expect(answer.campaignUi.campaigns).toHaveLength(emails)
+    }
+  )
+  it('offers no code or day inside a chat that prepares one email', async () => {
+    const said = packQuestion(
+      'Spring sale 14 March, use SPRING15, 15% off. We are closed 14 March',
+      'Send an email chat.'
+    )
+    const { db, rpc } = database(
+      { ...turn, question: said },
+      [],
+      [{ role: 'user', actor_id: id, body: said }]
+    )
+    m.agent.mockResolvedValueOnce({
+      ok: true,
+      output: {
+        ...decision().output,
+        code: { code: 'SPRING15', percent: 15, expires: null },
+        event: { name: 'Spring sale', date: '2027-03-14', every_year: true },
+        closed: { from: '2027-03-14', to: '2027-03-14' }
+      }
+    })
+    await runGrosTurn(db, id, { ai: vi.fn(), tools: { execute: vi.fn() } })
+    const saved = JSON.stringify(rpc.mock.calls)
+    expect(saved).toContain('Here is the comparison.')
+    expect(saved).not.toContain('SPRING15')
+    expect(saved).not.toContain('Spring sale')
+    expect(saved).not.toContain('2027-03-14')
+  })
+  it('answers with a private read although each model step is slow', async () => {
+    // 36 seconds a step: one run has time for one step only.
+    let clock = Date.parse('2026-12-29T12:00:00Z')
+    let checkpoint: unknown = emptyCheckpoint()
+    const answers: string[] = []
+    const look = { name: 'earlier_chats' as const, question: null, id: null }
+    const execute = vi.fn(async (tool) => ({
+      tool,
+      label: 'Earlier chats',
+      data: { chats: 'private words 😀'.slice(0, -1) }
+    }))
+    m.agent.mockImplementation(async (_, input) => {
+      clock += 36_000
+      return JSON.stringify(input).includes('private words')
+        ? decision([], 'You asked for it in May.')
+        : decision([look])
+    })
+    let runs = 0
+    while (!answers.length && runs < 4) {
+      runs++
+      const { db, rpc } = database({ ...turn, checkpoint })
+      await runGrosTurn(db, id, {
+        ai: vi.fn(),
+        tools: { execute },
+        now: () => clock
+      })
+      for (const [name, args] of rpc.mock.calls as unknown as [
+        string,
+        { checkpoint: unknown; answer?: string }
+      ][])
+        if (name === 'save_gros_turn') {
+          expect(JSON.stringify(args)).not.toContain('private words')
+          checkpoint = args.checkpoint
+          if (args.answer) answers.push(args.answer)
+        }
+    }
+    m.agent.mockReset()
+    expect(runs).toBe(2)
+    expect(answers[0]).toContain('You asked for it in May.')
+    expect(checkpoint).toMatchObject({ pendingTools: [] })
+  })
+  it('never saves half of an emoji, which the database refuses', async () => {
+    const { db, rpc } = database()
+    m.agent
+      .mockResolvedValueOnce(
+        decision([{ name: 'flow_detail', question: null, id: 'F1' }])
+      )
+      .mockResolvedValueOnce(decision())
+    await runGrosTurn(db, id, {
+      ai: vi.fn(),
+      tools: {
+        execute: async (tool) => ({
+          tool,
+          label: 'Flow',
+          data: { subject: 'Big sale 😀'.slice(0, -1) }
+        })
+      }
+    })
+    const saved = JSON.stringify(rpc.mock.calls)
+    expect(saved).toContain('Big sale �')
+    expect(saved).not.toMatch(/\\ud[89a-f][0-9a-f]{2}/i)
   })
   it('does not dispatch any provider work when another worker owns the turn', async () => {
     const { db } = database(null)

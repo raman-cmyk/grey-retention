@@ -21,6 +21,7 @@ const reads = vi.hoisted(() => ({
   history: vi.fn(),
   findings: vi.fn(),
   keyDates: vi.fn(),
+  closed: vi.fn(),
   timezone: vi.fn(),
   corrections: vi.fn(),
   sendTimes: vi.fn(),
@@ -55,6 +56,10 @@ vi.mock('@/features/onboarding/history/read', async (original) => ({
 vi.mock('@/features/holidays/key-dates', async (original) => ({
   ...(await original<typeof import('@/features/holidays/key-dates')>()),
   planningKeyDates: reads.keyDates
+}))
+vi.mock('@/features/holidays/closed-days', async (original) => ({
+  ...(await original<typeof import('@/features/holidays/closed-days')>()),
+  readClosedDays: reads.closed
 }))
 vi.mock('@/features/strategy/offers', () => ({
   workspaceTimezone: reads.timezone
@@ -569,6 +574,7 @@ describe('onboardedStrategyData (ONB-057a)', () => {
     reads.corrections.mockResolvedValue([])
     reads.sendTimes.mockResolvedValue(null)
     reads.offerPercents.mockResolvedValue(new Map())
+    reads.closed.mockResolvedValue([])
     reads.design.mockResolvedValue({
       prefs: { style: 'auto', photos: 'auto', textEmails: 'auto' },
       saved: false
@@ -596,6 +602,29 @@ describe('onboardedStrategyData (ONB-057a)', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {})
     reads.design.mockRejectedValueOnce({ code: '42501' })
     expect((await load()).plan.noTextEmails).toBeUndefined()
+  })
+
+  it('keeps the days he is closed empty, and never plans without knowing them (GROS-SMART-011)', async () => {
+    expect((await load()).plan.blackouts).toEqual([])
+    reads.closed.mockResolvedValueOnce([
+      { id: 'a', from: '2026-11-10', to: '2026-11-17' },
+      { id: 'b', from: '2026-11-29', to: '2026-12-20' }
+    ])
+    // Only the days inside these 15.
+    expect((await load()).plan.blackouts).toEqual([
+      '2026-11-16',
+      '2026-11-17',
+      '2026-11-29',
+      '2026-11-30'
+    ])
+    expect(reads.closed).toHaveBeenCalledWith(
+      expect.anything(),
+      tenantId,
+      start
+    )
+    reads.closed.mockRejectedValueOnce(new Error('down'))
+    await expect(load()).rejects.toMatchObject({ code: 'key_dates_unreadable' })
+    expect(sample.load).not.toHaveBeenCalled()
   })
 
   it('reads only this workspace and plans from it', async () => {

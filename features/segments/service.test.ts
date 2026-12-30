@@ -120,7 +120,11 @@ it('reads his words into rules without touching Klaviyo', async () => {
     (ai.mock.calls as unknown as [{ request: { user: string } }][])[0]![0]
       .request.user
   )
-  expect(asked).toMatchObject({ today: '2026-12-29', products: ['Clay Mask'] })
+  expect(asked).toMatchObject({
+    today: '2026-12-29',
+    channel: 'email',
+    products: ['Clay Mask']
+  })
   expect(posts).toBe(0)
 })
 
@@ -202,4 +206,47 @@ it('is for the owner, and counts the people', async () => {
   expect(
     await segmentCall({ op: 'people', id: 'Seg1' }, ctx, db, { connect })
   ).toEqual({ people: 42 })
+})
+
+it('finds people who left something in their cart (GROS-SMART-009)', async () => {
+  const left = {
+    segment: {
+      name: 'Left a cart',
+      include: [
+        { kind: 'cart', withinDays: 30 },
+        { kind: 'not_purchased', withinDays: 30 }
+      ],
+      exclude: []
+    }
+  }
+  // A store that sends neither: said, and nothing is made.
+  await expect(create(left)).rejects.toThrow('“Added to Cart” or “Started')
+  expect(posts).toBe(0)
+  // Shopify's own name for a checkout, without Added to Cart.
+  metrics.push(metric('Chk', 'Checkout Started', 'Shopify'))
+  await create(left)
+  const made = JSON.stringify(segments[0])
+  expect(made).toContain('"metric_id":"Chk"')
+  // They did not buy, so GROS still asks for a reader.
+  expect(made).toContain('"metric_id":"Opn"')
+})
+
+it('refuses a list too long to save before Klaviyo makes it', async () => {
+  const products = Array.from({ length: 50 }, (_, i) =>
+    `${i} `.padEnd(190, 'x')
+  )
+  const rule = { kind: 'bought_product', withinDays: null }
+  await expect(
+    create({
+      segment: {
+        name: 'Many',
+        include: [
+          { ...rule, products },
+          { ...rule, products: products.map((p) => `y${p}`) }
+        ],
+        exclude: []
+      }
+    })
+  ).rejects.toThrow('too many products')
+  expect(posts).toBe(0)
 })
