@@ -65,7 +65,6 @@ import {
   keepIdea,
   asText,
   noAnswers,
-  reopened,
   sendSeed,
   sendTitle,
   type SendAnswers
@@ -114,12 +113,12 @@ const newSend: Send = {
   rewrite: null,
   check: 0
 }
-/** A new day: only the date is asked again. */
-const reopenSend = (s: Send): Send => ({
-  ...(s.built ? newSend : s),
-  step: 1,
-  log: s.built ? [] : reopened(s.log, 'date')
-})
+/**
+ * GROS-ASK-006: a closed chat is over, and the window always opens on a new
+ * one. Only an email being set up right now stays until that is done.
+ */
+const freshSend = (s: Send): Send =>
+  s.building ? { ...s, step: 2, design: null } : newSend
 const titles: Record<Mode, string> = {
   sequence: 'Launch a campaign sequence',
   single: 'Send an email',
@@ -334,12 +333,7 @@ export function CampaignScreen({
       setDirect(initiallyDirect)
       setChosenDesign(null)
       setSeed(openingSeed())
-      // A link opened a window: for another audience it is another email.
-      setSend((s) =>
-        initial?.audience
-          ? newSend
-          : { ...reopenSend(s), answers: { ...s.answers, date: null } }
-      )
+      setSend(freshSend)
       setSelected(null)
       setReferenceCampaign(null)
       setOpeningClaude(null)
@@ -395,6 +389,9 @@ export function CampaignScreen({
   const designsLike = (
     sendAnswers.topic ? topicTerms[sendAnswers.topic] : sendAnswers.designWords
   ).join(', ')
+  /** Check can still answer after he closed it: never into another email. */
+  const changeThis = (update: (s: Send) => Send) =>
+    setSend((s) => (s.request === send.request ? update(s) : s))
   const changeSend = (update: (talk: SendTalk) => Partial<SendTalk>) => {
     setSend((s) => {
       const patch = update(s)
@@ -494,37 +491,7 @@ export function CampaignScreen({
   ) {
     if (!opening && !selected)
       origin.current = document.activeElement as HTMLElement | null
-    // His answers stay until the email is built. A day he clicks is the new one.
-    if (
-      !opening &&
-      mode === 'single' &&
-      !chatId &&
-      !Object.values(intent).some(Boolean)
-    ) {
-      // A written text email has no design to pick: back to its words.
-      if (send.step > 1 && !send.built && send.answers.channel === 'email_text')
-        checkSend(
-          {
-            ...send.answers,
-            date:
-              date > data.today
-                ? date
-                : (send.answers.date ??
-                  openDay(addDays(data.today, 1), data.closed))
-          },
-          send.products,
-          null
-        )
-      else
-        setSend((s) =>
-          date > data.today
-            ? {
-                ...reopenSend(s),
-                answers: { ...s.answers, date: null }
-              }
-            : { ...s, step: s.step === 1 ? 1 : 2 }
-        )
-    }
+    if (!opening) setSend(freshSend)
     const next = {
       mode,
       ...intent,
@@ -555,7 +522,7 @@ export function CampaignScreen({
     setDirect(false)
     setSeed(undefined)
     setChosenDesign(null)
-    setSend((s) => (s.built ? newSend : { ...s, design: null }))
+    setSend(freshSend)
     setGalleryQuery('')
     setOpening(null)
     const destination =
@@ -698,12 +665,12 @@ export function CampaignScreen({
                 sendTitle(sendAnswers.topic, input.productIds, products),
               toDesigns,
               onInput: (input) =>
-                setSend((s) => ({
+                changeThis((s) => ({
                   ...s,
                   answers: answersFrom(s.answers, input)
                 })),
-              onSaved: (row) => setSend((s) => ({ ...s, row })),
-              onBuilding: (building) => setSend((s) => ({ ...s, building })),
+              onSaved: (row) => changeThis((s) => ({ ...s, row })),
+              onBuilding: (building) => changeThis((s) => ({ ...s, building })),
               wait: !!send.ask,
               rewrite: send.rewrite,
               onRewrite: (id) =>
@@ -712,14 +679,7 @@ export function CampaignScreen({
                 ),
               // Built after he closed the window: that chat is done.
               onBuilt: (open) =>
-                setSend((s) =>
-                  open
-                    ? { ...s, built: true }
-                    : // An idea he opened since then is another email.
-                      s.request === send.request
-                      ? newSend
-                      : s
-                )
+                changeThis((s) => (open ? { ...s, built: true } : newSend))
             }
           : undefined
       }
@@ -883,14 +843,7 @@ export function CampaignScreen({
                             type="button"
                             className="campaign-day-heading"
                             aria-label={`Plan a campaign for ${labelDate(day.date, { month: 'long', day: 'numeric', year: 'numeric' })}`}
-                            onClick={() => {
-                              // The day he clicked is the day, also today.
-                              setSend((s) => ({
-                                ...reopenSend(s),
-                                answers: { ...s.answers, date: null }
-                              }))
-                              open('single', day.date)
-                            }}
+                            onClick={() => open('single', day.date)}
                             disabled={day.date < data.today}
                             aria-current={
                               day.date === data.today ? 'date' : undefined
@@ -1179,7 +1132,9 @@ export function CampaignScreen({
             }
           }}
           onClick={(e) => {
-            if (clickedBackdrop(e)) dismissPlanner()
+            // A slip of the mouse must not end a chat he is in.
+            if (clickedBackdrop(e) && !(sending && send.log.length))
+              dismissPlanner()
           }}
         >
           {openingClaude ? (

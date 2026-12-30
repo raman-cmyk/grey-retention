@@ -572,7 +572,7 @@ describe('Campaigns workspace', () => {
     expect(
       mocks.setupCall.mock.calls.every(([{ op }]) => op === 'options')
     ).toBe(true)
-    // Closed after a save: his changes and the same campaign are kept.
+    // Back to the designs after a save: the same campaign, with his changes.
     const row = { id: 'saved' }
     act(() => {
       check.guided.onInput({
@@ -583,12 +583,7 @@ describe('Campaigns workspace', () => {
       })
       check.guided.onSaved(row)
     })
-    fireEvent.click(
-      within(dialog).getByRole('button', { name: 'Close campaign planner' })
-    )
-    fireEvent.click(screen.getByRole('button', { name: /^New$/ }))
-    fireEvent.click(screen.getByRole('button', { name: 'Send an email' }))
-    // The chat is still there.
+    act(() => mocks.setup.mock.lastCall![0].guided.toDesigns())
     expect(step()).toHaveTextContent('Pick a design')
     expect(dialog).toHaveTextContent('Tuesday, January 5')
     expect(dialog).toHaveTextContent('Ends Sunday.')
@@ -621,6 +616,98 @@ describe('Campaigns workspace', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Send an email' }))
     expect(dialog).toHaveTextContent('What do you want to send?')
     expect(dialog).not.toHaveTextContent('Tallow Balm')
+  })
+  it('opens a new chat after he closed one, also while the last email is being set up (GROS-ASK-006)', async () => {
+    mocks.setupCall.mockResolvedValue({
+      options: {
+        timezone: 'UTC',
+        products: [{ id: 'balm', title: 'Tallow Balm' }],
+        offers: [],
+        audiences: [{ id: 'Engaged90', label: 'Engaged 90 days' }]
+      }
+    })
+    const openDay = {
+      text: 'An open day, lovely.',
+      ui: {
+        title: 'Open day',
+        message: 'We open our doors on January 16.',
+        format: 'text',
+        ask: []
+      }
+    }
+    const fetching = grosSays(openDay, openDay)
+    render(
+      <CampaignScreen
+        data={data}
+        chat={chat}
+        initial={{ mode: 'single', date: '2026-12-20' }}
+      />
+    )
+    const dialog = screen.getByRole('dialog', { name: 'Send an email' })
+    const press = async (name: string) =>
+      fireEvent.click(await within(dialog).findByRole('button', { name }))
+    const reopen = async () => {
+      await press('Close campaign planner')
+      fireEvent.click(screen.getByRole('button', { name: /^New$/ }))
+      fireEvent.click(screen.getByRole('button', { name: 'Send an email' }))
+    }
+    await tellGros(dialog, 'we open our doors')
+    expect(await within(dialog).findByText('Who gets it?')).toBeVisible()
+    // A click next to the window does not end the chat he is in.
+    fireEvent.click(dialog, { clientX: -5 })
+    expect(dialog).toHaveTextContent('we open our doors')
+    await reopen()
+    expect(dialog).toHaveTextContent('What do you want to send?')
+    expect(dialog).not.toHaveTextContent('we open our doors')
+    expect(
+      within(dialog).queryByRole('button', { name: 'Start over' })
+    ).toBeNull()
+
+    await tellGros(dialog, 'we open our doors')
+    await press('Engaged 90 days')
+    fetching.mockRestore()
+    const first = mocks.setup.mock.lastCall![0]
+    act(() => first.guided.onBuilding(true))
+    await reopen()
+    expect(dialog).toHaveTextContent('Your last email is still being set up')
+    act(() => first.guided.onBuilt(false))
+    expect(dialog).toHaveTextContent('What do you want to send?')
+    // What still comes in for the old email never lands in the new one.
+    act(() => {
+      first.guided.onSaved({ id: 'old' })
+      first.guided.onInput({ ...first.seed, brief: 'Old words' })
+      first.guided.onBuilding(false)
+    })
+    expect(dialog).toHaveTextContent('What do you want to send?')
+    expect(dialog).not.toHaveTextContent('Old words')
+  })
+  it('asks one question at a time while GROS finds out what he wants (GROS-ASK-006)', async () => {
+    mocks.setupCall.mockResolvedValue({
+      options: { timezone: 'UTC', products: [], offers: [], audiences: [] }
+    })
+    const fetching = grosSays({
+      text: 'I can’t make the code. Which do you want?'
+    })
+    render(
+      <CampaignScreen
+        data={data}
+        chat={chat}
+        initial={{ mode: 'single', date: '2026-12-20' }}
+      />
+    )
+    const dialog = screen.getByRole('dialog', { name: 'Send an email' })
+    await tellGros(dialog, 'something nice, can you make a code?')
+    expect(
+      await within(dialog).findByRole('button', { name: 'Choose it myself' })
+    ).toBeVisible()
+    expect(
+      await within(dialog).findByText('I can’t make the code.', {
+        exact: false
+      })
+    ).toBeVisible()
+    // GROS's own words are the question now.
+    expect(dialog).not.toHaveTextContent('What do you want to send?')
+    fetching.mockRestore()
   })
   it('lets him type to GROS, and asks only for what he did not say', async () => {
     mocks.setupCall.mockResolvedValue({

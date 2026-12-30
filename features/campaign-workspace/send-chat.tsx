@@ -640,6 +640,10 @@ export function SendChat({
   /** Answered in his own words, not with what the store has. */
   const typedOnly = question === 'topic' || question === 'detail'
   const opening = question === 'topic' && !log.length
+  const last = log.at(-1)
+  /** GROS just asked him something itself: that is the question now. */
+  const inTalk =
+    question === 'topic' && !!last && 'from' in last && last.from === 'gros'
   return (
     <section className="campaign-send-chat" aria-label="Chat with GROS">
       <div className="campaign-send-log">
@@ -739,12 +743,16 @@ export function SendChat({
             </>
           ) : question ? (
             <>
-              <p className="campaign-conversation-bubble">
-                {lostOffer ? `${given.offer} can’t be used on that day. ` : ''}
-                {question === 'audience' && answers.who && making.busy
-                  ? makingText(answers.who)
-                  : questionText(question, answers)}
-              </p>
+              {inTalk ? null : (
+                <p className="campaign-conversation-bubble">
+                  {lostOffer
+                    ? `${given.offer} can’t be used on that day. `
+                    : ''}
+                  {question === 'audience' && answers.who && making.busy
+                    ? makingText(answers.who)
+                    : questionText(question, answers)}
+                </p>
+              )}
               {unread && !typedOnly ? (
                 <p role="alert" className="campaign-modal-error">
                   {unread.message}{' '}
