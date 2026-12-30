@@ -1,3 +1,5 @@
+import { copyStyle } from '@/features/copy-styles/styles'
+import { writingStyle } from '@/features/copy-styles/writer'
 // @vitest-environment node
 import { describe, expect, it, vi } from 'vitest'
 import { InMemoryMemoryStore } from '@/features/agents/memory'
@@ -220,6 +222,23 @@ describe('the Letter writer (TXT-001 part 2)', () => {
     if ('letter' in result) expect(result.letter.ps).toBeUndefined()
     const plain = plainLetter({ ...brief, choice })
     expect(JSON.stringify(plain)).not.toContain('"ps":"')
+  })
+
+  it('writes in the style the owner chose, never without one (COPY-STYLE-001)', async () => {
+    const style = writingStyle(copyStyle('bold')!.voice)!
+    const call = async (b: LetterBrief) => {
+      const ai = modelOf([() => ok(good)])
+      await writeLetter(b, ctxWith(ai))
+      return ai.mock.calls[0]![0].request
+    }
+    const brief = await briefFor()
+    const asked = await call({ ...brief, style })
+    expect(asked.user).toContain('"writingStyle":{"name":"Bold"')
+    // The rule is with the instructions, once.
+    expect(asked.system).toContain(style.rule)
+    expect(asked.user).not.toContain('The store owner chose this style')
+    const plain = await call(brief)
+    expect(plain.user + plain.system).not.toContain('writingStyle')
   })
 
   it('writes in the founder’s own voice when their emails show it, never without (PIC-23 part 3b)', async () => {

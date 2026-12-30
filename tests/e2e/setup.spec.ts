@@ -112,7 +112,17 @@ test('UI-ONBb a new owner saves the store and comes back to the step that is Now
   await expect(setupTitle(page, 'How you sound')).toBeVisible()
   const letter = page.getByRole('group', { name: 'Example text email' })
   await expect(letter).toContainText('P.S.')
-  await page.getByRole('radio', { name: /Warm/ }).check()
+  // Each writing style opens, and is picked there (COPY-STYLE-001).
+  await page.getByRole('button', { name: 'See examples: Plain' }).click()
+  const style = page.getByRole('dialog')
+  await expect(style.getByRole('article')).toContainText(
+    'We make wool blankets'
+  )
+  await style.getByRole('radio', { name: 'Offer' }).check()
+  await style.getByRole('button', { name: 'Next: Warm' }).click()
+  await expect(style.getByRole('article')).toContainText('with a thank-you')
+  await style.getByRole('button', { name: 'Use this style' }).click()
+  await expect(page.getByRole('radio', { name: /^Warm/ })).toBeChecked()
   await page.getByRole('radio', { name: 'The team' }).check()
   await page.getByRole('radio', { name: 'Button' }).check()
   await page.getByRole('checkbox', { name: 'P.S. line' }).uncheck()
