@@ -266,30 +266,71 @@ test('GROS-INS-ALL defaults to shared Exemplary emails and keeps browsing separa
     process.env.SUPABASE_SERVICE_ROLE_KEY!,
     { auth: { persistSession: false } }
   )
-  // Shared references require a known real/sample profile; this fixture is a sample.
-  expect(
-    (
-      await service.from('brand_profiles').insert({
-        tenant_id: tenant.id,
-        brand_name: 'Exemplary fixture',
-        synthetic: true
-      })
-    ).error
-  ).toBeNull()
+  // This workspace and shared capture are independent of other test journeys.
+  const profile = await service.from('brand_profiles').insert({
+    tenant_id: tenant.id,
+    brand_name: 'Exemplary fixture',
+    synthetic: true
+  })
+  expect(profile.error).toBeNull()
+  const domain = sampleDomain('shared-exemplary')
+  const capture = await service
+    .from('competitor_captures')
+    .insert({
+      domain,
+      brand_name: 'Shared exemplary fixture',
+      status: 'live',
+      subscription_status: 'subscribed',
+      synthetic: true
+    })
+    .select('id')
+    .single()
+  expect(capture.error).toBeNull()
+  const collected = (subject: string) => ({
+    capture_id: capture.data!.id,
+    external_id: domain + ':' + subject,
+    subject,
+    text_content: subject,
+    safe_html: `<p>${subject}</p>`,
+    micro: {},
+    received_at: new Date().toISOString(),
+    synthetic: true
+  })
+  const initial = await service
+    .from('competitor_emails')
+    .insert(collected('Shared email before following'))
+  expect(initial.error).toBeNull()
   await page.goto('/inspiration')
   await expect(
     page.getByRole('link', { name: 'All Exemplary brands', exact: true })
   ).toHaveAttribute('aria-current', 'true')
   await page
     .getByRole('combobox', { name: 'Brand', exact: true })
-    .selectOption('northwind.example')
-  await expect(page).toHaveURL(/inspiration\?brand=northwind\.example$/)
+    .selectOption(domain)
+  await expect(page).toHaveURL(
+    new RegExp('inspiration\\?brand=' + domain.replaceAll('.', '\\.'))
+  )
   await expect(
     page
       .getByRole('region', { name: 'Latest emails' })
       .getByRole('listitem')
       .first()
   ).toBeVisible()
+  // A subsequent intake appears on the next read, with no follow or rating change.
+  const incoming = await service
+    .from('competitor_emails')
+    .insert(collected('New shared email after collection'))
+  expect(incoming.error).toBeNull()
+  await page.reload()
+  await expect(
+    page.getByRole('heading', {
+      name: 'New shared email after collection',
+      exact: true
+    })
+  ).toBeVisible()
+  await expect(
+    page.getByRole('region', { name: 'Latest emails' }).getByRole('listitem')
+  ).toHaveCount(2)
   await page
     .getByRole('link', { name: 'Your competitors', exact: true })
     .click()
