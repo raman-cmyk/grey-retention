@@ -50,6 +50,7 @@ import {
 } from './store-reads'
 import { readEarlierChats } from './earlier-chats'
 import { readOneFlow } from './one-flow'
+import { readPopupResults } from './popup-results'
 
 type Db = SupabaseClient<Database>
 export interface GrosTools {
@@ -82,7 +83,8 @@ export const toolLabels: Record<ChatTool['name'], string> = {
   customers: 'Customer groups',
   store_status: 'What GROS needs',
   learned: 'What GROS learned',
-  earlier_chats: 'Earlier chats'
+  earlier_chats: 'Earlier chats',
+  popup_results: 'Popup results'
 }
 
 function providerFailure(error: unknown) {
@@ -380,6 +382,8 @@ export function databaseGrosTools(
         return readLearned(db, reader())
       case 'earlier_chats':
         return readEarlierChats(db, reader(), tool)
+      case 'popup_results':
+        return readPopupResults(db, reader(), options)
       case 'results':
         return {
           items: (await listEmailResults(db, tenant, 30)).map(resultLine),

@@ -43,6 +43,7 @@ import { liftWords, testingWords } from './experiment'
 import type { GalleryItem, PopupRow, SeesStep } from './gallery'
 import { klaviyoGate } from './klaviyo-gate'
 import { whereWords } from './details-words'
+import { stateWords } from './fact-words'
 import { brandFonts } from '@/features/onboarding/brand-fonts'
 
 /**
@@ -50,35 +51,12 @@ import { brandFonts } from '@/features/onboarding/brand-fonts'
  * (the row rules decide what they see).
  */
 
+export { stateWords }
+
 async function db() {
   const client = await createClient()
   if (!client) throw new Error('No database client')
   return client
-}
-
-/** A popup's state in the owner's words: published is never "installed". */
-export function stateWords(
-  p: Pick<BrandPopup, 'status' | 'revision' | 'publishedRevision' | 'klaviyo'>
-) {
-  const changed =
-    p.publishedRevision != null && p.revision > p.publishedRevision
-      ? ' · has unpublished changes'
-      : ''
-  switch (p.status) {
-    case 'draft':
-      return 'Draft: not on your website'
-    case 'paused':
-      if (p.klaviyo.formId && p.klaviyo.state !== 'off')
-        return `Waiting: pause has not been confirmed in Klaviyo. ${p.klaviyo.note ?? ''}`.trim()
-      return `Off: your website does not show it${changed}`
-    case 'archived':
-      if (p.klaviyo.formId && p.klaviyo.state !== 'off')
-        return `Waiting: archived in GROS; Klaviyo has not confirmed it is off. ${p.klaviyo.note ?? ''}`.trim()
-      return 'Archived'
-    case 'published':
-      // The GROS embed shows it (POP-AUTO-102): no Klaviyo form to wait for.
-      return `Live: your store shows it${changed}`
-  }
 }
 
 export function countWords(stats: PopupStats | null) {

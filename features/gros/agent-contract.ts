@@ -37,7 +37,9 @@ export const toolNames = [
   'store_status',
   'learned',
   // GROS-SMART-003: what was said in other chats, or earlier in this one.
-  'earlier_chats'
+  'earlier_chats',
+  // GROS-SMART-007: his popups, who saw them and who signed up.
+  'popup_results'
 ] as const
 export const toolSchema = z.object({
   name: z.enum(toolNames),

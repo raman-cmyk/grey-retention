@@ -850,6 +850,10 @@ export type WorkerPopupRow = {
   template_version: number
 }
 
+/** The same popup in the shape the pages use. */
+export const asBrandPopup = (row: WorkerPopupRow): BrandPopup =>
+  toPopup(row as unknown as Row)
+
 export type WorkerPopup = {
   popup: WorkerPopupRow
   version: TemplateVersion | null

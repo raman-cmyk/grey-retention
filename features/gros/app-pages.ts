@@ -29,7 +29,7 @@ export const appPages = [
   {
     href: '/popups',
     label: 'Popups',
-    does: 'signup popups for his website: make one, change it by chat, see its signups, run a test'
+    does: 'signup popups for his website: make one, open one to change it by chat, see its signups and what visitors answered, turn it on or off'
   },
   {
     href: '/inspiration',
@@ -145,7 +145,8 @@ const linking = new Set<ToolObservation['tool']['name']>([
   'customers',
   'store_status',
   'learned',
-  'earlier_chats'
+  'earlier_chats',
+  'popup_results'
 ])
 
 /** The links of saved items a tool returned: `{open: '/plan/…', title}`. */

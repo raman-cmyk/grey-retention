@@ -8,8 +8,9 @@ import {
   type BrandPopup,
   type PopupTests
 } from './data'
-import { areaWords, liftWords } from './experiment'
-import { popupNumbers, stateWords, type PopupNumbers } from './page-model'
+import { liftWords } from './experiment'
+import { areaName, cut, percent, signUps, stateWords } from './fact-words'
+import { popupNumbers, type PopupNumbers } from './page-model'
 
 /**
  * GROS-SMART-006: what the popup's page shows about this popup, for its
@@ -19,16 +20,8 @@ import { popupNumbers, stateWords, type PopupNumbers } from './page-model'
  */
 type Db = Parameters<typeof readPopupTests>[0]
 
-/** With fewer visitors one or two sign-ups change the rate too much. */
-export const enoughVisitors = 100
 /** Klaviyo may be slow; the owner waits for an answer. */
 const waitMs = 5_000
-
-/** Never half of an emoji: some AI providers refuse it. */
-const cut = (text: string, max: number) => text.slice(0, max).toWellFormed()
-
-const percent = (part: number, of: number) =>
-  `${Math.round((part / of) * 1000) / 10}%`
 
 export type PopupFacts = Record<string, unknown>
 
@@ -83,13 +76,7 @@ function resultsOf(popup: BrandPopup, numbers: PopupNumbers | null) {
       numbers.from === 'klaviyo'
         ? 'last 30 days'
         : 'all time, with every earlier version of this popup',
-    saw_it: views,
-    new_emails: submissions,
-    // More sign-ups than views means that a count is missing.
-    ...(views && submissions <= views
-      ? { sign_up_rate: percent(submissions, views) }
-      : {}),
-    ...(views < enoughVisitors ? { too_few_visitors_to_judge: true } : {}),
+    ...signUps(views, submissions),
     ...(waiting ? { emails_not_in_klaviyo_yet: waiting } : {})
   }
 }
@@ -111,16 +98,13 @@ const answered = (all: AnswerCounts[]) =>
     }
   })
 
-const area = (key: string) =>
-  areaWords[key as keyof typeof areaWords] ?? 'A change'
-
 function testsOf(tests: PopupTests) {
   const lift = liftWords(tests.lifts)
   return {
     ...(tests.running
       ? {
           testing_now: {
-            what: area(tests.running.area),
+            what: areaName(tests.running.area),
             change: cut(tests.running.summary, 200),
             since: tests.running.startedAt.slice(0, 10),
             saw_the_old: tests.running.viewsA,
@@ -131,7 +115,7 @@ function testsOf(tests: PopupTests) {
     ...(tests.history.length
       ? {
           tested_before: tests.history.slice(0, 5).map((t) => ({
-            what: area(t.area),
+            what: areaName(t.area),
             change: cut(t.summary, 200),
             result:
               t.status === 'won'
