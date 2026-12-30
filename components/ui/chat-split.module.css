@@ -1,0 +1,52 @@
+/* CHAT-ROOM-001: takes the height of its parent, never of the screen. */
+.room {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  min-height: 0;
+  container-type: inline-size;
+}
+.split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  height: 100%;
+}
+.chat {
+  display: flex;
+  flex-direction: column;
+  justify-self: center;
+  width: min(760px, 100%);
+  min-width: 0;
+  min-height: 0;
+}
+.chat > * {
+  flex: 1;
+  min-height: 0;
+}
+.panel {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.panel:focus-visible {
+  outline: 2px solid var(--forest);
+  outline-offset: -2px;
+}
+.split[data-panel] {
+  grid-template-rows: minmax(0, 3fr) minmax(220px, 2fr);
+  gap: 16px;
+}
+.split[data-panel] > .chat {
+  width: 100%;
+}
+@container (min-width: 900px) {
+  .split[data-panel] {
+    grid-template-columns: minmax(0, 1fr) 390px;
+    grid-template-rows: minmax(0, 1fr);
+    gap: 24px;
+  }
+}
