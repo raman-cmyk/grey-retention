@@ -1,4 +1,5 @@
-/* CHAT-ROOM-001: one line high, 52px with its edge. */
+/* CHAT-ROOM-001: one line high, 52px with its edge. The text rules name the bar
+   too, so the field styles of the window around it never win. */
 .bar {
   flex: none;
   width: 100%;
@@ -20,7 +21,7 @@
   align-items: flex-end;
   gap: 4px;
 }
-.line > textarea {
+.bar .line > textarea {
   flex: 1;
   min-width: 0;
   min-height: 40px;
@@ -36,15 +37,15 @@
   resize: none;
   field-sizing: content;
 }
-.line > button + textarea {
+.bar .line > button + textarea {
   padding-left: 4px;
 }
-.line > textarea::placeholder {
+.bar .line > textarea::placeholder {
   color: var(--stone);
   opacity: 1;
 }
 /* A long hint never makes the empty box two lines high. */
-.line > textarea:placeholder-shown {
+.bar .line > textarea:placeholder-shown {
   height: 40px;
   white-space: nowrap;
   overflow: hidden;
