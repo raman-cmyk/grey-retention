@@ -188,7 +188,10 @@ describe('automatic manual email flow', () => {
       (m) => m.transportId === 'observer:history-2a'
     )!
     expect(original).toBeDefined()
-    expect(original.uid).not.toBe(page.messages[0].uid)
+    // Existing manual originals must keep their previous persisted UID;
+    // otherwise the main original could collide with that database key.
+    expect(page.messages[0].uid).toBe(72)
+    expect(original.uid).toBe(2 ** 40 + 72)
     await expect(session.fetchRaw(original.uid, 1000)).resolves.toBeDefined()
     expect(page.history).toMatchObject({
       complete: true,

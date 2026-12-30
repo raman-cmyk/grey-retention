@@ -291,14 +291,14 @@ export function observerGmailTransport(
                         continue
                       }
                       history.pending++
-                      // Persist a stable UID per folder/original. A page-relative
-                      // position would collide with the next collection batch.
+                      // Preserve the existing manual inbox's UID range. Main
+                      // discovery has a separate range so its UIDs cannot
+                      // conflict with already stored manual originals.
                       const uid: number =
                         rows.length +
                         1 +
-                        (b.folders.indexOf(folder) +
-                          (name === 'manual' ? 3 : 0)) *
-                          2 ** 32 +
+                        (name === 'main' ? 2 ** 40 : 0) +
+                        b.folders.indexOf(folder) * 2 ** 32 +
                         m.uid
                       const entry = {
                         id,
