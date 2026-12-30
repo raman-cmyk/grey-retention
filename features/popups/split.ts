@@ -30,6 +30,10 @@ export type SplitOptions = {
   doneLabel: string
   /** The code goes out by email: say where to look for it. */
   emailsCode: boolean
+  /** POP-FROM-001: the email field is on the first page. */
+  emailFirst?: boolean
+  /** POP-FROM-001: the style's own drawing is left out (never a game). */
+  plain?: boolean
 }
 
 /** "10% off" is drawn as "10% OFF", the way the owner writes it. */
@@ -113,9 +117,10 @@ export function splitMarkup(
   const asks = options.questions.length > 0
   const { reward } = options
   const accents = [reward, options.brandName]
-  const tpl = parts.layout.trim()
-    ? `<div class="gros-tpl">${parts.layout}</div>`
-    : ''
+  const tpl =
+    parts.layout.trim() && (reveal || !options.plain)
+      ? `<div class="gros-tpl">${parts.layout}</div>`
+      : ''
   const dismiss = `<button class="gros-no" type="button" data-gros-close="dismiss">${v('dismissLabel')}</button>`
   const media = values.image
     ? `<div class="gros-media"><img class="gros-image" src="${escapeAttr(values.image)}" alt="">${
@@ -167,12 +172,20 @@ ${reveal ? '' : dismiss}
   // Neither a game nor questions: the offer itself is the first page.
   // A mystery offer shows its value only once the email is in.
   const shown = template.mystery ? null : reward
-  const says =
-    shown && values.heading.toLowerCase().includes(shown.toLowerCase())
+  const opening = (words: string) =>
+    headline(
+      shown && !words.toLowerCase().includes(shown.toLowerCase())
+        ? asked(words, shown)
+        : words,
+      [shown, shown && `${shown}?`],
+      'id="gros-title"'
+    )
+  // The email is on the first page: it gives the offer the hook would.
+  const emailFirst = !reveal && !asks && options.emailFirst === true
   const hook =
-    !reveal && !asks
+    !reveal && !asks && !emailFirst
       ? `<section class="gros-step" data-gros-section="hook" hidden>
-${headline(shown && !says ? asked(values.heading, shown) : values.heading, [shown, shown && `${shown}?`], 'id="gros-title"')}
+${opening(values.heading)}
 <p class="gros-text">${v('body')}</p>
 ${tpl}
 <button class="gros-button gros-go" type="button">${v('nextLabel')}</button>
@@ -199,6 +212,8 @@ ${headline(reward ? `Activate your ${loud(reward)}` : 'Get the news first by tex
 <button class="gros-no gros-skip" type="button">Skip for now</button>
 </section>`
     : ''
+  const signupWords = `${template.mystery && reward && values.signupHeading.includes(reward) ? headline('Unlock your mystery offer', ['mystery offer'], 'id="gros-signup-title"') : headline(values.signupHeading, accents, 'id="gros-signup-title"')}
+<p class="gros-text gros-strong">${template.mystery && reward && values.signupBody.includes('claim your') ? 'Enter your email to open it.' : v('signupBody')}</p>`
   return `${media}
 <div class="gros-body">
 <div class="gros-logo-wrap">${parts.logo}</div>
@@ -206,8 +221,13 @@ ${hook}
 ${game}
 ${ask}
 <section class="gros-step" data-gros-section="signup" hidden>
-${template.mystery && reward && values.signupHeading.includes(reward) ? headline('Unlock your mystery offer', ['mystery offer'], 'id="gros-signup-title"') : headline(values.signupHeading, accents, 'id="gros-signup-title"')}
-<p class="gros-text gros-strong">${template.mystery && reward && values.signupBody.includes('claim your') ? 'Enter your email to open it.' : v('signupBody')}</p>
+${
+  emailFirst
+    ? `${opening(values.signupHeading)}
+<p class="gros-text">${v('signupBody')}</p>
+${tpl}`
+    : signupWords
+}
 <div class="gros-form">
 <label class="gros-sr" for="gros-email">${v('emailLabel')}</label>
 <input class="gros-input" id="gros-email" type="email" autocomplete="email" inputmode="email" maxlength="254" required placeholder="${escapeAttr(values.emailLabel)}" aria-describedby="gros-email-error">
@@ -216,6 +236,7 @@ ${template.mystery && reward && values.signupHeading.includes(reward) ? headline
 <p class="gros-form-error" role="alert" hidden></p>
 <p class="gros-consent">${v('consentText')}${parts.privacy}</p>
 </div>
+${emailFirst ? dismiss : ''}
 </section>
 ${phone}
 <section class="gros-step" data-gros-section="success" hidden>
@@ -271,7 +292,7 @@ export function splitStyles(values: SlotValues, heading: string) {
 .gros-split .gros-phone-row:focus-within { outline: 3px solid var(--gp-text); outline-offset: 2px; }
 .gros-split .gros-dial { height: 44px; border: 0; background: transparent; color: #1c1c1c; font: inherit; font-size: 14px; cursor: pointer; }
 .gros-split .gros-form .gros-button { margin-top: 16px; max-width: 290px; }
-.gros-split .gros-field-error, .gros-split .gros-form-error { color: ${contrast('#b3261e', values.surface) >= 4.5 ? '#b3261e' : '#ffb4ab'}; }
+.gros-split .gros-field-error, .gros-split .gros-form-error { color: ${['#b3261e', '#ffb4ab'].find((red) => contrast(red, values.surface) >= 4.5) ?? 'var(--gp-text)'}; }
 .gros-split .gros-consent { margin: 14px 0 0; font-size: 11px; line-height: 1.5; color: var(--gp-text); }
 .gros-split [data-gros-section="phone"] .gros-consent { text-align: left; }
 .gros-split .gros-prize { display: flex; align-items: center; justify-content: center; margin: 20px auto 0; min-width: 104px; max-width: 200px; min-height: 124px; padding: 14px; border-radius: 12px; background: var(--gp-primary); color: var(--gp-on-primary); font-size: 28px; line-height: 1.1; font-weight: 800; width: min-content; }
