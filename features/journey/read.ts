@@ -226,7 +226,7 @@ const straight = (client: KlaviyoClient): Source => ({
 })
 
 /** What Klaviyo said, before it is placed on the journey. Kept: see `shape`. */
-type JourneyParts = {
+export type JourneyParts = {
   flows: FlowDefinition[]
   metrics: NamedMetric[]
   metricsComplete: boolean
@@ -473,8 +473,10 @@ export async function recall<T>(
 }
 
 /** The store and its connection: another store or account never shares. */
+export const storeOf = (tenantId: string, sample: boolean, since: string) =>
+  `${tenantId}:${sample}:${since}`
 export const storeKey = (context: ClientRequestContext, opened: Opened) =>
-  `${context.tenantId}:${opened.sample}:${opened.since}`
+  storeOf(context.tenantId, opened.sample, opened.since)
 
 const remembered = (
   client: KlaviyoClient,
@@ -591,6 +593,31 @@ const placedOrderOf = (metrics: NamedMetric[]) =>
   metrics
     .filter((m) => signalOf(m) === 'order')
     .sort((a, b) => metricSourceRank(a.from) - metricSourceRank(b.from))[0]
+/** The event the sales are counted by, or why there is none to count. */
+export function ordersOf({
+  metrics,
+  metricsComplete
+}: Pick<JourneyParts, 'metrics' | 'metricsComplete'>):
+  { orders: NamedMetric } | { note: string; retry: boolean } {
+  const orders = placedOrderOf(metrics)
+  // A list with holes cannot say there are no orders, nor that this is
+  // the store's own order event.
+  if (!metricsComplete && !(orders && fromStorePlatform(orders.from)))
+    return {
+      note: 'No numbers right now. Klaviyo did not list all your events.',
+      retry: true
+    }
+  return orders
+    ? { orders }
+    : {
+        note: 'Klaviyo gets no orders from your store yet, so there are no sales to show.',
+        retry: false
+      }
+}
+/** The name of the kept numbers. */
+export const totalsName = (ordersId: string, range: FlowRange) =>
+  `totals:${ordersId}:${range}`
+
 /** Klaviyo allows this question 225 times a day for the whole account. */
 const totalsMs = 60 * 60_000
 export type LiveView =
@@ -681,10 +708,7 @@ async function totalsOf(
   context: ClientRequestContext,
   opened: Opened,
   /** The store's event names, and whether Klaviyo gave all of them. */
-  {
-    metrics,
-    metricsComplete
-  }: Pick<JourneyParts, 'metrics' | 'metricsComplete'>,
+  names: Pick<JourneyParts, 'metrics' | 'metricsComplete'>,
   range: FlowRange,
   /** The owner did not ask for the numbers: wait as long as Klaviyo says. */
   aside = false
@@ -697,23 +721,14 @@ async function totalsOf(
   const store = storeKey(context, opened)
   let counting = false
   try {
-    const orders = placedOrderOf(metrics)
-    // A list with holes cannot say there are no orders, nor that this is
-    // the store's own order event.
-    if (!metricsComplete && !(orders && fromStorePlatform(orders.from)))
-      return none(
-        'No numbers right now. Klaviyo did not list all your events.',
-        true
-      )
-    if (!orders)
-      return none(
-        'Klaviyo gets no orders from your store yet, so there are no sales to show.'
-      )
+    const found = ordersOf(names)
+    if (!('orders' in found)) return none(found.note, found.retry)
+    const { orders } = found
     counting = true
     const { value, updating, at } = await recall<FlowTotals>(
       context.tenantId,
       store,
-      `totals:${orders.id}:${range}`,
+      totalsName(orders.id, range),
       () => {
         const no = refused.get(store)
         if (aside && no && Date.now() < no.until) throw no.error
@@ -828,7 +843,16 @@ async function readResults(
     return noResults('No numbers right now. Klaviyo did not answer.')
   const age = { updating: read.updating, at: read.at }
   if (read.state === 'none') return noResults(read.note, age)
-  const { flows, unknown, messages } = read.totals
+  return flowOf(read.totals, flowId, opened.currency, age)
+}
+
+/** One flow out of the numbers of all. */
+export function flowOf(
+  { flows, unknown, messages }: FlowTotals,
+  flowId: string,
+  currency: string | null,
+  age: Age
+): FlowResults {
   if (unknown.has(flowId))
     return noResults(
       'No numbers right now. Klaviyo did not give all of them.',
@@ -840,7 +864,7 @@ async function readResults(
     // Klaviyo leaves out a flow that sent nothing in the range.
     total: flows.get(flowId) ?? { sent: 0, delivered: 0, clicked: 0, sales: 0 },
     messages: messages ?? null,
-    currency: opened.currency
+    currency
   }
 }
 

@@ -19,7 +19,7 @@ export const appPages = [
   {
     href: '/journey',
     label: 'Flows',
-    does: 'automatic emails (welcome, abandoned cart, after a purchase, win-back) and what each earned; make or edit one'
+    does: 'automatic emails (welcome, abandoned cart, after a purchase, win-back) and what each earned; make one, or open one to see each message and, as the owner, change it with Edit'
   },
   {
     href: '/audiences',
@@ -174,6 +174,11 @@ export function pageLinks(
   const items = new Map<string, string>()
   for (const { data, tool } of observations)
     if (linking.has(tool.name)) openedItems(data, items)
+    else if (tool.name === 'flow_detail') {
+      // It can also hold Klaviyo's own answer: only what we wrote on top.
+      const { open, name, flows } = (data ?? {}) as Record<string, unknown>
+      openedItems({ open, name, flows }, items)
+    }
   const links: { label: string; href: string }[] = []
   for (const href of new Set(asked.map((value) => value.trim()))) {
     if (links.length >= maxLinks) break

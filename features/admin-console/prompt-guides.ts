@@ -878,6 +878,7 @@ export const promptGuides: Record<string, PromptGuide> = {
       'Question and conversation history',
       'A fresh workspace snapshot: brand profile, approved offers and discount limit, approved angles with the order to use them in, recent GROS campaigns and the Klaviyo connection',
       'Saved store reads on request: the campaign calendar, sent email results, flow results, customer groups, what GROS needs, and the store’s own learned rules',
+      'One flow on request: what starts it, who is left out, and each message with its time, subject, sent, clicked and sales of 7, 30 or 90 days, the same numbers as on its page; also what its emails say, read from Klaviyo',
       'Earlier chats on request: the chats the person who asks may see, and the older part of a long chat. In a chat shared with the team, only shared chats; never saved with the reply’s evidence',
       'The app’s pages with what each is for, so it can send the owner to the right one',
       'Authorized tool observations, including live stock and discount codes from the brand’s Shopify store when it is connected',
@@ -891,7 +892,8 @@ export const promptGuides: Record<string, PromptGuide> = {
     'features/gros/model-route.ts',
     'features/gros/app-pages.ts',
     'features/gros/store-reads.ts',
-    'features/gros/earlier-chats.ts'
+    'features/gros/earlier-chats.ts',
+    'features/gros/one-flow.ts'
   ),
   'section-labeller': {
     ...guide(

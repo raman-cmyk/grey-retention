@@ -3,7 +3,7 @@ import type {
   FlowDefinition,
   NamedMetric
 } from '@/lib/providers/klaviyo/flow-definitions'
-import type { FlowTotal } from '@/lib/providers/klaviyo/flow-totals'
+import type { FlowRange, FlowTotal } from '@/lib/providers/klaviyo/flow-totals'
 import { countsMore, messageDid } from '../did'
 import { clickRate, defaultRange } from '../live'
 import { startWords } from '../map'
@@ -43,7 +43,8 @@ export const enoughSent = 100
 
 export function resultsData(
   flow: FlowDefinition,
-  results: FlowResults | null
+  results: FlowResults | null,
+  days: FlowRange = defaultRange
 ): Record<string, unknown> {
   if (flow.status === 'draft')
     return { none: 'This flow is off in Klaviyo, so it sends nothing.' }
@@ -62,7 +63,7 @@ export function resultsData(
     ...(did.sent > 0 && did.sent < enoughSent ? { too_few_to_judge: true } : {})
   })
   return {
-    period: `last ${defaultRange} days`,
+    period: `last ${days} days`,
     ...(results.at === null
       ? {}
       : { read_at: new Date(results.at).toISOString() }),

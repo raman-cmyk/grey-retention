@@ -49,6 +49,7 @@ import {
   type StoreReader
 } from './store-reads'
 import { readEarlierChats } from './earlier-chats'
+import { readOneFlow } from './one-flow'
 
 type Db = SupabaseClient<Database>
 export interface GrosTools {
@@ -63,7 +64,7 @@ export const toolLabels: Record<ChatTool['name'], string> = {
   catalog: 'Saved product catalog',
   metrics: 'Klaviyo metrics',
   campaign_detail: 'Klaviyo campaign detail',
-  flow_detail: 'Klaviyo flow detail',
+  flow_detail: 'One flow and its messages',
   forms: 'Klaviyo signup forms',
   form_detail: 'Klaviyo signup form detail',
   inspiration: 'Followed-brand inspiration',
@@ -552,6 +553,11 @@ export function databaseGrosTools(
         dispatched = { ...tool, question }
       }
       try {
+        if (tool.name === 'flow_detail') {
+          // GROS-SMART-005. Without a live key here, the older way below.
+          const data = await readOneFlow(db, { tenant }, tool, options)
+          if (data) return { tool, label: toolLabels.flow_detail, data }
+        }
         if (
           !options.client &&
           !options.analytics &&
