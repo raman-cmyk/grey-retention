@@ -1,8 +1,11 @@
 import type { RuleOffer } from '@/features/brand-rules/words'
 import type { SetupInput } from './setup-contract'
 import type { AskAbout, HeardEmail } from './contracts'
+import type { StoreCodes } from '@/features/shopify/make-code'
 import type { Letter } from '@/features/letter/letter'
 import { addDays } from './playbooks'
+import { wrotePercent } from '@/features/gros/code-offer'
+import { parseCode, parseExpiry } from '@/features/offers/fields'
 import type { SequenceAsk } from './sequence-questions'
 import { referenceBrief, type SetupProduct } from './setup-defaults'
 
@@ -34,6 +37,9 @@ export type OpenAsk = {
   must?: true
 }
 
+/** What the card "Make a new code" starts with; empty is for him to fill. */
+export type NewCodeStart = { code: string; percent: string; expires: string }
+
 export type SendAnswers = {
   /** Only an idea GROS suggested has one. */
   topic: SendTopic | null
@@ -46,6 +52,8 @@ export type SendAnswers = {
   productIds: string[]
   /** undefined: not answered yet. null: no discount code. */
   offer: string | null | undefined
+  /** OFFER-CODES-001: a new code he asked for, as the card starts with it. */
+  newCode?: NewCodeStart
   audience: string
   message: string
   /** null: the day he opened the window on. */
@@ -227,7 +235,10 @@ export function questionText(question: SendQuestion, answers: SendAnswers) {
       answers.sequence?.text.products ??
       topicOf(answers)?.products ??
       'Which products?',
-    offer: own ?? answers.sequence?.text.offer ?? 'Which offer?',
+    // He asked for a new code: never whether he wants one.
+    offer: answers.newCode
+      ? 'Is this new code right?'
+      : (own ?? answers.sequence?.text.offer ?? 'Which offer?'),
     message: messageQuestion(answers).label,
     audience: own ?? 'Who gets it?',
     date: own ?? answers.sequence?.text.date ?? 'When should it go out?',
@@ -338,6 +349,37 @@ export type SendOptions = {
   audiences: { id: string; label: string }[]
   offers: { code: string; percent: number }[]
 }
+/**
+ * OFFER-CODES-001: the new code as the card starts with it. GROS may propose
+ * its name; the percent only counts when he wrote it himself. What he does not
+ * mention now stays as he said it before.
+ */
+function newCodeStart(
+  heard: NonNullable<HeardEmail['new_code']>,
+  before: NewCodeStart | undefined,
+  log: SendLine[],
+  today: string
+): NewCodeStart {
+  const { percent, last_day: day } = heard
+  const wrote =
+    percent !== null &&
+    Number.isInteger(percent) &&
+    percent >= 1 &&
+    percent <= 100 &&
+    log.some(
+      (line) =>
+        'from' in line &&
+        line.from === 'you' &&
+        wrotePercent(percent, line.text)
+    )
+  return {
+    code: parseCode(heard.code.replace(/\s+/g, '')) ?? before?.code ?? '',
+    percent: wrote ? String(percent) : (before?.percent ?? ''),
+    expires:
+      day && parseExpiry(day) && day >= today ? day : (before?.expires ?? '')
+  }
+}
+
 const same = (a: string, b: string) =>
   a.trim().toLowerCase() === b.trim().toLowerCase()
 
@@ -394,6 +436,16 @@ export function applyHeard(
     const offer = options.offers.find((o) => same(o.code, heard.offer!))
     if (offer) patch.offer = offer.code
     else if (same(heard.offer, 'none')) patch.offer = null
+  }
+  // A new code is made on its card, by his press: until then none is chosen.
+  const newCode =
+    heard.new_code && patch.offer === undefined
+      ? newCodeStart(heard.new_code, answers.newCode, log, today)
+      : undefined
+  if (patch.offer !== undefined) patch.newCode = undefined
+  if (newCode) {
+    patch.newCode = newCode
+    patch.offer = undefined
   }
   if (heard.message?.trim())
     patch.message = heard.message.trim().slice(0, messageRoom(answers))
@@ -467,6 +519,10 @@ export function applyHeard(
   for (const question of changed)
     if (!inLog(lines, question) && isAnswered(question, next))
       next = withAsk(next, question)
+  if (newCode) {
+    lines = reopened(lines, 'offer')
+    next = withAsk(next, 'offer')
+  }
   const restyled = next.channel !== before.channel
   next = freshLetter(before, next)
   return {
@@ -510,7 +566,10 @@ export const isSendChat = (context: string | undefined) =>
 /** What GROS knows when he types: the lists on the cards and his answers. */
 export function sendContext(
   answers: SendAnswers,
-  options: SendOptions,
+  options: SendOptions & {
+    storeCodes?: StoreCodes
+    maxDiscountPercent?: number | null
+  },
   asking: string
 ) {
   const names = (list: string[], room: number) => {
@@ -531,6 +590,7 @@ export function sendContext(
       answers.offer === null
         ? 'none'
         : (answers.offer ?? 'not asked or answered yet'),
+    ...(answers.newCode ? { new_code: answers.newCode } : {}),
     message: answers.message || null,
     audience:
       options.audiences.find(({ id }) => id === answers.audience)?.label ??
@@ -545,7 +605,7 @@ export function sendContext(
     `The app is now asking: ${asking}`,
     `On the cards so far: ${JSON.stringify(chosen)}`,
     answers.sequence
-      ? `Launch a sequence: ${answers.sequence.name}, ${answers.sequence.count} messages to one audience. date is this day: ${answers.sequence.anchor}. Messages, with their exact titles: ${answers.sequence.messages.map(({ title, channel, out }) => `“${title}” (${channel === 'sms' ? 'SMS' : 'email'}${out ? '' : ', not going out'})`).join(' | ')}. A code that is not under Offers: he adds it with the button “Add a code” in the code question.`
+      ? `Launch a sequence: ${answers.sequence.name}, ${answers.sequence.count} messages to one audience. date is this day: ${answers.sequence.anchor}. Messages, with their exact titles: ${answers.sequence.messages.map(({ title, channel, out }) => `“${title}” (${channel === 'sms' ? 'SMS' : 'email'}${out ? '' : ', not going out'})`).join(' | ')}.`
       : `Still open in your list: ${JSON.stringify(
           answers.plan.map(({ about, question }) => ({ about, question }))
         )}. Details already asked, never ask them again: ${JSON.stringify(answers.asked)}`,
@@ -553,6 +613,15 @@ export function sendContext(
       options.offers.map(({ code, percent }) => `${code} (${percent}% off)`),
       500
     )}. Use the code without the percent.`,
+    `New codes: ${
+      options.storeCodes === 'make'
+        ? 'the app can make a new percent code in his Shopify store, when he presses “Make this code” in the code question'
+        : `the app can not make one${
+            options.storeCodes === 'connect'
+              ? ' until his Shopify store is connected with its own key in Settings, Connections'
+              : ''
+          }. He makes it in his store himself, then adds it with the button “Add a code” in the code question`
+    }. The most he allows: ${options.maxDiscountPercent ? `${options.maxDiscountPercent}% off` : 'no discount'}.`,
     `Audiences: ${names(
       options.audiences.map(({ label }) => label),
       700

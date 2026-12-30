@@ -76,7 +76,9 @@ describe('the go-live switches (OPS-LIVE)', () => {
       byLabel({ SHOPIFY_MODE: 'live', SHOPIFY_SIGN_IN: 'on' })[
         'Shopify reading'
       ]!.detail
-    ).toContain('or by signing in, read only')
+    ).toContain(
+      'or by signing in. GROS reads it, and adds a discount code only when'
+    )
     expect(byLabel({ SHOPIFY_SIGN_IN: 'on' })['Shopify reading']!.state).toBe(
       'off'
     )

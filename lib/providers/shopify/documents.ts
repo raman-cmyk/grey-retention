@@ -1,8 +1,9 @@
 /**
  * Every question GROS may ask a Shopify store: fixed reads, no variables in
  * the text, nothing a model or a user writes. Both transports refuse any
- * other text (`isStoreRead`), so no code path can change a store. Checked
- * against the Admin API's own schema on 27 December 2026.
+ * other text (`isStoreRead`). The one thing GROS may change is at the end:
+ * making a discount code (`isStoreChange`, OFFER-CODES-001). Checked against
+ * the Admin API's own schema on 27 and 30 December 2026.
  */
 
 /** The Admin API version these reads are written for. */
@@ -119,7 +120,22 @@ export const searchDocument = `query GrosProductSearch($first: Int!, $words: Str
   }
 }`
 
+/** Whether a code by this name is the very code GROS was to make. */
+export const madeCodeDocument = `query GrosMadeCode($code: String!) {
+  codeDiscountNodeByCode(code: $code) {
+    codeDiscount {
+      ... on DiscountCodeBasic {
+        appliesOncePerCustomer usageLimit
+        minimumRequirement { __typename }
+        context { __typename }
+        customerGets { items { __typename } }
+      }
+    }
+  }
+}`
+
 const reads = new Set([
+  madeCodeDocument,
   shopDocument,
   productsDocument,
   stockDocument,
@@ -129,5 +145,19 @@ const reads = new Set([
   ...codeDocuments
 ])
 
-/** The only texts either transport sends to Shopify. */
+/** The only questions either transport sends to Shopify. */
 export const isStoreRead = (document: string) => reads.has(document)
+
+/**
+ * OFFER-CODES-001: a new percent-off code. Needs `write_discounts`. It only
+ * adds one: no text here can change, end or delete anything in the store.
+ */
+export const makeCodeDocument = `mutation GrosMakeCode($basicCodeDiscount: DiscountCodeBasicInput!) {
+  discountCodeBasicCreate(basicCodeDiscount: $basicCodeDiscount) {
+    codeDiscountNode { id }
+    userErrors { field code }
+  }
+}`
+
+/** The only change GROS sends to Shopify, through `StoreChanges.change`. */
+export const isStoreChange = (document: string) => document === makeCodeDocument

@@ -1,12 +1,21 @@
 import 'server-only'
 import { readBounded, retryAfterSeconds, safeToken } from '../bounded-read'
-import { isStoreRead, shopifyApiVersion } from './documents'
+import { isStoreChange, isStoreRead, shopifyApiVersion } from './documents'
 import { ShopifyError } from './errors'
 
-/** A store GROS can ask the fixed reads of `documents.ts`. Never a change. */
+/** A store GROS can ask the fixed reads of `documents.ts`. */
 export interface ShopifyStore {
   /** The answer's `data`, unchecked. Throws `ShopifyError`. */
   ask(document: string, variables?: Record<string, unknown>): Promise<unknown>
+  /**
+   * OFFER-CODES-001: the one fixed change (`isStoreChange`). Absent when
+   * this way of connecting only reads. After `unavailable` or
+   * `invalid_response` the change may still have been made: look first.
+   */
+  change?(
+    document: string,
+    variables: Record<string, unknown>
+  ): Promise<unknown>
 }
 
 export type StoreKey = {
@@ -42,7 +51,7 @@ const refusals: [RegExp, ConstructorParameters<typeof ShopifyError>[0]][] = [
  * client ID and secret get an access token for one run (Shopify's client
  * credentials grant); the token stays in memory. Only this store's
  * `.myshopify.com` address is called, over HTTPS, never following a
- * redirect; only the fixed reads are sent.
+ * redirect; only the fixed reads and the one fixed change are sent.
  */
 export class ShopifyKeyStore implements ShopifyStore {
   private token?: Promise<{ value: string; scopes: string[] }>
@@ -149,6 +158,16 @@ export class ShopifyKeyStore implements ShopifyStore {
 
   async ask(document: string, variables: Record<string, unknown> = {}) {
     if (!isStoreRead(document)) throw new Error('Only the fixed store reads')
+    return this.send(document, variables)
+  }
+
+  async change(document: string, variables: Record<string, unknown>) {
+    if (!isStoreChange(document)) throw new Error('Only the fixed store change')
+    return this.send(document, variables)
+  }
+
+  /** Sent again only when Shopify turned it away before doing anything. */
+  private async send(document: string, variables: Record<string, unknown>) {
     let { value } = await this.granted()
     let renewed = false
     for (let tries = 0; ; tries++) {

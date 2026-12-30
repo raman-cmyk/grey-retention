@@ -203,7 +203,9 @@ export async function connectStoreKey(
       ready
         ? 'GROS reads its products in about 15 minutes.'
         : 'Connect Klaviyo too, so GROS can read its products.',
-      'It never changes your store.',
+      scopes.includes('write_discounts')
+        ? 'It makes a discount code there only when you press the button, and changes nothing else.'
+        : 'It only reads your store. To let it make discount codes, add write_discounts to the app in Shopify.',
       other
         ? `Its website is ${shop.website}, but this brand’s is ${input.website}. If this is the wrong store, disconnect it now: within the hour GROS checks your discount codes there.`
         : ''
@@ -234,7 +236,7 @@ function keyOf(mode: 'live' | 'sample', website: string) {
           key.clientSecret !== sampleShop.clientSecret
         )
           throw new ShopifyError('rejected')
-        return ['read_products', 'read_discounts']
+        return ['read_products', 'read_discounts', 'write_discounts']
       }
     }
   }

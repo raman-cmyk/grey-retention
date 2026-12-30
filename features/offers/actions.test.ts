@@ -11,11 +11,20 @@ vi.mock('@/lib/env/server', () => ({ getServerEnvironment: () => env.values }))
 
 const shopify = vi.hoisted(() => ({ checkCode: vi.fn() }))
 vi.mock('@/features/shopify/check', () => shopify)
+const making = vi.hoisted(() => ({ makeStoreCode: vi.fn() }))
+vi.mock('@/features/shopify/make-code', () => making)
+const managed = vi.hoisted(() => vi.fn())
+vi.mock('./source', () => ({
+  SupabaseOfferSource: class {
+    managed = managed
+  }
+}))
 vi.mock('@/lib/supabase/service', () => ({ createServiceClient: () => ({}) }))
 
 import { revalidatePath } from 'next/cache'
 import {
   addDiscountCode,
+  makeDiscountCode,
   retireDiscountCode,
   saveMarginFloor,
   saveMaxDiscount
@@ -46,6 +55,94 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllEnvs()
   vi.clearAllMocks()
+})
+
+describe('makeDiscountCode (OFFER-CODES-001)', () => {
+  const offers = {
+    maxDiscountPercent: 20,
+    grossMarginPercent: null,
+    marginFloorPercent: null,
+    revision: 1,
+    codes: [] as object[]
+  }
+  const values = { code: 'SPRING15', percent: '15', expires: '' }
+  const make = (over: Partial<typeof values> = {}) =>
+    makeDiscountCode({}, form({ ...values, ...over }))
+  beforeEach(() => {
+    managed.mockResolvedValue(offers)
+    making.makeStoreCode.mockResolvedValue(null)
+  })
+  it('makes the code in the store, then saves it', async () => {
+    expect(await make({ expires: '2099-01-31' })).toEqual({
+      message: 'SPRING15 works in your store now: 15% off.'
+    })
+    expect(making.makeStoreCode).toHaveBeenCalledWith({}, tenant, {
+      code: 'SPRING15',
+      percent: 15,
+      endsAt: '2099-01-31T18:14:59.000Z'
+    })
+    expect(rpc).toHaveBeenCalledWith('add_discount_code', {
+      t: tenant,
+      code: 'SPRING15',
+      percent: 15,
+      expires_at: '2099-01-31T18:14:59.000Z'
+    })
+  })
+  it('asks the store nothing for a member, or for what is not allowed', async () => {
+    signedInAs('staff')
+    expect((await make()).error).toMatch(/Only the owner or an admin/)
+    signedInAs('admin')
+    expect((await make({ percent: '25' })).error).toMatch(
+      /The most you allow is 20% off/
+    )
+    // The margin floor counts too: 50/40 allows 16% off.
+    managed.mockResolvedValue({
+      ...offers,
+      grossMarginPercent: 50,
+      marginFloorPercent: 40
+    })
+    expect((await make({ percent: '18' })).error).toMatch(/is 16% off/)
+    managed.mockResolvedValue({ ...offers, maxDiscountPercent: null })
+    expect((await make()).error).toMatch(/You allow no discounts yet/)
+    managed.mockResolvedValue(null)
+    expect((await make()).error).toMatch(/could not be read/)
+    managed.mockResolvedValue({
+      ...offers,
+      codes: [{ code: 'spring15', percent: 10, expiresAt: null, ended: false }]
+    })
+    expect((await make()).error).toMatch(/already in your list/)
+    expect((await make({ expires: '2020-01-01' })).error).toMatch(/has passed/)
+    expect((await make({ code: 'A B' })).error).toMatch(/Name the code/)
+    expect(making.makeStoreCode).not.toHaveBeenCalled()
+  })
+  it('saves nothing when the store did not make it', async () => {
+    making.makeStoreCode.mockResolvedValue('Shopify did not answer clearly.')
+    expect(await make()).toEqual({ error: 'Shopify did not answer clearly.' })
+    expect(rpc).not.toHaveBeenCalled()
+  })
+  it('makes a listed code the store does not have, without saving it again', async () => {
+    managed.mockResolvedValue({
+      ...offers,
+      codes: [
+        {
+          code: 'SPRING15',
+          percent: 15,
+          expiresAt: null,
+          ended: false,
+          problem: 'missing'
+        }
+      ]
+    })
+    expect((await make()).message).toMatch(/works in your store now/)
+    expect(rpc).not.toHaveBeenCalled()
+  })
+  it('is honest when the code is made but not saved', async () => {
+    fail('XX000')
+    expect((await make()).error).toMatch(/works in your store now, but/)
+    // Another press at the same moment saved it.
+    fail('PT409')
+    expect((await make()).message).toMatch(/works in your store now/)
+  })
 })
 
 describe('saveMarginFloor (owner pick #39)', () => {

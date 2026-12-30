@@ -59,8 +59,9 @@ export function KeyForm({ label }: { label: string }) {
             as the store’s owner. Choose Create app and name it GROS.
           </li>
           <li>
-            Under Versions, add the scopes read_products and read_discounts,
-            then choose Release.
+            Under Versions, add the scopes read_products and read_discounts. Add
+            write_discounts too if GROS should make discount codes for you. Then
+            choose Release.
           </li>
           <li>Choose Install app and pick your store.</li>
           <li>Under Settings, copy the Client ID and the Client secret.</li>
@@ -71,7 +72,8 @@ export function KeyForm({ label }: { label: string }) {
 }
 
 /**
- * SHOPIFY-ACCESS: the brand's Shopify store, read only. The owner connects
+ * SHOPIFY-ACCESS: the brand's Shopify store, read only but for a discount
+ * code he has GROS make (OFFER-CODES-001). The owner connects
  * it with the store's own key, or by signing in once Shopify lets GROS.
  */
 export function ShopifyCard({
@@ -117,8 +119,9 @@ export function ShopifyCard({
           ) : null}
           <p className="type-body text-[var(--stone)]">
             GROS checks your products, stock and discount codes, so it does not
-            plan emails around things you have run out of. Read only: GROS never
-            changes your store.
+            plan emails around things you have run out of. It changes nothing in
+            your store, except that it makes a discount code when you press
+            “Make this code”.
           </p>
           {!status ? (
             <p role="status" className="type-body text-[var(--stone)]">
@@ -149,7 +152,7 @@ export function ShopifyCard({
               ) : store.canWrite ? (
                 <p className="type-body">
                   {store.kind === 'key'
-                    ? 'This key can also change your store. GROS never does, but a key with only read_products and read_discounts is safer.'
+                    ? 'This key can also change your store. GROS only uses that to make a discount code when you press the button. For that, write_discounts is enough.'
                     : 'This sign-in could also change your store. GROS never does.'}
                 </p>
               ) : null}
