@@ -167,6 +167,17 @@ export const readAuditLog = (store?: string, beforeId?: number) =>
     })
   )
 
+/** ADM-DASH-001: how many support questions are still open. */
+export async function readOpenTickets(): Promise<number | null> {
+  const db = await createClient()
+  if (!db) return null
+  const { count, error } = await db
+    .from('support_tickets')
+    .select('id', { count: 'exact', head: true })
+    .eq('state', 'open')
+  return error ? null : count
+}
+
 const micro = z.coerce.number()
 const accountingAmounts = {
   knownCalls: z.number().optional(),

@@ -64,7 +64,7 @@ test('authenticated identities remain separated by role surface', async ({
     {
       surface: 'admin',
       path: '/admin/dashboard',
-      heading: 'Platform operations'
+      heading: 'Dashboard'
     }
   ] as const
 
