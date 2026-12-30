@@ -1,3 +1,5 @@
+import { copyStyle } from '@/features/copy-styles/styles'
+import { writingStyle } from '@/features/copy-styles/writer'
 import { describe, expect, it, vi } from 'vitest'
 vi.mock('server-only', () => ({}))
 import { sampleStoreSource } from '@/features/email-build/ports'
@@ -82,6 +84,14 @@ describe('client design copy review', () => {
     })
     expect(campaignCopy.parse(copy)).toEqual(copy)
     expect(checkCampaignCopy(copy, input)).toEqual([])
+  })
+
+  it('hands over the writing style the owner chose (COPY-STYLE-001)', async () => {
+    const { store } = await context()
+    const style = writingStyle(copyStyle('bold')!.voice)!
+    expect(
+      brandWritingContext({ ...store, writingStyle: style }).writing_style
+    ).toEqual(style)
   })
 
   it('flags recycled subjects, duplicate preview text and unsupported sales copy', async () => {

@@ -670,6 +670,29 @@ describe('Words and Growth (ONB-NEW-001)', () => {
     expect(screen.getByText(/GROS found no founder’s name/)).toBeVisible()
   })
 
+  it('opens a writing style, shows its emails and picks it (COPY-STYLE-001)', () => {
+    // jsdom has no dialogs.
+    HTMLDialogElement.prototype.showModal = function () {
+      this.setAttribute('open', '')
+    }
+    render(
+      <SetupScreen view={view()} place="words" extras={{ known: known() }} />
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'See examples: Bold' }))
+    const open = () => within(screen.getByRole('dialog'))
+    expect(open().getByRole('heading', { name: 'Bold' })).toBeVisible()
+    fireEvent.click(open().getByRole('radio', { name: 'Offer' }))
+    expect(open().getByText('15% off. Until Sunday')).toBeVisible()
+    // The next style keeps the same email open, to compare.
+    fireEvent.click(open().getByRole('button', { name: /^Next: Quiet/ }))
+    expect(open().getByText('Fifteen percent, until Sunday')).toBeVisible()
+    fireEvent.click(open().getByRole('button', { name: 'Use this style' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(
+      screen.getByRole('radio', { name: /^Quiet and refined/ })
+    ).toBeChecked()
+  })
+
   it('keeps the mix at ten emails, and sends it', () => {
     const { container } = render(
       <SetupScreen
