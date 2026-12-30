@@ -35,7 +35,11 @@ import { monthValue, type CampaignCard } from './contracts'
 import { moveTable } from './move-store'
 import { applyMoves } from './move-cards'
 import { deletedInKlaviyo, removalDb } from './removal-store'
-import { calendarPlans, type WaitingPlan } from './plan-approval'
+import {
+  calendarPlans,
+  monthChatWords,
+  type WaitingPlan
+} from './plan-approval'
 import {
   readMirrorCampaigns,
   readMirrorSync
@@ -615,6 +619,20 @@ export async function campaignCalendar(
     savedPlans?.data ?? [],
     new Set(owners?.data?.map((o) => o.profile_id))
   )
+  const monthChats =
+    waiting.length && !worker
+      ? await db
+          .from('chat_messages')
+          .select('conversation_id')
+          .eq('tenant_id', t)
+          .eq('role', 'user')
+          .in(
+            'conversation_id',
+            waiting.map((plan) => plan.chat)
+          )
+          .like('body', `%${monthChatWords}%`)
+      : null
+  const wholeMonths = new Set(monthChats?.data?.map((m) => m.conversation_id))
   for (const { message, chat, campaigns: ideas } of approvedPlans)
     for (const { campaign: planned, index } of ideas) {
       if (
@@ -810,7 +828,10 @@ export async function campaignCalendar(
   const gone: DeletedInKlaviyo[] = []
   const view = {
     deletedInKlaviyo: gone,
-    waitingPlans: waiting,
+    waitingPlans: waiting.map((plan) => ({
+      ...plan,
+      wholeMonth: wholeMonths.has(plan.chat)
+    })),
     cards: cards.filter((card) => {
       if (card.state === 'sent') return true
       const removal = removals.data?.find(

@@ -11,7 +11,13 @@ export type PlanMessage = {
   actor_id?: string | null
   evidence?: unknown
 }
-export type WaitingPlan = { chat: string; count: number; month: string }
+export type WaitingPlan = {
+  chat: string
+  count: number
+  month: string
+  /** From Plan my month, so it opens there. Any other plan opens in GROS. */
+  wholeMonth?: boolean
+}
 /** What every chat of Plan my month carries (`openingContext`). */
 export const monthChatWords = 'Help me plan campaigns for '
 

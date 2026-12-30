@@ -29,6 +29,7 @@ import type { AskView } from '@/features/gros/read-model'
 import { CampaignPreview } from './preview'
 import { ReuseDialog } from './reuse-dialog'
 import { CampaignWindow } from './campaign-window'
+import { LoadingSignal } from '@/components/gros/loading-signal'
 import { MonthPlanIntro, MonthPlanSteps } from './month-plan-intro'
 import { readAnswer } from '@/features/gros/answer'
 import { cardIcon, CampaignPlanReviewContext } from './chat-ui'
@@ -90,6 +91,17 @@ import {
 } from './creation'
 
 type Mode = Opening['mode']
+
+/** A chat with nothing in it yet, shown while the page reads the chats. */
+const newChat: Extract<AskView, { kind: 'ready' }> = {
+  kind: 'ready',
+  owner: true,
+  chats: [],
+  open: null,
+  missing: false,
+  campaigns: [],
+  references: []
+}
 /** "Send an email": the chat, and the one campaign it makes. */
 type Send = SendTalk & {
   /** The design he chose, kept while he changes an answer. */
@@ -221,7 +233,7 @@ function clickedBackdrop(event: React.MouseEvent<HTMLDialogElement>) {
 
 export function CampaignScreen({
   data,
-  chat,
+  chat: readChat,
   initial,
   audienceProblem,
   initialReference,
@@ -246,6 +258,15 @@ export function CampaignScreen({
 }) {
   const router = useRouter()
   const [opening, setOpening] = useState<Opening | null>(initial)
+  // Set up needs nothing from the chats: a new month never waits for them, and
+  // chats that could not be read never take away what he filled in.
+  const chat =
+    data.owner &&
+    opening?.mode === 'month' &&
+    !opening.chat &&
+    readChat?.kind !== 'ready'
+      ? newChat
+      : readChat
   const initiallyDirect = Boolean(
     data.owner &&
     (initial?.setup ||
@@ -696,10 +717,10 @@ export function CampaignScreen({
               title: 'What would you like to change?'
             }}
           />
+        ) : chat?.kind === 'unread' ? (
+          <p role="alert">{chat.reason}</p>
         ) : (
-          <p role="alert">
-            {chat?.kind === 'unread' ? chat.reason : 'Opening GROS…'}
-          </p>
+          <LoadingSignal words="Opening GROS" compact />
         )
       }
       resume={resumeSetup}
@@ -884,15 +905,24 @@ export function CampaignScreen({
                   {labelDate(`${data.month}-01`, { month: 'long' })} waits for
                   your approval.
                 </p>
-                <button
-                  type="button"
-                  className="campaign-text-button"
-                  onClick={() =>
-                    open('month', `${data.month}-01`, waitingPlan.chat)
-                  }
-                >
-                  Open plan
-                </button>
+                {waitingPlan.wholeMonth ? (
+                  <button
+                    type="button"
+                    className="campaign-text-button"
+                    onClick={() =>
+                      open('month', `${data.month}-01`, waitingPlan.chat)
+                    }
+                  >
+                    Open plan
+                  </button>
+                ) : (
+                  <a
+                    className="campaign-text-button"
+                    href={`/gros?chat=${waitingPlan.chat}`}
+                  >
+                    Open plan
+                  </a>
+                )}
               </div>
             ) : null}
             {list ? (
@@ -1312,7 +1342,7 @@ export function CampaignScreen({
               )}
               {opening.mode === 'month' ? (
                 <MonthPlanSteps
-                  current={hasMonthPlan ? 3 : monthChat ? 2 : 1}
+                  current={hasMonthPlan ? 3 : opening.chat || monthChat ? 2 : 1}
                 />
               ) : null}
               {pickReference ? <StealSteps stage={1} /> : null}
@@ -1573,9 +1603,14 @@ export function CampaignScreen({
                   </CampaignPlanReviewContext.Provider>
                 </OlderIdeasContext.Provider>
               ) : (
-                <p role="status" className="campaign-modal-error">
-                  Opening GROS…
-                </p>
+                <LoadingSignal
+                  words={
+                    opening.mode === 'month'
+                      ? 'Opening your plan'
+                      : 'Opening GROS'
+                  }
+                  compact
+                />
               )}
             </>
           ) : null}
