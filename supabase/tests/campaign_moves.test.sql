@@ -89,6 +89,8 @@ insert into public.build_delivery_jobs(tenant_id,actor_id,build_id,state,send_at
  values('00000000-0000-4000-8000-000000000101','00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000003311','ready',now()+interval '20 days','UTC','C11','M11','{}','{}');
 insert into public.campaign_controls(tenant_id,actor_id,mode,revision) values('00000000-0000-4000-8000-000000000101','00000000-0000-4000-8000-000000000001','autopilot',5)
  on conflict(tenant_id) do update set actor_id=excluded.actor_id,mode='autopilot',revision=5;
+-- AUTOPILOT-001: the owner called this email final.
+insert into public.autopilot_items(tenant_id,actor_id,source,answer,card_id,title,version) values('00000000-0000-4000-8000-000000000101','00000000-0000-4000-8000-000000000001','draft','final','00000000-0000-4000-8000-000000003311','Launch',private.autopilot_version('00000000-0000-4000-8000-000000000101','00000000-0000-4000-8000-000000003311'));
 create function pg_temp.candidates() returns integer language sql as $$select jsonb_array_length(public.auto_build_candidates('00000000-0000-4000-8000-000000000101','00000000-0000-4000-8000-000000000001',5))$$;
 set local role service_role;
 select is(pg_temp.candidates(),0,'autopilot skips an email whose day passed');

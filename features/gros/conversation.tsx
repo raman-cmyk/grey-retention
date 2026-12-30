@@ -121,7 +121,8 @@ export function Conversation({
   home = false,
   draft,
   embedded,
-  intro
+  intro,
+  context: around
 }: {
   view: Ready
   assistant: string
@@ -138,6 +139,8 @@ export function Conversation({
     introStartsConversation?: boolean
   }
   intro?: ReactNode
+  /** What stands above the chat (Autopilot), sent along with each question. */
+  context?: string
 }) {
   const basePath = home ? '/home' : '/gros'
   const homePrompt = useHomePrompt()
@@ -364,7 +367,7 @@ export function Conversation({
     )
       return
     const text = (override ?? question).trim() || 'Analyze the attached files.'
-    const context = [choices, embedded?.context]
+    const context = [choices, embedded?.context, around]
       .filter(Boolean)
       .join('\n\n')
       .slice(0, questionLimit)
@@ -643,7 +646,7 @@ export function Conversation({
                 className={
                   embedded?.compact
                     ? 'campaign-conversation-opening'
-                    : 'mx-auto flex w-full max-w-[840px] flex-1 flex-col justify-center px-6 pt-10 pb-12 sm:px-10'
+                    : `mx-auto flex w-full max-w-[840px] flex-1 flex-col px-6 sm:px-10 ${home && intro ? 'justify-end pt-2 pb-8' : 'justify-center pt-10 pb-12'}`
                 }
               >
                 {embedded?.compact ? (
@@ -686,10 +689,17 @@ export function Conversation({
                   </>
                 ) : (
                   <>
-                    <h2 className="max-w-[640px] text-[clamp(28px,3vw,40px)] leading-[1.2] font-medium tracking-[-0.025em]">
-                      {embedded ? embedded.title : 'What can I help you do?'}
-                    </h2>
-                    <div className="mb-7" />
+                    {/* On Autopilot, GROS already speaks above. */}
+                    {home && intro ? null : (
+                      <>
+                        <h2 className="max-w-[640px] text-[clamp(28px,3vw,40px)] leading-[1.2] font-medium tracking-[-0.025em]">
+                          {embedded
+                            ? embedded.title
+                            : 'What can I help you do?'}
+                        </h2>
+                        <div className="mb-7" />
+                      </>
+                    )}
                   </>
                 )}
                 <Composer
@@ -707,7 +717,7 @@ export function Conversation({
                     if (file) void upload(file)
                   }}
                 />
-                {home ? (
+                {home && intro ? null : home ? (
                   <QuickStart onChoose={chooseHomeBrief} />
                 ) : !embedded ? (
                   <div className="mt-6 grid gap-3 sm:grid-cols-3">
