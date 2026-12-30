@@ -43,6 +43,7 @@ function fakeDb(options: {
   signup?: { data?: unknown; error?: { code: string } | null }
   event?: unknown
   phone?: { data?: unknown; error?: { code: string } | null }
+  promise?: { data?: unknown; error?: { code: string } | null }
 }) {
   const calls: Call[] = []
   return {
@@ -60,6 +61,11 @@ function fakeDb(options: {
         return Promise.resolve({
           data: options.phone?.data ?? null,
           error: options.phone?.error ?? null
+        })
+      if (fn === 'popup_offer_test_promise')
+        return Promise.resolve({
+          data: options.promise?.data ?? null,
+          error: options.promise?.error ?? null
         })
       if (fn === 'record_popup_event')
         return Promise.resolve({ data: options.event ?? true, error: null })
@@ -618,6 +624,102 @@ describe('a sign-up in a test arm (POP-AUTO-103)', () => {
     expect(
       anonymous.calls.some((c) => c.fn === 'record_popup_test_event')
     ).toBe(false)
+  })
+})
+
+/** POP-OFFER-TEST-001: visitors split between two offers. */
+describe('a test of two offers', () => {
+  const testId = '00000000-0000-4000-8000-0000000000aa'
+  const second = { codeId: 'c2', code: 'SAVE15', percent: 15 }
+  const signUp = (promise: Parameters<typeof fakeDb>[0]['promise']) => {
+    const db = fakeDb({
+      config: live(),
+      signup: { data: { id: 's1', new: true, state: 'received' } },
+      promise
+    })
+    const subscribe = vi.fn(fakeSubscriber.subscribe)
+    return popupSignup(
+      db,
+      id,
+      shop,
+      '1.1.1.1',
+      form({ test: testId, arm: 'b', visitor: 'b'.repeat(32) }),
+      { ...fakeSubscriber, subscribe }
+    ).then((answer) => ({ answer, db, subscribe }))
+  }
+  it('gives side b its own code, on screen and to Klaviyo for the welcome email', async () => {
+    const { answer, subscribe } = await signUp({
+      data: { reward: second, showCode: true }
+    })
+    expect(answer.body).toMatchObject({ ok: true, code: 'SAVE15' })
+    expect(subscribe.mock.calls[0]![0].offer).toMatchObject({ code: 'SAVE15' })
+  })
+  it('leaves the code to the email when that side sends it', async () => {
+    const { answer, subscribe } = await signUp({
+      data: { reward: second, showCode: false }
+    })
+    expect(answer.body).toMatchObject({ ok: true, code: null })
+    expect(subscribe.mock.calls[0]![0].offer).toMatchObject({ code: 'SAVE15' })
+  })
+  it('never answers with another offer when it cannot read which one was shown', async () => {
+    const { answer, db } = await signUp({ error: { code: '57014' } })
+    expect(answer.status).toBe(503)
+    expect(db.calls.some((c) => c.fn === 'record_popup_signup')).toBe(false)
+  })
+  it('gives nothing when the second offer ended meanwhile', async () => {
+    const { answer, db } = await signUp({ data: { gone: true } })
+    expect(answer.status).toBe(409)
+    expect(db.calls.some((c) => c.fn === 'record_popup_signup')).toBe(false)
+  })
+  it('gives an address from before the test the popup’s own offer, not a second one', async () => {
+    const db = fakeDb({
+      config: live(),
+      signup: { data: { id: 's1', new: false, state: 'received' } },
+      promise: { data: { reward: second, showCode: true } }
+    })
+    const answer = await popupSignup(
+      db,
+      id,
+      shop,
+      '1.1.1.1',
+      form({ test: testId, arm: 'b' }),
+      fakeSubscriber
+    )
+    expect(answer.body).toMatchObject({ code: 'WELCOME10' })
+  })
+  it('never holds up a sign-up in GROS’s own test', async () => {
+    const db = fakeDb({
+      config: { ...live(), test: { id: testId, challenger: {}, offer: false } },
+      signup: { data: { id: 's1', new: true, state: 'received' } },
+      promise: { error: { code: 'PGRST202' } }
+    })
+    const answer = await popupSignup(
+      db,
+      id,
+      shop,
+      '1.1.1.1',
+      form({ test: testId, arm: 'b' }),
+      fakeSubscriber
+    )
+    expect(answer.status).toBe(200)
+  })
+  it('tells the embed to leave out visitors who already saw an offer', async () => {
+    const challenger = {
+      markup: '<div class="gros-root">B</div>',
+      styles: '',
+      display: { delaySeconds: 5 },
+      teaserLabel: 'Open B'
+    }
+    const config = (offer: boolean) =>
+      popupConfig(
+        fakeDb({
+          config: { ...live(), test: { id: testId, challenger, offer } }
+        }),
+        id,
+        shop
+      ).then((a) => (a.body as { test: { fresh?: boolean } }).test)
+    expect((await config(true)).fresh).toBe(true)
+    expect((await config(false)).fresh).toBeFalsy()
   })
 })
 

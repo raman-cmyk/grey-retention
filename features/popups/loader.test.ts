@@ -276,7 +276,7 @@ describe('one line per store and the built-in rules (POP-AUTO-102)', () => {
 
 describe('a running test (POP-AUTO-103)', () => {
   const testId = '00000000-0000-4000-8000-0000000000aa'
-  const withTest = () => ({
+  const withTest = (fresh = false) => ({
     ok: true,
     json: async () => ({
       document: '<p>A</p>',
@@ -289,6 +289,7 @@ describe('a running test (POP-AUTO-103)', () => {
       teaser: { label: 'Open', primary: '#123456', onPrimary: '#ffffff' },
       test: {
         id: testId,
+        ...(fresh ? { fresh } : {}),
         b: {
           document: '<p>B</p>',
           display: {
@@ -372,6 +373,34 @@ describe('a running test (POP-AUTO-103)', () => {
     await vi.advanceTimersByTimeAsync(10)
     expect(known).toHaveBeenCalledTimes(1)
     document.cookie = 'gros_subscribed=; path=/; max-age=0'
+  })
+  it('two offers: leaves out who already saw this popup, takes a new visitor, keeps them after', async () => {
+    const arrive = async (state: Record<string, unknown>) => {
+      localStorage.setItem(`gros-popup:${id}`, JSON.stringify(state))
+      delete (window as unknown as Record<string, unknown>)[`__grosPopup_${id}`]
+      const fetch = vi
+        .fn()
+        .mockResolvedValueOnce(withTest(true))
+        .mockResolvedValue({ ok: true, json: async () => ({}) })
+      vi.stubGlobal('fetch', fetch)
+      new Function(popupLoader)()
+      await vi.advanceTimersByTimeAsync(10)
+      return JSON.parse(localStorage.getItem(`gros-popup:${id}`)!)
+    }
+    expect((await arrive({ seenAt: 1 })).test).toBeUndefined()
+    document.querySelectorAll('iframe').forEach((f) => f.remove())
+    sessionStorage.clear()
+    expect((await arrive({ dismissedAt: 1 })).test).toBeUndefined()
+    document.querySelectorAll('iframe').forEach((f) => f.remove())
+    sessionStorage.clear()
+    const fresh = await arrive({})
+    expect(fresh.test.id).toBe(testId)
+    // The popup opened, so another test of offers is not for them.
+    expect(fresh.seenAt).toEqual(expect.any(Number))
+    document.querySelectorAll('iframe').forEach((f) => f.remove())
+    sessionStorage.clear()
+    const back = await arrive({ ...fresh, test: { id: testId, arm: 'b' } })
+    expect(back.test.arm).toBe('b')
   })
   it('puts a new visitor in an arm and remembers it', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(withTest()))
