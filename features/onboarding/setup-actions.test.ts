@@ -70,7 +70,7 @@ import {
   saveWords,
   skipRivals
 } from './setup-actions'
-import { voiceLines } from './voice-lines'
+import { copyStyle } from '@/features/copy-styles/styles'
 
 const owner = { tenantId: 'tenant-1', tenantRole: 'owner' }
 type Answer = { data: unknown; error: unknown }
@@ -493,7 +493,7 @@ describe('setup actions (UI-ONBb)', () => {
           brand_name: 'Cedar Lane',
           domain: 'cedarlane.example',
           positioning: 'Quiet weekends',
-          voice: voiceLines.find((v) => v.key === 'warm')!.voice,
+          voice: copyStyle('warm')!.voice,
           prohibitions: 'No claims'
         }
       ],
@@ -530,7 +530,7 @@ describe('setup actions (UI-ONBb)', () => {
       error: 'Write how you sound first.'
     })
     expect(await saveWords({}, form({ ...words, pick: 'loud' }))).toEqual({
-      error: 'Pick the line that sounds like you.'
+      error: 'Pick a writing style first.'
     })
     expect(
       await saveWords({}, form({ ...words, prohibitions: 'x'.repeat(5001) }))
