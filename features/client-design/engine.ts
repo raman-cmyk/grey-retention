@@ -901,15 +901,25 @@ export function clientDesignTools(
     // The owner's own words of this email count for a campaign too.
     const setup = setupReference(row.data?.checkpoint ?? {})
     const lettered = fonts(design.html)
-    const sharp = sharpen(lettered, {
-      all: !!step,
-      asked: [
-        ...(changes ?? [])
-          .filter(({ state }) => state !== 'undone')
-          .map(({ words }) => words),
-        ...[setup?.goal, setup?.brief].flatMap((words) => words ?? [])
-      ]
-    })
+    const square = () => {
+      const asIs = { fix: same.fix, changed: 0 }
+      // Without the owner's words it may undo a shape they asked for.
+      if (row.error || !changes) return asIs
+      try {
+        return sharpen(lettered, {
+          all: !!step,
+          asked: [
+            ...changes
+              .filter(({ state }) => state !== 'undone')
+              .map(({ words }) => words),
+            ...[setup?.goal, setup?.brief].flatMap((words) => words ?? [])
+          ]
+        })
+      } catch {
+        return asIs
+      }
+    }
+    const sharp = square()
     const fix = (part: string) => sharp.fix(fonts(part))
     return {
       input: {

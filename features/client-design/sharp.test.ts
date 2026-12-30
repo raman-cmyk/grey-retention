@@ -45,18 +45,52 @@ describe('sharp shapes in an email (FLOW-SHARP-001)', () => {
   })
 
   it('leaves the shapes the owner asked for', () => {
-    expect(asksForRound(['Make the button round'])).toBe(true)
-    expect(asksForRound(['I want rounded corners on the photos'])).toBe(true)
+    for (const yes of [
+      'Make the button round',
+      'I want rounded corners on the photos',
+      'Make the button round instead of square',
+      'Make the CTA rounded',
+      'Add a shadow to the button',
+      'Make everything round',
+      'Bring back the pills',
+      'The buttons are too square and should be round',
+      'Give the hero photo rounded corners without changing the text'
+    ])
+      expect(asksForRound([yes]), yes).toBe(true)
     for (const no of [
       'No round buttons please',
       'stop using pills, make it sharper',
       'An around the world sale',
       'Show our round table',
-      'The corners are too round'
+      'The corners are too round',
+      'Make rounded buttons square',
+      'Fewer rounded corners',
+      'I hate rounded cards',
+      'The image shows our soft blanket',
+      'Use our vitamin pill photo'
     ])
       expect(asksForRound([no]), no).toBe(false)
     expect(
       sharpen(email, { all: true, asked: ['Round the buttons'] }).fix(email)
     ).toBe(email)
+  })
+
+  it('knows a circle from a rounded square, and a line from a shadow', () => {
+    const keep = [
+      '<img width="80" style="width:80px;height:auto;border-radius:50%">',
+      '<span style="display:inline-block;width:32px;line-height:32px;border-radius:50%">1</span>',
+      '<a style="box-shadow:0 0 0 2px #111">Shop</a>'
+    ]
+    for (const html of keep)
+      expect(sharpen(html, { all: true }).fix(html)).toBe(html)
+    const square =
+      '<img width="160" height="160" style="border-radius:16px;color:#111">'
+    expect(sharpen(square, { all: true }).fix(square)).toContain(
+      'border-radius:0'
+    )
+    const outlook = "<!--[if mso]><v:roundrect arcsize='50%'><![endif]-->"
+    expect(sharpen(outlook, { all: true }).fix(outlook)).toContain(
+      "arcsize='0%'"
+    )
   })
 })

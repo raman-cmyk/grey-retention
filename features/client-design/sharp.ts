@@ -17,20 +17,34 @@ const radius =
 const shadow = /(^|;)\s*(?:-webkit-|-moz-)?box-shadow\s*:[^;]*/gi
 
 const thing =
-  '(?:buttons?|corners?|edges?|shapes?|cards?|tags?|labels?|photos?|pictures?|images?|boxes|sections?)'
-const round = '(?:round(?:ed|er)?|pill(?:s|[ -]shaped)?|curved|soft(?:er)?)'
-const roundThing = new RegExp(
-  `\\b${round}\\W+(?:\\w+\\W+){0,2}${thing}\\b|\\b${thing}\\W+(?:\\w+\\W+){0,3}${round}\\b|\\b(?:drop|box|soft)[ -]shadows?\\b`,
-  'i'
-)
+  '(?:buttons?|ctas?|corners?|edges?|shapes?|frames?|cards?|tags?|labels?|photos?|pictures?|images?|box(?:es)?|sections?|everything|it|them|all|these|those)'
+const between =
+  '(?:(?:the|all|these|those|of|our|my|its|their|main|top|hero|product|corners?|a|bit|and|more|very)\\W+){0,3}'
+const roundThing = [
+  // "round buttons", "round the corners", "pill-shaped CTA"
+  `\\b(?:round(?:ed|er)?|curved|pill(?:[ -]shaped)?)\\W+${between}${thing}\\b`,
+  `\\bsoft(?:er)? (?:corners?|edges?|shapes?|shadows?)\\b`,
+  // "make the button round", "the buttons should be rounder"
+  `\\b${thing}\\W+(?:\\w+\\W+){0,6}(?:round(?:ed|er)?|curved|pill[ -]shaped)(?:\\W+(?:again|please|too|like|now)\\b.*)?\\W*$`,
+  '\\b(?:bring back|use) (?:the |those |some )?pills\\b',
+  '\\b(?:drop|box)[ -]shadows?\\b',
+  '\\b(?:add|bring back|use|give|want|with)\\b.*\\bshadows?\\b'
+].map((rule) => new RegExp(rule, 'i'))
 const against =
-  /\b(?:no|not|without|remove|less|never|stop|don[’']?t|avoid|rid of|too|instead of|take (?:out|away))\b/i
+  /\b(?:no|remove|less|fewer|never|stop|don[’']?t|do not|avoid|rid of|hate|dislike|square|sharp|take (?:out|away))\b/i
 /** The owner asked for round shapes or a shadow themselves. */
 export const asksForRound = (words: readonly string[]) =>
   words.some((said) =>
-    said
-      .split(/[.,;!?\n]|\bbut\b/i)
-      .some((part) => roundThing.test(part) && !against.test(part))
+    said.split(/[.,;!?\n]|\bbut\b/i).some((part) => {
+      const asked = part
+        .replace(/\btoo (?:square|sharp|hard|boxy)\b/gi, '')
+        .replace(/\b(?:instead of|rather than|without)\b.*$/i, '')
+      return (
+        !against.test(asked) &&
+        !/\b(?:not|too) (?:so )?(?:round|curved|soft)/i.test(asked) &&
+        roundThing.some((rule) => rule.test(asked.trim()))
+      )
+    })
   )
 
 const px = (css: string, name: string) =>
@@ -39,11 +53,20 @@ const px = (css: string, name: string) =>
   )?.[1]
 const attr = (el: T.Element, name: string) =>
   el.attrs.find((a) => a.name === name)?.value
-/** As wide as it is high, so its round corners make a circle. */
+/** As wide as it is high and fully round: a circle, not a rounded square. */
 function isCircle(el: T.Element, css: string) {
   const width = px(css, 'width') ?? attr(el, 'width')?.replace(/px$/, '')
-  const height = px(css, 'height') ?? attr(el, 'height')?.replace(/px$/, '')
-  return !!width && width === height
+  const high = px(css, 'height') ?? attr(el, 'height')?.replace(/px$/, '')
+  const height =
+    high ??
+    (el.tagName === 'img' && /border-radius\s*:\s*50%/i.test(css)
+      ? width
+      : px(css, 'line-height'))
+  if (!width || width !== height) return false
+  const round = css.match(/border-radius\s*:\s*(\d+(?:\.\d+)?)(px|%)/i)
+  return (
+    !!round && Number(round[1]) >= (round[2] === '%' ? 50 : Number(width) / 2)
+  )
 }
 const isRound = (value: string) =>
   [...value.matchAll(/(\d+(?:\.\d+)?)(px|r?em|%|pt)?/gi)].some(([, n, unit]) =>
@@ -97,7 +120,12 @@ export function sharpen(
         .replace(radius, (whole, name: string, value: string) =>
           circle || !isRound(value) ? whole : `${name}0`
         )
-        .replace(shadow, '$1')
+        .replace(shadow, (whole, before: string) =>
+          // A line drawn with a shadow, "0 0 0 2px", is not soft.
+          /:\s*(?:inset\s+)?0(?:px)?\s+0(?:px)?\s+0(?:px)?\s/i.test(whole)
+            ? whole
+            : before
+        )
         .replace(/;{2,}/g, ';')
         .replace(/^;/, '')
       if (sharp !== css) changed.set(el, sharp)
@@ -108,7 +136,10 @@ export function sharpen(
   return {
     // Outlook draws its own round buttons, in a comment of the email.
     fix: (part: string) =>
-      edit(part).replace(/(\sarcsize\s*=\s*")(\d+)(?:%|f)?"/gi, '$10%"'),
+      edit(part).replace(
+        /(\sarcsize\s*=\s*)(["'])[\d.]+(?:%|f)?\2/gi,
+        '$1$20%$2'
+      ),
     changed: changed.size
   }
 }

@@ -240,15 +240,19 @@ describe('facts in a flow email', () => {
   it('tells the owner why an email that should have a discount has none', () => {
     const none = { kind: 'none', reason: '' } as OfferDirection
     const codes = [code('BACK15', 15)]
-    expect(missingOffer(at('winback'), codes, none)).toEqual({
+    expect(missingOffer(at('winback'), codes, none, '')).toEqual({
       code: { code: 'BACK15', percent: 15 },
       why: null
     })
-    expect(missingOffer(at('winback'), [], none)?.why).toContain('max discount')
+    expect(missingOffer(at('winback'), [], none, '')?.why).toContain(
+      'max discount'
+    )
     expect(
-      missingOffer(at('winback'), [code('X', 10, '2099-01-01')], none)?.why
+      missingOffer(at('winback'), [code('X', 10, '2099-01-01')], none, '')?.why
     ).toContain('end date')
-    expect(missingOffer(at('winback'), codes, back)).toBeNull()
-    expect(missingOffer(at('cart'), codes, none)).toBeNull()
+    expect(missingOffer(at('winback'), codes, back, '<b>BACK15</b>')).toBeNull()
+    // The claim chose a code, but the saved email still goes without.
+    expect(missingOffer(at('winback'), codes, back, '<b>Hi</b>')).not.toBeNull()
+    expect(missingOffer(at('cart'), codes, none, '')).toBeNull()
   })
 })

@@ -776,11 +776,7 @@ function OpenEmail({
           <NoDiscount
             missing={offerless}
             owner={owner}
-            canAsk={
-              (email.state === 'ready' || email.state === 'look') &&
-              !flow.save?.held &&
-              flow.save?.state !== 'saved'
-            }
+            canAsk={email.state === 'ready' || email.state === 'look'}
           />
         ) : null}
         {email.html && swaps ? (

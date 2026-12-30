@@ -261,7 +261,9 @@ export async function reportedProblems(
   flow: BuiltFlow
 ): Promise<Record<string, string>> {
   const jobs = flow.emails.filter((e) => e.state === 'look').map((e) => e.job)
-  if (!service || !jobs.length) return {}
+  // A saved flow is changed in Klaviyo: this page shows it as it was.
+  if (!service || !jobs.length || flow.save?.held) return {}
+  if (flow.save?.state === 'saved') return {}
   try {
     const { data } = await designDb(service)
       .from('client_design_jobs')
@@ -289,7 +291,9 @@ export async function missingOffers(
   flow: BuiltFlow
 ): Promise<Record<string, MissingOffer>> {
   const jobs = flow.emails.filter((e) => e.html).map((e) => e.job)
-  if (!service || !jobs.length) return {}
+  // A saved flow is changed in Klaviyo: this page shows it as it was.
+  if (!service || !jobs.length || flow.save?.held) return {}
+  if (flow.save?.state === 'saved') return {}
   try {
     const [read, offers] = await Promise.all([
       designDb(service)
@@ -322,7 +326,12 @@ export async function missingOffers(
         const step = steps.get(campaign_id)
         const missing =
           step &&
-          missingOffer(step, eligible, playbook?.campaign_direction?.offer)
+          missingOffer(
+            step,
+            eligible,
+            playbook?.campaign_direction?.offer,
+            flow.emails.find((e) => e.job === id)?.html ?? ''
+          )
         return missing ? [[id, missing]] : []
       })
     )

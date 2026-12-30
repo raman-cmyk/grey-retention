@@ -71,9 +71,15 @@ export type MissingOffer = {
 export function missingOffer(
   step: FlowStep,
   eligible: readonly DiscountCode[],
-  made: OfferDirection | undefined
+  /** The offer of its last claim; the saved email may still go without. */
+  made: OfferDirection | undefined,
+  html: string
 ): MissingOffer | null {
-  if (!recipeStep(step)?.offer || made?.kind === 'percent') return null
+  if (!recipeStep(step)?.offer) return null
+  const codes = eligible.map(({ code }) => code)
+  if (made?.kind === 'percent') codes.push(made.code)
+  if (codes.some((code) => html.toUpperCase().includes(code.toUpperCase())))
+    return null
   const now = flowOffer(step, eligible)
   return now.kind === 'percent'
     ? { code: { code: now.code, percent: now.percent }, why: null }
