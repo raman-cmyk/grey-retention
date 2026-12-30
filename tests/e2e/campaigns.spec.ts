@@ -503,9 +503,22 @@ test('designed email review keeps the GROS conversation and edits in the Campaig
     schedulingEnabled: false
   }
   const operations: string[] = []
+  const newPicture =
+    'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'
   await page.route('**/api/v1/reference-campaigns', async (route) => {
     const { op, input } = route.request().postDataJSON()
     operations.push(op)
+    if (op === 'revise-draft' && /last image/.test(input.instruction))
+      return route.fulfill({
+        json: {
+          draftRevision: {
+            reply: 'The last picture becomes a person holding the gift.',
+            changes: [],
+            pictures: [{ position: 0, to: newPicture, alt: 'A person' }],
+            next: null
+          }
+        }
+      })
     if (op === 'revise-draft')
       return route.fulfill({
         json: {
@@ -562,6 +575,13 @@ test('designed email review keeps the GROS conversation and edits in the Campaig
     dialog.getByText('Send a gift today', { exact: true })
   ).toBeVisible()
   await expect(chat.getByText('Your version has been updated.')).toBeVisible()
+  await chat
+    .getByRole('textbox', { name: 'Tell GROS what to change' })
+    .fill('I dont like the last image')
+  await chat.getByRole('button', { name: 'Send to GROS' }).click()
+  await expect(chat.getByRole('img', { name: 'A person' })).toBeVisible()
+  await chat.getByRole('button', { name: 'Apply changes' }).click()
+  await expect(chat.getByRole('img', { name: 'A person' })).toBeHidden()
   await dialog.getByRole('button', { name: 'Add a section' }).click()
   const section = page.getByRole('dialog', { name: 'Add a section' })
   await expect(
@@ -571,6 +591,11 @@ test('designed email review keeps the GROS conversation and edits in the Campaig
   await expect(dialog).toBeVisible()
   expect(operations.filter((op) => op !== 'read')).toEqual([
     'revise-draft',
+    'save',
+    'revise-draft',
     'save'
   ])
+  expect(campaign.edits).toMatchObject({
+    images: [{ position: 0, to: newPicture, alt: 'A person' }]
+  })
 })

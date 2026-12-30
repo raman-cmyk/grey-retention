@@ -170,7 +170,12 @@ export function replicaLinkIssues(
         // Do not turn the site logo into a product CTA on that weak evidence.
         if (products?.length && !logos.has(source)) {
           const destination = parentLink ? attr(parentLink, 'href') : ''
-          if (!products.some((p) => p.url === destination))
+          // A Claude design's links carry utm tags on the same product page.
+          const same = (url: string) =>
+            url === destination ||
+            (!!approvedHtml &&
+              url.split(/[?#]/)[0] === destination.split(/[?#]/)[0])
+          if (!products.some((p) => same(p.url)))
             issues.add(
               'Every catalog product image must link directly to its matching product page.'
             )

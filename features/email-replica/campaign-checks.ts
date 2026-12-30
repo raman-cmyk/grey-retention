@@ -29,6 +29,7 @@ import { sendInstant, type ReferenceCampaign } from './campaign-contract'
 import { createImageFetcher } from '@/features/inbox/image-fetch'
 import { emailLinks } from '@/features/release-qa/checks'
 import type { CampaignDb } from './campaign-store'
+import { referencePictures } from './own-reference'
 import { brandPhotoAssets, storagePath } from './photo-assets'
 import {
   ownMessageOf,
@@ -230,6 +231,18 @@ export async function checkCampaignContent(
     ...imageSources(withoutFooter(content.html)),
     ...(addresses?.images ?? [])
   ]
+  // CAMP-PICTURE-001: a picture from the store's own earlier email, which he
+  // chose in the chat. Another brand's email never counts.
+  const placed = new Set(row.edits.images?.map(({ to }) => to))
+  if (images.some((image) => placed.has(image) && !allowed(image))) {
+    const reference = await referencePictures(
+      row.tenant_id,
+      row.reference_id,
+      store.brand.name
+    )
+    if (reference.own)
+      for (const { src } of reference.pictures) approvedImages.add(src)
+  }
   if (images.some((image) => !allowed(image)))
     problems.push(
       'A featured product or image is no longer available in your brand catalog.'
