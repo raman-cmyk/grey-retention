@@ -1,7 +1,7 @@
 /* One campaign opened from the calendar or the list: the email on the left,
    the facts on the right, and buttons that never leave the view. */
 .campaign-page .campaign-preview-dialog {
-  width: min(1160px, calc(100vw - 48px));
+  width: min(1040px, calc(100vw - 48px));
   height: min(880px, calc(100dvh - 48px));
   max-height: none;
   padding: 0;
@@ -12,7 +12,7 @@
 }
 .campaign-window {
   display: grid;
-  grid-template-columns: minmax(0, 640px) minmax(380px, 1fr);
+  grid-template-columns: minmax(0, 520px) minmax(380px, 1fr);
   flex: 1;
   min-height: 0;
 }
@@ -36,6 +36,22 @@
 .campaign-results-design > .campaign-design iframe {
   width: 100%;
   height: 100%;
+}
+/* The email is shown smaller than it is sent: 600px wide, scaled to 440px. */
+@media (min-width: 941px) {
+  .campaign-window-design > .campaign-design {
+    flex: none;
+    width: 440px;
+    height: calc(100% - 64px);
+    margin: 32px auto;
+    border-radius: 12px;
+  }
+  .campaign-window-design > .campaign-design iframe {
+    width: 600px;
+    height: calc(100% * 600 / 440);
+    transform: scale(calc(440 / 600));
+    transform-origin: top left;
+  }
 }
 .campaign-window-design > .campaign-letter {
   padding: 40px;
