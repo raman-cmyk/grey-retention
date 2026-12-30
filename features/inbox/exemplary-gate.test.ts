@@ -192,48 +192,51 @@ describe('Sheet Exemplary gate across intake, display and reuse', () => {
       'manual_signup_schema_invalid'
     )
   })
-  it('hides previously imported non-Exemplary originals and restores eligibility only after explicit promotion', async () => {
-    let rating = 'Exemplary emails'
-    service.mockReturnValue({
-      from: (table: string) => ({
-        select: () => ({
-          in: async () => ({
-            error: null,
-            data:
-              table === 'inbox_messages'
-                ? [
-                    {
-                      id: 'stored-original',
-                      transport_id: 'observer:manual-2a',
-                      capture_id: 'capture',
-                      from_address: 'news@northwind.example'
-                    }
-                  ]
-                : [{ id: 'capture', domain: 'northwind.example' }]
+  it.each(['manual', 'history'])(
+    'hides previously imported %s originals and restores eligibility only after explicit promotion',
+    async (prefix) => {
+      let rating = 'Exemplary emails'
+      service.mockReturnValue({
+        from: (table: string) => ({
+          select: () => ({
+            in: async () => ({
+              error: null,
+              data:
+                table === 'inbox_messages'
+                  ? [
+                      {
+                        id: 'stored-original',
+                        transport_id: `observer:${prefix}-2a`,
+                        capture_id: 'capture',
+                        from_address: 'news@northwind.example'
+                      }
+                    ]
+                  : [{ id: 'capture', domain: 'northwind.example' }]
+            })
           })
         })
       })
-    })
-    const rows = [
-      {
-        id: 'stored-email',
-        inbox_message_id: 'stored-original',
-        synthetic: false
+      const rows = [
+        {
+          id: 'stored-email',
+          inbox_message_id: 'stored-original',
+          synthetic: false
+        }
+      ]
+      const source = {
+        read: async () => [],
+        readCatalog: async () => {
+          const manual = manualSubscriptions([manualHeader, manualRow(rating)])
+          return { emails: [], brands: manual, manual }
+        }
       }
-    ]
-    const source = {
-      read: async () => [],
-      readCatalog: async () => {
-        const manual = manualSubscriptions([manualHeader, manualRow(rating)])
-        return { emails: [], brands: manual, manual }
+      expect(await observerAllowed(rows, source)).toEqual(rows)
+      for (const grade of ['Decent emails', 'Should outreach', '']) {
+        rating = grade
+        expect(await observerAllowed(rows, source)).toEqual([])
       }
+      rating = 'Exemplary emails'
+      expect(await observerAllowed(rows, source)).toEqual(rows)
     }
-    expect(await observerAllowed(rows, source)).toEqual(rows)
-    for (const grade of ['Decent emails', 'Should outreach', '']) {
-      rating = grade
-      expect(await observerAllowed(rows, source)).toEqual([])
-    }
-    rating = 'Exemplary emails'
-    expect(await observerAllowed(rows, source)).toEqual(rows)
-  })
+  )
 })

@@ -362,6 +362,32 @@ describe('pollInbox', () => {
     ).toHaveLength(1)
   })
 
+  it('stores count-only complete history evidence in the leased job result', async () => {
+    const db = database()
+    const source = fakeInboundTransport()
+    const session = await source.open()
+    const history = {
+      complete: true,
+      matched: 402,
+      known: 402,
+      pending: 0,
+      byBrand: { 'northwind.example': 402 }
+    }
+    session.list = async () => ({
+      uidValidity: 1,
+      messages: [],
+      more: false,
+      history
+    })
+    await pollInbox(db as unknown as Db, {
+      ...source,
+      open: async () => session
+    })
+    expect(
+      db.calls.find((call) => call.name === 'finish_platform_job')?.args.outcome
+    ).toMatchObject({ more: false, history })
+  })
+
   it('stores, records and assigns every new sample message once, moving the cursor each time', async () => {
     const db = database()
     const transport = fakeInboundTransport()

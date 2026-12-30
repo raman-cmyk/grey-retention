@@ -51,8 +51,19 @@ function setup() {
       { path: 'Spam', specialUse: '\\Junk' }
     ]),
     getMailboxLock: vi.fn(async () => ({ release: vi.fn() })),
-    search: vi.fn(async () => [71]),
-    fetch: vi.fn(async function* () {
+    search: vi.fn(async (_query: unknown, _options?: unknown) => {
+      void _query
+      void _options
+      return [71]
+    }),
+    fetch: vi.fn(async function* (
+      _uids: number[],
+      _query?: unknown,
+      _options?: unknown
+    ) {
+      void _uids
+      void _query
+      void _options
       yield {
         uid: 71,
         emailId: '42',
@@ -67,7 +78,21 @@ function setup() {
     fetchOne: vi.fn(async () => ({ source: Buffer.from(raw()) })),
     messageFlagsAdd: vi.fn()
   }
-  const connect = vi.fn(() => client as unknown as ObserverImap)
+  const main = {
+    ...client,
+    search: vi.fn(async (_query: unknown, _options?: unknown) => {
+      void _query
+      void _options
+      return [] as number[]
+    }),
+    fetchOne: vi.fn(async () => ({
+      source: Buffer.from(raw('old-capture@gmail.com'))
+    }))
+  }
+  const connect = vi.fn(
+    (options: { auth?: { user?: string } }) =>
+      (options.auth?.user === user ? client : main) as unknown as ObserverImap
+  )
   const transport = observerGmailTransport(
     { user: 'old-capture@gmail.com', password: 'a'.repeat(16) },
     { read: async () => catalog.emails, readCatalog: async () => catalog },
@@ -76,8 +101,12 @@ function setup() {
   )
   return {
     client,
+    main,
     connect,
     transport,
+    setCatalog: (next: ObserverCatalog) => {
+      catalog = next
+    },
     withdraw: () => {
       catalog = { emails: [], brands: [], manual: [] }
     }
@@ -132,7 +161,7 @@ describe('automatic manual email flow', () => {
         await session.fetchRaw(page.messages[0].uid, 1000)
       )
     ).toContain('First welcome')
-    expect(connect).toHaveBeenCalledTimes(1)
+    expect(connect).toHaveBeenCalledTimes(2)
     expect(connect.mock.calls[0]).toBeDefined()
     const next = await session.list(
       {
@@ -149,6 +178,118 @@ describe('automatic manual email flow', () => {
     expect(client.getMailboxLock).toHaveBeenCalledWith('Archive', {
       readOnly: true
     })
+  })
+  it('backfills original-mailbox history without a review row, including old mail and aliased recipients', async () => {
+    const { transport, main } = setup()
+    main.search.mockResolvedValue([71])
+    const session = await transport.open()
+    const page = await session.list({ uidValidity: null, lastUid: 0 }, 25)
+    const original = page.messages.find(
+      (m) => m.transportId === 'observer:history-2a'
+    )!
+    expect(original).toBeDefined()
+    // Existing manual originals must keep their previous persisted UID;
+    // otherwise the main original could collide with that database key.
+    expect(page.messages[0].uid).toBe(72)
+    expect(original.uid).toBe(2 ** 40 + 72)
+    await expect(session.fetchRaw(original.uid, 1000)).resolves.toBeDefined()
+    expect(page.history).toMatchObject({
+      complete: true,
+      matched: 2,
+      pending: 2
+    })
+    // Every search is sender-only: there is no arrival-date cutoff.
+    expect(
+      main.search.mock.calls.every(
+        ([query]) => !JSON.stringify(query).includes('since')
+      )
+    ).toBe(true)
+    await session.close()
+  })
+  it('does not redownload selected originals and eventually reaches older mail across metadata pages', async () => {
+    const { transport, client, main } = setup()
+    client.search.mockResolvedValue([])
+    main.search.mockResolvedValue(Array.from({ length: 402 }, (_, i) => i + 1))
+    main.fetch.mockImplementation(async function* (uids: number[]) {
+      for (const uid of uids)
+        yield {
+          uid,
+          emailId: String(uid),
+          size: 250,
+          internalDate: new Date('2020-01-01'),
+          envelope: {
+            from: [{ address: 'news@northwind.example' }],
+            messageId: `<${uid}@northwind.example>`
+          }
+        }
+    })
+    const known = new Set(
+      Array.from(
+        { length: 401 },
+        (_, i) => 'observer:history-' + (i + 1).toString(16)
+      )
+    )
+    const session = await transport.open()
+    const page = await session.list(
+      { uidValidity: null, lastUid: 0, known },
+      25
+    )
+    expect(page.messages.map((m) => m.transportId)).toEqual([
+      'observer:history-192'
+    ])
+    expect(page.messages[0].internalDate).toBe('2020-01-01T00:00:00.000Z')
+    expect(page.history).toMatchObject({
+      complete: true,
+      matched: 402,
+      known: 401,
+      pending: 1
+    })
+    expect(main.fetch).toHaveBeenCalledTimes(6) // All Mail and Spam, deduplicated
+    await session.close()
+  })
+  it('recognizes already imported review rows when discovering the same original by sender', async () => {
+    const { transport, main, client, setCatalog } = setup()
+    client.search.mockResolvedValue([])
+    main.search.mockResolvedValue([71])
+    setCatalog({
+      brands: subscriptions,
+      manual: subscriptions,
+      emails: [
+        {
+          id: 'reviewed-original',
+          domain: 'northwind.example',
+          sender: 'news@northwind.example',
+          alias: 'old-capture+greyobserver-one@gmail.com',
+          gmailId: '2a',
+          messageId: '<first@northwind.example>'
+        }
+      ]
+    })
+    const session = await transport.open()
+    const page = await session.list(
+      {
+        uidValidity: null,
+        lastUid: 0,
+        known: new Set(['observer:reviewed-original'])
+      },
+      25
+    )
+    expect(page.messages).toEqual([])
+    expect(page.history).toMatchObject({ complete: true, known: 1, pending: 0 })
+    await session.close()
+  })
+  it('reports incomplete discovery when its time budget ends, even below the message limit', async () => {
+    const { transport, client } = setup()
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(1000)
+    client.fetch.mockImplementation(async function* () {
+      clock.mockReturnValue(30_000)
+    })
+    const session = await transport.open()
+    const page = await session.list({ uidValidity: null, lastUid: 0 }, 25)
+    expect(page.more).toBe(true)
+    expect(page.history?.complete).toBe(false)
+    clock.mockRestore()
+    await session.close()
   })
   it('rejects an original delivered to a different recipient', async () => {
     const { transport, client } = setup()

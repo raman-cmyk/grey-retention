@@ -83,14 +83,20 @@ async function storedObserverIds(db: Db, mailbox: string) {
     for (let from = 0; ; from += 1000) {
       const page = await db
         .from('inbox_messages')
-        .select('transport_id')
+        .select('transport_id,message_key')
         .eq('mailbox_id', id)
         .like('transport_id', 'observer:%')
         .order('transport_id')
         .range(from, from + 999)
       if (page.error) return new Set<string>()
-      const rows = (page.data ?? []) as { transport_id: string | null }[]
-      for (const r of rows) if (r.transport_id) known.add(r.transport_id)
+      const rows = (page.data ?? []) as {
+        transport_id: string | null
+        message_key?: string
+      }[]
+      for (const r of rows) {
+        if (r.transport_id) known.add(r.transport_id)
+        if (r.message_key) known.add('message:' + r.message_key)
+      }
       if (rows.length < 1000) return known
     }
   } catch {
@@ -378,7 +384,18 @@ export async function pollInbox(
       (listing.more ?? listing.messages.length === limits.messagesPerPoll)
     const finished = await db.rpc('finish_platform_job', {
       ...lease,
-      outcome: { ...counts, more }
+      outcome: {
+        ...counts,
+        more,
+        ...(listing.history
+          ? {
+              history:
+                JSON.stringify(listing.history).length <= 2800
+                  ? listing.history
+                  : { ...listing.history, byBrand: {} }
+            }
+          : {})
+      }
     })
     if (finished.error) throw finished.error
     return { state: 'done', ...counts, more }

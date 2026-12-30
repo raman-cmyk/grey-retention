@@ -14,7 +14,8 @@ export type InboundCursor = {
   lastUid: number
   /**
    * INB-OBS-SKIP: server ids already recorded. A selected source passes
-   * these without looking them up or downloading them again, so a changed
+   * these (and opaque message-key hashes for cross-mailbox duplicates)
+   * without downloading them again, so a changed
    * selection does not make every poll re-read emails the inbox already has.
    */
   known?: ReadonlySet<string>
@@ -25,6 +26,14 @@ export type InboundListing = {
   /** Selected sources can pass missing/deleted originals without starving later rows. */
   scannedThrough?: number
   more?: boolean
+  /** Count-only evidence. Complete means every configured folder was scanned. */
+  history?: {
+    complete: boolean
+    matched: number
+    known: number
+    pending: number
+    byBrand: Record<string, number>
+  }
   /** Newer than the cursor, oldest first, at most the limit asked for. */
   messages: {
     uid: number
