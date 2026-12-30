@@ -309,7 +309,8 @@ export async function checkSendWindow(
   tenant: string,
   timezone: string,
   at: string,
-  audienceId: string,
+  /** Null when only the day changes: who gets it stays as it was. */
+  audienceId: string | null,
   ownMessage?: string
 ) {
   const source = liveSource(db)
@@ -351,7 +352,7 @@ export async function checkSendWindow(
       'GROS has not read your past campaigns yet. Open Brand, choose Refresh brand, then try again.'
     )
   const audience = audiences.records.find((a) => a.id === audienceId)
-  if (!audience || !sendable(audience, saved))
+  if (audienceId !== null && (!audience || !sendable(audience, saved)))
     throw new Error(
       'Choose an Engaged 90 or 180 day segment, or one you described in GROS.'
     )

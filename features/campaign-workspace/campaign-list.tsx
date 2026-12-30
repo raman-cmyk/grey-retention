@@ -1,6 +1,7 @@
 'use client'
 
 import { ChevronRight, Trash2 } from 'lucide-react'
+import { MoveButton } from './campaign-mover'
 import { campaignIcon } from './chat-ui'
 import { compareCampaigns, formatLabel, type CampaignCard } from './contracts'
 
@@ -115,7 +116,9 @@ export function CampaignList({
   day,
   clearDay,
   onSelect,
-  onDelete
+  onDelete,
+  onMove,
+  canMove
 }: {
   cards: CampaignCard[]
   holidays: readonly { date: string; name: string }[]
@@ -123,6 +126,8 @@ export function CampaignList({
   clearDay: () => void
   onSelect: (card: CampaignCard) => void
   onDelete?: (card: CampaignCard) => void
+  onMove?: (card: CampaignCard) => void
+  canMove?: (card: CampaignCard) => boolean
 }) {
   const rows = cards
     .filter((card) => !day || card.date === day)
@@ -185,6 +190,9 @@ export function CampaignList({
                     <span className="campaign-list-status">{stage.next}</span>
                     <ChevronRight size={16} aria-hidden="true" />
                   </button>
+                  {onMove && canMove?.(card) ? (
+                    <MoveButton card={card} onMove={onMove} />
+                  ) : null}
                   {onDelete && card.state !== 'sent' && card.removal ? (
                     <button
                       type="button"

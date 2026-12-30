@@ -3,6 +3,7 @@ import { cronAuthorized } from '@/features/cron/gate'
 import { createServiceClient } from '@/lib/supabase/service'
 import { runCampaignAutomation } from '@/features/campaign-workspace/automation'
 import { runBuildDelivery } from '@/features/campaign-workspace/delivery-worker'
+import { runCampaignMove } from '@/features/campaign-workspace/move-worker'
 export const runtime = 'nodejs'
 export const maxDuration = 180
 /** Independent of slow model generation; every provider intent is persisted. */
@@ -22,11 +23,17 @@ export async function GET(request: NextRequest) {
   const db = createServiceClient()
   if (!db) return reply({ error: 'Server unavailable' }, 503)
   const deadline = Date.now() + 145000
+  // A move that stopped halfway first: its campaign may be a draft just now.
+  let moved = 0
+  while (moved < 10 && Date.now() + 100000 < deadline) {
+    if (!(await runCampaignMove(db, null))) break
+    moved++
+  }
   const automation = await runCampaignAutomation(db)
   let checked = 0
   while (checked < 20 && Date.now() + 40000 < deadline) {
     if (!(await runBuildDelivery(db, null))) break
     checked++
   }
-  return reply({ checked, automation })
+  return reply({ moved, checked, automation })
 }

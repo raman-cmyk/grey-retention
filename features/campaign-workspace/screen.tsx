@@ -1,6 +1,7 @@
 'use client'
 import { CampaignModeControl, BuildDeliveryControl } from './delivery-controls'
 import { NextIdeasPanel } from './next-ideas-panel'
+import { MoveButton, useCampaignMover } from './campaign-mover'
 import type { NextIdea } from './next-ideas'
 import { CampaignSetupPanel } from './setup-panel'
 import { audienceContext } from '@/features/audiences/campaign-intent'
@@ -16,6 +17,7 @@ import {
   ChevronRight,
   Mail,
   Plus,
+  Sparkles,
   Users,
   X
 } from 'lucide-react'
@@ -271,6 +273,8 @@ export function CampaignScreen({
   const [seed, setSeed] = useState(openingSeed)
   const [send, setSend] = useState(newSend)
   const [newChoices, setNewChoices] = useState(false)
+  /** "GROS suggests": opens above the calendar and pushes it down. */
+  const [suggesting, setSuggesting] = useState(false)
   const [sequenceQuery, setSequenceQuery] = useState('')
   const [allSequences, setAllSequences] = useState(false)
   const sequenceTiles = sequenceQuery.trim()
@@ -568,9 +572,19 @@ export function CampaignScreen({
     if (openingClaude) trackClaude(openingClaude)
     else close()
   }
-  const cards = data.cards.filter(
+  const mover = useCampaignMover({
+    cards: data.cards,
+    today: data.today,
+    refresh: refreshCampaigns
+  })
+  const cards = mover.cards.filter(
     (card) => card.state === 'sent' || !removedCards.includes(card.id)
   )
+  function startMove(card: CampaignCard) {
+    setSelected(null)
+    if (list) showView(false)
+    mover.choose(card)
+  }
   const monthCards = cards.filter(
     (card) => !card.date || card.date.startsWith(data.month)
   )
@@ -809,6 +823,16 @@ export function CampaignScreen({
                 {data.klaviyoSync ? (
                   <KlaviyoAutoSync pulledAt={data.klaviyoSync.pulledAt} />
                 ) : null}
+                <button
+                  type="button"
+                  className="campaign-plan-link campaign-suggest-pill"
+                  aria-expanded={suggesting}
+                  aria-controls="campaign-suggestions"
+                  onClick={() => setSuggesting((open) => !open)}
+                >
+                  <Sparkles size={18} aria-hidden="true" />
+                  GROS suggests
+                </button>
                 {data.owner ? (
                   <>
                     <button
@@ -835,6 +859,14 @@ export function CampaignScreen({
                 </button>
               </div>
             </div>
+            {/* Read while closed, so the ideas are there at the click. */}
+            <div id="campaign-suggestions" hidden={!suggesting}>
+              <NextIdeasPanel
+                owner={data.owner}
+                create={createIdea}
+                close={() => setSuggesting(false)}
+              />
+            </div>
             <DeletedInKlaviyoNotes
               notes={data.deletedInKlaviyo}
               owner={data.owner}
@@ -846,6 +878,8 @@ export function CampaignScreen({
                 day={day}
                 clearDay={() => showView(true)}
                 onDelete={data.owner ? setDeleting : undefined}
+                onMove={data.owner ? startMove : undefined}
+                canMove={mover.canMove}
                 onSelect={(c) => {
                   origin.current = document.activeElement as HTMLElement
                   selectCampaign(c)
@@ -874,8 +908,17 @@ export function CampaignScreen({
                     return (
                       <div
                         key={day.date}
-                        className={`campaign-day ${!day.current ? 'other-month' : ''} ${day.date === data.today ? 'is-today' : day.date < data.today ? 'is-past' : ''}`}
+                        className={`campaign-day ${!day.current ? 'other-month' : ''} ${day.date === data.today ? 'is-today' : day.date < data.today ? 'is-past' : ''} ${mover.over === day.date ? 'is-drop' : ''}`}
+                        {...(data.owner ? mover.target(day.date) : {})}
                       >
+                        {mover.choosing && mover.canDrop(day.date) ? (
+                          <button
+                            type="button"
+                            className="campaign-day-target"
+                            aria-label={`Move to ${labelDate(day.date, { month: 'long', day: 'numeric', year: 'numeric' })}`}
+                            onClick={() => mover.drop(day.date)}
+                          />
+                        ) : null}
                         <div className="campaign-day-top">
                           <button
                             type="button"
@@ -903,7 +946,8 @@ export function CampaignScreen({
                         {daily.slice(0, 2).map((card) => {
                           const Icon = campaignIcon[card.channel]
                           const { label, detail } = campaignStage(card)
-                          return (
+                          const movable = data.owner && mover.canMove(card)
+                          const event = (
                             <button
                               key={card.id}
                               type="button"
@@ -924,6 +968,18 @@ export function CampaignScreen({
                               </span>
                             </button>
                           )
+                          return movable ? (
+                            <div
+                              key={card.id}
+                              className={`campaign-calendar-item state-${card.state}`}
+                              {...mover.drag(card)}
+                            >
+                              {event}
+                              <MoveButton card={card} onMove={startMove} />
+                            </div>
+                          ) : (
+                            event
+                          )
                         })}
                         {daily.length > 2 ? (
                           <button
@@ -940,8 +996,8 @@ export function CampaignScreen({
                 </div>
               </div>
             )}
+            {mover.bar}
           </section>
-          <NextIdeasPanel owner={data.owner} create={createIdea} />
           <section className="campaign-shelf" aria-label="Launch a sequence">
             <header>
               <h2>Launch a sequence</h2>
@@ -1395,7 +1451,19 @@ export function CampaignScreen({
                 <CampaignPlanReviewContext.Provider
                   value={
                     data.owner
-                      ? (planned) => {
+                      ? (proposed) => {
+                          // The day he moved this idea to on the calendar.
+                          const moved = data.cards.find(
+                            (c) =>
+                              c.move?.kind === 'plan' &&
+                              c.chat === opening.chat &&
+                              c.title === proposed.title &&
+                              c.planned === proposed.date
+                          )?.date
+                          const planned = {
+                            ...proposed,
+                            date: moved ?? proposed.date
+                          }
                           setSeed({
                             mode: 'single',
                             title: planned.title,
@@ -1500,50 +1568,61 @@ export function CampaignScreen({
                 ) : null
               }
               actions={
-                selected.state === 'sent' ? (
-                  <SentCampaignActions
-                    card={selected}
-                    reuse={
-                      data.owner &&
-                      selected.klaviyoMessageId &&
-                      selected.klaviyoCampaignId &&
-                      selected.channel !== 'sms'
-                        ? () => {
-                            setReusing(selected)
-                            setSelected(null)
-                          }
-                        : undefined
-                    }
-                  />
-                ) : selected.chat ? (
-                  <button
-                    type="button"
-                    className="campaign-button"
-                    onClick={() => {
-                      const c = selected
-                      setSelected(null)
-                      open('single', c.date ?? data.today, c.chat)
-                    }}
-                  >
-                    Continue with GROS <ArrowRight size={18} />
-                  </button>
-                ) : selected.href.startsWith('https://www.klaviyo.com/') ? (
-                  <a
-                    className="campaign-button"
-                    href={selected.href}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    Open in Klaviyo <ArrowRight size={18} />
-                  </a>
-                ) : (
-                  <Link
-                    className="campaign-button"
-                    href={selected.href as Route}
-                  >
-                    Open campaign <ArrowRight size={18} />
-                  </Link>
-                )
+                <>
+                  {data.owner && mover.canMove(selected) ? (
+                    <button
+                      type="button"
+                      className="campaign-text-button"
+                      onClick={() => startMove(selected)}
+                    >
+                      Move to another day
+                    </button>
+                  ) : null}
+                  {selected.state === 'sent' ? (
+                    <SentCampaignActions
+                      card={selected}
+                      reuse={
+                        data.owner &&
+                        selected.klaviyoMessageId &&
+                        selected.klaviyoCampaignId &&
+                        selected.channel !== 'sms'
+                          ? () => {
+                              setReusing(selected)
+                              setSelected(null)
+                            }
+                          : undefined
+                      }
+                    />
+                  ) : selected.chat ? (
+                    <button
+                      type="button"
+                      className="campaign-button"
+                      onClick={() => {
+                        const c = selected
+                        setSelected(null)
+                        open('single', c.date ?? data.today, c.chat)
+                      }}
+                    >
+                      Continue with GROS <ArrowRight size={18} />
+                    </button>
+                  ) : selected.href.startsWith('https://www.klaviyo.com/') ? (
+                    <a
+                      className="campaign-button"
+                      href={selected.href}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      Open in Klaviyo <ArrowRight size={18} />
+                    </a>
+                  ) : (
+                    <Link
+                      className="campaign-button"
+                      href={selected.href as Route}
+                    >
+                      Open campaign <ArrowRight size={18} />
+                    </Link>
+                  )}
+                </>
               }
             />
           ) : null}

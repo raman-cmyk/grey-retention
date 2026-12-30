@@ -246,12 +246,12 @@ describe('Use again', () => {
     expect(await run(lost)).toMatchObject({ state: 'unknown' })
     expect(lost.client.scheduleMessage).toHaveBeenCalledOnce()
   })
-  it('makes nothing when the day is taken, campaigns are paused or it is not the owner', async () => {
+  it('makes nothing when the day is taken, campaigns are stopped or it is not the owner', async () => {
     const a = account()
     window.mockRejectedValueOnce(new Error('Choose a free day.'))
     await expect(run(a)).rejects.toThrow('Choose a free day.')
     m.mode = 'paused'
-    await expect(run(a)).rejects.toThrow('paused')
+    await expect(run(a)).rejects.toThrow('stopped')
     m.mode = 'manual'
     await expect(run(a, {}, { tenantRole: 'member' } as never)).rejects.toThrow(
       'owner'

@@ -48,6 +48,16 @@ describe('campaign delivery controls', () => {
       confirmed: true
     })
   })
+  it('offers only Autopilot and Manual, and starts nothing for a stopped store', async () => {
+    const fetch = vi.fn(() => reply({ mode: { mode: 'paused', revision: 2 } }))
+    vi.stubGlobal('fetch', fetch)
+    render(<CampaignModeControl />)
+    expect(await screen.findByText(/Your campaigns are stopped/)).toBeVisible()
+    const buttons = screen.getAllByRole('button')
+    expect(buttons.map((b) => b.textContent)).toEqual(['Autopilot', 'Manual'])
+    for (const b of buttons) expect(b).toHaveAttribute('aria-pressed', 'false')
+    expect(fetch).toHaveBeenCalledTimes(1)
+  })
   it('cannot pull back the previous campaign while loading a newly selected one', async () => {
     let finish: (x: unknown) => void = () => {}
     const fetch = vi.fn((_url: string, init: RequestInit) => {

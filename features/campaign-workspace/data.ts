@@ -33,6 +33,8 @@ import { campaignTable } from '@/features/email-replica/campaign-store'
 import { referenceCampaignSchema } from '@/features/email-replica/campaign-contract'
 import { previewFooterTags } from '@/features/blocks/klaviyo-tags'
 import { monthValue, type CampaignCard } from './contracts'
+import { moveTable } from './move-store'
+import { applyMoves } from './move-cards'
 import { deletedInKlaviyo, removalDb } from './removal-store'
 import {
   readMirrorCampaigns,
@@ -125,7 +127,8 @@ export async function campaignCalendar(
     hidden,
     removals,
     mirrorOpen,
-    mirrorSync
+    mirrorSync,
+    moves
   ] = await Promise.all([
     db
       .from('email_builds')
@@ -220,7 +223,14 @@ export async function campaignCalendar(
     // KLV-MIRROR: Klaviyo's own drafts, sends in progress and cancelled
     // ones (sent and scheduled come with the history).
     readMirrorCampaigns(db, t, ['draft', 'sending', 'cancelled']),
-    readMirrorSync(db, t)
+    readMirrorSync(db, t),
+    // CAMP-MOVE-001: the days the owner moved campaigns to.
+    moveTable(db)
+      .select('card_id,kind,state,day,to_at,updated_at')
+      .eq('tenant_id', t)
+      .eq('actor_id', context.userId)
+      .order('updated_at', { ascending: false })
+      .limit(500)
   ])
   const syncedAt =
     [history?.readAt, mirrorSync?.pulled_at]
@@ -309,10 +319,8 @@ export async function campaignCalendar(
       | undefined
     const slot = plan?.slots?.[b.slot]
     const state = synced?.data?.find((s) => s.build_id === b.id && !s.sample)
-    const delivery = deliveryStatus(
-      state,
-      deliveries.data?.find((d) => d.build_id === b.id)
-    )
+    const job = deliveries.data?.find((d) => d.build_id === b.id)
+    const delivery = deliveryStatus(state, job)
     const actualLocal = delivery.at
       ? localDateTime(delivery.at, context.timezone)
       : null
@@ -348,6 +356,15 @@ export async function campaignCalendar(
         : null,
       href: `/plan/email/${b.id}`,
       removal: { kind: 'build' },
+      // Only a written email that waits, or one GROS itself scheduled.
+      move:
+        delivery.state === 'sent' || b.state !== 'drafted'
+          ? undefined
+          : job?.state === 'scheduled'
+            ? { kind: 'build', live: true }
+            : (job ? ['ready', 'blocked'].includes(job.state) : !delivery.at)
+              ? { kind: 'build', live: false }
+              : undefined,
       klaviyoCampaignId: b.klaviyo_campaign_id ?? undefined,
       ...(email.success
         ? {
@@ -497,6 +514,12 @@ export async function campaignCalendar(
       href: `/campaign-design/${c.id}`,
       referenceCampaign: c.id,
       removal: { kind: 'reference' },
+      move:
+        c.state === 'scheduled'
+          ? { kind: 'reference', live: true }
+          : c.state === 'ready' && c.draft
+            ? { kind: 'reference', live: false }
+            : undefined,
       referenceDesign: c.reference_id,
       audienceLabel: setup?.audience.label,
       previewText: c.edits?.preview ?? c.draft?.preview,
@@ -535,6 +558,9 @@ export async function campaignCalendar(
       html: null,
       text: sms.body || 'Add SMS copy in the saved setup.',
       href: '/plan',
+      ...(sms.klaviyo_draft_attempt || sms.klaviyo_campaign_id
+        ? {}
+        : { move: { kind: 'sms' as const, live: false } }),
       setupId: sms.setup_id
     })
   }
@@ -600,7 +626,9 @@ export async function campaignCalendar(
         html: null,
         text: null,
         href: `/gros?chat=${message.conversation_id}`,
-        chat: message.conversation_id
+        chat: message.conversation_id,
+        planned: planned.date,
+        move: { kind: 'plan', live: false }
       })
     }
   }
@@ -640,6 +668,7 @@ export async function campaignCalendar(
         // Sent campaigns use the read-only campaign preview, never the editable reference modal.
         existing.referenceCampaign = undefined
         existing.removal = undefined
+        existing.move = undefined
         continue
       }
       if (!months.includes(local.slice(0, 7))) continue
@@ -680,6 +709,12 @@ export async function campaignCalendar(
         if (existing.state !== 'scheduled') {
           existing.state = 'scheduled'
           existing.removal = { kind: 'provider', message: email.id }
+          // Scheduled in Klaviyo by hand: its real time is the one there.
+          const at = localDateTime(email.sendAt, context.timezone)
+          existing.date = at.slice(0, 10)
+          existing.time = at.slice(11, 16)
+          existing.klaviyoMessageId ??= email.id
+          existing.move = { kind: 'provider', live: true }
         } else if (
           existing.removal?.kind === 'build' &&
           job?.state !== 'scheduled'
@@ -705,6 +740,7 @@ export async function campaignCalendar(
         removal: email.campaignId
           ? { kind: 'provider', message: email.id }
           : undefined,
+        move: email.campaignId ? { kind: 'provider', live: true } : undefined,
         href: email.campaignId
           ? `https://www.klaviyo.com/campaign/${encodeURIComponent(email.campaignId)}/wizard`
           : 'https://www.klaviyo.com/campaigns'
@@ -723,6 +759,10 @@ export async function campaignCalendar(
         known
       })
     )
+  applyMoves(cards, moves.data ?? [], {
+    timezone: context.timezone,
+    syncedAt
+  })
   let referencesUnavailable = false
   const allowedReferences = await observerAllowed(refs?.data ?? []).catch(
     () => {
@@ -751,7 +791,8 @@ export async function campaignCalendar(
       submittedSms,
       hidden,
       deliveries,
-      removals
+      removals,
+      moves
     ].some((r) => r?.error)
   const gone: DeletedInKlaviyo[] = []
   const view = {
@@ -778,13 +819,16 @@ export async function campaignCalendar(
       }
       if (removal?.state === 'pending') {
         card.removalPending = true
+        card.move = undefined
         card.statusLabel = 'Pulling back to delete'
       }
       if (removal?.state === 'blocked')
         card.statusLabel = removal.error?.startsWith('Klaviyo did not confirm')
           ? 'Not deleted yet. It may still send, check it in Klaviyo'
           : (removal.error ?? 'Check delivery before deleting')
-      if (card.state !== 'scheduled') card.removal ??= { kind: 'local' }
+      // While it moves, a delete could not stop it any more.
+      if (card.state !== 'scheduled' && !card.moving)
+        card.removal ??= { kind: 'local' }
       return true
     }),
     holidays,

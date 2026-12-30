@@ -10,4 +10,5 @@
 - Kept on purpose: lines inside a chat ("GROS is reading this…"), counts of a long upload ("Uploading 2 of 5"), and "Reading…" lines of a page that loads. They are not under a button.
 - The chats' round Send buttons have no ring: the chat itself shows that GROS is answering.
 - Reduced motion: the ring stands still.
+- Merged with main on 30 Dec: Make this code (#1184) and Move, Undo on the calendar (#1183) show the ring too.
 - Tests: `use-pressed.test.tsx`, `action.test.tsx`, `fix-here.test.tsx`, and `working-button.spec.ts` presses Use this template in a real browser.

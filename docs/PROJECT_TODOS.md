@@ -570,6 +570,8 @@ Approved: selected designs can become drafts immediately. Make changes opens the
 - 30 Dec 2026 (FLOW-EDIT-002, review). Owner, on the edit page of a live flow: "the designs looking too huge", make them moderate; and "need a send to my phone feature here". Implemented: emails at 65% on the flow pages, and a test email by Klaviyo to his own inbox. Not yet tried on a real Klaviyo account.
 - 30 Dec 2026 (PACK-002, review). Owner, on the Design pack page: no Build flows button and no green section; pick a different template on that page; all designs of the pack visible when it opens. Implemented.
 
+- 30 Dec 2026 (CAMP-MOVE-001, review). Owner: remove Paused from the Campaigns switch; choose a campaign and move it to another day; "What to send next" becomes a small AI pill beside Plan month that opens above the calendar. Implemented. Moving a scheduled campaign is not yet tried on a real Klaviyo account.
+
 ## 30 December 2026 — All Exemplary competitor emails
 
 Superseded the same day by GROS-INS-013 (below). Approved owner decision: Competitors opens every Observer-approved Exemplary brand, independent of follows or niche. Keep Observer as the quality gate and collect new messages automatically. Implementation and verification: [GROS-INS-ALL](handoffs/GROS-INS-ALL.md). Release pending.
