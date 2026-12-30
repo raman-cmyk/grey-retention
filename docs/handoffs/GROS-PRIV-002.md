@@ -59,7 +59,8 @@ Local only, on fake providers, 30 December 2026.
 
 - `pnpm verify`: passed (10,810 unit tests, build). Run as CI runs it: with the packages of `workers/figma-proof` installed, and without `AI_DEFAULT_PROVIDER`. The Claude settings of this repository force that variable to `fake`, and then `features/figma-design/clone-agent-estimate.test.ts` fails, on `main` too.
 - `pnpm supabase:reset`, then `pnpm test:db`: passed (188 files, 7,682 assertions).
-- `tests/e2e/brand-rules.spec.ts`: passed, with the new "Only this time" part. The other browser tests were not run.
+- `pnpm test:e2e`, the full browser suite, in a cloud container with `CI=1`: 144 passed, 1 failed, 1 passed on its second try (`setup.spec.ts`, UI-ONBb). `brand-rules.spec.ts` passed, with the new "Only this time" part. The 8 `scheduled-sweep` tests did not start in that run; run on their own, all 8 passed.
+- The one failure is `tests/e2e/inbox-render.spec.ts`, INB-002b: it expects `/redirect.png` to be asked for once and gets 2. It fails the same way on untouched `main` in the same container, so it does not come from this change. The cause was not found.
 - By hand, on the local API with a signed-in token each: staff, team admin and operator read only the rule in use, without words; another store reads nothing; the owner reads both.
 - By hand, for rows that already exist: two rules saved by the old function, then the migration. Both quotes were gone, a learned rule kept its reason, and no revision changed. No automatic test covers this step, because every test starts after the migration.
 
