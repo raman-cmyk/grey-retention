@@ -3,6 +3,7 @@ import type { BuiltFlow } from './built'
 import { builtHref } from './message-link'
 import { connectHref, flowHref, setupHref } from './parts'
 import type { JourneyView } from './read'
+import { isOwnKey, originalKey } from './template-library'
 import { templates, type FlowTemplate } from './templates'
 
 export type TemplateNext =
@@ -31,9 +32,18 @@ export function templateNext(
   }
 ): TemplateNext {
   const built = flows.find((f) => f.kind === template.kind)
-  // A store has one flow of a kind: with texts or without (FLOW-115).
-  if (built)
-    return !!built.withTexts === template.texts
+  // A store has one flow of a kind: with texts or without (FLOW-115), and
+  // from one template (FLOW-TEMPLATES-001).
+  if (built) {
+    const from = built.template ?? originalKey(built.kind, !!built.withTexts)
+    if (from !== template.key && (isOwnKey(from) || isOwnKey(template.key)))
+      return {
+        do: 'open',
+        label: 'Open your flow',
+        href: builtHref(built.id),
+        have: 'You have a flow like this'
+      }
+    return from === template.key
       ? {
           do: 'open',
           label: 'Open your flow',
@@ -44,6 +54,7 @@ export function templateNext(
           do: 'wait',
           why: built.withTexts ? 'Built with texts' : 'Built with emails only'
         }
+  }
   if (view.state === 'not_connected')
     return { do: 'open', label: 'Connect Klaviyo', href: connectHref }
   // The page itself says what is wrong and what to do.
@@ -75,5 +86,7 @@ export function templateNext(
 }
 
 /** The same for every template, by its key: what the window needs to know. */
-export const allNext = (state: Parameters<typeof templateNext>[1]) =>
-  Object.fromEntries(templates.map((t) => [t.key, templateNext(t, state)]))
+export const allNext = (
+  state: Parameters<typeof templateNext>[1],
+  list: FlowTemplate[] = templates
+) => Object.fromEntries(list.map((t) => [t.key, templateNext(t, state)]))

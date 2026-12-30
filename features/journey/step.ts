@@ -11,7 +11,7 @@ import type { PackBrief } from './flow-pack'
 import { packOf } from './packs'
 import {
   addedBrief,
-  messagesOf,
+  planOf,
   recipeStep,
   recipes,
   sendsWhen,
@@ -191,7 +191,7 @@ export function flowStepBrief(
   const hasOffer = offer.kind === 'percent'
   const pack = packOf(step.pack)
   // The emails alone: a text between two of them is not one (FLOW-115).
-  const places = messagesOf(step.kind, step.texts).flatMap((m, i) =>
+  const places = planOf(step).flatMap((m, i) =>
     m.channel === 'email' && !step.removed?.includes(i + 1) ? [i + 1] : []
   )
   return {

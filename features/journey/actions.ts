@@ -64,8 +64,11 @@ import {
   recipes,
   textPlans,
   type FlowKind,
+  type FlowPlan,
   type Look
 } from './recipes'
+import { planFor, templateKeySchema } from './template-library'
+import { readTemplateLibrary } from './template-library-read'
 
 const ownerOnly = 'Only the workspace owner can do this.'
 
@@ -112,8 +115,14 @@ const buildForm = z.object({
   kind: z.enum(flowKinds),
   request: z.uuid(),
   /** The version with texts (FLOW-115). */
-  texts: z.literal('on').optional()
+  texts: z.literal('on').optional(),
+  /** An admin's template, in the version the owner saw. */
+  template: templateKeySchema.optional(),
+  revision: z.coerce.number().int().min(1).optional()
 })
+
+const templateChanged =
+  'This template was just changed. Reload the page and look at it again.'
 
 /**
  * FLOW-102: the owner's Build click. It makes the flow in GROS and one
@@ -136,13 +145,33 @@ export async function buildFlow(
     return { error: 'Please sign in again.' }
   const { kind, request } = parsed.data
   const texts = parsed.data.texts === 'on'
-  if (texts && !textPlans[kind])
+  const { template: key, revision } = parsed.data
+  if ((texts && !key && !textPlans[kind]) || !key !== !revision)
     return { error: 'Reload the page and try again.' }
   const recipe = recipes[kind]
   let flow = (await builtFlows(db, context.tenantId)).find(
     (f) => f.kind === kind
   )?.id
   if (!flow) {
+    // FLOW-TEMPLATES-001: the messages an admin wrote, never a guess.
+    let plan: FlowPlan | null = null
+    if (key) {
+      const library = await readTemplateLibrary(db).catch(() => null)
+      if (!library)
+        return { error: 'GROS could not read this template. Try again.' }
+      const one = library.find((t) => t.key === key)
+      if (
+        !one?.changed ||
+        one.revision !== revision ||
+        one.card.hidden ||
+        one.card.kind !== kind
+      )
+        return { error: templateChanged }
+      plan = planFor(one.card)
+      if (texts !== plan.some((m) => m.channel === 'text'))
+        return { error: templateChanged }
+    }
+    const messages = messagesOf(kind, texts, plan)
     const view = await journeyView(context, { fresh: true })
     if (view.state !== 'ready')
       return { error: 'Your Klaviyo flows could not be read. Try again soon.' }
@@ -209,17 +238,24 @@ export async function buildFlow(
     }
     const found = await looksFor(db, service, context.tenantId, kind)
     if ('error' in found) return found
-    const looks = pickLooks(kind, found.looks)!
+    const looks = pickLooks(
+      kind,
+      found.looks,
+      messages.filter((m) => m.email !== null).length
+    )!
     const made = await journeyRpc(db)('begin_journey_flow', {
       t: context.tenantId,
       request,
       flow_kind: kind,
-      steps: messagesOf(kind, texts).map((m) => ({
+      steps: messages.map((m) => ({
         // A text has no look; its row holds the first email's.
         reference: looks[m.email ?? 0],
         waitHours: m.waitHours,
-        ...(texts ? { waitMinutes: m.waitMinutes, channel: m.channel } : {})
-      }))
+        ...(texts || plan
+          ? { waitMinutes: m.waitMinutes, channel: m.channel }
+          : {})
+      })),
+      ...(plan ? { template: key, template_revision: revision } : {})
     })
     if (made.error || typeof made.data !== 'string')
       return {
@@ -229,7 +265,9 @@ export async function buildFlow(
             : made.error?.code === '23514'
               ? 'Wait a minute before building another flow.'
               : made.error?.code === 'PT409'
-                ? 'Reload the page and try again.'
+                ? made.error.details === 'template'
+                  ? templateChanged
+                  : 'Reload the page and try again.'
                 : 'The flow could not be saved. Try again.'
       }
     flow = made.data

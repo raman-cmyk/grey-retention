@@ -236,3 +236,6 @@ export function atWords(hours: number) {
   if (hours < 24) return plural(Math.round(hours * 10) / 10, 'hour')
   return `Day ${Math.floor(hours / 24)}`
 }
+
+/** One text part holds 160 characters, with the name, link and opt out. */
+export const maxTextWords = 160

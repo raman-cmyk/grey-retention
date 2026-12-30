@@ -24,6 +24,7 @@ describe('the admin sidebar (UI-ADM-2)', () => {
       ['Competitor inbox', '/admin/inbox'],
       ['Email library', '/admin/templates?view=email-library'],
       ['Design packs', '/admin/design-packs'],
+      ['Flow templates', '/admin/flow-templates'],
       ['Templates', '/admin/templates'],
       ['Popups', '/admin/popups'],
       ['Sequence cards', '/admin/sequences'],

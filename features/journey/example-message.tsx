@@ -1,6 +1,6 @@
 import styles from './journey.module.css'
 import type { SampleEmail, SampleShape } from './template-samples'
-import type { TemplateMessage } from './templates'
+import { templatePicture, type TemplateMessage } from './template-library'
 
 /**
  * FLOW-LIB-001: one example message of a GROS template, drawn in GROS's own
@@ -18,6 +18,19 @@ const productShapes: SampleShape[] = ['bottle', 'jar', 'box']
 
 function ExampleEmail({ email }: { email: SampleEmail }) {
   const { picture, products, questions, tips, quote, button } = email
+  if (email.design)
+    return (
+      // eslint-disable-next-line @next/next/no-img-element -- its height is its own
+      <img
+        src={
+          email.design.startsWith('blob:')
+            ? email.design
+            : templatePicture(email.design)
+        }
+        alt={email.title || 'Example email'}
+        className={styles.exampleDesign}
+      />
+    )
   const drawn = picture ? (
     <span aria-hidden className={styles.examplePicture}>
       <Shape shape={picture.shape} />
@@ -28,7 +41,7 @@ function ExampleEmail({ email }: { email: SampleEmail }) {
       <p className={styles.exampleLogo}>Your store</p>
       {picture?.first ? drawn : null}
       <p className={styles.exampleTitle}>{email.title}</p>
-      <p className={styles.exampleBody}>{email.body}</p>
+      {email.body ? <p className={styles.exampleBody}>{email.body}</p> : null}
       {picture?.first ? null : drawn}
       {products ? (
         <ul className={styles.exampleList}>

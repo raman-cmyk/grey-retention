@@ -18,6 +18,7 @@ import {
   ScrollText,
   ShieldCheck,
   Users,
+  Workflow,
   Wrench,
   type LucideIcon
 } from 'lucide-react'
@@ -95,6 +96,12 @@ export const adminNavGroups = [
         label: 'Design packs',
         href: '/admin/design-packs',
         icon: Palette
+      },
+      {
+        key: 'flow-templates',
+        label: 'Flow templates',
+        href: '/admin/flow-templates',
+        icon: Workflow
       },
       {
         key: 'templates',

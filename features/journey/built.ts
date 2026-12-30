@@ -56,6 +56,9 @@ const flowRow = z.object({
   created_at: z.string(),
   // FLOW-118; not there while the database is one step behind.
   texts: z.boolean().default(false),
+  // FLOW-TEMPLATES-001: the admin's template it was built from.
+  template: z.string().nullish(),
+  titles: z.array(z.string()).nullish(),
   mine: z.boolean(),
   save: z
     .object({
@@ -113,6 +116,8 @@ export type BuiltFlow = {
   texts?: boolean
   /** It was built with texts, also when none is left (FLOW-118). */
   withTexts?: boolean
+  /** The admin's template it was built from; null: GROS's own recipe. */
+  template?: string | null
   /** Its messages in the order they are sent. */
   emails: BuiltEmail[]
   ready: number
@@ -190,7 +195,8 @@ function built(row: z.infer<typeof flowRow>): BuiltFlow {
     state: emailState(m),
     title: m.added
       ? addedTitle(m.channel, m.about ?? null)
-      : (plan[m.position - 1]?.step.title ??
+      : (row.titles?.[m.position - 1] ??
+        plan[m.position - 1]?.step.title ??
         `${m.channel === 'text' ? 'Text' : 'Email'} ${m.position}`),
     ...(m.added ? { added: true } : {}),
     subject: m.subject,
@@ -204,6 +210,7 @@ function built(row: z.infer<typeof flowRow>): BuiltFlow {
     name: recipe.name,
     texts,
     withTexts,
+    template: row.template ?? null,
     emails,
     ready: emails.filter((e) => e.state === 'ready').length,
     save: row.save

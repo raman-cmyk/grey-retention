@@ -7,10 +7,10 @@ select ok((select relrowsecurity from pg_class where oid='public.journey_flow_me
 select ok(not has_table_privilege('authenticated','public.journey_flows','INSERT'),'members cannot write a flow directly');
 select ok(not has_table_privilege('authenticated','public.journey_flow_messages','UPDATE'),'members cannot move a flow email directly');
 select ok(not has_table_privilege('anon','public.journey_flows','SELECT'),'visitors cannot read flows');
-select ok(not has_function_privilege('anon','public.begin_journey_flow(uuid,uuid,text,jsonb)','execute'),'visitors cannot build a flow');
+select ok(not has_function_privilege('anon','public.begin_journey_flow(uuid,uuid,text,jsonb,text,integer)','execute'),'visitors cannot build a flow');
 select ok(not has_function_privilege('anon','public.journey_flows_built(uuid,uuid)','execute'),'visitors cannot list flows');
 select ok(not has_function_privilege('anon','public.cancel_journey_flow(uuid,uuid)','execute'),'visitors cannot delete a flow');
-select ok(not has_function_privilege('service_role','public.begin_journey_flow(uuid,uuid,text,jsonb)','execute'),'only an owner’s own session builds a flow');
+select ok(not has_function_privilege('service_role','public.begin_journey_flow(uuid,uuid,text,jsonb,text,integer)','execute'),'only an owner’s own session builds a flow');
 select ok(not has_table_privilege('authenticated','public.journey_flows','UPDATE') and not has_table_privilege('authenticated','public.journey_flows','DELETE'),'members cannot change or drop a flow directly');
 select ok(not has_table_privilege('authenticated','public.journey_flow_messages','INSERT') and not has_table_privilege('authenticated','public.journey_flow_messages','DELETE'),'members cannot add or drop a flow email directly');
 

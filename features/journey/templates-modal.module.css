@@ -102,13 +102,16 @@
   height: 196px;
   padding: 16px 10px 12px;
   border-radius: var(--radius-md);
-  background: var(--mist);
+  background: var(--strip, var(--mist));
   display: flex;
   justify-content: center;
   gap: var(--space-2);
 }
 .strip[data-many='true'] {
   --shown: 0.18;
+}
+.strip[data-most='true'] {
+  --shown: 0.12;
 }
 .card:hover .strip {
   background: var(--line);

@@ -13,7 +13,8 @@ import { channelNames, messageWords } from './parts'
 import { recipes, sendsWhen } from './recipes'
 import { templateGroups, type TemplateGroup } from './template-groups'
 import type { TemplateNext } from './template-next'
-import { templateOf, templates, type FlowTemplate } from './templates'
+import { TemplateStrip } from './template-strip'
+import type { FlowTemplate } from './template-library'
 
 const kinds = [[null, 'All'] as const, ...templateGroups]
 
@@ -24,6 +25,7 @@ const kinds = [[null, 'All'] as const, ...templateGroups]
  */
 export function TemplatesModal({
   chosen,
+  templates,
   next,
   notes = {},
   choose,
@@ -31,6 +33,8 @@ export function TemplatesModal({
 }: {
   /** The template that is open; anything else shows all of them. */
   chosen: string
+  /** The library this store sees. */
+  templates: FlowTemplate[]
   next: Record<string, TemplateNext>
   /** What the owner should know before building it, by template. */
   notes?: Record<string, string>
@@ -45,7 +49,7 @@ export function TemplatesModal({
     const dialog = ref.current
     if (dialog && !dialog.open) dialog.showModal()
   }, [])
-  const template = templateOf(chosen)
+  const template = templates.find((t) => t.key === chosen) ?? null
   // The button that was clicked is gone in the next view: go to its title.
   const title = useRef<HTMLHeadingElement>(null)
   const was = useRef(template?.key)
@@ -211,22 +215,7 @@ function Card({
       aria-label={`See template: ${template.name}`}
       className={modal.card}
     >
-      <span
-        aria-hidden
-        className={modal.strip}
-        data-many={template.messages.length > 3}
-      >
-        {template.messages.map((m, i) => (
-          <span key={i} className={modal.stripOne}>
-            <span className={styles.small} data-text={m.channel === 'text'}>
-              <ExampleMessage message={m} />
-            </span>
-            <span className="type-caption whitespace-nowrap text-[var(--stone)]">
-              {m.at}
-            </span>
-          </span>
-        ))}
-      </span>
+      <TemplateStrip messages={template.messages} />
       <span className="px-1">
         <span className="type-body-strong block">{template.name}</span>
         <span className="type-caption mt-0.5 block text-[var(--stone)]">
@@ -308,7 +297,13 @@ function Next({
           fields={{
             kind: template.kind,
             request: next.request,
-            ...(template.texts ? { texts: 'on' } : {})
+            ...(template.texts ? { texts: 'on' } : {}),
+            ...(template.revision
+              ? {
+                  template: template.key,
+                  revision: String(template.revision)
+                }
+              : {})
           }}
         />
       )

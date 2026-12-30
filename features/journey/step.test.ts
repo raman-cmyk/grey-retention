@@ -9,6 +9,7 @@ import {
   flowStepDirection,
   leavesPricesOut
 } from './step'
+import { originalCards, planFor } from './template-library'
 
 const lead = {
   id: '00000000-0000-4000-8000-000000000301',
@@ -41,6 +42,29 @@ const check = (d = draft(), s = step) =>
   checkFlowStep(d, { step: s, lead, leadImages: [picture] }).map(
     (issue) => issue.message
   )
+
+describe('an email of an admin’s template (FLOW-TEMPLATES-001)', () => {
+  it('is briefed from the messages the flow was built with', () => {
+    const plan = planFor(originalCards.get('cart')!)
+    plan[0] = { ...plan[0]!, title: 'Mine', goal: 'My goal.', angle: 'My way.' }
+    const own = flowStepOf({ journeyFlow: { ...step, plan } })!
+    expect(flowStepDirection(own, [lead])).toMatchObject({
+      goal: 'My goal.',
+      angle: 'My way.'
+    })
+    expect(flowStepDirection(step, [lead])).not.toMatchObject({
+      goal: 'My goal.'
+    })
+    // What is true for the reader stays with what started the flow.
+    expect(flowStepBrief(own, lead).reader).toEqual(
+      flowStepBrief(step, lead).reader
+    )
+    // A plan that cannot be read never stops the job.
+    expect(flowStepOf({ journeyFlow: { ...step, plan: ['?'] } })).toMatchObject(
+      { plan: null }
+    )
+  })
+})
 
 describe('a flow email’s place in its flow', () => {
   it('is read from the saved row, and only when it is whole', () => {

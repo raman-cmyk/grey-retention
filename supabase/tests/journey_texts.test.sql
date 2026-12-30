@@ -15,9 +15,9 @@ $$;
 create temporary table made(name text,v uuid);
 grant all on made to authenticated,service_role;
 
-select ok(not has_function_privilege('anon','public.begin_journey_flow(uuid,uuid,text,jsonb)','execute')
-  and not has_function_privilege('service_role','public.begin_journey_flow(uuid,uuid,text,jsonb)','execute')
-  and has_function_privilege('authenticated','public.begin_journey_flow(uuid,uuid,text,jsonb)','execute'),'the Build command kept its limits');
+select ok(not has_function_privilege('anon','public.begin_journey_flow(uuid,uuid,text,jsonb,text,integer)','execute')
+  and not has_function_privilege('service_role','public.begin_journey_flow(uuid,uuid,text,jsonb,text,integer)','execute')
+  and has_function_privilege('authenticated','public.begin_journey_flow(uuid,uuid,text,jsonb,text,integer)','execute'),'the Build command kept its limits');
 select ok(not has_function_privilege('anon','public.journey_flows_built(uuid,uuid)','execute')
   and has_function_privilege('authenticated','public.journey_flows_built(uuid,uuid)','execute'),'the read kept its limits');
 select ok(not has_function_privilege('anon','public.client_design_submit_text(uuid,uuid,uuid,uuid,integer,text)','execute')

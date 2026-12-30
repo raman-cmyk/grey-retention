@@ -13,9 +13,9 @@ import { chosenPack } from './pack-store'
 import type { PackKey } from './packs'
 import {
   flowStepOf,
-  messagesOf,
   pickAddedLook,
   pickLooks,
+  planOf,
   type FlowStep
 } from './recipes'
 import { minutesOf } from './times'
@@ -104,15 +104,15 @@ export const keptFonts = (
 /** The pack's email closest to this one: the one Build chose, if it has it. */
 function closest(pack: DesignPack, step: FlowStep, reference: string) {
   if (pack.emails.some(({ id }) => id === reference)) return reference
+  const plan = planOf(step)
+  const looks = pickLooks(
+    step.kind,
+    pack.emails,
+    plan.filter((m) => m.email !== null).length
+  )
   // One the owner added is in no plan (FLOW-121).
-  if (step.added)
-    return pickAddedLook(
-      step.kind,
-      pack.emails,
-      pickLooks(step.kind, pack.emails) ?? []
-    )
-  const at = messagesOf(step.kind, step.texts)[step.position - 1]?.email
-  return pickLooks(step.kind, pack.emails)?.[at ?? 0] ?? null
+  if (step.added) return pickAddedLook(step.kind, pack.emails, looks ?? [])
+  return looks?.[plan[step.position - 1]?.email ?? 0] ?? null
 }
 const packWith = (
   pack: DesignPack | null,

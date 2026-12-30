@@ -332,6 +332,24 @@ describe('flow templates (FLOW-105)', () => {
     })
   })
 
+  it('has one flow of a kind, also from an admin’s template', async () => {
+    const view = await ready()
+    const own = 'own-6f9619ff-8b86-4d01-b42d-00cf4fc964ff'
+    const mine = { ...cart, key: own, revision: 1 }
+    const has = (over: object = {}) => ({
+      ...context(view),
+      flows: [{ id: 'f1', kind: 'cart', ...over } as never]
+    })
+    expect(templateNext(mine, context(view))).toMatchObject({ do: 'build' })
+    const other = { do: 'open', have: 'You have a flow like this' }
+    expect(templateNext(mine, has())).toMatchObject(other)
+    expect(templateNext(cart, has({ template: own }))).toMatchObject(other)
+    expect(templateNext(mine, has({ template: own }))).toMatchObject({
+      do: 'open',
+      have: 'You made this one'
+    })
+  })
+
   it('never offers a flow the store has, or cannot start', async () => {
     const view = await ready()
     if (view.state !== 'ready') throw new Error('not ready')
@@ -359,6 +377,7 @@ describe('flow templates (FLOW-105)', () => {
   const library = (chosen = 'all', next: TemplateNext = { do: 'later' }) => (
     <TemplatesModal
       chosen={chosen}
+      templates={templates}
       next={Object.fromEntries(templates.map((t) => [t.key, next]))}
       notes={{ cart: 'Good to know' }}
       choose={mocks.choose}

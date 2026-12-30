@@ -15,9 +15,9 @@ insert into kinds select row_number() over (),k from unnest(array['visit','resto
   'substart','subcheckin','subupcoming','subskipped','subfailed','subcancelled']) k;
 create temporary table made(kind text,v uuid);
 grant all on made,kinds to authenticated;
-select ok(not has_function_privilege('anon','public.begin_journey_flow(uuid,uuid,text,jsonb)','execute')
-  and not has_function_privilege('service_role','public.begin_journey_flow(uuid,uuid,text,jsonb)','execute')
-  and has_function_privilege('authenticated','public.begin_journey_flow(uuid,uuid,text,jsonb)','execute'),'the Build command kept its limits');
+select ok(not has_function_privilege('anon','public.begin_journey_flow(uuid,uuid,text,jsonb,text,integer)','execute')
+  and not has_function_privilege('service_role','public.begin_journey_flow(uuid,uuid,text,jsonb,text,integer)','execute')
+  and has_function_privilege('authenticated','public.begin_journey_flow(uuid,uuid,text,jsonb,text,integer)','execute'),'the Build command kept its limits');
 
 set local role authenticated;
 select pg_temp.as_user('00000000-0000-4000-8000-000000000005');
