@@ -147,9 +147,7 @@ export async function deleteHoliday(
   return { message: 'Deleted.' }
 }
 
-const closedForm = z
-  .object({ from: z.iso.date(), to: z.iso.date() })
-  .refine((v) => v.from <= v.to && v.to <= shiftDay(v.from, closedSpan))
+const closedForm = z.object({ from: z.iso.date(), to: z.iso.date() })
 
 /**
  * GROS-SMART-011: the button under a GROS reply. Keeps these days free of
@@ -165,7 +163,12 @@ export async function addClosedDays(
     from: form.get('from'),
     to: form.get('to')
   })
-  if (!days.success) return { error: 'Tell GROS the days again.' }
+  if (
+    !days.success ||
+    days.data.from > days.data.to ||
+    days.data.to > shiftDay(days.data.from, closedSpan)
+  )
+    return { error: 'Tell GROS the days again.' }
   const { context, db } = session
   const saved = await closedDb(db).rpc('save_closed_days', {
     t: context.tenantId,

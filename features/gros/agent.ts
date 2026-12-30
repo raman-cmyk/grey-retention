@@ -335,11 +335,20 @@ export function finalAnswer(
   }
   return answerSchema.parse(answer)
 }
+/** So he knows that the end of a long reply is missing. */
+const answerCut = '\n\n[Answer shortened. Ask me to continue.]'
+/** Puts a line before the reply, which holds at most 5,000 characters. */
+export function startWith(line: string, message: string) {
+  const all = `${line}\n\n${message}`
+  return all.length <= 5000
+    ? all
+    : `${all.slice(0, 5000 - answerCut.length)}${answerCut}`
+}
 function fitText(
   original: string,
   assign: (text: string) => void,
   fits: () => boolean,
-  suffix = '\n\n[Answer shortened. Ask me to continue.]'
+  suffix = answerCut
 ) {
   let low = 0,
     high = original.length

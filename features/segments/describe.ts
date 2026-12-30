@@ -138,19 +138,27 @@ export function productsFor(description: string, titles: readonly string[]) {
       return small.has(word) ? [] : [word.replace(/s$/, '')]
     }
   )
+  /** 2: the word itself, 1: the end of one, 0: not named. */
   const named = (title: string) => {
     const words = plain(title).match(/[\p{L}\p{M}]+/gu) ?? []
-    return stems.some((stem) =>
-      // "Tea" is a word of its own, never the start of "Teak".
+    const has = (fits: (word: string, stem: string) => boolean) =>
+      stems.some((stem) => words.some((word) => fits(word, stem)))
+    // "Tea" is not "Teak". "Bags" also finds "Handbag", but after every
+    // "Bag": "men" would also find all of "Women".
+    return has((word, stem) =>
       stem.length > 3
-        ? words.some((word) => word.includes(stem))
-        : words.some((word) => word === stem || word === `${stem}s`)
+        ? word.includes(stem)
+        : word === stem || word === `${stem}s`
     )
+      ? 2
+      : has((word, stem) => word.endsWith(stem) || word.endsWith(`${stem}s`))
+        ? 1
+        : 0
   }
-  return [
-    ...titles.filter(named),
-    ...titles.filter((title) => !named(title))
-  ].slice(0, 200)
+  const ranks = new Map(titles.map((title) => [title, named(title)]))
+  return [2, 1, 0]
+    .flatMap((rank) => titles.filter((title) => ranks.get(title) === rank))
+    .slice(0, 200)
 }
 
 /** One rule as `rules.ts` knows it; `checkSegment` judges its numbers. */

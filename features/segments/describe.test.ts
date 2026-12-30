@@ -237,6 +237,7 @@ describe('more of what owners ask for (GROS-SMART-009)', () => {
 
   it.each([
     ['hats', 'Straw Hat'],
+    ['bags', 'Leather Handbags'],
     ['mugs', 'Blue Mug'],
     ['tea', 'Green Tea'],
     ['knives', 'Chef Knife'],
@@ -249,6 +250,17 @@ describe('more of what owners ask for (GROS-SMART-009)', () => {
     expect(productsFor('people who bought tea', ['Teak Bowl', 'Tea'])[0]).toBe(
       'Tea'
     )
+  })
+
+  it('puts the product he names before words that only end like it', () => {
+    const many = (name: string) =>
+      Array.from({ length: 220 }, (_, i) => `${name} ${i}`)
+    for (const [said, others, title] of [
+      ['men who bought a cap', 'Women Shirt', 'Baseball Cap'],
+      ['spent less than 50 on mugs', 'Candles', 'Blue Mug'],
+      ['bought mugs in the last 30 days', 'Birthday Card', 'Blue Mug']
+    ] as const)
+      expect(productsFor(said, [...many(others), title])).toContain(title)
   })
 
   it('says what he can type instead when a part cannot be done', () => {

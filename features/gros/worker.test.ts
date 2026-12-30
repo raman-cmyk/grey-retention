@@ -3,6 +3,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('server-only', () => ({}))
 const m = vi.hoisted(() => ({ agent: vi.fn() }))
 vi.mock('@/features/agents/runtime', () => ({ runAgent: m.agent }))
+vi.mock('./closed-said', async (original) => {
+  const real = await original<typeof import('./closed-said')>()
+  return { ...real, closedStretches: vi.fn(real.closedStretches) }
+})
+import { closedStretches } from './closed-said'
 import { runGrosTurn } from './worker'
 import type { AiCall } from '@/features/agents/runtime'
 import { emptyCheckpoint } from './agent-contract'
@@ -894,6 +899,11 @@ describe('durable GROS investigation', () => {
     expect(await stored('We are closed 4 to 10 January', days)).toEqual(days)
     expect(await stored('No emails next week please', days)).toEqual(days)
     expect(await stored('When are we closed?', days)).toBeUndefined()
+    // A mistake in reading his days costs the button, not the reply.
+    vi.mocked(closedStretches).mockImplementationOnce(() => {
+      throw new Error('no such day')
+    })
+    expect(await stored('We are closed 4 to 10 January', days)).toBeUndefined()
     // "Next week" in an older message was another week.
     expect(
       await stored('thanks', days, [
@@ -961,6 +971,58 @@ describe('durable GROS investigation', () => {
     expect(saved.campaignUi.campaigns).toHaveLength(2)
     expect(closedQuery.eq).toHaveBeenCalledWith('tenant_id', turn.tenant)
   })
+  it.each([4, 15])(
+    'keeps a very long reply, its plan of %i emails and the line about closed days (GROS-SMART-011)',
+    async (emails) => {
+      const said = `Plan ${emails} emails for January`
+      const { db, rpc } = database(
+        { ...turn, question: said, history: [] },
+        [],
+        [{ role: 'user', actor_id: id, body: said }],
+        [{ id: 'c1', starts_on: '2027-01-03', ends_on: '2027-01-05' }]
+      )
+      m.agent.mockResolvedValueOnce({
+        ok: true,
+        output: {
+          ...decision().output,
+          message: 'Here is why. '.repeat(380),
+          campaignUi: {
+            type: 'plan',
+            title: 'January',
+            campaigns: Array.from({ length: emails }, (_, n) => ({
+              title: `Winter tea ${n + 1} ${'for cold evenings '.repeat(3)}`,
+              channel: 'email_design',
+              date: `2027-01-${String(n + 1).padStart(2, '0')}`,
+              goal: 'Sell more winter tea to people who bought it before. '.repeat(
+                3
+              ),
+              reference: null
+            }))
+          }
+        }
+      })
+      await runGrosTurn(db, id, {
+        ai: vi.fn(),
+        tools: { execute: vi.fn() },
+        now: () => Date.parse('2026-12-29T12:00:00Z')
+      })
+      const saved = rpc.mock.calls.flatMap((call) => {
+        const answer = (call as unknown as [string, { answer?: string }])[1]
+          ?.answer
+        return answer ? [answer] : []
+      })[0]!
+      expect(saved.length).toBeLessThanOrEqual(8000)
+      const answer = JSON.parse(saved)
+      expect(answer.blocks[0].text).toMatch(
+        /^You are closed on the day of: “Winter tea 3 /
+      )
+      // The end of the reply is cut, and he can read that it is.
+      expect(answer.blocks[0].text).toMatch(
+        /Here is why\.[^]*\[Answer shortened/
+      )
+      expect(answer.campaignUi.campaigns).toHaveLength(emails)
+    }
+  )
   it('offers no code or day inside a chat that prepares one email', async () => {
     const said = packQuestion(
       'Spring sale 14 March, use SPRING15, 15% off. We are closed 14 March',

@@ -1,7 +1,13 @@
 import 'server-only'
 import { ruleOffer } from '@/features/brand-rules/rules'
 import { codeOffer } from './code-offer'
-import { closedClash, closedHelp, closedOffer } from './closed-offer'
+import {
+  closedClash,
+  closedHelp,
+  closedOffer,
+  type ClosedHeard
+} from './closed-offer'
+import { logger } from '@/lib/logger'
 import { dateOffer } from './date-offer'
 import { readClosedDays } from '@/features/holidays/closed-days'
 import { rulesForChat } from '@/features/brand-rules/store'
@@ -20,7 +26,7 @@ import { runAi } from '@/features/ai/run'
 import { aiSetup, cappedAiEnv } from '@/features/ai/setup'
 import { runAgent, type AiCall } from '@/features/agents/runtime'
 import { localDateTime } from '@/lib/local-time'
-import { finalAnswer, grosAgent } from './agent'
+import { finalAnswer, grosAgent, startWith } from './agent'
 import { checkpointSchema, emptyCheckpoint } from './agent-contract'
 import { databaseGrosTools, toolLabels, type GrosTools } from './tools'
 import {
@@ -37,6 +43,24 @@ import { ReplicaSourceError } from '@/features/email-replica/source'
 import { unpackQuestion } from './message-context'
 import { isSendChat } from '@/features/campaign-workspace/send-brief'
 import { chatTier, deepChatEnv } from './model-route'
+
+/**
+ * The closed days under a reply: the button, the help line or nothing. It is
+ * an extra, so a mistake in it never costs him the reply.
+ */
+function closedUnder(
+  heard: ClosedHeard | undefined,
+  said: Parameters<typeof closedOffer>[1]
+) {
+  try {
+    return closedOffer(heard, said) ?? (closedHelp(heard, said) ? 'help' : null)
+  } catch (error) {
+    logger.error('GROS could not read the closed days under a reply', {
+      error: error instanceof Error ? error.message : 'unknown'
+    })
+    return null
+  }
+}
 
 export async function runGrosTurn(
   db: SupabaseClient<Database>,
@@ -474,7 +498,11 @@ export async function runGrosTurn(
             answer: JSON.stringify(
               finalAnswer(
                 clash
-                  ? { ...decision, message: `${decision.message}\n\n${clash}` }
+                  ? {
+                      ...decision,
+                      // First, because the end of a long reply can be cut.
+                      message: startWith(clash, decision.message)
+                    }
                   : decision,
                 {
                   ...checkpoint,
@@ -504,8 +532,7 @@ export async function runGrosTurn(
                   today,
                   relative: justSaid ? relativeDays(question, today) : []
                 }),
-                closedOffer(decision.closed, closedSaid) ??
-                  (closedHelp(decision.closed, closedSaid) ? 'help' : null)
+                closedUnder(decision.closed, closedSaid)
               )
             )
           })

@@ -310,6 +310,11 @@ describe('closed days (GROS-SMART-011)', () => {
   it('refuses staff and days that do not hold, before the database', async () => {
     for (const bad of [
       { from: 'soon', to: '2027-01-10' },
+      { from: 'x', to: 'x' },
+      { from: '5', to: '5' },
+      { from: '2027-1-5', to: '2027-1-5' },
+      { from: '2027-02-30', to: '2027-02-30' },
+      { from: '', to: '' },
       { from: '2027-01-10', to: '2027-01-03' },
       { from: '2027-01-03', to: '2027-05-03' }
     ])
