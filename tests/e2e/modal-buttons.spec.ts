@@ -399,12 +399,17 @@ test('every step of the campaign windows shows its main button without scrolling
     await page.screenshot({
       path: `${process.env.MODAL_SHOTS}/chat-written.png`
     })
-  // Closed and opened again: still his written email, not the designs.
+  expect(setupCalls).not.toContain('save')
+  // GROS-ASK-006: closed and opened again is a new chat.
   await dialog.getByRole('button', { name: 'Close campaign planner' }).click()
   await page.getByRole('button', { name: 'New', exact: true }).click()
   await press('Send an email')
-  await expect(written).toContainText('Your order is running late')
-  expect(setupCalls).not.toContain('save')
+  await expect(dialog.getByText('What do you want to send?')).toBeVisible()
+  await expect(written).toHaveCount(0)
+  await expect(
+    dialog.getByText('an apology to those who bought from the 20th')
+  ).toHaveCount(0)
+  await shot('chat-reopened')
 
   // GROS-ASK-004: an email of no known kind, with questions only it needs.
   const openDay = 'We open our studio for visitors on Saturday, January 16.'
@@ -413,7 +418,6 @@ test('every step of the campaign windows shows its main button without scrolling
     question: 'Do people need to sign up?',
     options: ['No, just come', 'Yes, there is a link']
   }
-  await press('Start over')
   answer = {
     text: 'Lovely, an open day on Saturday, January 16. I’ll write it as a short personal letter: an invitation feels warmer from a person than from a poster.',
     ui: {

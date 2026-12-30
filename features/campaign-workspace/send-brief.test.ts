@@ -369,6 +369,25 @@ describe('the brief of one email', () => {
     expect(heard.answers.productIds).toEqual(['balm'])
     expect(nextQuestion(heard.log, heard.answers)).toBe('products')
   })
+  it('takes his first words as the email, also when they end in a question', () => {
+    const heard = applyHeard(
+      noAnswers,
+      [],
+      {
+        ...quiet,
+        title: 'Happy New Year',
+        message: 'Happy New Year!',
+        offer: 'none',
+        format: 'design',
+        ask: []
+      },
+      store,
+      '2026-12-29',
+      false
+    )
+    // What it says is clear. A discount he only asked about stays open.
+    expect(nextQuestion(heard.log, heard.answers)).toBe('offer')
+  })
   it('never asks for a product GROS does not need, also for a design', () => {
     const heard = applyHeard(
       noAnswers,

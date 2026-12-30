@@ -443,6 +443,10 @@ export function applyHeard(
     : changed.reduce(reopened, log)
   // What it is for, he said himself, also inside a question.
   if (told.topic && !answers.sequence) lines = confirmed(lines, 'topic', true)
+  // GROS-ASK-006: his first words say what the email is, also when they end in
+  // a question ("... 25% off, can you make a code?").
+  if (told.message && isOwn(answers) && !isAnswered('topic', answers))
+    lines = confirmed(lines, 'message', true)
   if (stated)
     for (const question of sendQuestions)
       if (told[question] && isAnswered(question, next))
