@@ -32,17 +32,26 @@ export async function readOwnerRules(
   }))
 }
 
-/** What he said no to, or removed: GROS does not offer it again. */
+/** Somebody in a chat, in one workspace; the signed-in context is one. */
+type Person = { tenantId: string; userId: string }
+
+/**
+ * What this person said no to, or removed: GROS does not offer it again.
+ * It can come from their private chat, so it never goes to anybody else
+ * (GROS-PRIV-002). The row rules say the same; the chat worker reads past
+ * them, so the person is always asked for.
+ */
 export async function readTurnedDown(
   db: Db,
-  tenantId: string
+  person: Person
 ): Promise<string[]> {
   const { data, error } = await untyped(db)
     .from('agent_memory_rules')
     .select('rule')
-    .eq('tenant_id', tenantId)
+    .eq('tenant_id', person.tenantId)
     .eq('source', ownerRuleSource)
     .eq('status', 'retired')
+    .eq('retired_by', person.userId)
     .order('updated_at', { ascending: false })
     .limit(30)
   if (error) throw error
@@ -56,11 +65,14 @@ export async function rulesToWrite(db: Db, tenantId: string) {
   })
 }
 
-/** For a chat: a read that fails leaves the rules out, never the answer. */
-export async function rulesForChat(db: Db, tenantId: string) {
+/**
+ * For a chat with `person`: a read that fails leaves the rules out, never
+ * the answer.
+ */
+export async function rulesForChat(db: Db, person: Person) {
   const [rules, turnedDown] = await Promise.all([
-    readOwnerRules(db, tenantId).catch(() => []),
-    readTurnedDown(db, tenantId).catch(() => [])
+    readOwnerRules(db, person.tenantId).catch(() => []),
+    readTurnedDown(db, person).catch(() => [])
   ])
   return { rules, turnedDown }
 }

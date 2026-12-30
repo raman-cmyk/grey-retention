@@ -193,7 +193,7 @@ export function calendarReport(
 }
 
 /** Only he can see this chat. Anything unclear counts as shared. */
-async function privateChat(db: Db, reader: StoreReader) {
+export async function privateChat(db: Db, reader: StoreReader) {
   if (!reader.chat) return false
   const { data, error } = await db
     .from('conversations')

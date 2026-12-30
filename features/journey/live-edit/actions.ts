@@ -111,7 +111,7 @@ export async function askLiveFlow(
   const own = await readOwnerRules(db, context.tenantId).then(
     async (rules) => ({
       rules,
-      turnedDown: await readTurnedDown(db, context.tenantId).catch(() => [])
+      turnedDown: await readTurnedDown(db, context).catch(() => [])
     }),
     () => null
   )

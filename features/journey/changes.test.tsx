@@ -11,6 +11,7 @@ vi.mock('server-only', () => ({}))
 const mocks = vi.hoisted(() => ({
   context: vi.fn(),
   rpc: vi.fn(),
+  from: vi.fn(),
   refresh: vi.fn(),
   talk: vi.fn(),
   looks: vi.fn(),
@@ -42,7 +43,7 @@ vi.mock('@/features/auth/application/request-context', () => ({
   requireRequestContext: mocks.context
 }))
 vi.mock('@/lib/supabase/server', () => ({
-  createClient: async () => ({ rpc: mocks.rpc })
+  createClient: async () => ({ rpc: mocks.rpc, from: mocks.from })
 }))
 vi.mock('./talk', async (original) => ({
   ...(await original<typeof import('./talk')>()),
@@ -578,6 +579,60 @@ describe('asking and undoing', () => {
       { rules: [], turnedDown: [] }
     )
     expect(words()).toBe('Make the first line shorter')
+  })
+
+  it('never offers the owner a rule they turned down before (GROS-PRIV-002)', async () => {
+    const [me, other] = [id(8), id(18)]
+    mocks.context.mockResolvedValue({
+      tenantId: id(7),
+      userId: me,
+      tenantRole: 'owner'
+    })
+    const declined = (rule: string, retired_by: string) => ({
+      rule,
+      retired_by,
+      tenant_id: id(7),
+      source: 'owner_rule',
+      status: 'retired'
+    })
+    mocks.from.mockImplementation(() => {
+      let found: Record<string, unknown>[] = [
+        declined('Never name our supplier', me),
+        declined('Never show prices', other)
+      ]
+      const query = {
+        select: () => query,
+        eq: (column: string, value: unknown) => {
+          found = found.filter((r) => r[column] === value)
+          return query
+        },
+        order: () => query,
+        limit: async () => ({ data: found, error: null })
+      }
+      return query
+    })
+    const offered = async (rule: string) => {
+      mocks.talk.mockResolvedValue({
+        kind: 'answer',
+        reply: 'Understood.',
+        rule: {
+          kind: 'dont',
+          rule,
+          words: [],
+          because: 'said_always',
+          quote: rule,
+          earlier_quote: null
+        }
+      })
+      return (await ask(rule)).rule?.rule
+    }
+    expect(await offered('Never name our supplier')).toBeUndefined()
+    expect(mocks.talk.mock.lastCall!.at(-1)).toEqual({
+      rules: [],
+      turnedDown: ['Never name our supplier']
+    })
+    expect(await offered('Never use red')).toBe('Never use red')
+    mocks.from.mockReset()
   })
 
   it('never hands a question or a bare yes to Claude when GROS cannot answer', async () => {

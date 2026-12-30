@@ -121,6 +121,77 @@ describe('durable GROS investigation', () => {
       expect(m.agent.mock.lastCall![1].workspace).toBeUndefined()
     }
   })
+  it('hears a declined rule only in a private chat of who declined it (GROS-PRIV-002)', async () => {
+    const owner = '00000000-0000-4000-8000-000000000001'
+    const staff = '00000000-0000-4000-8000-000000000005'
+    const declined = 'Never name our supplier'
+    const rules = [
+      { status: 'active', rule: 'Never say cheap', kind: 'dont', revision: 1 },
+      { status: 'retired', rule: declined, retired_by: owner }
+    ].map((r) => ({ ...r, tenant_id: id, source: 'owner_rule' }))
+    const reply = async (actor: string, visibility: string) => {
+      const { db, rpc } = database({
+        ...turn,
+        actor,
+        question: 'Never name our supplier in an email'
+      })
+      const from = db.from.bind(db) as (table: string) => unknown
+      const rows: Record<string, Record<string, unknown>[]> = {
+        agent_memory_rules: rules,
+        conversations: [{ id, tenant_id: id, creator_id: actor, visibility }]
+      }
+      const reads = {
+        ...db,
+        from: (table: string) => {
+          if (!rows[table]) return from(table)
+          let found = rows[table]
+          const query = {
+            select: () => query,
+            eq: (column: string, value: unknown) => {
+              found = found.filter((r) => r[column] === value)
+              return query
+            },
+            order: () => query,
+            limit: async () => ({ data: found, error: null }),
+            maybeSingle: async () => ({ data: found[0] ?? null, error: null })
+          }
+          return query
+        }
+      }
+      const heard = {
+        kind: 'dont',
+        rule: declined,
+        words: [],
+        because: 'said_always',
+        quote: 'Never name our supplier',
+        earlier_quote: null
+      }
+      const said = decision()
+      m.agent.mockResolvedValueOnce({
+        ...said,
+        output: { ...said.output, rule: heard }
+      })
+      await runGrosTurn(reads as unknown as typeof db, id, { ai: vi.fn() })
+      return {
+        told: m.agent.mock.lastCall![1].rules_turned_down,
+        offered: JSON.stringify(rpc.mock.calls).includes(declined)
+      }
+    }
+    expect(await reply(owner, 'private')).toEqual({
+      told: [declined],
+      offered: false
+    })
+    // Others read a shared chat: not told, and still not offered again.
+    expect(await reply(owner, 'shared')).toEqual({
+      told: undefined,
+      offered: false
+    })
+    // Somebody else is told nothing, and gets the offer from their own words.
+    expect(await reply(staff, 'private')).toEqual({
+      told: undefined,
+      offered: true
+    })
+  })
   const okRun = (model: string) => ({
     ok: true as const,
     content: {},
