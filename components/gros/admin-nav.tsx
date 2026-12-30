@@ -1,6 +1,7 @@
 import type { Route } from 'next'
 import { NavigationLink as Link } from '@/components/gros/navigation-link'
 import {
+  Bot,
   Building2,
   Coins,
   CreditCard,
@@ -120,6 +121,12 @@ export const adminNavGroups = [
         label: 'Sequence cards',
         href: '/admin/sequences',
         icon: GalleryHorizontalEnd
+      },
+      {
+        key: 'autopilot',
+        label: 'Autopilot',
+        href: '/admin/autopilot',
+        icon: Bot
       },
       {
         key: 'prompts',

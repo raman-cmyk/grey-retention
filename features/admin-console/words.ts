@@ -164,6 +164,12 @@ export function auditWords(
       return `Deleted the flow template ${String(detail.name ?? who)}`
     case 'flow_templates_ordered':
       return 'Changed the order of the flow templates'
+    case 'autopilot_prompt_saved':
+      return `${detail.new === true ? 'Added' : 'Changed'} the Autopilot prompt ${String(detail.name ?? who)}${detail.off === true ? ' and switched it off' : ''}`
+    case 'autopilot_prompt_reset':
+      return `Put the Autopilot prompt ${String(detail.name ?? who)} back to its original`
+    case 'autopilot_prompt_deleted':
+      return `Deleted the Autopilot prompt ${String(detail.name ?? who)}`
     case 'user_switched_on':
       return `Switched on the account ${who}`
     default:
@@ -221,6 +227,8 @@ export function refusal(e: DbError): string {
       return 'This card changed since you opened it. Reload the page, then edit again.'
     if (says(e, 'Flow template changed'))
       return 'This template changed since you opened it. Reload the page, then edit again.'
+    if (says(e, 'Autopilot prompt changed'))
+      return 'This prompt changed since you opened it. Reload the page, then edit again.'
     if (says(e, 'Agent unavailable')) return 'This agent cannot be edited here.'
     if (says(e, 'Store unavailable'))
       return 'This store is paused or gone. Reopen it before you visit.'
