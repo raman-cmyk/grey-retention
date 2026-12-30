@@ -15,3 +15,4 @@ Date: 2026-12-30
 - Emails already made are not changed. Popups are not part of this.
 - Contract changes: new fields in the connector's answers only. Migrations: none. Prompts: `image_tool_policy`, sent with every job, also to jobs with an older playbook.
 - Tests: `recent-pictures.test.ts`, `flow-submit.test.ts`. Not run with a real Claude or a real store.
+- Also changed: `tests/e2e/sequence-cards.spec.ts` puts its card back before it starts. The test dev server restarts itself when its memory is nearly full; when that fell inside this test, the card stayed renamed and both retries failed (PR 1186, first Browser run).
