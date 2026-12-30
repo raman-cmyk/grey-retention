@@ -5,48 +5,164 @@ import {
   screen,
   waitFor
 } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+const router = vi.hoisted(() => ({
+  push: vi.fn(),
+  refresh: vi.fn(),
+  prefetch: vi.fn()
+}))
+const path = vi.hoisted(() => ({ now: '/plan' }))
+vi.mock('next/navigation', () => ({
+  useRouter: () => router,
+  usePathname: () => path.now
+}))
 import { BuildDeliveryControl, CampaignModeControl } from './delivery-controls'
+beforeEach(() => {
+  path.now = '/plan'
+  // jsdom has no dialogs and no motion setting.
+  HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
+    this.open = true
+  }
+  HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) {
+    this.open = false
+  }
+  vi.stubGlobal('matchMedia', () => ({ matches: true }))
+})
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
+  router.push.mockReset()
+  router.refresh.mockReset()
 })
 const reply = (data: unknown) =>
   Promise.resolve({ ok: true, json: async () => data })
 describe('campaign delivery controls', () => {
-  it('requires a second explicit click to enable autopilot', async () => {
-    const fetch = vi.fn(async () => ({
-      ok: true,
-      json: async () => ({
-        mode: {
-          mode: fetch.mock.calls.length > 1 ? 'autopilot' : 'manual',
-          revision: fetch.mock.calls.length > 1 ? 1 : 0
-        }
-      })
-    }))
-    vi.stubGlobal('fetch', fetch)
-    render(<CampaignModeControl />)
-    await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'Autopilot' })).toBeEnabled()
-    )
-    fireEvent.click(screen.getByRole('button', { name: 'Autopilot' }))
-    expect(
-      screen.getByRole('group', { name: 'Confirm autopilot' })
-    ).toBeVisible()
-    expect(fetch).toHaveBeenCalledTimes(1)
-    fireEvent.click(screen.getByRole('button', { name: 'Enable autopilot' }))
-    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2))
-    expect(
-      JSON.parse(
-        (fetch.mock.calls[1] as unknown as [string, RequestInit])[1]
-          .body as string
-      )
-    ).toEqual({
-      op: 'setMode',
-      mode: 'autopilot',
-      revision: 0,
-      confirmed: true
+  const modeServer = (start: 'manual' | 'autopilot', fails = 0) => {
+    let mode: string = start
+    let revision = 0
+    const saved: unknown[] = []
+    const fetch = vi.fn(async (_url: string, init: RequestInit) => {
+      const input = JSON.parse(init.body as string)
+      if (input.op === 'setMode') {
+        saved.push(input)
+        if (fails-- > 0)
+          return {
+            ok: false,
+            json: async () => ({ error: 'Campaign mode changed.' })
+          }
+        mode = input.mode
+        revision++
+      }
+      return { ok: true, json: async () => ({ mode: { mode, revision } }) }
     })
+    vi.stubGlobal('fetch', fetch)
+    return saved
+  }
+  const choose = async (name: string) => {
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name })).toBeEnabled()
+    )
+    fireEvent.click(screen.getByRole('button', { name }))
+    return screen.findByRole('dialog', { name })
+  }
+  it('explains Autopilot first, turns it on with its own button and goes to Home', async () => {
+    const saved = modeServer('manual')
+    render(<CampaignModeControl />)
+    const window = await choose('Autopilot')
+    expect(window).toHaveTextContent('No old draft goes out before you answer')
+    expect(saved).toEqual([])
+    expect(router.push).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Turn on Autopilot' }))
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith('/home'))
+    expect(saved).toEqual([
+      { op: 'setMode', mode: 'autopilot', revision: 0, confirmed: true }
+    ])
+  })
+  it('changes nothing when the window is closed', async () => {
+    const saved = modeServer('manual')
+    render(<CampaignModeControl />)
+    await choose('Autopilot')
+    fireEvent.click(screen.getByRole('button', { name: 'Stay on Manual' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    await choose('Autopilot')
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(saved).toEqual([])
+  })
+  it('says what stays scheduled before going back to Manual', async () => {
+    const saved = modeServer('autopilot')
+    render(<CampaignModeControl />)
+    const window = await choose('Manual')
+    expect(window).toHaveTextContent(
+      'Already scheduled campaigns stay scheduled'
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Switch to Manual' }))
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    )
+    expect(saved).toHaveLength(1)
+    expect(router.push).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: 'Manual' })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    )
+  })
+  it('opens the window of the mode that is on without saving it again', async () => {
+    const saved = modeServer('autopilot')
+    render(<CampaignModeControl />)
+    await choose('Autopilot')
+    expect(screen.queryByRole('button', { name: /^Stay on/ })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Open Autopilot' }))
+    expect(router.push).toHaveBeenCalledWith('/home')
+    expect(saved).toEqual([])
+  })
+  it('on Home it reads the page again instead of going there', async () => {
+    path.now = '/home'
+    modeServer('manual')
+    render(<CampaignModeControl />)
+    await choose('Autopilot')
+    fireEvent.click(screen.getByRole('button', { name: 'Turn on Autopilot' }))
+    await waitFor(() => expect(router.refresh).toHaveBeenCalled())
+    expect(router.push).not.toHaveBeenCalled()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+  it('does not pull the owner to Home when they left during the save', async () => {
+    let finish: (x: unknown) => void = () => {}
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url: string, init: RequestInit) =>
+        JSON.parse(init.body as string).op === 'mode'
+          ? {
+              ok: true,
+              json: async () => ({ mode: { mode: 'manual', revision: 0 } })
+            }
+          : new Promise((resolve) => (finish = resolve))
+      )
+    )
+    const view = render(<CampaignModeControl />)
+    await choose('Autopilot')
+    fireEvent.click(screen.getByRole('button', { name: 'Turn on Autopilot' }))
+    view.unmount()
+    finish({
+      ok: true,
+      json: async () => ({ mode: { mode: 'autopilot', revision: 1 } })
+    })
+    await new Promise((done) => setTimeout(done, 20))
+    expect(router.push).not.toHaveBeenCalled()
+  })
+  it('keeps the window open with the reason when the save fails', async () => {
+    const saved = modeServer('manual', 1)
+    render(<CampaignModeControl />)
+    await choose('Autopilot')
+    fireEvent.click(screen.getByRole('button', { name: 'Turn on Autopilot' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Campaign mode changed.'
+    )
+    expect(router.push).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Turn on Autopilot' }))
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith('/home'))
+    expect(saved).toHaveLength(2)
   })
   it('offers only Autopilot and Manual, and starts nothing for a stopped store', async () => {
     const fetch = vi.fn(() => reply({ mode: { mode: 'paused', revision: 2 } }))

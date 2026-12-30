@@ -85,15 +85,24 @@ test('campaign setup survives reload and owner modes use revision checks', async
   })
   expect(csrf.status()).toBe(403)
   await page.getByRole('button', { name: 'Autopilot', exact: true }).click()
+  // The window explains the mode and saves nothing by itself (AUTO-WIN-001).
+  const autopilot = page.getByRole('dialog', { name: 'Autopilot' })
   await expect(
-    page.getByRole('group', { name: 'Confirm autopilot' })
-  ).toBeVisible()
+    autopilot.getByRole('button', { name: 'Turn on Autopilot' })
+  ).toBeInViewport({ ratio: 1 })
+  await expect(autopilot.getByRole('button', { name: 'Close' })).toBeInViewport(
+    { ratio: 1 }
+  )
   const manual = await call('/api/v1/campaign-delivery', { op: 'mode' })
   expect((await manual.json()).mode).toMatchObject({
     mode: 'manual',
     revision: 0
   })
-  await page.getByRole('button', { name: 'Keep current mode' }).click()
+  await autopilot.getByRole('button', { name: 'Stay on Manual' }).click()
+  await expect(autopilot).toBeHidden()
+  await expect(
+    page.getByRole('button', { name: 'Autopilot', exact: true })
+  ).toBeFocused()
   // Paused is no longer a choice (CAMP-MOVE-001).
   const pause = await call('/api/v1/campaign-delivery', {
     op: 'setMode',
@@ -125,4 +134,25 @@ test('campaign setup survives reload and owner modes use revision checks', async
     modes.getByRole('button', { name: 'Manual', exact: true })
   ).toHaveAttribute('aria-pressed', 'true')
   await expect(modes.getByRole('button')).toHaveCount(2)
+  // Turned on in its window, Autopilot goes on in the GROS chat on Home.
+  await modes.getByRole('button', { name: 'Autopilot', exact: true }).click()
+  await autopilot.getByRole('button', { name: 'Turn on Autopilot' }).click()
+  await expect(page).toHaveURL(/\/home$/)
+  await page.goto('/plan')
+  await expect(
+    modes.getByRole('button', { name: 'Autopilot', exact: true })
+  ).toHaveAttribute('aria-pressed', 'true')
+  await modes.getByRole('button', { name: 'Manual', exact: true }).click()
+  const manualWindow = page.getByRole('dialog', { name: 'Manual' })
+  await expect(manualWindow).toContainText(
+    'Already scheduled campaigns stay scheduled'
+  )
+  await manualWindow.getByRole('button', { name: 'Switch to Manual' }).click()
+  await expect(manualWindow).toBeHidden()
+  await expect(
+    modes.getByRole('button', { name: 'Manual', exact: true })
+  ).toBeFocused()
+  await expect(
+    modes.getByRole('button', { name: 'Manual', exact: true })
+  ).toHaveAttribute('aria-pressed', 'true')
 })
