@@ -20,6 +20,8 @@ describe('the go-live switches (OPS-LIVE)', () => {
       'Klaviyo reading',
       'Klaviyo writing',
       'Klaviyo drafts',
+      'Flows into Klaviyo',
+      'Turning flows on',
       'Shopify reading',
       'Website reading',
       'Competitor inbox',
@@ -36,6 +38,8 @@ describe('the go-live switches (OPS-LIVE)', () => {
       'Scratch from the library',
       'Klaviyo reading',
       'Klaviyo drafts',
+      'Flows into Klaviyo',
+      'Turning flows on',
       'Shopify reading',
       'Website reading',
       'Competitor inbox',
@@ -205,6 +209,22 @@ describe('the go-live switches (OPS-LIVE)', () => {
     expect(drafts.detail).not.toContain('unlocked')
   })
 
+  it('says whether the flows GROS builds can go to Klaviyo (FLOW-126)', () => {
+    const on = { JOURNEY_SAVE: 'on', JOURNEY_TURN_ON: 'on' }
+    const labels = ['Flows into Klaviyo', 'Turning flows on']
+    const states = (env: Record<string, string>) =>
+      labels.map((l) => byLabel(env)[l]!.state)
+    expect(byLabel({})[labels[0]!]!.detail).toContain('JOURNEY_SAVE=on')
+    expect(byLabel({})[labels[1]!]!.detail).toContain('JOURNEY_TURN_ON=on')
+    // On, but the lock still stops every click.
+    expect(states(on)).toEqual(['attention', 'attention'])
+    for (const lock of ['unlocked', 'only:pk_ABCDE:WXYZ'])
+      expect(states({ ...on, KLAVIYO_WRITE_LOCK: lock })).toEqual(['on', 'on'])
+    expect(
+      states({ JOURNEY_SAVE: 'on', KLAVIYO_WRITE_LOCK: 'unlocked' })
+    ).toEqual(['on', 'off'])
+  })
+
   it('says when the fake AI is forced over a real key', () => {
     const s = byLabel({ GEMINI_API_KEY: 'k', AI_DEFAULT_PROVIDER: 'fake' })
     expect(s['Real AI']).toMatchObject({ state: 'off' })
@@ -217,10 +237,18 @@ describe('the Klaviyo switches (ADM-KLAVIYO)', () => {
     expect(klaviyoSwitches({}).map((s) => s.label)).toEqual([
       'Klaviyo reading',
       'Klaviyo writing',
-      'Klaviyo drafts'
+      'Klaviyo drafts',
+      'Flows into Klaviyo',
+      'Turning flows on'
     ])
     expect(
       klaviyoSwitches({ KLAVIYO_MODE: 'live' }).map((s) => s.label)
-    ).toEqual(['Klaviyo reading', 'Klaviyo writing', 'Klaviyo drafts'])
+    ).toEqual([
+      'Klaviyo reading',
+      'Klaviyo writing',
+      'Klaviyo drafts',
+      'Flows into Klaviyo',
+      'Turning flows on'
+    ])
   })
 })

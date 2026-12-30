@@ -855,6 +855,36 @@ describe('saving a built flow in Klaviyo (FLOW-103)', () => {
     await show(flowRow, props)
     expect(save()).toBeNull()
   })
+  it('says how the flow gets into Klaviyo while no button does (FLOW-126)', async () => {
+    const draft = saved({ state: 'saved', flow: 'FlwNew1', note: '' })
+    const klaviyo = { status: 'draft', archived: false }
+    const says = (words: RegExp) => screen.queryByText(words)
+    await show(saved(null, [done]))
+    expect(
+      says(
+        /^When all 2 emails are ready, a button here saves the flow in Klaviyo/
+      )
+    ).toBeVisible()
+    cleanup()
+    await show(saved(null, [done]), { canSave: false })
+    expect(says(/not switched on in GROS yet\. You can finish/)).toBeVisible()
+    cleanup()
+    await show(saved(null), { canSave: false })
+    expect(says(/not switched on in GROS yet\.$/)).toBeVisible()
+    cleanup()
+    await show(draft, { klaviyo })
+    expect(says(/turn it on there/)).toBeVisible()
+    cleanup()
+    // The button says it, or there is nothing this person can do.
+    await show(saved(null))
+    expect(says(/a button here|switched on/)).toBeNull()
+    cleanup()
+    await show(draft, { klaviyo, canTurnOn: true })
+    expect(says(/turn it on there/)).toBeNull()
+    cleanup()
+    await show(saved(null, [done]), { owner: false })
+    expect(says(/a button here|switched on/)).toBeNull()
+  })
   describe('for a flow that starts from a list (FLOW-109)', () => {
     const welcome = { ...saved(null), kind: 'welcome' }
     const lists = [
