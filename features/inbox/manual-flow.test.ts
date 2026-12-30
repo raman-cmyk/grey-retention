@@ -51,12 +51,19 @@ function setup() {
       { path: 'Spam', specialUse: '\\Junk' }
     ]),
     getMailboxLock: vi.fn(async () => ({ release: vi.fn() })),
-    search: vi.fn(async (_query: unknown, _options?: unknown) => [71]),
+    search: vi.fn(async (_query: unknown, _options?: unknown) => {
+      void _query
+      void _options
+      return [71]
+    }),
     fetch: vi.fn(async function* (
       _uids: number[],
       _query?: unknown,
       _options?: unknown
     ) {
+      void _uids
+      void _query
+      void _options
       yield {
         uid: 71,
         emailId: '42',
