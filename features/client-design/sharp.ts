@@ -22,7 +22,8 @@ const between =
   '(?:(?:the|all|these|those|of|our|my|its|their|main|top|hero|product|corners?|a|bit|and|more|very)\\W+){0,3}'
 const roundThing = [
   // "round buttons", "round the corners", "pill-shaped CTA"
-  `\\b(?:round(?:ed|er)?|curved|pill(?:[ -]shaped)?)\\W+${between}${thing}\\b`,
+  `\\b(?:round(?:ed|er)?|curved|pill[ -]shaped)\\W+${between}${thing}\\b`,
+  '\\bpill (?:buttons?|ctas?|tags?|labels?|shapes?)\\b',
   `\\bsoft(?:er)? (?:corners?|edges?|shapes?|shadows?)\\b`,
   // "make the button round", "the buttons should be rounder"
   `\\b${thing}\\W+(?:\\w+\\W+){0,6}(?:round(?:ed|er)?|curved|pill[ -]shaped)(?:\\W+(?:again|please|too|like|now)\\b.*)?\\W*$`,
