@@ -3,7 +3,7 @@ import type { SlotKey, SlotView, StageKey } from './map'
 import { crossSellMissing, maybeHave, type CrossSell } from './missing'
 import type { JourneyRead } from './read'
 import { recipes } from './recipes'
-import { templateFor, templates } from './templates'
+import { templateFor, templates, type FlowTemplate } from './templates'
 
 /**
  * FLOW-ONE-001: which kinds of flow each group of customers should have, and
@@ -95,7 +95,9 @@ export const knownFlows = (
 export function flowGroups(
   journey: JourneyRead,
   built: BuiltFlow[],
-  crossSell: CrossSell | null = null
+  crossSell: CrossSell | null = null,
+  /** The library this store sees (FLOW-TEMPLATES-001). */
+  library: FlowTemplate[] = templates
 ): FlowGroup[] {
   const known = knownFlows(journey)
   const pair =
@@ -119,7 +121,7 @@ export function flowGroups(
       full: slot.name,
       flows: [] as string[],
       list: 'live' as const,
-      template: templateFor(slot.key)?.key ?? null,
+      template: templateFor(slot.key, library)?.key ?? null,
       signal: null,
       note: null
     }
@@ -183,7 +185,7 @@ export const templateNotes = (...given: Parameters<typeof flowGroups>) =>
         const slot = t.key === 'crossSell' ? 'again' : t.key
         // With texts or without: both would make the same flow.
         return t.note
-          ? templates
+          ? (given[3] ?? templates)
               .filter((one) => one.slot === slot)
               .map((one) => [one.key, t.note])
           : []

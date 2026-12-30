@@ -1,5 +1,5 @@
 import { sharesItsStart, slotSpan, type Start } from './map'
-import { messagesOf, recipes, type FlowKind } from './recipes'
+import { messagesOf, mostMessages, recipes, type FlowKind } from './recipes'
 import { lasting } from './words'
 
 export { lasting }
@@ -41,8 +41,7 @@ export const messageName = (
       .filter((o) => o.channel === m.channel).length
   }`
 
-/** Klaviyo and the page both take six messages in one flow. */
-export const mostMessages = 6
+export { mostMessages }
 
 /**
  * Why these messages cannot be this flow, in the owner's words; null: they

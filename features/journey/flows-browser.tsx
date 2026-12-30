@@ -116,6 +116,7 @@ const LazyTemplates = dynamic(
 export function FlowsTop({
   range,
   needsSetup,
+  templates,
   next,
   notes,
   children
@@ -125,7 +126,10 @@ export function FlowsTop({
   /** An event the store should send does not reach Klaviyo. */
   needsSetup: boolean
   children?: ReactNode
-} & Pick<ComponentProps<typeof TemplatesModal>, 'next' | 'notes'>) {
+} & Pick<
+  ComponentProps<typeof TemplatesModal>,
+  'templates' | 'next' | 'notes'
+>) {
   const params = useSearchParams()
   const numbers = params.get('numbers') === 'open'
   const add = params.get('add')
@@ -182,6 +186,7 @@ export function FlowsTop({
       {add ? (
         <LazyTemplates
           chosen={add}
+          templates={templates}
           next={next}
           notes={notes}
           choose={(key) => keep({ add: key ?? 'all' })}

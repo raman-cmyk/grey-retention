@@ -17,6 +17,7 @@ import {
 } from '@/features/journey/parts'
 import { liveView } from '@/features/journey/read'
 import { sitePopups } from '@/features/journey/site-popups-read'
+import { readTemplates } from '@/features/journey/template-library-read'
 import { allNext } from '@/features/journey/template-next'
 import { uncounted } from '@/features/journey/uncounted'
 import { createClient } from '@/lib/supabase/server'
@@ -59,19 +60,26 @@ export default async function FlowsPage({
       ])
     : [[], null]
   const buildOn = journeyBuildOn()
+  const templates = await readTemplates(db)
   const canBuild = buildOn && context.tenantRole === 'owner'
   return (
     <AppPage current="flows" title="Flows">
       <FlowsTop
         range={ready && range}
         needsSetup={!!ready?.journey.signals.some((s) => s.state === 'missing')}
-        next={allNext({
-          view,
-          flows: built,
-          buildOn,
-          request: canBuild ? crypto.randomUUID() : null
-        })}
-        notes={ready ? templateNotes(ready.journey, built, crossSell) : {}}
+        templates={templates}
+        next={allNext(
+          {
+            view,
+            flows: built,
+            buildOn,
+            request: canBuild ? crypto.randomUUID() : null
+          },
+          templates
+        )}
+        notes={
+          ready ? templateNotes(ready.journey, built, crossSell, templates) : {}
+        }
       >
         <SampleNote sample={!!ready?.sample} />
         <Updating
@@ -102,6 +110,7 @@ export default async function FlowsPage({
           counting={audiences.state === 'reading'}
           uncounted={uncounted(audiences, view.sample)}
           crossSell={crossSell}
+          templates={templates}
         />
       ) : (
         <Problem problem={view} here={journeyHref} />

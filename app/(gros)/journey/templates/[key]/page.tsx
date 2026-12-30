@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import { notFound, redirect } from 'next/navigation'
 import { addHref } from '@/features/journey/parts'
-import { templateOf } from '@/features/journey/templates'
+import { templateKeySchema } from '@/features/journey/template-library'
 
 export const metadata: Metadata = { title: 'Flows' }
 
@@ -11,7 +11,7 @@ export default async function FlowTemplatePage({
 }: {
   params: Promise<{ key: string }>
 }) {
-  const template = templateOf((await params).key)
-  if (!template) notFound()
-  redirect(addHref(template.key))
+  const key = templateKeySchema.safeParse((await params).key)
+  if (!key.success) notFound()
+  redirect(addHref(key.data))
 }

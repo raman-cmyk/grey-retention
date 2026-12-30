@@ -9,6 +9,7 @@ import {
   flowStepDirection,
   leavesPricesOut
 } from './step'
+import { originalCards, planFor } from './template-library'
 
 const lead = {
   id: '00000000-0000-4000-8000-000000000301',
@@ -41,6 +42,47 @@ const check = (d = draft(), s = step) =>
   checkFlowStep(d, { step: s, lead, leadImages: [picture] }).map(
     (issue) => issue.message
   )
+
+describe('an email of an admin’s template (FLOW-TEMPLATES-001)', () => {
+  it('is briefed from the messages the flow was built with', () => {
+    const plan = planFor(originalCards.get('cart')!)
+    plan[0] = { ...plan[0]!, title: 'Mine', goal: 'My goal.', angle: 'My way.' }
+    const own = flowStepOf({ journeyFlow: { ...step, plan } })!
+    expect(flowStepDirection(own, [lead])).toMatchObject({
+      goal: 'My goal.',
+      angle: 'My way.'
+    })
+    expect(flowStepDirection(step, [lead])).not.toMatchObject({
+      goal: 'My goal.'
+    })
+    expect(flowStepBrief(own, lead)).not.toHaveProperty('sent_note')
+    // Another time than the recipe's: `sent` wins from the reader's words,
+    // also for a message the recipe does not have.
+    plan[0] = { ...plan[0]!, waitHours: 5 }
+    const later = { ...own, waitHours: 5, plan }
+    const note = /own times.*sent is right/
+    expect(flowStepBrief(later, lead).sent_note).toMatch(note)
+    const three = [...plan, { ...plan[1]!, waitHours: 90 }]
+    expect(
+      flowStepBrief(
+        { ...own, plan: three, position: 3, of: 3, waitHours: 90 },
+        lead
+      ).sent_note
+    ).toMatch(note)
+    // The owner's own change is still told as theirs.
+    expect(flowStepBrief({ ...later, waitHours: 7 }, lead).sent_note).toMatch(
+      /owner chose this time/
+    )
+    // What is true for the reader stays with what started the flow.
+    expect(flowStepBrief(own, lead).reader).toEqual(
+      flowStepBrief(step, lead).reader
+    )
+    // A plan that cannot be read never stops the job.
+    expect(flowStepOf({ journeyFlow: { ...step, plan: ['?'] } })).toMatchObject(
+      { plan: null }
+    )
+  })
+})
 
 describe('a flow email’s place in its flow', () => {
   it('is read from the saved row, and only when it is whole', () => {

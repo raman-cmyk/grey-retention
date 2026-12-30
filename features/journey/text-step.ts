@@ -5,6 +5,7 @@ import type { FlowChange } from './changes'
 import { addedBrief, recipeStep, recipes, type FlowStep } from './recipes'
 import { dated, literal, newTime, says, sentWords } from './step'
 import { anyOf, scarce } from './untrue'
+import { maxTextWords } from './words'
 
 /**
  * FLOW-115: what the client's Claude is told about a text of a flow, and the
@@ -14,8 +15,7 @@ import { anyOf, scarce } from './untrue'
 export const flowTextPromptKey = 'client-claude-flow-text'
 export const flowTextPromptVersion = '2026-12-29.3'
 
-/** One text part holds 160 characters, with the name, link and opt out. */
-export const maxTextWords = 160
+export { maxTextWords }
 
 export const flowTextInstructions = `This job is one text message (SMS) of an automated flow. There is no email to design: no reference, HTML, pictures, preview or visual review, and no design skill is needed. Read text_step in get_job first: it says which flow, when the text is sent, what it is for and who reads it.
 Write only the words of the text, in the brand's own voice from brand_voice. One idea in one or two short sentences. Aim for 100 characters and never use more than text_step.max_characters. Write it so that it makes sense to someone who only sees a phone notification.

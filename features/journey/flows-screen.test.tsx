@@ -192,7 +192,7 @@ describe('Flows on one page (FLOW-ONE-001)', () => {
     const journey = await read()
     render(
       <>
-        <FlowsTop range={30} needsSetup next={{}} />
+        <FlowsTop range={30} needsSetup templates={[]} next={{}} />
         {flowsOf(journey)}
       </>
     )
@@ -215,7 +215,7 @@ describe('Flows on one page (FLOW-ONE-001)', () => {
   })
 
   it('opens the templates over the page, and leads to design pack and setup', async () => {
-    render(<FlowsTop range={null} needsSetup next={{}} />)
+    render(<FlowsTop range={null} needsSetup templates={[]} next={{}} />)
     expect(screen.queryByRole('link', { name: '7 days' })).toBeNull()
     expect(screen.getByRole('link', { name: 'Design pack' })).toHaveAttribute(
       'href',

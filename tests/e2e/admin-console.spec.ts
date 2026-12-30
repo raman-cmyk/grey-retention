@@ -353,7 +353,7 @@ test('the super admin sees the email block library and retires a block', async (
   await login(page, 'admin')
   await page
     .getByRole('navigation', { name: 'Admin' })
-    .getByRole('link', { name: 'Templates' })
+    .getByRole('link', { name: 'Templates', exact: true })
     .click()
   await expect(
     page.getByRole('combobox', { name: 'Section category' })

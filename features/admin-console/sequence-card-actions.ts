@@ -1,8 +1,6 @@
 'use server'
 
-import { randomUUID } from 'node:crypto'
 import { revalidatePath } from 'next/cache'
-import sharp from 'sharp'
 import { z } from 'zod'
 import type { ActionResult } from '@/components/gros/action'
 import { requireRequestContext } from '@/features/auth/application/request-context'
@@ -13,10 +11,9 @@ import {
   maxCardPictures,
   sequenceCardSchema
 } from '@/features/campaign-workspace/sequence-cards'
-import { sniffImage } from '@/features/inbox/images'
 import { untyped } from '@/features/popups/data'
 import { createClient } from '@/lib/supabase/server'
-import { createServiceClient } from '@/lib/supabase/service'
+import { storePicture } from './store-picture'
 import { refusal } from './words'
 
 /**
@@ -50,37 +47,6 @@ function done() {
   revalidatePath('/admin/sequences', 'layout')
   revalidatePath('/admin/log')
   revalidatePath('/plan')
-}
-
-/** A new picture for one email: stored, or why it was not. */
-async function storePicture(file: File) {
-  const storage = createServiceClient()?.storage.from(cardPictureBucket)
-  if (!storage) return { error: 'Pictures cannot be uploaded here right now.' }
-  const bytes = Buffer.from(await file.arrayBuffer())
-  let picture: Buffer
-  try {
-    const type = sniffImage(bytes)?.contentType
-    if (!type || type === 'image/gif') throw new Error('Not a photo')
-    picture = await sharp(bytes, { limitInputPixels: 32_000_000 })
-      .rotate()
-      .resize({
-        width: 800,
-        height: 1200,
-        fit: 'inside',
-        withoutEnlargement: true
-      })
-      .webp({ quality: 82 })
-      .toBuffer()
-  } catch {
-    return { error: 'This picture could not be read. Use a PNG, JPG or WebP.' }
-  }
-  const id = randomUUID()
-  const { error } = await storage.upload(`${id}.webp`, picture, {
-    contentType: 'image/webp'
-  })
-  return error
-    ? { error: 'The picture could not be saved. Try again.' }
-    : { id, remove: () => storage.remove([`${id}.webp`]) }
 }
 
 /** Saves what one card shows. */
@@ -119,7 +85,10 @@ export async function saveSequenceCard(
   const stored: (() => PromiseLike<unknown>)[] = []
   const undo = () => Promise.all(stored.map((remove) => remove()))
   for (const { side, file } of files) {
-    const picture = await storePicture(file)
+    const picture = await storePicture(file, cardPictureBucket, {
+      width: 800,
+      height: 1200
+    })
     if ('error' in picture) {
       await undo()
       return { error: picture.error }

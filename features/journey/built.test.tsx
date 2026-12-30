@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('server-only', () => ({}))
 const mocks = vi.hoisted(() => ({
+  library: vi.fn(),
   context: vi.fn(),
   db: vi.fn(),
   service: vi.fn(),
@@ -40,6 +41,9 @@ vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }))
 vi.mock('@/features/admin-email-catalog/references', () => ({
   readCatalogLooks: mocks.looks,
   catalogOpen: mocks.open
+}))
+vi.mock('./template-library-read', () => ({
+  readTemplateLibrary: mocks.library
 }))
 vi.mock('./pack-store', () => ({ chosenPack: mocks.pack }))
 vi.mock('@/features/popups/lists', () => ({ liveKlaviyoClient: mocks.live }))
@@ -81,6 +85,7 @@ import { FlowSendingCard } from './sending-card'
 import { goTo, showFlows } from './testing'
 import { readJourney } from './read'
 import { pickLooks } from './recipes'
+import { originalCards, templateLibrary } from './template-library'
 
 const now = new Date('2026-12-27T12:00:00Z')
 const client = klaviyoClient(`pk_${'0'.repeat(34)}`, {
@@ -153,6 +158,7 @@ beforeEach(() => {
   vi.stubEnv('AUTH_MODE', 'supabase')
   mocks.context.mockResolvedValue(owner)
   mocks.service.mockReturnValue({})
+  mocks.library.mockResolvedValue(templateLibrary())
   mocks.open.mockResolvedValue(true)
   mocks.pack.mockResolvedValue({ pack: null, designs: null, failed: false })
   mocks.looks.mockResolvedValue([
@@ -442,6 +448,91 @@ describe('the Build click', () => {
       'abandoned_checkout',
       'browse_abandonment'
     ])
+  })
+  describe('from an admin’s template (FLOW-TEMPLATES-001)', () => {
+    const own = 'own-6f9619ff-8b86-4d01-b42d-00cf4fc964ff'
+    const card = structuredClone(originalCards.get('cart')!)
+    card.messages[0]!.waitHours = 3
+    const library = (over: object = {}) =>
+      templateLibrary([{ key: own, revision: 2, card: { ...card, ...over } }])
+    const start = (fields = {}) =>
+      buildFlow(
+        {},
+        form({ kind: 'cart', request, template: own, revision: '2', ...fields })
+      )
+    it('makes the flow the admin wrote', async () => {
+      const store = db()
+      mocks.db.mockResolvedValue(store)
+      mocks.journey.mockResolvedValue(await ready())
+      mocks.library.mockResolvedValue(library())
+      await expect(start()).rejects.toThrow('redirect:')
+      expect(store.rpc).toHaveBeenCalledWith('begin_journey_flow', {
+        t: tenant,
+        request,
+        flow_kind: 'cart',
+        template: own,
+        template_revision: 2,
+        steps: [
+          {
+            reference: 'look-a',
+            waitHours: 3,
+            waitMinutes: 0,
+            channel: 'email'
+          },
+          {
+            reference: 'look-b',
+            waitHours: 24,
+            waitMinutes: 0,
+            channel: 'email'
+          }
+        ]
+      })
+    })
+    it('builds nothing the owner did not see', async () => {
+      const store = db()
+      mocks.db.mockResolvedValue(store)
+      mocks.journey.mockResolvedValue(await ready())
+      const changed = /was just changed/
+      mocks.library.mockResolvedValue(library())
+      expect((await start({ revision: '1' })).error).toMatch(changed)
+      expect((await start({ kind: 'browse' })).error).toMatch(changed)
+      expect((await start({ texts: 'on' })).error).toMatch(changed)
+      expect((await start({ template: 'cart', revision: '1' })).error).toMatch(
+        changed
+      )
+      mocks.library.mockResolvedValue(library({ hidden: true }))
+      expect((await start()).error).toMatch(changed)
+      mocks.library.mockRejectedValue(new Error('down'))
+      expect((await start()).error).toMatch(/could not read this template/)
+      expect(store.rpc).not.toHaveBeenCalledWith(
+        'begin_journey_flow',
+        expect.anything()
+      )
+    })
+    it('builds no original that was hidden meanwhile', async () => {
+      const store = db()
+      mocks.db.mockResolvedValue(store)
+      mocks.journey.mockResolvedValue(await ready())
+      mocks.library.mockResolvedValue(
+        templateLibrary([
+          { key: 'cart', revision: 1, card: { ...card, hidden: true } }
+        ])
+      )
+      expect((await click()).error).toMatch(/was just changed/)
+      // Without the library GROS's own recipe still works.
+      mocks.library.mockRejectedValue(new Error('down'))
+      await expect(click()).rejects.toThrow('redirect:')
+    })
+    it('names its messages as the admin did', async () => {
+      const [flow] = await builtFlows(
+        db([{ ...row(), template: own, titles: ['One', 'Two'] }]) as never,
+        tenant
+      )
+      expect(flow).toMatchObject({
+        template: own,
+        emails: [{ title: 'One' }, { title: 'Two' }]
+      })
+    })
   })
   describe('with texts (FLOW-115)', () => {
     /** What Klaviyo says about text messaging; null: nothing is set up. */

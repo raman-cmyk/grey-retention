@@ -8,8 +8,8 @@ create function pg_temp.as_user(sub text) returns void language sql as $$
 $$;
 select ok(not bool_or(has_function_privilege(r,'public.set_journey_design_pack(uuid,text)','execute')),'only an owner’s own session chooses a pack')
   from unnest(array['anon','service_role']) r;
-select ok(not has_function_privilege('anon','public.begin_journey_flow(uuid,uuid,text,jsonb)','execute')
-  and not has_function_privilege('service_role','public.begin_journey_flow(uuid,uuid,text,jsonb)','execute'),'the new Build command kept its limits');
+select ok(not has_function_privilege('anon','public.begin_journey_flow(uuid,uuid,text,jsonb,text,integer)','execute')
+  and not has_function_privilege('service_role','public.begin_journey_flow(uuid,uuid,text,jsonb,text,integer)','execute'),'the new Build command kept its limits');
 
 set local role authenticated;
 select pg_temp.as_user('00000000-0000-4000-8000-000000000005');

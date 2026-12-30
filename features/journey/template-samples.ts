@@ -7,8 +7,10 @@ import type { FlowKind } from './recipes'
  * the example is about what GROS will write. It never names a real price,
  * code, product, review or delivery promise.
  */
-export type SampleGround = 'white' | 'forest' | 'lime' | 'soft'
-export type SampleShape = 'bottle' | 'jar' | 'box' | 'bag'
+export const sampleGrounds = ['white', 'forest', 'lime', 'soft'] as const
+export type SampleGround = (typeof sampleGrounds)[number]
+export const sampleShapes = ['bottle', 'jar', 'box', 'bag'] as const
+export type SampleShape = (typeof sampleShapes)[number]
 export type SampleEmail = {
   ground: SampleGround
   title: string
@@ -18,11 +20,13 @@ export type SampleEmail = {
   /** The drawn picture, above the words or below them. */
   picture?: { shape: SampleShape; first?: true }
   /** Three products, each with who or what it is for. */
-  products?: [string, string, string]
+  products?: string[]
   questions?: string[]
   tips?: string[]
   /** Where a customer's own words go. */
   quote?: string
+  /** A design an admin uploaded: it shows instead (FLOW-TEMPLATES-001). */
+  design?: string
 }
 
 export const sampleEmails: Record<FlowKind, SampleEmail[]> = {

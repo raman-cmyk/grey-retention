@@ -573,6 +573,12 @@
   --panel: var(--white);
   background: var(--lime-soft);
 }
+.exampleDesign {
+  width: 320px;
+  max-width: none;
+  height: auto;
+  display: block;
+}
 .exampleLogo {
   font-size: 15px;
   font-weight: 600;

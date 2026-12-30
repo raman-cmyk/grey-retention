@@ -20,6 +20,8 @@ import { atWords, lasting } from './words'
  */
 /** A wait GROS may use, in hours: 210 days. */
 export const longestWait = 5040
+/** Klaviyo and the page both take six messages in one flow. */
+export const mostMessages = 6
 export const flowKinds = [
   'cart',
   'checkout',
@@ -628,7 +630,46 @@ export type PlannedMessage = {
   /** The email's place in the recipe; null for a text. */
   email: number | null
 }
-export function messagesOf(kind: FlowKind, texts = false): PlannedMessage[] {
+/**
+ * FLOW-TEMPLATES-001: the messages of a template a super admin changed or
+ * made, as the flow built from it keeps them. Not set: the recipe above.
+ */
+export const plannedStepSchema = z.object({
+  channel: z.enum(['email', 'text']),
+  waitHours: z.int().min(0).max(longestWait),
+  waitMinutes: z.int().min(0).max(59),
+  title: z.string(),
+  goal: z.string(),
+  angle: z.string(),
+  products: z.int().min(1).max(3).optional(),
+  offer: z
+    .object({ pick: z.enum(['lowest', 'highest']), angle: z.string() })
+    .optional(),
+  reader: z.object({ did: z.string(), say: z.array(z.string()) }).optional()
+})
+export const flowPlanSchema = z
+  .array(plannedStepSchema)
+  .min(1)
+  .max(mostMessages)
+export type FlowPlan = z.infer<typeof flowPlanSchema>
+
+const fromPlan = (plan: FlowPlan): PlannedMessage[] => {
+  let emails = 0
+  return plan.map(({ channel, waitHours, waitMinutes, ...step }) => ({
+    channel,
+    waitHours,
+    waitMinutes,
+    step,
+    email: channel === 'email' ? emails++ : null
+  }))
+}
+
+export function messagesOf(
+  kind: FlowKind,
+  texts = false,
+  own?: FlowPlan | null
+): PlannedMessage[] {
+  if (own) return fromPlan(own)
   const { steps } = recipes[kind]
   const plan: Planned[] =
     (texts ? textPlans[kind]?.messages : null) ??
@@ -698,7 +739,9 @@ export const flowStepSchema = z.object({
   /** What the other added messages are about. */
   beside: z.array(z.string()).optional(),
   /** The look the flow was built with (FLOW-105); none for older flows. */
-  pack: z.enum(packKeys).nullish().catch(null)
+  pack: z.enum(packKeys).nullish().catch(null),
+  /** The messages of the admin's template it was built from. */
+  plan: flowPlanSchema.nullish().catch(null)
 })
 export type FlowStep = z.infer<typeof flowStepSchema>
 
@@ -735,20 +778,30 @@ function addedStep({
   }
 }
 
+/** Every message the flow of this one was built with. */
+export const planOf = (step: Pick<FlowStep, 'kind' | 'texts' | 'plan'>) =>
+  messagesOf(step.kind, step.texts, step.plan)
+
 const plannedMessage = (step: FlowStep) =>
   step.added
     ? { channel: step.added.channel, step: addedStep(step.added) }
-    : (messagesOf(step.kind, step.texts)[step.position - 1] ?? null)
+    : (planOf(step)[step.position - 1] ?? null)
+const goesOutAt = (step: FlowStep, plan?: PlannedMessage) =>
+  plan?.waitHours === step.waitHours &&
+  plan.waitMinutes === (step.waitMinutes ?? 0)
 /** The owner chose the time, and not the plan (FLOW-118, FLOW-121). */
 export const timeChanged = (step: FlowStep) => {
   if (step.added) return true
-  const plan = messagesOf(step.kind, step.texts)[step.position - 1]
-  return (
-    !!plan &&
-    (plan.waitHours !== step.waitHours ||
-      plan.waitMinutes !== (step.waitMinutes ?? 0))
-  )
+  const plan = planOf(step)[step.position - 1]
+  return !!plan && !goesOutAt(step, plan)
 }
+/**
+ * FLOW-TEMPLATES-001: an admin's template sends this message at another time
+ * than GROS's own recipe, whose words about the reader can name that time.
+ */
+export const timeOfTemplate = (step: FlowStep) =>
+  !!step.plan &&
+  !goesOutAt(step, messagesOf(step.kind, step.texts)[step.position - 1])
 export const recipeStep = (step: FlowStep) => plannedMessage(step)?.step ?? null
 /**
  * FLOW-121: what an added message has to say more, in get_job. What the
@@ -759,7 +812,7 @@ export const addedBrief = (step: FlowStep) =>
     ? {
         owner_wish: step.added.about,
         other_messages: [
-          ...messagesOf(step.kind, step.texts).flatMap((m, i) =>
+          ...planOf(step).flatMap((m, i) =>
             step.removed?.includes(i + 1) ? [] : [m.step.title]
           ),
           ...(step.beside ?? [])
@@ -794,16 +847,26 @@ function byLook(kind: FlowKind, roles: readonly string[], used: Set<string>) {
     a.id.localeCompare(b.id)
 }
 
+/** For an email no recipe has a place for. */
+const furtherRoles = ['follow_up', 'single', 'reminder', 'final_touch']
+
 /**
  * The library design each email is laid out from: the right kind of email
  * first, then the place in a sequence, then the better design. Two emails
  * of one flow get different designs when the library has enough.
  */
-export function pickLooks(kind: FlowKind, looks: Look[]): string[] | null {
+export function pickLooks(
+  kind: FlowKind,
+  looks: Look[],
+  /** How many emails: a template can have more or fewer than the recipe. */
+  emails = recipes[kind].steps.length
+): string[] | null {
   if (!looks.length) return null
   const used = new Set<string>()
-  return recipes[kind].steps.map((step) => {
-    const [best] = [...looks].sort(byLook(kind, step.look.role, used))
+  const { steps } = recipes[kind]
+  return Array.from({ length: emails }, (_, i) => {
+    const roles = steps[i]?.look.role ?? furtherRoles
+    const [best] = [...looks].sort(byLook(kind, roles, used))
     used.add(best!.id)
     return best!.id
   })
@@ -818,10 +881,4 @@ export const pickAddedLook = (
   looks: Look[],
   used: Iterable<string>
 ): string | null =>
-  [...looks].sort(
-    byLook(
-      kind,
-      ['follow_up', 'single', 'reminder', 'final_touch'],
-      new Set(used)
-    )
-  )[0]?.id ?? null
+  [...looks].sort(byLook(kind, furtherRoles, new Set(used)))[0]?.id ?? null

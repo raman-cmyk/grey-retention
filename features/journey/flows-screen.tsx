@@ -50,6 +50,7 @@ import {
 } from './people'
 import type { JourneyRead } from './read'
 import { recipes } from './recipes'
+import type { FlowTemplate } from './templates'
 import type { SitePopups } from './site-popups'
 import { ownFlowIcon, slotIcons, stageIcons } from './slot-icons'
 import { popupsCaption, Visitors } from './visitors'
@@ -75,7 +76,8 @@ export function FlowsScreen({
   people = null,
   counting = false,
   uncounted = null,
-  crossSell = null
+  crossSell = null,
+  templates
 }: {
   journey: JourneyRead
   live: LiveFlows
@@ -100,8 +102,10 @@ export function FlowsScreen({
   uncounted?: string | null
   /** CAMP-NEXT-001: two products whose one campaign was already made. */
   crossSell?: CrossSell | null
+  /** What Add new flow offers. */
+  templates?: FlowTemplate[]
 }) {
-  const groups = flowGroups(journey, built, crossSell)
+  const groups = flowGroups(journey, built, crossSell, templates)
   const groupOf = (key: string) => groups.find((g) => g.key === key)!
   const all = groups.reduce((n, g) => n + g.all, 0)
   const done = groups.reduce((n, g) => n + g.built, 0)

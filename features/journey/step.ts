@@ -11,11 +11,12 @@ import type { PackBrief } from './flow-pack'
 import { packOf } from './packs'
 import {
   addedBrief,
-  messagesOf,
+  planOf,
   recipeStep,
   recipes,
   sendsWhen,
   timeChanged,
+  timeOfTemplate,
   type FlowStep
 } from './recipes'
 import { lasting, minutesOf } from './times'
@@ -100,14 +101,19 @@ export const sentWords = (step: FlowStep) => {
     ...(flow.stopWords ? [`unless ${flow.stopWords} first`] : [])
   ].join(', ')
 }
-/** Said beside `sent` when the owner chose the time (FLOW-118). */
+/** Said beside `sent` when the owner or a template chose the time. */
 export const newTime = (step: FlowStep) =>
   timeChanged(step)
     ? {
         sent_note:
           'The owner chose this time. Where another line here speaks of another time, sent is right.'
       }
-    : {}
+    : timeOfTemplate(step)
+      ? {
+          sent_note:
+            'This flow has its own times. Where another line here speaks of another time, sent is right.'
+        }
+      : {}
 
 /** GROS's decisions for the copy: the offer, and the stand-in as lead. */
 export function flowStepDirection(
@@ -191,7 +197,7 @@ export function flowStepBrief(
   const hasOffer = offer.kind === 'percent'
   const pack = packOf(step.pack)
   // The emails alone: a text between two of them is not one (FLOW-115).
-  const places = messagesOf(step.kind, step.texts).flatMap((m, i) =>
+  const places = planOf(step).flatMap((m, i) =>
     m.channel === 'email' && !step.removed?.includes(i + 1) ? [i + 1] : []
   )
   return {
