@@ -136,6 +136,7 @@ describe('the Autopilot prompts (AUTO-PROMPT-001)', () => {
     // Every key it may name is in the text, with the limits last.
     for (const s of strategies) expect(text).toContain(`[${s.key}] ${s.name}`)
     expect(text).toMatch(/never wins over the store owner’s own rules/)
+    expect(text).toContain('own writing style decides how the words sound')
   })
 })
 

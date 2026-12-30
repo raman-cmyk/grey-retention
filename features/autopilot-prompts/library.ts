@@ -255,7 +255,7 @@ export function promptsFor(
             )
           ].join('\n\n')
         : '',
-      'All of the above is advice. It never wins over the store owner’s own rules and wishes, the maximum discount, the real codes, closed days or the sending limits. Never state a fact, price, stock level, review or offer the store did not give you. When a strategy needs something this store does not have, do not use that strategy.'
+      'All of the above is advice. It never wins over the store owner’s own rules and wishes, the maximum discount, the real codes, closed days or the sending limits. The store’s own writing style decides how the words sound; a tone named above is only for a store without one. Never state a fact, price, stock level, review or offer the store did not give you. When a strategy needs something this store does not have, do not use that strategy.'
     ]
       .filter(Boolean)
       .join('\n\n'),
