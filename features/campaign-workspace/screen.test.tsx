@@ -1892,6 +1892,48 @@ describe('Campaigns workspace', () => {
     )
   })
 
+  it.each<[string, AskView]>([
+    ['arrive', chat],
+    ['cannot be read', { kind: 'unread', reason: 'Try again in a minute.' }]
+  ])(
+    'shows Set up at once and keeps his choices when the chats %s',
+    (_, read) => {
+      const { rerender } = render(
+        <CampaignScreen data={data} chat={null} initial={null} />
+      )
+      fireEvent.click(screen.getByRole('button', { name: 'Plan January' }))
+      const dialog = screen.getByRole('dialog', { name: 'Plan January 2027' })
+      expect(within(dialog).queryByText(/Opening/)).toBeNull()
+      fireEvent.change(within(dialog).getByLabelText('Add an offer'), {
+        target: { value: 'Free shipping' }
+      })
+      rerender(
+        <CampaignScreen
+          data={data}
+          chat={read}
+          initial={{ mode: 'month', date: '2027-01-01' }}
+        />
+      )
+      expect(within(dialog).getByLabelText('Add an offer')).toHaveValue(
+        'Free shipping'
+      )
+      expect(
+        within(dialog).getByRole('button', { name: 'Plan my month' })
+      ).toBeEnabled()
+    }
+  )
+  it('says a saved month plan is opening while its chat is read', () => {
+    render(
+      <CampaignScreen
+        data={data}
+        chat={null}
+        initial={{ mode: 'month', date: '2027-01-01', chat: 'saved-chat' }}
+      />
+    )
+    expect(screen.getByText('Opening your plan')).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'Plan my month' })).toBeNull()
+  })
+
   it('filters sequences on the Campaigns page without opening the planner', () => {
     render(<CampaignScreen data={data} chat={chat} initial={null} />)
     const shelf = screen.getByRole('region', { name: 'Launch a sequence' })
