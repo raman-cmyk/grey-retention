@@ -9,6 +9,7 @@ import { libraryCopyOn } from '@/features/email-build/library-copy'
 import { uploadCopyOn } from '@/features/email-uploads/switch'
 import { libraryScratchOn } from '@/features/email-build/scratch-switch'
 import { inboxConfig } from '@/features/inbox/config'
+import { journeySaveOn, journeyTurnOnOn } from '@/features/journey/built'
 import { klaviyoOneKey, klaviyoWritesUnlocked } from '@/lib/env/server'
 import { strategyAgentsOn } from '@/features/strategy/agents'
 import { paymentsSetup, type PaymentsSetup } from '@/lib/providers/payments'
@@ -72,6 +73,48 @@ function writing(env: Env): LiveSwitch {
         state: 'off',
         detail: 'Locked for every store: GROS only reads Klaviyo.'
       }
+}
+
+/** FLOW-126: the two switches for the flows GROS builds. */
+function flows(env: Env): LiveSwitch[] {
+  const open = klaviyoWritesUnlocked(env) || !!klaviyoOneKey(env)
+  const one = (
+    label: string,
+    on: boolean,
+    does: string,
+    name: string
+  ): LiveSwitch =>
+    !on
+      ? {
+          label,
+          state: 'off',
+          detail: `Off: owners do not see “${does}” on a flow GROS built. Set ${name}=on.`
+        }
+      : open
+        ? {
+            label,
+            state: 'on',
+            detail: `On: an owner can click “${does}” on a flow GROS built.`
+          }
+        : {
+            label,
+            state: 'attention',
+            detail: `${name}=on, but Klaviyo writing is locked: “${does}” shows and changes nothing.`
+          }
+  return [
+    one(
+      'Flows into Klaviyo',
+      journeySaveOn(env as NodeJS.ProcessEnv),
+      'Save in Klaviyo as a draft',
+      'JOURNEY_SAVE'
+    ),
+    one(
+      'Turning flows on',
+      journeyTurnOnOn(env as NodeJS.ProcessEnv),
+      'Turn on',
+      'JOURNEY_TURN_ON'
+    )
+  ]
 }
 
 /**
@@ -266,6 +309,7 @@ export function liveSwitches(env: Env = process.env): LiveSwitch[] {
                 detail:
                   'Off: sample drafts only. Set KLAVIYO_DRAFT_PUSH=live (with KLAVIYO_MODE=live).'
               },
+    ...flows(env),
     // SHOPIFY-ACCESS: both ways of connecting; only a pressed button makes a code.
     shopifyMode(env) === 'live'
       ? {
@@ -323,7 +367,9 @@ export function liveSwitches(env: Env = process.env): LiveSwitch[] {
 export const klaviyoSwitchLabels = [
   'Klaviyo reading',
   'Klaviyo writing',
-  'Klaviyo drafts'
+  'Klaviyo drafts',
+  'Flows into Klaviyo',
+  'Turning flows on'
 ]
 
 /** ADM-KLAVIYO: the Klaviyo switches only (a test keeps the labels in step). */

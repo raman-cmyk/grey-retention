@@ -187,6 +187,32 @@ function standing(flow: BuiltFlow, now: SavedNow | null) {
     : `${flow.ready} of ${n} ${kinds(flow)} ready`
 }
 
+/**
+ * FLOW-126: what the owner does next to get the flow into Klaviyo and on,
+ * while no button on the page says it. Null when one does.
+ */
+function nextWords(
+  flow: BuiltFlow,
+  now: SavedNow | null,
+  canSave: boolean,
+  canTurnOn: boolean
+) {
+  if (now)
+    return now === 'off' && !canTurnOn
+      ? 'To start it, open it in Klaviyo and turn it on there.'
+      : null
+  if (flow.save?.state === 'saving') return null
+  const done = flow.ready === flow.emails.length
+  if (!canSave)
+    return `Saving flows in Klaviyo is not switched on in GROS yet${done ? '' : `. You can finish the ${kinds(flow)} already`}.`
+  if (done) return null
+  const only = flow.emails.length === 1
+  const it = only
+    ? `this ${flow.emails[0]!.channel === 'text' ? 'text is' : 'email is'}`
+    : `all ${flow.emails.length} ${kinds(flow)} are`
+  return `When ${it} ready, a button here saves the flow in Klaviyo as a draft.`
+}
+
 /** The message Claude should work on next: the first one that is not ready. */
 export const nextEmail = (flow: BuiltFlow) =>
   flow.emails.find((e) => e.state !== 'ready' && e.state !== 'designing') ??
@@ -279,6 +305,7 @@ export function BuiltFlowScreen({
       ? `These are your first ${lists.lists.length} lists. If yours is not there, tell us.`
       : null
   const now = savedNow(flow, klaviyo)
+  const nextStep = owner ? nextWords(flow, now, canSave, canTurnOn) : null
   const late = lateDays(flow)
   /** Klaviyo says it is gone, or said so last and cannot be asked now. */
   const gone =
@@ -316,6 +343,9 @@ export function BuiltFlowScreen({
             <p className="type-label break-words text-[var(--stone)]">
               {standing(flow, now)}
             </p>
+            {nextStep ? (
+              <p className="type-label text-[var(--stone)]">{nextStep}</p>
+            ) : null}
             {late && done && !on && !gone && now !== 'archived' ? (
               <p className="type-label text-[var(--stone)]">
                 Its first email goes out {late} days after {recipe.startWords}.
