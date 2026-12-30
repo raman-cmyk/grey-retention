@@ -165,26 +165,36 @@ test('FLOW-105 the owner browses templates and chooses a design pack', async ({
 
   await page.getByRole('link', { name: 'Design pack', exact: true }).click()
   await expect(
-    page.getByRole('heading', { name: 'Which one feels like your brand?' })
+    page.getByText(/^Choose the one that feels like your brand/)
   ).toBeVisible()
-  await page.getByRole('button', { name: 'Choose: Bold' }).click()
+  await page.getByRole('button', { name: /^Bold/ }).click()
+  await page.getByRole('button', { name: 'Use this pack: Bold' }).click()
   await expect(
-    page.getByRole('heading', { name: 'Your style is Bold' })
+    page.getByText('Flows you build from now on use Bold.')
   ).toBeVisible()
-  await expect(page.getByText('Your pack')).toHaveCount(1)
+  await expect(
+    page.getByRole('heading', { name: 'Bold', exact: true })
+  ).toBeVisible()
+  await expect(
+    page.getByRole('button', { name: 'Bold Your pack' })
+  ).toBeVisible()
   const saved = await owner
     .from('journey_settings' as never)
     .select('design_pack')
     .single()
   expect(saved.data).toEqual({ design_pack: 'bold' })
   // Another choice takes its place, and the page keeps it.
-  await page.getByRole('button', { name: 'Choose: Clean' }).click()
+  await page.getByRole('button', { name: /^Clean/ }).click()
+  await page.getByRole('button', { name: 'Use this pack: Clean' }).click()
   await expect(
-    page.getByRole('heading', { name: 'Your style is Clean' })
+    page.getByText('Flows you build from now on use Clean.')
+  ).toBeVisible()
+  await expect(
+    page.getByRole('heading', { name: 'Clean', exact: true })
   ).toBeVisible()
   await page.reload()
   await expect(
-    page.getByRole('heading', { name: 'Your style is Clean' })
+    page.getByRole('heading', { name: 'Clean', exact: true })
   ).toBeVisible()
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)
