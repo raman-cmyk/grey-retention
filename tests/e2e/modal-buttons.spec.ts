@@ -278,9 +278,12 @@ test('every step of the campaign windows shows its main button without scrolling
       dialog.getByRole('button', { name: 'Close campaign planner' })
     ).toBeVisible()
     await seesButton(page, dialog, button)
-    // An empty chat is a small window, not a tall one with a gap.
+    // CAMP-UX-018: the empty chat already has its full height.
     if (option === 'Send an email')
-      expect((await dialog.boundingBox())!.height).toBeLessThan(520)
+      expect((await dialog.boundingBox())!.height).toBeCloseTo(
+        laptops[0]!.height - 48,
+        0
+      )
   }
 
   // CAMP-SEND-001: GROS asks in the chat and every choice is a card in it.
