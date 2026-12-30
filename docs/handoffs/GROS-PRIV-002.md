@@ -1,6 +1,6 @@
 # GROS-PRIV-002: declined rules and the owner's chat words stay private
 
-- **Status:** built and checked locally, not merged
+- **Status:** in review, not merged
 - **Task:** the owner's words from a private Ask GROS chat must not be readable by other members of the workspace through `agent_memory_rules`.
 - **Owned paths:** `supabase/migrations/20261231235500_private_owner_rules.sql`, `supabase/tests/private_owner_rules.test.sql`, `features/brand-rules/store.ts`, `features/brand-rules/actions.ts`; small changes in `features/gros/worker.ts`, `features/gros/store-reads.ts` (one export), `features/journey/actions.ts`, `features/journey/live-edit/actions.ts`; one more case in `tests/e2e/brand-rules.spec.ts`
 
@@ -51,7 +51,7 @@ No admin screen and no view reads the table.
 
 ## Migrations
 
-`20261231235500_private_owner_rules.sql`. The newest on `main` is `20261231233000`; open pull requests 1173 and 1169 use `20261231234000` and `20261231235000`. This one sorts after both. If anything newer reaches `main` first, rename it before merging. If this one merges first, those two need a newer number.
+`20261231235500_private_owner_rules.sql`. The newest on `main` is `20261231234000` (GROS-PRIV-001); open pull request 1169 uses `20261231235000`. This one sorts after both. If anything newer reaches `main` first, rename it before merging. If this one merges first, 1169 needs a newer number.
 
 ## Verification
 
@@ -72,4 +72,4 @@ Local only, on fake providers, 30 December 2026.
   - When both answer the same offer in a shared chat, only the first answer is stored. The second owner's card shows its buttons again after a reload, and GROS can offer that person the rule again.
   - When one owner removes a rule the other saved from a chat, that chat's card shows its buttons again. "Save as a rule" then says it was answered already; the rule can be added again on Brand.
 - The offered rule and the quote stay in the chat message itself, under the chat's own rules: private, or shared by its owner.
-- The model's reply, with the quote in it, is also in `agent_runs.output`. That is GROS-PRIV-001 (pull request 1173), not merged when this was written.
+- The model's reply, with the quote in it, is also in `agent_runs.output`. GROS-PRIV-001 (pull request 1173, merged) closed that column to store users.
