@@ -35,7 +35,7 @@ export function CampaignModeControl() {
       live = false
     }
   }, [modeRead])
-  async function choose(value: Mode['mode']) {
+  async function choose(value: 'manual' | 'autopilot') {
     if (!mode || busy || value === mode.mode) return
     if (value === 'autopilot' && !confirmAuto) {
       setConfirmAuto(true)
@@ -63,7 +63,7 @@ export function CampaignModeControl() {
   return (
     <section className="campaign-mode" aria-label="Campaign mode">
       <div className="campaign-mode-toggle" role="group" aria-label="Mode">
-        {(['autopilot', 'manual', 'paused'] as const).map((value) => (
+        {(['autopilot', 'manual'] as const).map((value) => (
           <button
             key={value}
             type="button"
@@ -71,11 +71,7 @@ export function CampaignModeControl() {
             disabled={!mode || busy}
             onClick={() => void choose(value)}
           >
-            {value === 'paused'
-              ? 'Paused'
-              : value === 'autopilot'
-                ? 'Autopilot'
-                : 'Manual'}
+            {value === 'autopilot' ? 'Autopilot' : 'Manual'}
           </button>
         ))}
       </div>
@@ -112,9 +108,9 @@ export function CampaignModeControl() {
           audience, offer and delivery checks pass.
         </p>
       ) : mode?.mode === 'paused' ? (
-        <p role="status" className="sr-only">
-          New campaign work is paused. Confirmed schedules are being returned to
-          draft; interrupted provider requests still need confirmation.
+        // Only a store stopped before this choice was taken away (CAMP-MOVE-001).
+        <p role="status" className="campaign-mode-stopped">
+          Your campaigns are stopped. Choose Manual or Autopilot to go on.
         </p>
       ) : null}
       {error ? (

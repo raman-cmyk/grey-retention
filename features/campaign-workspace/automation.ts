@@ -13,6 +13,7 @@ import {
   deliveryRpc,
   type DeliveryDb
 } from './delivery-store'
+import { placedAt } from './move-store'
 /** One bounded sweep; no generation, recipient expansion or paid AI calls. */
 export async function runCampaignAutomation(db: DeliveryDb, tenant?: string) {
   let controls = deliveryDb(db)
@@ -134,7 +135,10 @@ export async function runCampaignAutomation(db: DeliveryDb, tenant?: string) {
         actor: mode.actor_id,
         build: b.id,
         source_updated: b.updated_at,
-        auto_revision: mode.revision
+        auto_revision: mode.revision,
+        // The day the owner moved it to on the calendar.
+        override_at:
+          (await placedAt(db, mode.tenant_id, mode.actor_id, b.id)) ?? undefined
       })
       if (r.error) {
         blocked++

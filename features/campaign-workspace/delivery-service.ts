@@ -8,13 +8,14 @@ import {
   deliveryRpc,
   type DeliveryDb
 } from './delivery-store'
+import { placedAt } from './move-store'
 const id = z.uuid()
 export const deliveryRequest = z.discriminatedUnion('op', [
   z.object({ op: z.literal('mode') }).strict(),
   z
     .object({
       op: z.literal('setMode'),
-      mode: z.enum(['manual', 'autopilot', 'paused']),
+      mode: z.enum(['manual', 'autopilot']),
       revision: z.number().int().nonnegative(),
       confirmed: z.literal(true)
     })
@@ -125,7 +126,10 @@ export async function deliveryRequestService(
   )
     deps.kick(r.data.id)
   const original = source.data.email as { plannedSendAt?: string } | null
-  const instant = r.data?.send_at ?? original?.plannedSendAt
+  const instant =
+    r.data?.send_at ??
+    (await placedAt(db, t, actor, x.build)) ??
+    original?.plannedSendAt
   const local = instant ? localDateTime(instant, ctx.timezone) : ''
   return {
     date: local.slice(0, 10),

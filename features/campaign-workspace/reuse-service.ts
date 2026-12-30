@@ -141,7 +141,7 @@ async function reuse(
         'Sending to Klaviyo is switched off. Nothing was scheduled.'
       )
     if ((await campaignMode(db, ctx.tenantId)).mode === 'paused')
-      throw new Error('Campaigns are paused. Switch to Manual, then try again.')
+      throw new Error('Campaigns are stopped. Choose Manual, then try again.')
   }
   const at = sendInstant(
     {

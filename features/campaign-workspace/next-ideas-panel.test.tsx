@@ -51,7 +51,7 @@ const answer = (body: object, ok = true) =>
 const sent = () =>
   call.mock.calls.map((c) => JSON.parse((c[1] as { body: string }).body))
 const show = async (owner = true) => {
-  render(<NextIdeasPanel owner={owner} create={create} />)
+  render(<NextIdeasPanel owner={owner} create={create} close={vi.fn()} />)
   await act(async () => vi.advanceTimersByTimeAsync(0))
 }
 beforeEach(() => {

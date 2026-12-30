@@ -1,5 +1,6 @@
 'use client'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { X } from 'lucide-react'
 import { NavigationLink as Link } from '@/components/gros/navigation-link'
 import type { NextIdea } from './next-ideas'
 import type { NextIdeas } from './next-ideas-read'
@@ -22,10 +23,12 @@ const shortDay = (date: string) => day(date, { month: 'short', day: 'numeric' })
  */
 export function NextIdeasPanel({
   owner,
-  create
+  create,
+  close
 }: {
   owner: boolean
   create: (idea: NextIdea) => void
+  close: () => void
 }) {
   const [data, setData] = useState<NextIdeas | null>(null)
   const [error, setError] = useState('')
@@ -93,6 +96,14 @@ export function NextIdeasPanel({
     <section className="campaign-shelf" aria-label="What to send next">
       <header>
         <h2>What to send next</h2>
+        <button
+          type="button"
+          className="campaign-icon-button"
+          aria-label="Close suggestions"
+          onClick={close}
+        >
+          <X size={20} aria-hidden="true" />
+        </button>
       </header>
       {shown ? (
         <div className="opportunities">
