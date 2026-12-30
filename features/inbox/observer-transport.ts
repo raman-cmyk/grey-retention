@@ -72,9 +72,18 @@ export function observerGmailTransport(
         number,
         { entry: ObserverEmail; folder: string; uid: number; manual?: boolean }
       >()
-      // Open a mailbox only when a row needs it, so an inbox with no
-      // selected rows is never contacted.
+      const closeBox = async (name: 'main' | 'manual', b: Box) => {
+        b.release?.()
+        b.release = undefined
+        await b.client.logout().catch(() => {})
+        boxes.delete(name)
+      }
+      // A second mailbox can take longer than the first socket's idle timeout.
+      // Keep one live connection and reopen a closed one after approval reads.
       const box = async (name: 'main' | 'manual') => {
+        for (const [key, opened] of boxes)
+          if (key !== name || opened.client.usable === false)
+            await closeBox(key, opened)
         let b = boxes.get(name)
         if (!b) {
           const client = connect(
@@ -102,15 +111,16 @@ export function observerGmailTransport(
       const lock = async (b: Box, folder: string) => {
         b.release?.()
         b.release = undefined
-        b.release = (
-          await b.client.getMailboxLock(folder, { readOnly: true })
-        ).release
+        try {
+          b.release = (
+            await b.client.getMailboxLock(folder, { readOnly: true })
+          ).release
+        } catch (error) {
+          throw imapError(error)
+        }
       }
       const closeAll = async () => {
-        for (const b of boxes.values()) {
-          b.release?.()
-          await b.client.logout().catch(() => {})
-        }
+        for (const [name, b] of boxes) await closeBox(name, b)
       }
       const approved = async (entry: ObserverEmail) => {
         if (/^(manual|history)-/.test(entry.id) && selection.readCatalog) {
@@ -135,9 +145,10 @@ export function observerGmailTransport(
         if (!current || !same(current, entry)) throw refuse()
       }
       try {
-        // The main inbox keeps its earlier behaviour: connected up front
-        // whenever any row is selected for it.
-        if (rows.some((r) => which(r) === 'main')) await box('main')
+        // A legacy per-message selection still validates its first connection
+        // at open; catalog discovery connects only when a mailbox is used.
+        if (!subscriptions.length && rows.some((r) => which(r) === 'main'))
+          await box('main')
         return {
           async list(cursor, limit) {
             const start =
@@ -219,6 +230,10 @@ export function observerGmailTransport(
                 ...(manual ? ['manual' as const] : []),
                 'main'
               ] as const) {
+                if (messages.length >= limit || Date.now() >= deadline) {
+                  history.complete = false
+                  break
+                }
                 const b = await box(name)
                 const prefix = name === 'manual' ? 'manual-' : 'history-'
                 const user = (

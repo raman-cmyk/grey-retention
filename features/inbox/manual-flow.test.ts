@@ -80,6 +80,9 @@ function setup() {
   }
   const main = {
     ...client,
+    usable: true,
+    connect: vi.fn(async () => {}),
+    logout: vi.fn(async () => {}),
     search: vi.fn(async (_query: unknown, _options?: unknown) => {
       void _query
       void _options
@@ -161,7 +164,7 @@ describe('automatic manual email flow', () => {
         await session.fetchRaw(page.messages[0].uid, 1000)
       )
     ).toContain('First welcome')
-    expect(connect).toHaveBeenCalledTimes(2)
+    expect(connect).toHaveBeenCalledTimes(3)
     expect(connect.mock.calls[0]).toBeDefined()
     const next = await session.list(
       {
@@ -276,6 +279,67 @@ describe('automatic manual email flow', () => {
     )
     expect(page.messages).toEqual([])
     expect(page.history).toMatchObject({ complete: true, known: 1, pending: 0 })
+    await session.close()
+  })
+  it('does not reuse an idle connection left open while the other mailbox is scanned', async () => {
+    const { transport, main, client, setCatalog } = setup()
+    setCatalog({
+      brands: subscriptions,
+      manual: subscriptions,
+      emails: [
+        {
+          id: 'known-review',
+          domain: 'northwind.example',
+          sender: 'news@northwind.example',
+          alias: 'old-capture+greyobserver-one@gmail.com',
+          gmailId: '01',
+          messageId: '<known@northwind.example>'
+        }
+      ]
+    })
+    main.connect.mockImplementation(async () => {
+      main.usable = true
+    })
+    main.logout.mockImplementation(async () => {
+      main.usable = false
+    })
+    client.search.mockImplementation(async () => {
+      main.usable = false
+      return []
+    })
+    main.search.mockImplementation(async () => {
+      if (!main.usable)
+        throw Object.assign(new Error('connection closed'), {
+          code: 'NoConnection'
+        })
+      return [71]
+    })
+    const session = await transport.open()
+    const page = await session.list(
+      {
+        uidValidity: null,
+        lastUid: 0,
+        known: new Set(['observer:known-review'])
+      },
+      25
+    )
+    expect(page.messages.map((m) => m.transportId)).toEqual([
+      'observer:history-2a'
+    ])
+    // Approval reads or a provider pause can also close the current socket.
+    main.usable = false
+    main.fetchOne.mockImplementation(async () => {
+      if (!main.usable)
+        throw Object.assign(new Error('connection closed'), {
+          code: 'NoConnection'
+        })
+      return { source: Buffer.from(raw('old-capture@gmail.com')) }
+    })
+    await expect(
+      session.fetchRaw(page.messages[0].uid, 1000)
+    ).resolves.toBeDefined()
+    expect(main.connect).toHaveBeenCalledTimes(2)
+    expect(client.logout).toHaveBeenCalled()
     await session.close()
   })
   it('reports incomplete discovery when its time budget ends, even below the message limit', async () => {
