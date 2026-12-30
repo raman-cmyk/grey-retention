@@ -36,7 +36,7 @@ export function BrowseFilters({
       const value = String(data.get(key) ?? '').trim()
       if (
         value &&
-        !(key === 'source' && value === 'competitors') &&
+        !(key === 'source' && value === 'exemplary') &&
         !(key === 'show' && value === 'all')
       )
         params.set(key, value)

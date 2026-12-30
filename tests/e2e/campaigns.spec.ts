@@ -152,6 +152,10 @@ test('Competitors opens Campaigns Steal Check and Claude handoff, with sent rows
   })
   await page.goto('/competitors')
   await expect(page).toHaveURL(/\/inspiration$/)
+  await page
+    .getByRole('link', { name: 'Your competitors', exact: true })
+    .click()
+  await expect(page).toHaveURL(/source=competitors/)
   const sourceCard = page
     .getByRole('region', { name: 'Latest emails' })
     .getByRole('listitem')
