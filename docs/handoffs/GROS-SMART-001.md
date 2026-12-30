@@ -45,7 +45,7 @@ Six new reads for Ask GROS. They use what the app already saved: no Klaviyo call
 4. **Credits in chat.** "How many credits do I have?" `credit_summary` is for the member only: needs a worker read (migration).
 5. Done, GROS-SMART-005. **What a flow's emails say and earn**, from the kept Flows page reads, not only 90-day totals.
 6. Done, GROS-SMART-003. **Earlier chats.** "What did we decide last week?" Only his own chats.
-7. **Segment maker** (the flow edit chat is done by GROS-SMART-004, the popup chat by GROS-SMART-006): same treatment (advice, follow-ups, his language, honest limits). Check each prompt against real owner sentences first.
+7. Done, GROS-SMART-009. **Segment maker.** Still refused there: a city, a discount code they used, the product in the cart.
 8. **Loose words in other languages** for the model choice: the rules are English only.
 9. **A set of real owner questions as an evaluation** (question, which read it must use, what the answer must not say), so each prompt change can be checked with the live AI once the owner allows the cost.
 

@@ -284,6 +284,9 @@ const metricRecord = z.object({
 export type StoreMetrics = {
   placedOrder: string | null
   viewedProduct: string | null
+  /** GROS-SMART-009: a cart or a checkout, for a described segment. */
+  addedToCart: string | null
+  startedCheckout: string | null
   /** ONB-ORD: Cancelled (or Canceled) Order; null when the store has none. */
   cancelledOrder: string | null
   refundedOrder: string | null
@@ -369,6 +372,9 @@ export async function findStoreMetrics(
       .filter((m) => m.attributes.name === 'Placed Order')
       .map((m) => m.id),
     viewedProduct: pick('Viewed Product'),
+    addedToCart: pick('Added to Cart'),
+    // Shopify's name, and the one other platforms use.
+    startedCheckout: pick('Checkout Started', 'Started Checkout'),
     // Shopify's name, and the one Klaviyo's guide for other stores uses.
     cancelledOrder: pick('Cancelled Order', 'Canceled Order'),
     refundedOrder: pick('Refunded Order'),

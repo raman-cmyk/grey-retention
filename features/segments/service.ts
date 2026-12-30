@@ -18,6 +18,7 @@ import { describedSegmentBody } from '@/lib/providers/klaviyo/described-segment'
 import { segmentCheckPath } from '@/lib/providers/klaviyo/savings'
 import type { Database, Json } from '@/lib/supabase/database.types'
 import {
+  productsFor,
   proposeSegment,
   safeSegment,
   segmentDescribeInstructions,
@@ -112,7 +113,9 @@ const metricNames = {
   openedEmail: 'Opened Email',
   clickedEmail: 'Clicked Email',
   placedOrder: 'Placed Order',
-  viewedProduct: 'Viewed Product'
+  viewedProduct: 'Viewed Product',
+  addedToCart: 'Added to Cart',
+  startedCheckout: 'Started Checkout'
 } as const
 
 export type SegmentDeps = {
@@ -132,7 +135,10 @@ async function describe(
     listCatalog(db, tenant, { synthetic: false }).catch(() => []),
     readKlaviyoHistory(db, tenant).catch(() => null)
   ])
-  const products = catalog.slice(0, 200).map((p) => p.title)
+  const products = productsFor(
+    x.words,
+    catalog.map((p) => p.title)
+  )
   const currency = history?.history.currency
   const result = await (deps.ai ?? runAi)(
     {
@@ -147,6 +153,7 @@ async function describe(
         system: segmentDescribeInstructions,
         user: JSON.stringify({
           description: x.words,
+          channel: x.channel,
           today: localDateTime(deps.now?.() ?? new Date(), timezone).slice(
             0,
             10
@@ -154,7 +161,7 @@ async function describe(
           currency: currency ?? null,
           products
         }),
-        maxOutputTokens: 1200,
+        maxOutputTokens: 2400,
         temperature: 0,
         reasoningEffort: 'none',
         responseKind: 'json',
@@ -192,6 +199,11 @@ async function create(
   const checked = checkSegment(safeSegment(x.segment, x.channel))
   if (!checked.ok)
     throw new SegmentProblem('Describe this segment again, then make it.')
+  // Saved after Klaviyo made it: a list too long to save is refused first.
+  if (JSON.stringify(checked.segment).length > 18_000)
+    throw new SegmentProblem(
+      'That names too many products. Name fewer, or describe people by their orders.'
+    )
   const deadline = Date.now() + 20_000
   const metrics = await findStoreMetrics(client, () => Date.now() < deadline)
   const missing = missingMetrics(

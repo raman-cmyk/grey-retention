@@ -78,6 +78,8 @@ describe('the catalog read, against recorded Klaviyo answers', () => {
       placedOrder: 'PlcdOr',
       placedOrders: ['PlcdOr'],
       viewedProduct: 'VwdPrd',
+      addedToCart: null,
+      startedCheckout: null,
       // No Cancelled or Refunded Order metric: the store has none of them.
       cancelledOrder: null,
       refundedOrder: null,

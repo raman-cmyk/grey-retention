@@ -107,10 +107,11 @@ export const promptGuides: Record<string, PromptGuide> = {
     [
       'The owner’s description, up to 500 characters',
       'Today’s date in the store’s time zone and the store’s currency',
-      'Up to 200 product names, best sellers first'
+      'Email or SMS',
+      'Up to 200 product names: those that share a word with the description first, then the best sellers'
     ],
-    'A name, up to four rules for who is in, up to four for who is left out, and the part no rule can express.',
-    'Code checks every rule, drops product names the store does not have, and adds “opened or clicked in the last 90 days” (180 for people who went quiet) to an email segment of people who are not described as buyers. Buyers always get his emails. One press of Make segment reads the words and makes the segment in Klaviyo; its rules are shown right after. When a part cannot be expressed, nothing is made. No AI answer means no segment.',
+    'A name, up to four rules for who is in, up to four for who is left out, and the part no rule can express with the closest group that works.',
+    'Code checks every rule, drops product names the store does not have, and adds “opened or clicked in the last 90 days” (180 for people who went quiet) to an email segment of people who are not described as buyers. Buyers always get his emails. One press of Make segment reads the words and makes the segment in Klaviyo; its rules are shown right after. When a part cannot be expressed, nothing is made: he reads which part, and a description he can type instead. “Left something in the cart” is a cart or a checkout without an order in the same days; it needs Klaviyo’s Added to Cart or Started Checkout data. No AI answer means no segment.',
     'features/segments/describe.ts',
     'features/segments/service.ts',
     'features/segments/rules.ts'
