@@ -50,7 +50,7 @@ export function inviteWords({ to, workspace, role, link }: InviteEmail) {
   const subject = `You are invited to ${name} on GROS`
   const lines = [
     `You are invited to join ${name} on GROS as ${role}.`,
-    `Create your account with this email address: ${to}. Already have an account? Log in with it instead.`,
+    `Create your account with this email address: ${to}. Already have an account? Open the same link and press Log in.`,
     'Then press Accept invite. The invite ends in 7 days.'
   ]
   const ignore = 'Did not expect this? You can ignore this email.'

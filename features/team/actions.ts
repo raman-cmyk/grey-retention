@@ -89,7 +89,7 @@ const aboutTheAddress = [
   'Already invited'
 ]
 
-/** Invites and resends one workspace may email in 24 hours. */
+/** Invites and resends one workspace, or one person, may email in 24 hours. */
 const dailyInviteEmails = 20
 
 type Session = Exclude<
@@ -108,6 +108,10 @@ async function emailInvite(
 ): Promise<'off' | 'sent' | 'limit' | 'failed'> {
   const mailer = inviteMailer()
   if (!mailer) return 'off'
+  const app = clientEnvironment.NEXT_PUBLIC_APP_URL
+  // An app address left unset would email people a link to localhost.
+  if (process.env.NODE_ENV === 'production' && !app.startsWith('https://'))
+    return 'failed'
   try {
     const [row, day] = await Promise.all([
       db
@@ -119,7 +123,9 @@ async function emailInvite(
       db
         .from('workspace_events')
         .select('id', { count: 'exact', head: true })
-        .eq('tenant_id', context.tenantId)
+        // Also this person's in their other workspaces: a new workspace
+        // does not start a new allowance.
+        .or(`tenant_id.eq.${context.tenantId},actor_id.eq.${context.userId}`)
         .in('kind', ['invitation_simulated', 'invitation_resent'])
         .gte('created_at', new Date(Date.now() - 86_400_000).toISOString())
     ])
@@ -130,7 +136,7 @@ async function emailInvite(
       to: row.data.email,
       workspace: context.tenantName,
       role: roleLabel[row.data.role],
-      link: inviteLink(clientEnvironment.NEXT_PUBLIC_APP_URL, row.data.email),
+      link: inviteLink(app, row.data.email),
       // A resend moves the expiry, so it is a new email; a retry is not.
       idempotencyKey: `invite-${invite}-${Date.parse(row.data.expires_at)}`
     })

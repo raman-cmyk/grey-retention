@@ -35,7 +35,8 @@ export default async function SignupPage({
       <SignupForm email={invited} />
       <SiteSwitch
         question="Already have an account?"
-        href="/login"
+        // Invites wait on /onboarding, also for someone with a workspace.
+        href={invited ? '/login?next=/onboarding' : '/login'}
         label="Log in"
       />
     </SiteAuthSplit>

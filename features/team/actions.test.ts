@@ -38,6 +38,7 @@ const change = {
 let rpc: ReturnType<typeof vi.fn>
 const signedInAs = (tenantRole: string) =>
   auth.requireRequestContext.mockResolvedValue({
+    userId: member,
     tenantId: tenant,
     tenantRole,
     tenantName: 'Cedar Lane'
@@ -176,7 +177,8 @@ describe('emailing an invite (TEAM-INVITE-001)', () => {
             }
           : { count, error: null }
       const chain: Record<string, unknown> = {}
-      for (const m of ['select', 'eq', 'in', 'gte']) chain[m] = () => chain
+      for (const m of ['select', 'eq', 'or', 'in', 'gte'])
+        chain[m] = () => chain
       chain.maybeSingle = async () => answer
       chain.then = (done: (v: unknown) => void) => done(answer)
       return chain
@@ -216,6 +218,13 @@ describe('emailing an invite (TEAM-INVITE-001)', () => {
     count = null
     expect((await ask()).message).toMatch(/did not go out/)
     expect(send).not.toHaveBeenCalled()
+  })
+
+  it('never emails a link to localhost from the live app', async () => {
+    vi.stubEnv('NODE_ENV', 'production')
+    expect((await ask()).message).toMatch(/did not go out/)
+    expect(send).not.toHaveBeenCalled()
+    vi.unstubAllEnvs()
   })
 
   it('emails nobody when the invite was refused', async () => {
