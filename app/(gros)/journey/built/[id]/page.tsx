@@ -8,6 +8,7 @@ import {
   builtStore,
   journeySaveOn,
   journeyTurnOnOn,
+  missingOffers,
   reportedProblems
 } from '@/features/journey/built'
 import {
@@ -65,10 +66,12 @@ export default async function BuiltFlowPage({
   // A saved flow shows what Klaviyo says about it now (FLOW-104): one short
   // read. Null when Klaviyo cannot say; the page then says so.
   const owner = context.tenantRole === 'owner'
-  const [klaviyo, lists, reported] = await Promise.all([
+  const service = createServiceClient()
+  const [klaviyo, lists, reported, offerless] = await Promise.all([
     savedFlowNow(db, context.tenantId, flow),
     owner && journeySaveOn() ? startLists(db, context.tenantId, flow) : null,
-    reportedProblems(createServiceClient(), context.tenantId, flow)
+    reportedProblems(service, context.tenantId, flow),
+    missingOffers(service, context.tenantId, flow)
   ])
   const saved = flowWithResults(flow, klaviyo)
   return (
@@ -88,6 +91,7 @@ export default async function BuiltFlowPage({
         klaviyo={klaviyo}
         changes={changes}
         reported={reported}
+        offerless={offerless}
         results={
           saved
             ? {

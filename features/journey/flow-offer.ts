@@ -17,6 +17,9 @@ export const noFlowOffer: OfferDirection = {
 /** Codes named for a first order: a returning customer may not be able to use one. */
 const forNewcomers = /^(?:welcome(?!-?_?back)|first|newbie|hello|signup|join)/i
 
+const lastingCodes = (codes: readonly DiscountCode[]) =>
+  codes.filter(({ expiresAt }) => expiresAt === null)
+
 export function flowOffer(
   step: FlowStep,
   /** Codes that work now and are within the owner's max discount. */
@@ -26,7 +29,7 @@ export function flowOffer(
 ): OfferDirection {
   const plan = recipeStep(step)?.offer
   if (!plan) return noFlowOffer
-  const lasting = eligible.filter(({ expiresAt }) => expiresAt === null)
+  const lasting = lastingCodes(eligible)
   if (!lasting.length)
     return {
       kind: 'none',
@@ -55,4 +58,35 @@ export function flowOffer(
     percent: picked.percent,
     reason: 'The store’s own code for customers who stayed away.'
   }
+}
+
+/** What the owner reads above an email that should carry a discount. */
+export type MissingOffer = {
+  /** The code GROS would use now; null: the store has none that fits. */
+  code: { code: string; percent: number } | null
+  /** Why none fits, in the owner's words. */
+  why: string | null
+}
+/** Null: this email is meant to go without, or carries its discount. */
+export function missingOffer(
+  step: FlowStep,
+  eligible: readonly DiscountCode[],
+  /** The offer of its last claim; the saved email may still go without. */
+  made: OfferDirection | undefined,
+  html: string
+): MissingOffer | null {
+  if (!recipeStep(step)?.offer) return null
+  const codes = eligible.map(({ code }) => code)
+  if (made?.kind === 'percent') codes.push(made.code)
+  if (codes.some((code) => html.toUpperCase().includes(code.toUpperCase())))
+    return null
+  const now = flowOffer(step, eligible)
+  return now.kind === 'percent'
+    ? { code: { code: now.code, percent: now.percent }, why: null }
+    : {
+        code: null,
+        why: eligible.length
+          ? 'Every code in GROS has an end date, and this flow keeps sending.'
+          : 'GROS has no working code within your max discount.'
+      }
 }

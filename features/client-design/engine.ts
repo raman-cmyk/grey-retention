@@ -160,6 +160,7 @@ import { flowOffer } from '@/features/journey/flow-offer'
 import { storeFamilies, withFlowFonts, withoutFlowFonts } from './flow-fonts'
 import { weightProblem } from '@/features/email-build/hard-checks'
 import { fontBrief, settleFonts } from './email-fonts'
+import { sharpen } from './sharp'
 import { checkFlowBrand, flowBrandLook } from './flow-brand'
 import { readFlowChanges } from '@/features/journey/changes'
 import {
@@ -847,6 +848,8 @@ export function clientDesignTools(
   ): Promise<{
     input: T
     fonts: { creative: string[]; changed: string[] }
+    /** How many round shapes and shadows GROS took out. */
+    made_sharp: number
   }> => {
     // What cannot be read now never stops a design: it stays as Claude made it.
     const [faces, store, row] = await Promise.all([
@@ -894,7 +897,30 @@ export function clientDesignTools(
         return same
       }
     }
-    const { fix, creative, changed } = settle()
+    const { fix: fonts, creative, changed } = settle()
+    // The owner's own words of this email count for a campaign too.
+    const setup = setupReference(row.data?.checkpoint ?? {})
+    const lettered = fonts(design.html)
+    const square = () => {
+      const asIs = { fix: same.fix, changed: 0 }
+      // Without the owner's words it may undo a shape they asked for.
+      if (row.error || !changes) return asIs
+      try {
+        return sharpen(lettered, {
+          all: !!step,
+          asked: [
+            ...changes
+              .filter(({ state }) => state !== 'undone')
+              .map(({ words }) => words),
+            ...[setup?.goal, setup?.brief].flatMap((words) => words ?? [])
+          ]
+        })
+      } catch {
+        return asIs
+      }
+    }
+    const sharp = square()
+    const fix = (part: string) => sharp.fix(fonts(part))
     return {
       input: {
         ...design,
@@ -904,7 +930,8 @@ export function clientDesignTools(
           html: fix(section.html)
         }))
       },
-      fonts: { creative, changed }
+      fonts: { creative, changed },
+      made_sharp: sharp.changed
     }
   }
   /** IMG-REPEAT-001: a scene that is in one of the store's last emails. What
@@ -2284,7 +2311,7 @@ export function clientDesignTools(
       'Render the full email with GROS, which adds the store’s own footer. Leave the footer out of your HTML. Compare this whole screenshot with the whole reference from get_job, or for a flow email with the look of its design pack.',
       async (candidate) => {
         const job = await ownDesignJob(db, actor, candidate.job_id)
-        const { input, fonts } = await finish(candidate, job)
+        const { input, fonts, made_sharp } = await finish(candidate, job)
         checkLease(job, actor, input.lease_token)
         const checked = await assess(input, job).catch(async (error) => {
           await designRpc(db, 'client_design_keep_draft', {
@@ -2365,6 +2392,7 @@ export function clientDesignTools(
         const brief = {
           copy_review_id: copyReviewId,
           fonts,
+          made_sharp,
           qa: { passed: !issues.length, issues: issues.map(locateDesignIssue) }
         }
         const pack = job.playbook?.flow_pack

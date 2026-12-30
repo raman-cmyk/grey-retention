@@ -390,7 +390,13 @@ export const recipes: Record<FlowKind, Recipe> = {
         angle:
           'Say in one warm line that it has been a while. Then show the few products given for this email and say plainly who or what each one is for, using the words of the store and its customers. Make it easy to look around again. No discount, no pressure and no guilt.',
         look: { role: ['first_touch', 'single'] },
-        products: 3
+        products: 3,
+        // FLOW-SHARP-001: the owner wants the offer in the first email too.
+        offer: {
+          pick: 'lowest',
+          angle:
+            'Say in one warm line that it has been a while, and give the store’s discount code as a welcome back. Then show the few products given for this email and say plainly who or what each one is for, using the words of the store and its customers. Make it easy to look around again. No pressure, no guilt and no deadline.'
+        }
       },
       {
         waitHours: 97 * 24,
@@ -400,7 +406,8 @@ export const recipes: Record<FlowKind, Recipe> = {
           'Say what makes this brand worth coming back to, using what this store and its customers say. One reason, told well, and one way back to the store. Do not repeat the email before it and offer no discount.',
         look: { role: ['final_touch', 'follow_up', 'single'] },
         offer: {
-          pick: 'lowest',
+          // More than the first email when the store has a higher code.
+          pick: 'highest',
           angle:
             'Lead with the store’s discount code as a warm reason to come back. Then say what makes this brand worth coming back to, using what this store and its customers say. One way back to the store, no pressure and no deadline.'
         }
