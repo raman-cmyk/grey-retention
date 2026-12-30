@@ -5,6 +5,29 @@ const offer = (heard: Parameters<typeof codeOffer>[0], ...messages: string[]) =>
   codeOffer(heard, { messages, today: '2026-12-29' })
 const spring = { code: 'SPRING15', percent: 15, expires: '2027-01-10' }
 
+describe('a new code he asks for (OFFER-CODES-001)', () => {
+  const make = (
+    heard: Partial<typeof spring>,
+    message: string,
+    canMake = true
+  ) =>
+    codeOffer(
+      { ...spring, ...heard, make: true },
+      { messages: [message], today: '2026-12-29', canMake }
+    )
+  it('may carry a name GROS proposes, but only the percent he wrote', () => {
+    const found = make({}, 'make me a code for 15% off')
+    expect(found).toEqual({ ...spring, make: true })
+    expect(codeOfferLabel(found!)).toBe(
+      'Make SPRING15 in Shopify: 15% off, until 10 Jan 2027, once per customer'
+    )
+    expect(make({ percent: 20 }, 'make me a code for 15% off')).toBeNull()
+    expect(make({}, 'make me a code')).toBeNull()
+  })
+  it('is offered only when his store lets GROS make codes', () => {
+    expect(make({}, 'make me a code for 15% off', false)).toBeNull()
+  })
+})
 describe('a discount code named in the chat (GROS-SMART-002)', () => {
   it('offers the code, percent and last day he named', () => {
     const found = offer(spring, 'New code SPRING15, 15% off until 10 January')

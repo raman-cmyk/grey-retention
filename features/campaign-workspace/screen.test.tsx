@@ -22,7 +22,8 @@ const mocks = vi.hoisted(() => ({
   topic: vi.fn(),
   holiday: vi.fn(),
   designs: vi.fn(),
-  addCode: vi.fn()
+  addCode: vi.fn(),
+  makeCode: vi.fn()
 }))
 vi.mock('./sequence-designs', () => ({ sequenceDesigns: mocks.designs }))
 vi.mock('./design-search', () => ({
@@ -35,7 +36,10 @@ vi.mock('@/features/gros/workflow-actions', () => ({
   WorkflowActions: () => null
 }))
 vi.mock('@/features/brand-rules/actions', () => ({ answerRuleOffer: vi.fn() }))
-vi.mock('@/features/offers/actions', () => ({ addDiscountCode: mocks.addCode }))
+vi.mock('@/features/offers/actions', () => ({
+  addDiscountCode: mocks.addCode,
+  makeDiscountCode: mocks.makeCode
+}))
 vi.mock('@/features/holidays/actions', () => ({
   addHolidayOnce: vi.fn(),
   addClosedDays: vi.fn()
@@ -1635,6 +1639,61 @@ describe('Campaigns workspace', () => {
       percent: '20',
       expires: ''
     })
+  })
+  it('makes a new code in his store by his press, and chooses it', async () => {
+    const before = await mocks.setupCall({ op: 'options' })
+    const options = {
+      ...before.options,
+      maxDiscountPercent: 20,
+      storeCodes: 'make'
+    }
+    mocks.setupCall.mockResolvedValue({ options })
+    mocks.addCode.mockClear()
+    const info = toInfo('Sale')
+    const press = async (name: string) =>
+      fireEvent.click(await info.findByRole('button', { name }))
+    await press('Tallow Balm')
+    await press('Use this product')
+    await press('Make a new code')
+    expect(
+      info.getByText('Works on your whole store, once per customer')
+    ).toBeVisible()
+    const fill = (label: string, value: string) =>
+      fireEvent.change(info.getByLabelText(label), { target: { value } })
+    fill('Code', 'NEWYEAR30')
+    fill('Percent off', '30')
+    await press('Make this code')
+    expect(await info.findByRole('alert')).toHaveTextContent(
+      'The most you allow is 20% off.'
+    )
+    expect(mocks.makeCode).not.toHaveBeenCalled()
+    // A code he has gives another percent than the card says.
+    fill('Code', options.offers[0].code)
+    fill('Percent off', '7')
+    await press('Make this code')
+    expect(await info.findByRole('alert')).toHaveTextContent(
+      'Choose another name.'
+    )
+    expect(mocks.makeCode).not.toHaveBeenCalled()
+    fill('Code', 'NEWYEAR20')
+    fill('Percent off', '20')
+    mocks.makeCode.mockResolvedValueOnce({ message: 'NEWYEAR20 works.' })
+    mocks.setupCall.mockResolvedValue({
+      options: {
+        ...options,
+        offers: [
+          ...options.offers,
+          { id: 'n', code: 'NEWYEAR20', percent: 20, expiresAt: null }
+        ]
+      }
+    })
+    await press('Make this code')
+    expect(
+      await info.findByText('Anything customers must know? (optional)')
+    ).toBeVisible()
+    expect(info.getByText('20% off · NEWYEAR20')).toBeVisible()
+    expect(mocks.makeCode).toHaveBeenCalledTimes(1)
+    expect(mocks.addCode).not.toHaveBeenCalled()
   })
   it('never saves a code above his biggest discount', async () => {
     const before = await mocks.setupCall({ op: 'options' })

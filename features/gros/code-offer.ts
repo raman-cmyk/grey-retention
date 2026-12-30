@@ -2,6 +2,10 @@ import { z } from 'zod'
 import { parseCode, parseExpiry } from '@/features/offers/fields'
 
 /**
+ * OFFER-CODES-001: a new code he asks for is offered the same way, when his
+ * store is connected: GROS may propose its name, the percent is his own, and
+ * only his click makes it.
+ *
  * GROS-SMART-002: a discount code the owner names in the chat, offered as
  * one button under the reply. The model only says what it heard. Code
  * checks that the owner wrote the code and the percent himself, as a percent
@@ -14,7 +18,9 @@ export const codeHeard = z
     code: z.string().max(80),
     percent: z.number(),
     /** yyyy-mm-dd, the last day it works; null when he named none. */
-    expires: z.string().max(40).nullable()
+    expires: z.string().max(40).nullable(),
+    /** OFFER-CODES-001: a new code, to be made in his Shopify store. */
+    make: z.boolean().nullish()
   })
   .nullable()
 export type CodeHeard = z.infer<typeof codeHeard>
@@ -22,13 +28,24 @@ export type CodeHeard = z.infer<typeof codeHeard>
 export const codeOfferSchema = z.object({
   code: z.string().regex(/^[A-Za-z0-9_-]{3,40}$/),
   percent: z.number().int().min(1).max(100),
-  expires: z.iso.date().nullable()
+  expires: z.iso.date().nullable(),
+  make: z.literal(true).optional()
 })
 export type CodeOffer = z.infer<typeof codeOfferSchema>
 
 /** "Percent" as store owners write it, also in a few other languages. */
 const percentWords =
   'percent|per cent|percentage|pct|prozent|procent|procenten|pour ?cent|por ?ciento|por ?cento|per ?cento|yüzde|процент\\p{L}*|प्रतिशत'
+
+/** Whether he wrote this very percent, as a percent. */
+export function wrotePercent(percent: number, text: string) {
+  // 15%, -15 %, %15 or 15 percent; not SPRING15, $15, 1.15% or "15 emails".
+  const number = `(?<![\\w.,])(?<!\\w-)0*${percent}`
+  return new RegExp(
+    `${number}\\s*-?(?:%|(?:${percentWords})(?!\\p{L}))|%\\s?0*${percent}(?![\\w%]|[.,]\\d)`,
+    'iu'
+  ).test(text)
+}
 
 /** What the model heard as a button to show; null when it does not hold. */
 export function codeOffer(
@@ -38,6 +55,8 @@ export function codeOffer(
     messages: readonly string[]
     /** Today in the store's timezone, yyyy-mm-dd. */
     today: string
+    /** His store is connected so that GROS can make a code in it. */
+    canMake?: boolean
   }
 ): CodeOffer | null {
   const code = parseCode(heard?.code ?? null)
@@ -46,16 +65,12 @@ export function codeOffer(
   if (!Number.isInteger(percent) || percent < 1 || percent > 100) return null
   if (expires !== null && (!parseExpiry(expires) || expires < said.today))
     return null
-  // 15%, -15 %, %15 or 15 percent; not SPRING15, $15, 1.15% or "15 emails".
-  const number = `(?<![\\w.,])(?<!\\w-)0*${percent}`
-  const named = new RegExp(
-    `${number}\\s*-?(?:%|(?:${percentWords})(?!\\p{L}))|%\\s?0*${percent}(?![\\w%]|[.,]\\d)`,
-    'iu'
-  )
   const his = said.messages.map((m) => ({
     spelled: m.match(new RegExp(`(?<![\\w-])${code}(?![\\w-])`, 'gi')) ?? [],
-    percent: named.test(m)
+    percent: wrotePercent(percent, m)
   }))
+  const make = heard.make === true
+  if (make && (!said.canMake || !his.some((m) => m.percent))) return null
   // Together in one message (the newest one), else said right after each other.
   const together = his.findLast((m) => m.percent && m.spelled.length)
   const spelled = together
@@ -69,11 +84,12 @@ export function codeOffer(
     written.length === 1
       ? written[0]
       : written.find((w) => w === heard.code.trim())
+  if (make) return { code: own ?? code, percent, expires, make }
   return own ? { code: own, percent, expires } : null
 }
 
 /** The button's words say all that is saved. */
-export function codeOfferLabel({ code, percent, expires }: CodeOffer) {
+export function codeOfferLabel({ code, percent, expires, make }: CodeOffer) {
   const until = expires
     ? `until ${new Intl.DateTimeFormat('en-GB', {
         day: 'numeric',
@@ -82,5 +98,7 @@ export function codeOfferLabel({ code, percent, expires }: CodeOffer) {
         timeZone: 'UTC'
       }).format(new Date(`${expires}T00:00:00Z`))}`
     : 'no end date'
-  return `Save ${code}: ${percent}% off, ${until}`
+  return make
+    ? `Make ${code} in Shopify: ${percent}% off, ${until}, once per customer`
+    : `Save ${code}: ${percent}% off, ${until}`
 }

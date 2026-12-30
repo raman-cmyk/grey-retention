@@ -1,6 +1,7 @@
 import { logger } from '@/lib/logger'
 import { readSmsDrafts, saveSmsDraft, SmsDraftFailure } from './sms-drafts'
 import { exportSmsDraft } from './sms-export'
+import { storeCodes } from '@/features/shopify/make-code'
 import { liveSource } from '@/features/klaviyo-push/live'
 import { readSmsReadiness } from '@/lib/providers/klaviyo/sms-readiness'
 import 'server-only'
@@ -238,7 +239,12 @@ export async function campaignSetupRequest(
   }
   if (x.op === 'options') {
     try {
-      return { options: await setupOptions(db, t, deps.service) }
+      const [options, codes] = await Promise.all([
+        setupOptions(db, t, deps.service),
+        // Not knowing it never keeps the products and codes away.
+        storeCodes(db, t).catch(() => 'off' as const)
+      ])
+      return { options: { ...options, storeCodes: codes } }
     } catch (e) {
       const need = setupNeedOf(e)
       if (need) throw new SetupFailure((e as Error).message, 409, need)
