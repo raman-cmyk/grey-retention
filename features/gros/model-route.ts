@@ -14,6 +14,18 @@ const analysis =
 const strategy =
   /\b(audit\w*|strateg\w*|segment\w*|flows?|automation|calendar|month(ly)? plan|plan (my|the|a|our|next)|sequence|launch plan|roadmap|prioriti[sz]e)\b/i
 const planningContext = /\b(plan campaigns for|campaign sequence)\b/i
+/**
+ * GROS-SMART-001: advice about his own store in everyday words ("what should
+ * I send next?", "how are sales?", "who are my best customers?"). Finding a
+ * button in the app is not advice.
+ */
+const advice =
+  /\b(what|which|when|who|how|should|suggest|recommend|advise|ideas?|help)\b.*\b(send(ing)?|sent|sales?|sell(ing)?|sold|customers?|buyers?|worked|working|best|worst|doing|improve|grow|focus)\b|\b(sales?|orders?) (are |is |look |was |were )?(slow|low|down|bad|weak|dead)\b/i
+const appHelp =
+  /\b(where|how) (do|can|to|should) ?i? (add|change|connect|reconnect|turn|set|upload|delete|remove|find|see|open|invite|edit|cancel|pull)\b/i
+/** A short message that continues the last question instead of starting one. */
+const followUp =
+  /^(and|also|but|so|then|what about|how about|only|just|same|compare|versus|vs|why|which|who|when|show|more|break|split|by)\b|\?\s*$/i
 /** Tools whose results are real account evidence that needs careful reading. */
 const evidenceTools = new Set<ToolObservation['tool']['name']>([
   'analytics',
@@ -22,13 +34,28 @@ const evidenceTools = new Set<ToolObservation['tool']['name']>([
   'flow_detail',
   'form_detail',
   'klaviyo_read',
-  'file_query'
+  'file_query',
+  'sent_emails',
+  'flow_results',
+  'customers'
 ])
+const hasEvidence = (observations: readonly ToolObservation[] = []) =>
+  observations.some(
+    (o) =>
+      evidenceTools.has(o.tool.name) &&
+      !(
+        o.data &&
+        typeof o.data === 'object' &&
+        'error' in (o.data as Record<string, unknown>)
+      )
+  )
 
 export function chatTier(input: {
   question: string
   campaignContext?: string
   observations: ToolObservation[]
+  /** What the last turns of this chat read, for a follow-up to it. */
+  priorEvidence?: ToolObservation[]
   hasTable?: boolean
 }): ChatTier {
   if (analysis.test(input.question) || strategy.test(input.question))
@@ -38,16 +65,14 @@ export function chatTier(input: {
   // GROS-ASK-001: what the owner wants to send must be understood first time.
   if (isSendChat(input.campaignContext)) return 'deep'
   if (input.hasTable) return 'deep'
+  if (hasEvidence(input.observations)) return 'deep'
+  if (advice.test(input.question) && !appHelp.test(input.question))
+    return 'deep'
   if (
-    input.observations.some(
-      (o) =>
-        evidenceTools.has(o.tool.name) &&
-        !(
-          o.data &&
-          typeof o.data === 'object' &&
-          'error' in (o.data as Record<string, unknown>)
-        )
-    )
+    input.question.length <= 160 &&
+    followUp.test(input.question.trim()) &&
+    !appHelp.test(input.question) &&
+    hasEvidence(input.priorEvidence)
   )
     return 'deep'
   return 'fast'

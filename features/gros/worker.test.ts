@@ -483,6 +483,46 @@ describe('durable GROS investigation', () => {
     ).find(([name]) => name === 'save_gros_work_proposal')!
     expect(persisted[1].proposal).toEqual(proposal)
   })
+  it('never saves the calendar with the chat, so nobody else in it can read it', async () => {
+    const { db, rpc } = database(turn)
+    m.agent
+      .mockResolvedValueOnce({
+        ok: true,
+        output: {
+          message: 'Checking',
+          tools: [
+            { name: 'calendar', question: null, id: null },
+            { name: 'flow_results', question: null, id: null }
+          ],
+          followUps: [],
+          draft: null
+        }
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        output: { message: 'One email.', tools: [], followUps: [], draft: null }
+      })
+    await runGrosTurn(db, id, {
+      ai: vi.fn(),
+      tools: {
+        execute: vi.fn(async (tool) => ({
+          tool,
+          label: tool.name,
+          data: { title: `private ${tool.name}` }
+        }))
+      }
+    })
+    // The model itself did see it in this run.
+    expect(JSON.stringify(m.agent.mock.calls.at(-1)?.[1])).toContain(
+      'private calendar'
+    )
+    const saved = (
+      rpc.mock.calls as unknown as [string, Record<string, unknown>][]
+    ).filter(([name]) => name === 'save_gros_turn')
+    expect(saved.length).toBeGreaterThan(3)
+    expect(JSON.stringify(saved)).not.toContain('private calendar')
+    expect(JSON.stringify(saved)).toContain('private flow_results')
+  })
   it('keeps the newest resource evidence and bounds history without cutting a JSON result', async () => {
     const observation = {
       tool: { name: 'flow_detail', question: null, id: 'flow123' },

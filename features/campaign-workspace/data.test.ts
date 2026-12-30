@@ -28,7 +28,7 @@ vi.mock('@/features/holidays/key-dates', () => ({
     dates: []
   })
 }))
-import { campaignPageData } from './data'
+import { campaignCalendar, campaignPageData } from './data'
 import type { ClientRequestContext } from '@/features/auth/domain/types'
 const context: ClientRequestContext = {
   kind: 'client',
@@ -150,6 +150,87 @@ describe('real campaign workspace reads', () => {
       method: 'eq',
       args: ['actor_id', 'owner-id']
     })
+  })
+  it('gives Ask GROS several months at once, without other people’s private chats', async () => {
+    const db = await mocks.client()
+    const sent = (id: string, sentAt: string) => ({
+      id,
+      campaignId: id,
+      name: id,
+      subject: id,
+      preview: null,
+      sentAt,
+      strategy: 'static',
+      revenue: null,
+      orders: null,
+      recipients: null,
+      openRate: null,
+      clickRate: null
+    })
+    mocks.history.mockResolvedValue({
+      live: true,
+      readAt: '2026-12-28T00:00:00Z',
+      history: {
+        currency: 'USD',
+        parts: {},
+        audiences: [],
+        scheduled: [],
+        sent: [
+          sent('November', '2026-11-20T15:00:00Z'),
+          sent('December', '2026-12-05T15:00:00Z'),
+          sent('October', '2026-10-05T15:00:00Z')
+        ]
+      }
+    })
+    const { view, klaviyoRead } = await campaignCalendar(
+      db,
+      context,
+      ['2026-11', '2026-12'],
+      { worker: true }
+    )
+    expect(klaviyoRead).toBe(true)
+    expect(view.cards.map((c) => c.title)).toEqual(['November', 'December'])
+    // The worker has no row rules: a chat of someone else must stay unread.
+    expect(mocks.calls.some((c) => c.table === 'chat_messages')).toBe(false)
+    for (const table of [
+      'gros_work_items',
+      'reference_campaigns',
+      'campaign_setups',
+      'campaign_sms_drafts',
+      'build_delivery_jobs'
+    ])
+      expect(mocks.calls, table).toContainEqual({
+        table,
+        method: 'eq',
+        args: ['actor_id', 'owner-id']
+      })
+    for (const table of new Set(mocks.calls.map((c) => c.table)))
+      expect(mocks.calls, table).toContainEqual({
+        table,
+        method: 'eq',
+        args: ['tenant_id', 'session-tenant']
+      })
+  })
+  it('reads no one’s own unfinished work for a chat others can see', async () => {
+    mocks.calls.length = 0
+    const { view } = await campaignCalendar(
+      await mocks.client(),
+      context,
+      ['2026-12'],
+      { worker: true, privateWork: false }
+    )
+    const read = new Set(mocks.calls.map((c) => c.table))
+    for (const table of [
+      'chat_messages',
+      'gros_work_items',
+      'reference_campaigns',
+      'campaign_setups',
+      'campaign_sms_drafts'
+    ])
+      expect(read.has(table), table).toBe(false)
+    // Whether a workspace email is scheduled stays known.
+    expect(read.has('build_delivery_jobs')).toBe(true)
+    expect(view.error).toBeNull()
   })
   it('uses only live cached Klaviyo schedules and never treats samples as real schedules', async () => {
     const history = {

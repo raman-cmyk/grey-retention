@@ -27,7 +27,14 @@ export const toolNames = [
   'klaviyo_read',
   'work_item',
   'file_query',
-  'shopify'
+  'shopify',
+  // GROS-SMART-001: what the app already saved about the store.
+  'calendar',
+  'sent_emails',
+  'flow_results',
+  'customers',
+  'store_status',
+  'learned'
 ] as const
 export const toolSchema = z.object({
   name: z.enum(toolNames),
@@ -60,6 +67,11 @@ export const decisionSchema = z.object({
   replica: replicaRequestSchema.nullable().default(null),
   campaignUi: campaignUiSchema.nullable().default(null),
   actions: z.array(workflowSchema).max(2).default([]),
+  /**
+   * GROS-SMART-001: addresses of pages to open, from the app guide or a
+   * tool's `open`. The app checks each one and writes its words itself.
+   */
+  open: z.array(z.string().max(200)).max(3).default([]),
   /** BRAND-RULES-001: a hard rule to offer; almost always null. */
   rule: ruleHeard.default(null)
 })

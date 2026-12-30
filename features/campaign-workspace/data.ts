@@ -6,7 +6,9 @@ import { setupInputSchema, setupMessages } from './setup-contract'
 import { setupReference } from './setup-reference'
 import 'server-only'
 import { z } from 'zod'
+import type { SupabaseClient } from '@supabase/supabase-js'
 import type { ClientRequestContext } from '@/features/auth/domain/types'
+import type { Database } from '@/lib/supabase/database.types'
 import { createClient } from '@/lib/supabase/server'
 import { storeToday } from '@/features/strategy/load'
 import { planningKeyDates } from '@/features/holidays/key-dates'
@@ -72,6 +74,34 @@ export async function campaignPageData(
       references: [],
       error: 'Sign in to read your saved campaigns.'
     }
+  const { view } = await campaignCalendar(db, context, [month], {
+    withReferences
+  })
+  return { ...base, ...view }
+}
+
+/**
+ * GROS-SMART-001: the calendar's cards for some months, for the Campaigns
+ * page (the member's own client) and for Ask GROS (the worker's client), so
+ * both always say the same. `worker` is that service client: it has no row
+ * rules, so plans kept only in a chat (read by the member's row rules alone)
+ * are left out; every other private read names its owner here. With
+ * `privateWork: false` (a chat that others can see) his own unfinished work is
+ * not read at all. Whether a workspace email is scheduled is still read: a
+ * scheduled email must never look unscheduled.
+ */
+export async function campaignCalendar(
+  db: SupabaseClient<Database>,
+  context: Pick<ClientRequestContext, 'tenantId' | 'userId' | 'timezone'>,
+  months: readonly string[],
+  options: {
+    withReferences?: boolean
+    worker?: boolean
+    privateWork?: boolean
+  } = {}
+) {
+  const { withReferences = false, worker = false, privateWork = true } = options
+  const today = storeToday(context.timezone)
   const t = context.tenantId
   const [
     builds,
@@ -114,21 +144,25 @@ export async function campaignPageData(
       .is('superseded_by_plan', null)
       .order('planned_at', { ascending: false })
       .limit(100),
-    db
-      .from('gros_work_items')
-      .select('id,conversation_id,proposal,status,updated_at')
-      .eq('tenant_id', t)
-      .eq('actor_id', context.userId)
-      .order('updated_at', { ascending: false })
-      .limit(60),
-    campaignTable(db)
-      .select('*')
-      .eq('tenant_id', t)
-      .eq('actor_id', context.userId)
-      // FLOW-102: an email of a flow is shown with its flow, under Flows.
-      .is('checkpoint->journeyFlow', null)
-      .order('updated_at', { ascending: false })
-      .limit(60),
+    privateWork
+      ? db
+          .from('gros_work_items')
+          .select('id,conversation_id,proposal,status,updated_at')
+          .eq('tenant_id', t)
+          .eq('actor_id', context.userId)
+          .order('updated_at', { ascending: false })
+          .limit(60)
+      : null,
+    privateWork
+      ? campaignTable(db)
+          .select('*')
+          .eq('tenant_id', t)
+          .eq('actor_id', context.userId)
+          // FLOW-102: an email of a flow is shown with its flow, under Flows.
+          .is('checkpoint->journeyFlow', null)
+          .order('updated_at', { ascending: false })
+          .limit(60)
+      : null,
     db
       .from('brand_profiles')
       .select('positioning')
@@ -140,29 +174,35 @@ export async function campaignPageData(
       .eq('tenant_id', t)
       .eq('active', true)
       .limit(50),
-    db
-      .from('chat_messages')
-      .select('id,conversation_id,body')
-      .eq('tenant_id', t)
-      .eq('role', 'assistant')
-      .eq('synthetic', false)
-      .like('body', '%"campaignUi"%')
-      .order('created_at', { ascending: false })
-      .limit(100),
+    worker
+      ? null
+      : db
+          .from('chat_messages')
+          .select('id,conversation_id,body')
+          .eq('tenant_id', t)
+          .eq('role', 'assistant')
+          .eq('synthetic', false)
+          .like('body', '%"campaignUi"%')
+          .order('created_at', { ascending: false })
+          .limit(100),
     readKlaviyoHistory(db, t).catch(() => null),
-    setupTable(db)
-      .select('id,input,timezone')
-      .eq('tenant_id', t)
-      .eq('actor_id', context.userId)
-      .eq('state', 'submitted')
-      .order('updated_at', { ascending: false })
-      .limit(60),
-    smsTable(db)
-      .select('*')
-      .eq('tenant_id', t)
-      .eq('actor_id', context.userId)
-      .order('send_at')
-      .limit(300),
+    privateWork
+      ? setupTable(db)
+          .select('id,input,timezone')
+          .eq('tenant_id', t)
+          .eq('actor_id', context.userId)
+          .eq('state', 'submitted')
+          .order('updated_at', { ascending: false })
+          .limit(60)
+      : null,
+    privateWork
+      ? smsTable(db)
+          .select('*')
+          .eq('tenant_id', t)
+          .eq('actor_id', context.userId)
+          .order('send_at')
+          .limit(300)
+      : null,
     withReferences
       ? db.from('competitor_hidden').select('capture_id').eq('tenant_id', t)
       : null,
@@ -207,13 +247,15 @@ export async function campaignPageData(
           .order('revision', { ascending: false })
           .limit(300)
       : null,
-    planningKeyDates(db, {
-      tenantId: t,
-      timezone: context.timezone,
-      from: `${month}-01`,
-      days: 62,
-      industry: brand.data?.positioning ?? ''
-    }),
+    worker
+      ? null
+      : planningKeyDates(db, {
+          tenantId: t,
+          timezone: context.timezone,
+          from: `${months[0]}-01`,
+          days: 62,
+          industry: brand.data?.positioning ?? ''
+        }),
     captures.length && withReferences && !hidden?.error
       ? db
           .from('competitor_emails')
@@ -387,7 +429,7 @@ export async function campaignPageData(
       })
     }
   }
-  for (const w of works.data ?? []) {
+  for (const w of works?.data ?? []) {
     const preview = workPreview(w.proposal)
     if (!preview) continue
     cards.push({
@@ -399,7 +441,7 @@ export async function campaignPageData(
       chat: w.conversation_id
     })
   }
-  for (const raw of referenceCampaigns.data ?? []) {
+  for (const raw of referenceCampaigns?.data ?? []) {
     const parsed = referenceCampaignSchema.safeParse(raw)
     if (!parsed.success) continue
     const c = parsed.data
@@ -465,7 +507,7 @@ export async function campaignPageData(
         .safeParse(c.checkpoint.delivery).data?.campaignId
     })
   }
-  for (const sms of submittedSms.data ?? []) {
+  for (const sms of submittedSms?.data ?? []) {
     const local = localDateTime(sms.send_at, context.timezone)
     cards.push({
       id: sms.id,
@@ -489,7 +531,7 @@ export async function campaignPageData(
       setupId: sms.setup_id
     })
   }
-  for (const row of setups.data ?? []) {
+  for (const row of setups?.data ?? []) {
     const parsed = setupInputSchema.safeParse(row.input)
     if (!parsed.success) continue
     try {
@@ -501,7 +543,7 @@ export async function campaignPageData(
         if (
           message.skipped ||
           message.channel !== 'sms' ||
-          submittedSms.data?.some(
+          submittedSms?.data?.some(
             (s) => s.setup_id === row.id && s.position === message.index
           )
         )
@@ -525,7 +567,7 @@ export async function campaignPageData(
     }
   }
   const plannedChats = new Set<string>()
-  for (const message of savedPlans.data ?? []) {
+  for (const message of savedPlans?.data ?? []) {
     const ui = readAnswer(message.body)?.campaignUi
     if (ui?.type !== 'plan' || plannedChats.has(message.conversation_id))
       continue
@@ -593,7 +635,7 @@ export async function campaignPageData(
         existing.removal = undefined
         continue
       }
-      if (local.slice(0, 7) !== month) continue
+      if (!months.includes(local.slice(0, 7))) continue
       cards.push({
         id: `klaviyo-sent-${email.id}`,
         title: email.name ?? email.subject ?? 'Klaviyo campaign',
@@ -662,16 +704,18 @@ export async function campaignPageData(
       })
     }
   }
-  cards.push(
-    ...klaviyoOnlyCards(mirrorOpen, {
-      month,
-      timezone: context.timezone,
-      today,
-      known: new Set(
-        cards.flatMap((c) => (c.klaviyoCampaignId ? [c.klaviyoCampaignId] : []))
-      )
-    })
+  const known = new Set(
+    cards.flatMap((c) => (c.klaviyoCampaignId ? [c.klaviyoCampaignId] : []))
   )
+  for (const month of months)
+    cards.push(
+      ...klaviyoOnlyCards(mirrorOpen, {
+        month,
+        timezone: context.timezone,
+        today,
+        known
+      })
+    )
   let referencesUnavailable = false
   const allowedReferences = await observerAllowed(refs?.data ?? []).catch(
     () => {
@@ -703,8 +747,7 @@ export async function campaignPageData(
       removals
     ].some((r) => r?.error)
   const gone: DeletedInKlaviyo[] = []
-  return {
-    ...base,
+  const view = {
     deletedInKlaviyo: gone,
     cards: cards.filter((card) => {
       if (card.state === 'sent') return true
@@ -753,6 +796,11 @@ export async function campaignPageData(
     error: errors
       ? 'Some campaigns or previews could not be read. Refresh to try again.'
       : null
+  }
+  return {
+    view,
+    /** What Klaviyo itself sent and scheduled is in the cards. */
+    klaviyoRead: history?.live === true
   }
 }
 export type CampaignPageData = Awaited<ReturnType<typeof campaignPageData>>

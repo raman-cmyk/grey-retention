@@ -282,7 +282,9 @@ export async function runGrosTurn(
       options.tools ??
       databaseGrosTools(db, turn.tenant, {
         question,
-        chat: turn.chat
+        chat: turn.chat,
+        actor: turn.actor,
+        timezone
       })
     const priorEvidence = await priorGrosEvidence(db, turn)
     const files = turn.hasFiles ? await loadGrosFiles(db, turn.id) : undefined
@@ -350,6 +352,7 @@ export async function runGrosTurn(
                 question,
                 campaignContext,
                 observations: checkpoint.observations,
+                priorEvidence: priorEvidence.map((p) => p.observation),
                 hasTable: files?.files.some((file) =>
                   /csv|tab-separated/i.test(file.mediaType)
                 )
@@ -389,7 +392,8 @@ export async function runGrosTurn(
               draft: null,
               proposal: null,
               replica: null,
-              actions: []
+              actions: [],
+              open: []
             }
           : result.output
         if (decision.replica) {
