@@ -8,6 +8,8 @@ const state = vi.hoisted(() => ({
 }))
 const fetched = vi.hoisted(() => vi.fn())
 const registered = vi.hoisted(() => vi.fn())
+const reference = vi.hoisted(() => vi.fn())
+vi.mock('./own-reference', () => ({ referencePictures: reference }))
 const facts = vi.hoisted(() => vi.fn())
 vi.mock('@/features/client-design/assets', () => ({
   registeredAssetUrls: registered
@@ -130,6 +132,20 @@ describe('saved campaign link revalidation', () => {
       }
     ]
     await expect(checkCampaignContent(db, campaign)).rejects.toThrow()
+  })
+  it('saves a picture he chose in the chat, never one of another brand (CAMP-PICTURE-001)', async () => {
+    const campaign = row()
+    campaign.checkpoint.referenceEngine = 'client_claude'
+    const earlier = 'https://images.example/person.jpg'
+    campaign.edits!.images = [{ position: 0, to: earlier, alt: 'A person' }]
+    const pictures = [{ src: earlier }]
+    reference.mockResolvedValue({ own: true, pictures })
+    const { content } = await checkCampaignContent(db, campaign, true)
+    expect(content.html).toContain(`src="${earlier}" alt="A person"`)
+    reference.mockResolvedValue({ own: false, pictures })
+    await expect(checkCampaignContent(db, campaign, true)).rejects.toThrow(
+      'no longer available'
+    )
   })
   it('saves and checks a design with his own page on another site (GROS-ASK-005)', async () => {
     const page = 'https://tickets.example.com/openday'

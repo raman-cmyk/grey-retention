@@ -62,7 +62,9 @@ import {
   referenceCopyOutput,
   referenceCopyPromptVersion
 } from './copy-prompt'
-import { draftRevisionSchema } from './draft-revision'
+import { readDraftRevision, type DraftRevision } from './draft-revision'
+import { proposePictureSwap } from './picture-swap'
+import { campaignPictures } from './campaign-pictures'
 import { designChatContext } from './design-chat-context'
 import {
   campaignCopyFields,
@@ -602,6 +604,7 @@ export async function suggestReferenceDraftRevision(input: unknown) {
       throw new Error(
         'Open the latest editable draft before requesting a change.'
       )
+    const draft = row.draft
     const service = createServiceClient()
     if (!service)
       throw new Error('GROS is unavailable. You can edit the copy directly.')
@@ -614,54 +617,106 @@ export async function suggestReferenceDraftRevision(input: unknown) {
     }))
     // The owner's own workspace reads; the service client only meters.
     const brandContext = await designChatContext(db, context.tenantId, row)
-    const result = await runAi(
-      {
-        tenantId: context.tenantId,
-        purpose: 'copy',
-        callerKey: `reference-draft-revision:${id}`,
-        budgetGroup: { kind: 'reference-email', id },
-        request: {
-          prompt: {
-            key: 'reference-draft-revision',
-            version: draftRevisionPromptVersion
-          },
-          system: draftRevisionInstructions,
-          user: JSON.stringify({
-            instruction,
-            history,
-            subject: row.edits?.subject ?? row.draft.subject,
-            preview: row.edits?.preview ?? row.draft.preview,
-            lines,
-            ...brandContext
-          }),
-          // Room for a whole-email rewrite (up to 80 lines) as JSON.
-          maxOutputTokens: 6000,
-          temperature: 0.35,
-          responseKind: 'json',
-          schema: draftRevisionOutput
-        }
-      },
-      { ledger: new SupabaseBudgetLedger(service), timeoutMs: 25000 }
+    // What he sees now: the design with the changes he already applied.
+    const applied = new Map(
+      row.edits?.images?.map((image) => [image.position, image])
     )
-    if (!result.ok && result.code === 'cap_reached')
+    const pictures = campaignPictures(draft.html).map((picture) => {
+      const now = applied.get(picture.position)
+      return now ? { ...picture, src: now.to, alt: now.alt } : picture
+    })
+    const positions = new Set(lines.map(({ position }) => position))
+    const ask = () =>
+      runAi(
+        {
+          tenantId: context.tenantId,
+          purpose: 'copy',
+          callerKey: `reference-draft-revision:${id}`,
+          budgetGroup: { kind: 'reference-email', id },
+          request: {
+            prompt: {
+              key: 'reference-draft-revision',
+              version: draftRevisionPromptVersion
+            },
+            system: draftRevisionInstructions,
+            user: JSON.stringify({
+              instruction,
+              history,
+              subject: row.edits?.subject ?? draft.subject,
+              preview: row.edits?.preview ?? draft.preview,
+              lines,
+              pictures: pictures.map(({ alt, above, below }) => ({
+                alt,
+                above,
+                below
+              })),
+              ...brandContext
+            }),
+            // Room for a whole-email rewrite (up to 80 lines) as JSON.
+            maxOutputTokens: 6000,
+            temperature: 0.35,
+            responseKind: 'json',
+            schema: draftRevisionOutput
+          }
+        },
+        { ledger: new SupabaseBudgetLedger(service), timeoutMs: 25000 }
+      )
+    const limit =
+      'This design reached its AI limit, or your GROS credits ran out. You can edit the copy directly.'
+    let result = await ask()
+    let suggestion = result.ok
+      ? readDraftRevision(result.content, positions)
+      : null
+    // A busy model or an unreadable answer is GROS's problem, not his words:
+    // one more try before he hears about it.
+    if (!suggestion && (result.ok || result.code !== 'cap_reached')) {
+      result = await ask()
+      suggestion = result.ok
+        ? readDraftRevision(result.content, positions)
+        : null
+    }
+    if (!result.ok && result.code === 'cap_reached') throw new Error(limit)
+    if (!suggestion)
       throw new Error(
-        'This design reached its AI limit, or your GROS credits ran out. You can edit the copy directly.'
+        'GROS did not get an answer from the AI just now. Your email is unchanged. Your message is still in the box, so you can send it again.'
       )
-    const suggestion = draftRevisionSchema.safeParse(
-      result.ok ? result.content : null
-    )
-    if (
-      !suggestion.success ||
-      suggestion.data.changes.some(
-        (change) =>
-          change.target === 'line' &&
-          !lines.some(({ position }) => position === change.position)
-      )
-    )
-      throw new Error(
-        'GROS could not prepare that change. Try a more specific message.'
-      )
-    return { draftRevision: suggestion.data }
+    const { next, ...rest } = suggestion
+    if (next !== 'picture')
+      return { draftRevision: { ...rest, next } satisfies DraftRevision }
+    const swap = await proposePictureSwap(db, service, {
+      tenant: context.tenantId,
+      campaign: id,
+      reference: row.reference_id,
+      instruction,
+      history,
+      inEmail: pictures
+    }).catch(() => ({ failed: 'unavailable' as const }))
+    if ('failed' in swap) {
+      const reason =
+        swap.failed === 'cap_reached'
+          ? limit
+          : 'GROS could not look at your photos just now, so the picture stays as it is. Send your message again to retry.'
+      // The words he asked for in the same message are not lost.
+      if (!rest.changes.length) throw new Error(reason)
+      return {
+        draftRevision: {
+          reply: reason,
+          changes: rest.changes,
+          next: null
+        } satisfies DraftRevision
+      }
+    }
+    return {
+      draftRevision: {
+        reply: (rest.changes.length
+          ? `${rest.reply} ${swap.reply}`
+          : swap.reply
+        ).slice(0, 600),
+        changes: rest.changes,
+        pictures: swap.pictures,
+        next: null
+      } satisfies DraftRevision
+    }
   } catch (e) {
     return failure(e)
   }

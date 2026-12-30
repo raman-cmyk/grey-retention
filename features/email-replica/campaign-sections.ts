@@ -73,7 +73,7 @@ const protectedCopyTags = new Set([
 const headingTags = new Set(['h1', 'h2', 'h3', 'h4', 'h5', 'h6'])
 type CopyKind = CampaignCopyField['kind']
 
-function protectedCopy(element: T.Element) {
+export function protectedCopy(element: T.Element) {
   return (
     protectedCopyTags.has(element.tagName) ||
     element.attrs.some(

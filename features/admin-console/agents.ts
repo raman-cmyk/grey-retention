@@ -121,6 +121,9 @@ import {
   draftRevisionInstructions,
   draftRevisionOutput,
   draftRevisionPromptVersion,
+  pictureSwapInstructions,
+  pictureSwapOutput,
+  pictureSwapPromptVersion,
   referenceCopyInstructions,
   referenceCopyOutput,
   referenceCopyPromptVersion
@@ -645,12 +648,24 @@ const entries: AgentEntry[] = [
   {
     key: 'reference-draft-revision',
     label: 'Campaign design conversation',
-    does: 'Suggests in-place subject, preview and email copy edits from the GROS conversation.',
+    does: 'Suggests in-place subject, preview and email copy edits from the GROS conversation, and passes picture requests on.',
     stage: 'Building an email',
     codeVersion: draftRevisionPromptVersion,
     purpose: 'copy',
     instructions: draftRevisionInstructions,
     schema: draftRevisionOutput,
+    locked: null,
+    tierFixed: true
+  },
+  {
+    key: 'reference-picture-swap',
+    label: 'Campaign picture swap',
+    does: 'Looks at the email’s pictures, the store’s photos and the reference email, and proposes another photo.',
+    stage: 'Building an email',
+    codeVersion: pictureSwapPromptVersion,
+    purpose: 'copy',
+    instructions: pictureSwapInstructions,
+    schema: pictureSwapOutput,
     locked: null,
     tierFixed: true
   },

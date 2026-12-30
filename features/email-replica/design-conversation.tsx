@@ -1,4 +1,5 @@
 'use client'
+/* eslint-disable @next/next/no-img-element */
 
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ArrowRight } from 'lucide-react'
@@ -160,9 +161,18 @@ export function DesignConversation({
             GROS is reviewing your draft…
           </p>
         ) : null}
-        {pending?.changes.length ? (
+        {pending?.changes.length || pending?.pictures?.length ? (
           <div className="reference-chat-bubble reference-chat-proposal">
             <ul>
+              {pending.pictures?.map((picture) => (
+                <li key={`picture-${picture.position}`}>
+                  <img
+                    className="reference-chat-picture"
+                    src={picture.to}
+                    alt={picture.alt || 'New picture'}
+                  />
+                </li>
+              ))}
               {pending.changes.map((change, index) => (
                 <li key={index}>
                   {change.target === 'line'

@@ -2,6 +2,7 @@ import { parse, serialize, type DefaultTreeAdapterTypes as T } from 'parse5'
 import { emailLinks } from '@/features/release-qa/checks'
 import type { WorkProposal } from '@/features/gros/work-contract'
 import type { CampaignEdits, ReferenceCampaign } from './campaign-contract'
+import { replaceCampaignPictures } from './campaign-pictures'
 import { addCampaignSections, replaceCampaignCopy } from './campaign-sections'
 
 export function campaignDraft(proposal: WorkProposal) {
@@ -88,6 +89,7 @@ export function editedCampaign(
   }
   walk(doc)
   if (edits.copy?.length) replaceCampaignCopy(doc, edits.copy)
+  if (edits.images?.length) replaceCampaignPictures(doc, edits.images)
   const sectionLinks = edits.sections?.length
     ? addCampaignSections(doc, edits.sections, own)
     : []

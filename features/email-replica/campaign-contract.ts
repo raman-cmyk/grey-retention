@@ -67,6 +67,13 @@ const campaignCopyEditSchema = z.strictObject({
   text: campaignCopyText
 })
 export type CampaignCopyEdit = z.infer<typeof campaignCopyEditSchema>
+/** One picture of the design, replaced by a photo the owner agreed to. */
+export const campaignPictureEditSchema = z.strictObject({
+  position: z.number().int().min(0).max(199),
+  to: sectionUrl,
+  alt: safeSectionText(160)
+})
+export type CampaignPictureEdit = z.infer<typeof campaignPictureEditSchema>
 export type CampaignCopyField = CampaignCopyEdit & {
   kind: 'Text' | 'Heading' | 'Link text'
 }
@@ -93,7 +100,8 @@ export const campaignEditSchema = z
       .or(z.literal('')),
     occurrence: z.enum(['earlier', 'later']).optional(),
     sections: z.array(campaignSectionSchema).max(4).optional(),
-    copy: z.array(campaignCopyEditSchema).max(80).optional()
+    copy: z.array(campaignCopyEditSchema).max(80).optional(),
+    images: z.array(campaignPictureEditSchema).max(24).optional()
   })
   .strict()
 export type CampaignEdits = z.infer<typeof campaignEditSchema>

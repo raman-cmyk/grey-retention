@@ -680,15 +680,29 @@ export const promptGuides: Record<string, PromptGuide> = {
     [
       'The revision request and recent messages',
       'The saved subject, preview and editable email lines with their positions',
+      'The email’s pictures from top to bottom: their descriptions and the words around them',
       'The brand name, positioning, voice and words to avoid',
       'Approved discount codes and the max discount at the send time',
       'The email’s saved direction: objective, angle, audience, lead product, offer code and proof'
     ],
-    'A reply, optional copy changes, or a prompt to use product or section controls.',
+    'A reply, optional copy changes, a hand-over to the picture swap, or a prompt to use product or section controls.',
     'The reference-email budget covers the suggestion. Applying it uses the same owner, revision and campaign-content checks as manual edits.',
     'features/email-replica/copy-prompt.ts',
     'features/email-replica/campaign-actions.ts',
     'features/email-replica/design-chat-context.ts'
+  ),
+  'reference-picture-swap': guide(
+    'When the owner asks for another picture in the finished email, in the Approve step’s chat.',
+    [
+      'The request and recent messages',
+      'The email’s own pictures, numbered from top to bottom, with the words around them',
+      'Up to 15 of the store’s photos with their checks, people first',
+      'The pictures of the reference email: to choose from when it is the store’s own email, otherwise only as an example'
+    ],
+    'A reply and up to six swaps, each naming two numbers. Without a fitting photo: no swap, and a reply that says what is missing and what comes closest.',
+    'The pictures go along as numbered sheets when the copy provider takes pictures (Gemini and Claude); otherwise only their descriptions. Code turns the numbers into photos GROS offered, never an address the model wrote, and refuses another brand’s picture or a product’s main photo on a link to another product. The shared reference-email budget applies. The owner sees the photo before applying it, and saving runs the usual campaign checks. No new picture is generated.',
+    'features/email-replica/copy-prompt.ts',
+    'features/email-replica/picture-swap.ts'
   ),
   'reference-design-planner': guide(
     'Designer v2 (DES-V2-001), the first step of every Use this design campaign build from a library reference with measured sections (unless REFERENCE_DESIGNER=v1).',
