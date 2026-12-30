@@ -13,12 +13,12 @@ import { maxTextWords } from './words'
  * before it and the way to opt out after it, and GROS adds the link.
  */
 export const flowTextPromptKey = 'client-claude-flow-text'
-export const flowTextPromptVersion = '2026-12-29.3'
+export const flowTextPromptVersion = '2026-12-30.1'
 
 export { maxTextWords }
 
 export const flowTextInstructions = `This job is one text message (SMS) of an automated flow. There is no email to design: no reference, HTML, pictures, preview or visual review, and no design skill is needed. Read text_step in get_job first: it says which flow, when the text is sent, what it is for and who reads it.
-Write only the words of the text, in the brand's own voice from brand_voice. One idea in one or two short sentences. Aim for 100 characters and never use more than text_step.max_characters. Write it so that it makes sense to someone who only sees a phone notification.
+Write only the words of the text, in the brand's own voice from brand_voice. When brand_voice.writing_style is set, the owner chose that style: follow it, as far as a short text allows. One idea in one or two short sentences. Aim for 100 characters and never use more than text_step.max_characters. Write it so that it makes sense to someone who only sees a phone notification.
 Leave these out, because they are added after your words: the store's name in front, the link, and how to opt out. Do not write "tap here:" or leave a gap for the link; the words must read well with a link on the next line. text_step.reader.links_to says where that link leads, so never promise anything else behind it.
 The flow keeps sending for months, so write words that stay true: no dates, seasons, deadlines, "today only", stock counts or launch language. No discount, code, price or promotional offer. Facts need no approval from GROS: write what this store says about itself, with facts and approved_claims as help and not as a limit, and make up no numbers, reviews or health claims. Name no product: GROS does not know which one the reader's is, and it can be different for every reader. A text that is due at night waits until the morning, so the reader may already have done what it asks: write words that are still fine to read then, such as "if you still want it", and never say as a fact that something is unfinished or still waiting. Say only what text_step.reader.did tells you, use words such as text_step.reader.say, and follow text_step.reader.avoid.
 Use plain characters only: no emoji, no fancy symbols, no words in all capitals and at most one exclamation mark. Do not ask the reader to reply, because GROS does not know who reads the answers.

@@ -44,6 +44,8 @@ export function pickReferenceProduct<T extends { title: string }>(
 export function brandWritingContext(store: Store) {
   return {
     owner_rules: rulesAsData(store.ownerRules ?? []),
+    // COPY-STYLE-001: how the owner chose his emails to sound; it wins.
+    writing_style: store.writingStyle,
     voice: store.founderVoice,
     customer_phrasing: store.customerWords?.slice(0, 10),
     liked_examples: store.ownerExamples?.likes.slice(0, 6),
