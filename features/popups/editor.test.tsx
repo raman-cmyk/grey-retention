@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
-  act,
   cleanup,
   fireEvent,
   render,
   screen,
-  waitFor
+  waitFor,
+  within
 } from '@testing-library/react'
 vi.mock('server-only', () => ({}))
 const mocks = vi.hoisted(() => ({
@@ -25,7 +25,8 @@ vi.mock('./actions', () => ({
   saveBrandPopup: mocks.save,
   setBrandPopupStatus: vi.fn()
 }))
-import { PopupEditor, playMs } from './editor'
+import { installDialogPolyfill } from '@/tests/helpers/dialog-polyfill'
+import { PopupEditor } from './editor'
 import { keepFirstRequest, takeFirstRequest } from './first-request'
 import { popupCodeChoice, popupTeaserChoice } from './editor-chat'
 import { compileTemplate } from './compile'
@@ -111,9 +112,7 @@ beforeEach(() => {
       disconnect() {}
     }
   )
-  HTMLDialogElement.prototype.showModal = function () {
-    this.setAttribute('open', '')
-  }
+  installDialogPolyfill()
 })
 describe('direct teaser requests', () => {
   it.each([
@@ -310,26 +309,14 @@ describe('popup studio', () => {
     fireEvent.focus(screen.getByLabelText('Describe a popup change'))
     expect(details).toHaveAttribute('aria-expanded', 'false')
   })
-  it('plays the steps by itself, once', () => {
-    vi.useFakeTimers()
+  it('opens the steps large, in the store it belongs to (POP-WALK-001)', () => {
     render(<PopupEditor view={view()} />)
-    fireEvent.click(screen.getByRole('button', { name: 'Play it' }))
-    const now = () =>
-      screen
-        .getAllByRole('tab')
-        .find(
-          (t) =>
-            t.ariaSelected === 'true' ||
-            t.getAttribute('aria-selected') === 'true'
-        )!.textContent
-    expect(now()).toBe('Button')
-    for (const step of ['Questions', 'Email', 'Thanks']) {
-      act(() => void vi.advanceTimersByTime(playMs))
-      expect(now()).toBe(step)
-    }
-    act(() => void vi.advanceTimersByTime(playMs))
-    expect(screen.getByRole('button', { name: 'Play it' })).toBeVisible()
-    vi.useRealTimers()
+    fireEvent.click(screen.getByRole('button', { name: /^See the steps: / }))
+    const steps = within(screen.getByRole('dialog', { name: /^The steps of / }))
+    expect(steps.getByRole('button', { name: 'Questions' })).toHaveAttribute(
+      'aria-current',
+      'step'
+    )
   })
   it('sends the words from "What popup are we building today?" to the chat once', async () => {
     keepFirstRequest('Make it feel like a holiday gift')

@@ -17,6 +17,7 @@ vi.mock('./actions', () => ({
   setBrandPopupStatus: mocks.status
 }))
 
+import { installDialogPolyfill } from '@/tests/helpers/dialog-polyfill'
 import { styleForWords, takeFirstRequest } from './first-request'
 import {
   PopupsConnect,
@@ -63,6 +64,7 @@ const designs = [
 ]
 
 beforeEach(() => {
+  installDialogPolyfill()
   vi.clearAllMocks()
   sessionStorage.clear()
   vi.stubGlobal(
@@ -173,8 +175,15 @@ describe('making a popup', () => {
     mocks.choose.mockResolvedValue({ error: 'Try again.' })
     render(<PopupsScreen popups={[]} gallery={designs} canEdit />)
     const list = screen.getByRole('list', { name: 'Popup styles' })
-    const cards = within(list).getAllByRole('button')
+    const cards = within(list).getAllByRole('button', { name: /^Use this: / })
     expect(cards[0]).toHaveAccessibleName('Use this: Ask first')
+    // Looking at the steps makes nothing.
+    fireEvent.click(
+      within(list).getByRole('button', { name: 'See the steps: Nine cards' })
+    )
+    expect(screen.getByRole('dialog')).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: 'Close the steps' }))
+    expect(mocks.choose).not.toHaveBeenCalled()
     expect(cards[1]).toHaveTextContent('Most sign-ups for discount offers')
     fireEvent.click(cards[1]!)
     await screen.findByText('Try again.')

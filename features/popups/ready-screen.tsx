@@ -31,6 +31,7 @@ import {
   type StorePagesAnswer
 } from './store-check-actions'
 import { StudioDialog } from './studio-dialog'
+import { SeeSteps } from './walk-steps'
 import type { Audience } from './audience'
 import { WhoSees } from './who-sees'
 import styles from './studio.module.css'
@@ -848,6 +849,13 @@ function StoreView({
             height={296}
             viewportWidth={1040}
             className={styles.onStore}
+          />
+          <SeeSteps
+            className={styles.seeSteps}
+            name={view.popup.name}
+            store={view.host ?? undefined}
+            document={view.document}
+            code={view.code}
           />
         </div>
       </div>

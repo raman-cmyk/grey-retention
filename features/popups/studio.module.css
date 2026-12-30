@@ -151,6 +151,24 @@
   grid-template-columns: repeat(auto-fit, minmax(270px, 1fr));
   gap: 14px;
 }
+.cards > li,
+.pickGrid > li {
+  position: relative;
+}
+/* "See the steps", on the picture's lower left corner. */
+.seeSteps {
+  position: absolute;
+  z-index: 1;
+  bottom: 12px;
+  left: 12px;
+}
+.cards .seeSteps {
+  bottom: 76px;
+}
+.pickGrid .seeSteps {
+  top: 228px;
+  bottom: auto;
+}
 .cards button {
   display: flex;
   flex-direction: column;

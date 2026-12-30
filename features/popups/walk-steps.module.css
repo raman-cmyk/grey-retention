@@ -1,0 +1,239 @@
+/* POP-WALK-001: the "See the steps" button and its window. */
+.words {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+/* Twice, so a card grid's own button rules never win. */
+button.pill.pill {
+  display: inline-flex;
+  flex-direction: row;
+  width: auto;
+  height: auto;
+  min-height: 40px;
+  align-items: center;
+  padding: 0 16px;
+  border-radius: 999px;
+  background: var(--white);
+  box-shadow: 0 2px 10px rgba(15, 20, 16, 0.18);
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+button.plain {
+  display: inline-flex;
+  min-height: 40px;
+  align-items: center;
+  padding: 0 16px;
+  border-radius: 999px;
+  background: var(--forest);
+  color: var(--white);
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+button.picture {
+  position: relative;
+  display: block;
+  cursor: pointer;
+}
+.picture .words {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  width: 28px;
+  height: 28px;
+  justify-content: center;
+  border-radius: 999px;
+  background: var(--white);
+  box-shadow: 0 1px 6px rgba(15, 20, 16, 0.22);
+  color: var(--forest);
+}
+.pill:focus-visible,
+.plain:focus-visible,
+.picture:focus-visible,
+.window button:focus-visible {
+  outline: 3px solid var(--forest);
+  outline-offset: 2px;
+}
+
+.window {
+  width: min(1120px, calc(100vw - 32px));
+  max-width: none;
+  height: min(900px, calc(100dvh - 32px));
+  max-height: none;
+  margin: auto;
+  padding: 24px;
+  border: 0;
+  border-radius: 28px;
+  background: var(--white);
+  color: var(--ink);
+}
+.window[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.window::backdrop {
+  background: rgba(15, 20, 16, 0.5);
+}
+.top {
+  display: flex;
+  flex: none;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+.top h2 {
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.top p {
+  margin-top: 2px;
+  color: var(--stone);
+  font-size: 15px;
+}
+.tools {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+}
+.play {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 6px;
+  padding: 0 12px;
+  color: var(--forest);
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.close {
+  display: inline-flex;
+  width: 44px;
+  height: 44px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  background: var(--mist);
+  cursor: pointer;
+}
+.stage {
+  flex: 1;
+  min-height: 0;
+  padding: 14px;
+  border-radius: 22px;
+  background: var(--mist);
+}
+/* Desktop and Mobile stand above the popup here, not in the editor's corner. */
+.stage [role='group'] {
+  position: static;
+  flex: none;
+  justify-content: center;
+}
+.foot {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.foot ol {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px;
+}
+.foot li button {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  border-radius: 999px;
+  color: var(--stone);
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.foot li span {
+  display: inline-flex;
+  width: 24px;
+  height: 24px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  background: var(--mist);
+  font-size: 13px;
+}
+.foot li [data-done='true'] span {
+  background: var(--lime);
+  color: var(--forest);
+}
+.foot li [aria-current='step'] {
+  background: var(--mist);
+  color: var(--ink);
+}
+.foot li [aria-current='step'] span {
+  background: var(--forest);
+  color: var(--white);
+}
+.back,
+.next {
+  display: inline-flex;
+  min-height: 52px;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 22px;
+  border-radius: 999px;
+  background: var(--mist);
+  font-size: 16px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.next {
+  min-width: 148px;
+  background: var(--forest);
+  color: var(--white);
+}
+.back:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+@media (max-width: 760px) {
+  .window {
+    width: 100vw;
+    height: 100dvh;
+    padding: 16px;
+    border-radius: 0;
+  }
+  .foot {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .foot ol {
+    width: 100%;
+    order: -1;
+  }
+  .foot li button {
+    padding: 0 4px;
+  }
+  /* Only the page you are on says its name; the numbers stay in one row. */
+  .foot li button:not([aria-current]) {
+    font-size: 0;
+  }
+  .back,
+  .next {
+    flex: 1;
+  }
+}

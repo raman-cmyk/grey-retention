@@ -168,8 +168,9 @@ test('POP-002 admin adds an uploaded design directly to the library', async ({
     'srcdoc',
     /Original offer/
   )
-  await card.getByRole('button').click()
-  await expect(card.getByRole('button')).toHaveAttribute('aria-pressed', 'true')
+  const pick = card.getByRole('button', { name: `Library ${run}`, exact: true })
+  await pick.click()
+  await expect(pick).toHaveAttribute('aria-pressed', 'true')
   await page.getByRole('button', { name: 'Use this popup' }).click()
   // POP-UX-201: "Use this" lands on step 2, the popup itself.
   await expect(page).toHaveURL(popupPath, { timeout: 20_000 })
@@ -257,7 +258,23 @@ test('POP-001 the owner previews a style, makes it theirs and edits it', async (
 
   // The game is recommended when the store has a discount code.
   await expect(nine).toContainText('Most sign-ups for discount offers')
-  await nine.getByRole('button').click()
+  // POP-WALK-001: its steps can be seen before anything is made.
+  await nine.getByRole('button', { name: /^See the steps/ }).click()
+  const walk = page.getByRole('dialog', { name: /^The steps of / })
+  const shown = walk
+    .frameLocator('iframe[title$=", step by step"]')
+    .locator('.gros-root')
+  await expect(shown).toHaveAttribute('data-step', 'game')
+  await walk.getByRole('button', { name: 'Next', exact: true }).click()
+  await expect(shown).toHaveAttribute('data-step', 'signup')
+  await walk.getByRole('button', { name: 'Back', exact: true }).click()
+  await expect(shown).toHaveAttribute('data-step', 'game')
+  await page.keyboard.press('Escape')
+  await expect(walk).toHaveCount(0)
+  await expect(page).toHaveURL(/\/popups\/new$/)
+  await nine
+    .getByRole('button', { name: 'Nine-card reveal', exact: true })
+    .click()
   await page.getByRole('button', { name: 'Use this popup' }).click()
   await expect(page).toHaveURL(popupPath, { timeout: 20_000 })
   popupUrl = new URL(page.url()).pathname
