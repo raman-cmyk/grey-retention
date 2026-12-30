@@ -266,12 +266,12 @@ export function liveSwitches(env: Env = process.env): LiveSwitch[] {
                 detail:
                   'Off: sample drafts only. Set KLAVIYO_DRAFT_PUSH=live (with KLAVIYO_MODE=live).'
               },
-    // SHOPIFY-ACCESS: read only, both ways of connecting.
+    // SHOPIFY-ACCESS: both ways of connecting; only a pressed button makes a code.
     shopifyMode(env) === 'live'
       ? {
           label: 'Shopify reading',
           state: 'on',
-          detail: `On: owners connect their Shopify store with its own key${signInConfig(env) ? ' or by signing in' : ''}, read only. Stock, prices and codes are checked every hour where the scheduled jobs are on (SCHEDULED_JOBS_ENABLED).${signInConfig(env) ? '' : ' Signing in with Shopify waits for Shopify’s early access (SHOPIFY_SIGN_IN=on).'}`
+          detail: `On: owners connect their Shopify store with its own key${signInConfig(env) ? ' or by signing in' : ''}. GROS reads it, and adds a discount code only when an owner presses the button. Stock, prices and codes are checked every hour where the scheduled jobs are on (SCHEDULED_JOBS_ENABLED).${signInConfig(env) ? '' : ' Signing in with Shopify waits for Shopify’s early access (SHOPIFY_SIGN_IN=on).'}`
         }
       : {
           label: 'Shopify reading',

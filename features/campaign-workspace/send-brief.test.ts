@@ -122,6 +122,90 @@ describe('the brief of one email', () => {
     expect(later.changed).toEqual(['offer', 'message'])
     expect(nextQuestion(later.log, later.answers)).toBe('offer')
   })
+  it('starts the card of a new code with only what he said (OFFER-CODES-001)', () => {
+    const hear = (text: string, new_code: HeardEmail['new_code']) =>
+      applyHeard(
+        sale,
+        [...all, { from: 'you', text }],
+        { ...quiet, new_code },
+        store,
+        '2026-12-29',
+        true
+      )
+    const code = { code: 'NEW YEAR15', percent: 15, last_day: '2027-01-31' }
+    const heard = hear('make a new code for 15% off until january 31', code)
+    expect(heard.answers.newCode).toEqual({
+      code: 'NEWYEAR15',
+      percent: '15',
+      expires: '2027-01-31'
+    })
+    // The old code is gone and nothing is chosen until he makes the new one.
+    expect(heard.answers.offer).toBeUndefined()
+    expect(nextQuestion(heard.log, heard.answers)).toBe('offer')
+    // Another name keeps the percent and the last day he gave.
+    const renamed = applyHeard(
+      heard.answers,
+      [...heard.log, { from: 'you', text: 'call it HAPPY15' }],
+      {
+        ...quiet,
+        new_code: { code: 'HAPPY15', percent: null, last_day: null }
+      },
+      store,
+      '2026-12-29',
+      true
+    )
+    expect(renamed.answers.newCode).toEqual({
+      code: 'HAPPY15',
+      percent: '15',
+      expires: '2027-01-31'
+    })
+    expect(sendContext(heard.answers, store, '')).toContain('NEWYEAR15')
+    const other = applyHeard(
+      heard.answers,
+      heard.log,
+      { ...quiet, offer: 'WINTER10' },
+      store,
+      '2026-12-29',
+      true
+    )
+    expect(other.answers.newCode).toBeUndefined()
+    // A number that is no percent, a percent he never wrote and a day that is over stay empty.
+    expect(
+      hear('make a new code, we open january 15', {
+        ...code,
+        percent: 15,
+        last_day: '2020-01-01'
+      }).answers.newCode
+    ).toEqual({ code: 'NEWYEAR15', percent: '', expires: '' })
+    // An email in his own words asks for it too, whatever GROS plans.
+    const own = applyHeard(
+      noAnswers,
+      [{ from: 'you', text: 'happy new year with a new code for 15% off' }],
+      {
+        ...quiet,
+        title: 'Happy New Year',
+        message: 'Hi',
+        new_code: code,
+        ask: []
+      },
+      store,
+      '2026-12-29',
+      true
+    )
+    expect(nextQuestion(own.log, own.answers)).toBe('offer')
+    expect(questionText('offer', own.answers)).toBe('Is this new code right?')
+  })
+  it('tells GROS whether the app can make a code, and the most he allows', () => {
+    const says = (more: object) =>
+      sendContext(sale, { ...store, ...more }, 'Which offer?')
+    expect(says({ storeCodes: 'make', maxDiscountPercent: 20 })).toMatch(
+      /New codes: the app can make .*The most he allows: 20% off\./
+    )
+    expect(says({ storeCodes: 'connect' })).toMatch(
+      /can not make one until his Shopify store is connected.*no discount\./
+    )
+    expect(says({})).toMatch(/can not make one\. He makes it in his store/)
+  })
   it('understands an apology: no product, no code, and not asked twice', () => {
     const heard = applyHeard(
       noAnswers,

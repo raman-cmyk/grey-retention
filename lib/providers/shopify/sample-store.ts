@@ -1,7 +1,9 @@
 import 'server-only'
 import {
   codeDocuments,
+  isStoreChange,
   isStoreRead,
+  madeCodeDocument,
   productsDocument,
   searchDocument,
   sellableDocument,
@@ -75,12 +77,17 @@ const items: Item[] = [
     stock: null
   }
 ]
-const percentCode = (code: string, percentage: number, status = 'ACTIVE') => ({
+const percentCode = (
+  code: string,
+  percentage: number,
+  status = 'ACTIVE',
+  endsAt = status === 'EXPIRED' ? '2026-11-30T23:59:59Z' : null
+) => ({
   __typename: 'DiscountCodeBasic',
   title: code,
   status,
   startsAt: '2026-01-01T00:00:00Z',
-  endsAt: status === 'EXPIRED' ? '2026-11-30T23:59:59Z' : null,
+  endsAt,
   summary: `${percentage * 100}% off entire order`,
   usageLimit: null,
   asyncUsageCount: 0,
@@ -103,9 +110,16 @@ const codes = [
   }
 ]
 
+/** Codes made in this store: every request opens the store anew. */
+const kept = globalThis as {
+  grosSampleCodes?: ReturnType<typeof percentCode>[]
+}
+const madeCodes = () => (kept.grosSampleCodes ??= [])
+
 /**
  * A made-up store that answers the fixed reads the way Shopify does, for
- * tests and the local app. It calls nothing.
+ * tests and the local app. It calls nothing; a code made in it lives only
+ * in this process.
  */
 export class SampleShopifyStore implements ShopifyStore {
   readonly asked: string[] = []
@@ -198,21 +212,62 @@ export class SampleShopifyStore implements ShopifyStore {
     if (document === storeCodesDocument)
       return {
         discountNodes: {
-          nodes: codes
+          nodes: [...madeCodes(), ...codes]
             .filter((c) => c.status !== 'EXPIRED')
             .map((discount) => ({ discount })),
           pageInfo
         }
       }
+    if (document === madeCodeDocument) {
+      const made = madeCodes().some((c) => c.title === variables.code)
+      return {
+        codeDiscountNodeByCode: {
+          codeDiscount: {
+            appliesOncePerCustomer: made,
+            usageLimit: null,
+            minimumRequirement: null,
+            context: { __typename: 'DiscountBuyerSelectionAll' },
+            customerGets: { items: { __typename: 'AllDiscountItems' } }
+          }
+        }
+      }
+    }
     if (codeDocuments.includes(document))
       return Object.fromEntries(
         Object.entries(variables).map(([key, code]) => {
-          const found = codes.find(
-            (c) => c.title === String(code).toUpperCase()
+          const found = [...madeCodes(), ...codes].find(
+            (c) => c.title.toUpperCase() === String(code).toUpperCase()
           )
           return [key, found ? { codeDiscount: found } : null]
         })
       )
     throw new Error('The sample store does not know this read')
+  }
+
+  async change(document: string, variables: Record<string, unknown>) {
+    if (!isStoreChange(document)) throw new Error('Only the fixed store change')
+    this.asked.push(document)
+    const { code, customerGets, endsAt } = variables.basicCodeDiscount as {
+      code: string
+      customerGets: { value: { percentage: number } }
+      endsAt: string | null
+    }
+    const same = (c: { title: string }) =>
+      c.title.toUpperCase() === code.toUpperCase()
+    const taken = [...madeCodes(), ...codes].some(same)
+    if (!taken)
+      madeCodes().unshift(
+        percentCode(code, customerGets.value.percentage, 'ACTIVE', endsAt)
+      )
+    return {
+      discountCodeBasicCreate: {
+        codeDiscountNode: taken
+          ? null
+          : { id: 'gid://shopify/DiscountCodeNode/1' },
+        userErrors: taken
+          ? [{ field: ['basicCodeDiscount', 'code'], code: 'TAKEN' }]
+          : []
+      }
+    }
   }
 }

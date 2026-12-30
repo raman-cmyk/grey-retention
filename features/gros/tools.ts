@@ -11,6 +11,7 @@ import { anglesForChat } from '@/features/angles/use'
 import { SupabaseOfferSource } from '@/features/offers/source'
 import { askStore } from '@/features/shopify/chat'
 import { storeConnected } from '@/features/shopify/connection'
+import { storeCodes } from '@/features/shopify/make-code'
 import { listCatalog } from '@/features/onboarding/catalog/read'
 import { listEmailResults } from '@/features/results/read'
 import { resultLine } from '@/features/results/read-model'
@@ -294,7 +295,7 @@ export function databaseGrosTools(
         return r.data
       }
       case 'workspace': {
-        const [profile, campaigns, offers, connection, shopify, closed] =
+        const [profile, campaigns, offers, connection, shopify, codes, closed] =
           await Promise.all([
             db
               .from('brand_profiles')
@@ -318,6 +319,7 @@ export function databaseGrosTools(
               .eq('provider', 'klaviyo')
               .maybeSingle(),
             storeConnected(db, tenant),
+            storeCodes(db, tenant).catch(() => 'off' as const),
             // GROS-SMART-011: from yesterday, so no timezone misses today.
             readClosedDays(
               db,
@@ -346,6 +348,7 @@ export function databaseGrosTools(
           offers: offers && { ...offers, codes: offers.codes.slice(0, 10) },
           connection: connection.data,
           ...(shopify ? { shopify: 'connected' } : {}),
+          ...(codes === 'make' ? { makes_codes: true } : {}),
           closed_days: closed
             ? [
                 ...closed.slice(0, 20).map(({ from, to }) => ({ from, to })),

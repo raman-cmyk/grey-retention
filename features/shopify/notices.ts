@@ -4,7 +4,7 @@ export const shopifyCookiePath = '/api/v1/shopify'
 
 export const shopifyNotices: Record<string, string> = {
   'shopify-connected':
-    'Your Shopify store is connected. GROS never changes it.',
+    'Your Shopify store is connected. Signed in this way, GROS only reads it.',
   'shopify-other-store':
     'Shopify is connected, but this store’s website is not your brand’s website. If it is the wrong store, disconnect it now: within the hour GROS checks your discount codes there.',
   'shopify-cancelled': 'Connecting Shopify was cancelled. Nothing changed.',

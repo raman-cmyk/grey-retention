@@ -53,6 +53,17 @@ export const heardEmailSchema = z.object({
   products: z.array(z.string().min(1).max(200)).max(3),
   /** A code, or "none" when he wants no discount code. */
   offer: z.string().min(1).max(80).nullable(),
+  /**
+   * OFFER-CODES-001: a new code he wants made in his store: a name GROS
+   * proposes, and only what he said about the percent and the last day.
+   */
+  new_code: z
+    .object({
+      code: z.string().max(80),
+      percent: z.number().nullable(),
+      last_day: z.string().max(40).nullable()
+    })
+    .nullish(),
   message: z.string().max(2000).nullable(),
   audience: z.string().min(1).max(200).nullable(),
   /** GROS-ASK-001: who he described, when no audience in the list fits. */

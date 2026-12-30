@@ -6,10 +6,12 @@ import { getServerEnvironment } from '@/lib/env/server'
 import { createClient } from '@/lib/supabase/server'
 import { createServiceClient } from '@/lib/supabase/service'
 import { checkCode } from '@/features/shopify/check'
+import { makeStoreCode } from '@/features/shopify/make-code'
 import { shopifyMode } from '@/features/shopify/mode'
 import { z } from 'zod'
-import { marginCap } from './cap'
+import { discountCap, marginCap } from './cap'
 import { parseCode, parseExpiry, parsePercent } from './fields'
+import { SupabaseOfferSource } from './source'
 
 const editorsOnly = 'Only the owner or an admin can change offers.'
 
@@ -30,7 +32,7 @@ async function editorSession() {
   const db = await createClient()
   if (!db || getServerEnvironment().AUTH_MODE === 'demo')
     return { error: 'Please sign in again.' } as const
-  return { context, db: db as unknown as Rpc } as const
+  return { context, db: db as unknown as Rpc, member: db } as const
 }
 
 const refresh = () => revalidatePath('/settings')
@@ -167,29 +169,8 @@ export async function addDiscountCode(
     }
   if (percent === null) return { error: 'Enter a whole percent from 1 to 100.' }
   if (expiry === undefined) return { error: 'Choose a valid end date.' }
-  const { error } = await session.db.rpc('add_discount_code', {
-    t: session.context.tenantId,
-    code,
-    percent,
-    expires_at: expiry
-  })
-  if (error) {
-    if (error.code === 'PT409')
-      return {
-        error:
-          error.details === 'too_many_codes'
-            ? 'You have 200 codes. Remove one you no longer use first.'
-            : `${code} is already in your list.`
-      }
-    if (error.code === '23514')
-      return {
-        error: expiry
-          ? 'That end date has passed. Choose a later one.'
-          : 'Check the code and the percent.'
-      }
-    if (error.code === '42501') return { error: editorsOnly }
-    return { error: 'We could not add the code. Nothing was changed.' }
-  }
+  const refused = await saveCode(session, code, percent, expiry)
+  if (refused) return { error: refused }
   const said = await storeSays(session.context.tenantId, code, percent)
   refresh()
   return {
@@ -201,6 +182,116 @@ export async function addDiscountCode(
             : ''
         }`
   }
+}
+
+type Editor = Extract<
+  Awaited<ReturnType<typeof editorSession>>,
+  { context: unknown }
+>
+
+/** Puts a code in the brand's list; what is wrong with it, or null. */
+async function saveCode(
+  session: Editor,
+  code: string,
+  percent: number,
+  expiry: string | null
+): Promise<string | null> {
+  const { error } = await session.db.rpc('add_discount_code', {
+    t: session.context.tenantId,
+    code,
+    percent,
+    expires_at: expiry
+  })
+  if (!error) return null
+  if (error.code === 'PT409')
+    return error.details === 'too_many_codes' ? tooMany : inList(code)
+  if (error.code === '23514')
+    return expiry ? endPassed : 'Check the code and the percent.'
+  if (error.code === '42501') return editorsOnly
+  return 'We could not add the code. Nothing was changed.'
+}
+const mostCodes = 200
+const tooMany = `You have ${mostCodes} codes. Remove one you no longer use first.`
+const inList = (code: string) => `${code} is already in your list.`
+const endPassed = 'That end date has passed. Choose a later one.'
+
+/**
+ * OFFER-CODES-001: "Make this code" (owner, 30 December 2026: GROS makes
+ * discount codes itself). One press of the owner or an admin makes one
+ * percent-off code in the connected Shopify store and puts it in the list,
+ * never above the most they allow. Everything is checked before the store is
+ * asked. Pressing again never makes a second one, so a code that was made
+ * but not saved is only saved.
+ */
+export async function makeDiscountCode(
+  _state: FormResult,
+  form: FormData
+): Promise<FormResult> {
+  const session = await editorSession()
+  if ('error' in session) return { error: session.error }
+  const { tenantId, timezone } = session.context
+  const code = parseCode(form.get('code'))
+  const percent = parsePercent(form.get('percent'), 1)
+  const endsAt = parseExpiry(form.get('expires'), timezone)
+  if (!code)
+    return { error: 'Name the code with 3 to 40 letters, numbers, - or _.' }
+  if (percent === null) return { error: 'Enter a whole percent from 1 to 100.' }
+  if (endsAt === undefined) return { error: 'Choose a valid end date.' }
+  if (endsAt !== null && Date.parse(endsAt) <= Date.now())
+    return { error: endPassed }
+  const service = createServiceClient()
+  const managed = await new SupabaseOfferSource(session.member).managed(
+    tenantId
+  )
+  if (!managed || !service)
+    return {
+      error:
+        'Your discount rules could not be read. No code was made. Try again.'
+    }
+  const { maxDiscountPercent: most, limitedBy } = discountCap(managed)
+  if (!most)
+    return {
+      error:
+        'You allow no discounts yet. Set your biggest discount in Settings, Campaign rules. No code was made.'
+    }
+  if (percent > most)
+    return {
+      error: `The most you allow is ${most}% off${limitedBy === 'margin_floor' ? ', because of the lowest margin you accept' : ''}. Change it in Settings, Campaign rules, or choose a lower percent. No code was made.`
+    }
+  const same = managed.codes.find(
+    (c) => c.code.toUpperCase() === code.toUpperCase()
+  )
+  // One in the list that the store does not have is made there; any other
+  // is his already.
+  const missing =
+    same?.problem === 'missing' &&
+    same.code === code &&
+    same.percent === percent &&
+    same.expiresAt === endsAt
+  if (same && !missing && !same.ended)
+    return { error: `${inList(same.code)} Choose another name.` }
+  if (!same && managed.codes.length >= mostCodes) return { error: tooMany }
+  const problem = await makeStoreCode(service, tenantId, {
+    code,
+    percent,
+    endsAt
+  })
+  if (problem) return { error: problem }
+  const refused = missing
+    ? null
+    : await saveCode(session, code, percent, endsAt)
+  // Two presses at once: the other one saved it.
+  if (refused === tooMany)
+    return {
+      error: `${code} works in your store now, but ${tooMany.charAt(0).toLowerCase()}${tooMany.slice(1)}`
+    }
+  if (refused && refused !== inList(code))
+    return {
+      error: `${code} works in your store now, but it is not in your list here yet. Press again to save it: no second code is made.`
+    }
+  await storeSays(tenantId, code, percent)
+  refresh()
+  return { message: `${code} works in your store now: ${percent}% off.` }
 }
 
 /**

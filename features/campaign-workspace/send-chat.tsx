@@ -44,8 +44,10 @@ import {
   type SendLine,
   type SendQuestion
 } from './send-brief'
-import { addDiscountCode } from '@/features/offers/actions'
-import { AddCode } from './add-code'
+import { parseExpiry } from '@/features/offers/fields'
+import { addDiscountCode, makeDiscountCode } from '@/features/offers/actions'
+import type { StoreCodes } from '@/features/shopify/make-code'
+import { AddCode, type CodeWay } from './add-code'
 import { saysMessage } from './sequence-questions'
 import { ProductTile } from './product-tile'
 import { setupCall } from './setup-client'
@@ -63,6 +65,8 @@ export type SendStore = {
   offers: { code: string; percent: number; expiresAt?: string | null }[]
   offersUnread?: boolean
   maxDiscountPercent?: number | null
+  /** OFFER-CODES-001: whether GROS can make a code in his store. */
+  storeCodes?: StoreCodes
 }
 type Options = SendStore
 const productsShown = 6
@@ -289,7 +293,12 @@ export function SendChat({
     note?: string
   ) {
     setError('')
-    const next = freshLetter(answers, { ...answers, ...patch })
+    const next = freshLetter(answers, {
+      ...answers,
+      // The new code he spoke of is made, or he chose something else.
+      ...(asking === 'offer' ? { newCode: undefined } : {}),
+      ...patch
+    })
     const settled = confirmed(
       log,
       asking,
@@ -340,16 +349,38 @@ export function SendChat({
 
   /** The code he just added, until the store's list has it. */
   const newCode = useRef<string | null>(null)
-  /** Saves a code he already has in his store, then chooses it. */
-  async function addCode(form: FormData) {
+  /** Saves a code of his store, or makes a new one there, and chooses it. */
+  async function addCode(form: FormData, way: CodeWay) {
     const code = String(form.get('code')).trim()
     const tooShort = `${code} ends before your last message goes out.`
+    const lastDay = String(form.get('expires') ?? '')
+    const has = options?.offers.find(
+      (o) => o.code.toUpperCase() === code.toUpperCase()
+    )
+    // Never another discount than the one on the card.
+    if (
+      way === 'make' &&
+      has &&
+      (has.percent !== Number(form.get('percent')) ||
+        (has.expiresAt ?? null) !== parseExpiry(lastDay, options?.timezone))
+    )
+      return `You already have ${has.code}, for ${has.percent}% off. Choose another name.`
     if (offers.some((o) => o.code === code)) {
       answer('offer', { offer: code })
       return null
     }
     if (options?.offers.some((o) => o.code === code)) return tooShort
-    const result = await addDiscountCode({}, form)
+    // Nothing is made in his store that this could not use.
+    if (
+      way === 'make' &&
+      lastDay &&
+      !offersFor([{ expiresAt: lastDay }], given).length
+    )
+      return 'That last day is before your last message goes out. Choose a later one.'
+    const result = await (way === 'make' ? makeDiscountCode : addDiscountCode)(
+      {},
+      form
+    )
     if (result.error) return result.error
     const read = await setupCall<{ options: Options }>({ op: 'options' }).then(
       (r) => r.options,
@@ -640,7 +671,11 @@ export function SendChat({
         question: words,
         context: sendContext(
           answers,
-          store,
+          {
+            ...store,
+            storeCodes: options?.storeCodes,
+            maxDiscountPercent: options?.maxDiscountPercent
+          },
           notice
             ? `${notice.text} He presses his choice on the card, or tells you here.`
             : question
@@ -1119,7 +1154,7 @@ function SendCard({
   heard: boolean
   make: () => void
   /** Saves a code he has and chooses it; says why when it can't. */
-  addCode: (form: FormData) => Promise<string | null>
+  addCode: (form: FormData, way: CodeWay) => Promise<string | null>
   /** A quick answer, said to GROS as if he typed it. */
   say: (words: string) => void
   skip: () => void
@@ -1128,7 +1163,10 @@ function SendCard({
 }) {
   const [picked, setPicked] = useState(answers.productIds)
   const [search, setSearch] = useState('')
-  const [adding, setAdding] = useState(false)
+  const makes = options?.storeCodes === 'make'
+  const [adding, setAdding] = useState<CodeWay | null>(
+    answers.newCode ? (makes ? 'make' : 'add') : null
+  )
   const [day, setDay] = useState({ date: answers.date, time: answers.time })
   // GROS-ASK-004: any email, in his own words: never a list of kinds.
   if (question === 'topic')
@@ -1255,20 +1293,40 @@ function SendCard({
           >
             {answers.topic || answers.sequence ? 'No code' : 'No discount'}
           </Choice>
-          {adding || options?.offersUnread ? null : (
-            <Choice on={false} choose={() => setAdding(true)}>
-              Add a code
-            </Choice>
+          {options?.offersUnread ? null : (
+            <>
+              {makes && adding !== 'make' ? (
+                <Choice on={false} choose={() => setAdding('make')}>
+                  Make a new code
+                </Choice>
+              ) : null}
+              {adding !== 'add' ? (
+                <Choice on={false} choose={() => setAdding('add')}>
+                  Add a code
+                </Choice>
+              ) : null}
+            </>
           )}
         </Choices>
         {options?.offersUnread ? (
           <span role="alert">Your codes could not be read just now.</span>
         ) : adding ? (
           <AddCode
+            key={adding}
+            way={adding}
+            start={answers.newCode}
             most={options?.maxDiscountPercent}
             today={today}
-            save={addCode}
-            cancel={() => setAdding(false)}
+            save={(form) => addCode(form, adding)}
+            cancel={() => setAdding(null)}
+            connect={
+              options?.storeCodes === 'connect'
+                ? fixLink(
+                    '/settings?section=connections',
+                    'Connect Shopify and GROS makes codes for you'
+                  )
+                : null
+            }
             limits={fixLink(
               needDefinitions.codes.fix!.href,
               'Change your max discount'

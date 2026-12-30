@@ -1,5 +1,6 @@
 import 'server-only'
 import { ruleOffer } from '@/features/brand-rules/rules'
+import { storeCodes } from '@/features/shopify/make-code'
 import { codeOffer } from './code-offer'
 import {
   closedClash,
@@ -494,6 +495,9 @@ export async function runGrosTurn(
             decision.code || decision.event || decision.closed
               ? await hisMessages(db, turn)
               : []
+          const canMake =
+            !!decision.code?.make &&
+            (await storeCodes(db, turn.tenant).catch(() => 'off')) === 'make'
           const today = localDateTime(
             new Date(now()).toISOString(),
             timezone
@@ -541,7 +545,7 @@ export async function runGrosTurn(
                     ...offered
                   ]
                 }),
-                codeOffer(decision.code, { messages: his, today }),
+                codeOffer(decision.code, { messages: his, today, canMake }),
                 dateOffer(decision.event, {
                   messages: his,
                   today,

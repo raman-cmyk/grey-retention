@@ -4,6 +4,7 @@ import 'server-only'
 import { smallPhoto } from './sequence-cards'
 import { listCatalog } from '@/features/onboarding/catalog/read'
 import { ownStoreSource } from '@/features/onboarding/store-source'
+import { discountCap } from '@/features/offers/cap'
 import { SupabaseOfferSource, usableNow } from '@/features/offers/source'
 import { klaviyoReader } from '@/features/connections/klaviyo-reader'
 import { readAudiences } from '@/lib/providers/klaviyo/history'
@@ -95,6 +96,8 @@ export async function setupOptions(
       'Connect your real brand and Klaviyo catalog before creating campaigns.',
       'klaviyo'
     )
+  // What the server allows too: the margin floor can be lower (PLN-039).
+  const most = offers ? discountCap(offers).maxDiscountPercent : null
   const listed = new Map(catalog.map((product) => [product.id, product]))
   return {
     timezone: store.timezone,
@@ -113,14 +116,9 @@ export async function setupOptions(
       }),
     /** Offers that could not be read are not "no offers". */
     offersUnread: !offers,
-    maxDiscountPercent: offers?.maxDiscountPercent ?? null,
+    maxDiscountPercent: most,
     offers: (offers?.codes ?? [])
-      .filter(
-        (c) =>
-          usableNow(c) &&
-          offers?.maxDiscountPercent != null &&
-          c.percent <= offers.maxDiscountPercent
-      )
+      .filter((c) => usableNow(c) && most !== null && c.percent <= most)
       .map((c) => ({
         id: c.id,
         code: c.code,

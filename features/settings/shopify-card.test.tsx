@@ -55,8 +55,10 @@ describe('the Shopify card', () => {
     expect(
       screen.getByRole('button', { name: 'Connect Shopify' })
     ).toBeInTheDocument()
-    expect(screen.getByText(/never changes your store/)).toBeInTheDocument()
-    expect(screen.getByText(/read_products and read_discounts/)).toBeTruthy()
+    expect(
+      screen.getByText(/changes nothing in\s+your store, except/)
+    ).toBeInTheDocument()
+    expect(screen.getByText(/Add write_discounts too/)).toBeTruthy()
     // Signing in waits for Shopify's early access.
     expect(screen.queryByRole('link', { name: /Sign in/ })).toBeNull()
   })
