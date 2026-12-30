@@ -55,7 +55,7 @@ vi.mock('./build', () => ({
   buildPopup: reads.build,
   publishBlockers: reads.blockers
 }))
-vi.mock('./library-preview', () => ({ libraryPreview: reads.library }))
+vi.mock('./library-preview', () => ({ libraryPicture: reads.library }))
 vi.mock('./brand-values', () => ({
   asksFirst: () => false,
   prefillPrivacy: reads.prefill,
@@ -129,7 +129,10 @@ beforeEach(() => {
   reads.build.mockReturnValue({
     document: '<section>Saved brand popup</section>'
   })
-  reads.library.mockReturnValue('<section>Library popup</section>')
+  reads.library.mockReturnValue({
+    document: '<section>Library popup</section>',
+    code: null
+  })
   reads.live.mockResolvedValue({ client: { id: 'live-client' } })
   reads.stats.mockResolvedValue(new Map())
   reads.prefill.mockImplementation((content) => content)

@@ -8,7 +8,7 @@ import { compileTemplate, parseSchema } from './compile'
 import { popupRuntime } from './runtime'
 import { libraryOrder, libraryStyles } from './samples/library'
 import { splitStyles } from './samples/split'
-import { popupSteps } from './steps'
+import { documentSteps, popupSteps } from './steps'
 
 /** POP-LIB-050: the popups kept from the owner's 100 concepts. */
 
@@ -93,6 +93,18 @@ describe('the library', () => {
         style.category === 'Game' ? 'reveal' : 'none'
       )
       expect(style.description.length).toBeLessThan(90)
+    }
+  )
+
+  it.each(libraryStyles.map((s) => [s.slug]))(
+    '%s can be walked: its document says the pages it has',
+    (slug) => {
+      const { compiled: c, content } = made(slug, brand())
+      const { document } = buildPopup(c, content, {
+        brandName: 'Shop',
+        mode: 'preview'
+      })
+      expect(documentSteps(document)).toEqual(popupSteps(c, content))
     }
   )
 

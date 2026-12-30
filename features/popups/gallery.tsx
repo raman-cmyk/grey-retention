@@ -17,6 +17,7 @@ import { NewPopup } from './new-popup'
 import { bareDocument } from './bare-document'
 import { PreviewThumb } from './preview-frame'
 import { TurnOff } from './turn-off'
+import { SeeSteps } from './walk-steps'
 
 /** The brand's popups, and library styles previewed with the brand's look. */
 
@@ -40,6 +41,8 @@ export type PopupRow = {
   ready?: boolean
   /** The popup's own picture, when the page has it. */
   preview?: string
+  /** The code its last page shows, when it shows one. */
+  code?: string | null
   /** POP-AUTO-103: "Testing now: Headline, 40% done". */
   testing?: string
   /** POP-AUTO-103: "+12% since launch". */
@@ -181,14 +184,21 @@ function PopupTable({
               <tr key={p.id}>
                 <td>
                   {p.preview ? (
-                    <PreviewThumb
-                      document={bareDocument(p.preview)}
-                      title={`${p.name} preview`}
-                      height={84}
-                      viewportWidth={700}
-                      viewportHeight={560}
-                      className={styles.thumb}
-                    />
+                    <SeeSteps
+                      look="picture"
+                      name={p.name}
+                      document={p.preview}
+                      code={p.code}
+                    >
+                      <PreviewThumb
+                        document={bareDocument(p.preview)}
+                        title={`${p.name} preview`}
+                        height={84}
+                        viewportWidth={700}
+                        viewportHeight={560}
+                        className={styles.thumb}
+                      />
+                    </SeeSteps>
                   ) : (
                     <div className={styles.thumb} style={{ height: 84 }} />
                   )}

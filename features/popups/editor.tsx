@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState, useTransition } from 'react'
 import { Button } from '@/components/gros/button'
 import { useRouter } from 'next/navigation'
-import { ArrowLeft, ChevronDown, Ellipsis, Pause, Play } from 'lucide-react'
+import { ArrowLeft, ChevronDown, Ellipsis } from 'lucide-react'
 import { PopupChat, type PopupChatHandle, type ChatTool } from './editor-chat'
 import { ChatPhotoPicker } from './chat-photo-picker'
 import { PopupOptimization } from './editor-optimization'
@@ -27,7 +27,8 @@ import {
   TeaserSettings
 } from './editor-settings'
 import { TeaserPreview } from './teaser-preview'
-import { isPopupStep, popupSteps, type PopupStep } from './steps'
+import { SeeSteps } from './walk-steps'
+import { isPopupStep, popupSteps, stepLabel, type PopupStep } from './steps'
 import styles from './editor.module.css'
 import { againWords, whenWords, whereWords } from './details-words'
 import { PopupResults } from './results'
@@ -84,9 +85,6 @@ const blockRows: Record<string, { label: string; words: string }> = {
 /** GROS fills these by itself on the way to going live, when it can. */
 const filledByGros = ['origins', 'list', 'privacyUrl']
 
-/** How long each step shows while the preview plays. */
-export const playMs = 2500
-
 export function PopupEditor({ view }: { view: PopupEditorView }) {
   return (
     <PopupDraftEditor
@@ -109,7 +107,6 @@ function PopupDraftEditor({ view }: { view: PopupEditorView }) {
   // The right column: the details (or results) fold away to leave room to chat.
   const [detailsOpen, setDetailsOpen] = useState(false)
   const [resultsOpen, setResultsOpen] = useState(true)
-  const [playing, setPlaying] = useState(false)
   const router = useRouter()
   const [answer, setAnswer] = useState<ActionAnswer>({})
   const [reset, setReset] = useState<{
@@ -455,28 +452,9 @@ function PopupDraftEditor({ view }: { view: PopupEditorView }) {
     ...(teaserShown ? [{ id: 'teaser' as const, label: 'Button' }] : []),
     ...pages.map((id) => ({
       id,
-      label: {
-        hook: 'Offer',
-        game: 'Game',
-        won: 'Reward',
-        ask: 'Questions',
-        signup: 'Email',
-        phone: 'Phone',
-        success: offerCode(content.offer) ? 'Your code' : 'Thanks'
-      }[id]
+      label: stepLabel(id, !!offerCode(content.offer))
     }))
   ]
-  const at = steps.findIndex((x) => x.id === step)
-  const nextStep = steps[at + 1]?.id
-  // "Play it" walks the steps once, the way a shopper meets them.
-  useEffect(() => {
-    if (!playing) return
-    const timer = window.setTimeout(() => {
-      if (nextStep) setStep(nextStep)
-      else setPlaying(false)
-    }, playMs)
-    return () => window.clearTimeout(timer)
-  }, [playing, nextStep])
 
   const offerWords =
     [offerLabel(content.offer), offerCode(content.offer)]
@@ -769,7 +747,6 @@ function PopupDraftEditor({ view }: { view: PopupEditorView }) {
                     id={`popup-step-${id}`}
                     tabIndex={step === id ? 0 : -1}
                     onClick={() => {
-                      setPlaying(false)
                       setStep(id)
                     }}
                     onKeyDown={(e) => {
@@ -790,7 +767,6 @@ function PopupDraftEditor({ view }: { view: PopupEditorView }) {
                                 (e.key === 'ArrowRight' ? 1 : -1) +
                                 steps.length) %
                               steps.length
-                      setPlaying(false)
                       setStep(steps[n]!.id)
                       document
                         .getElementById(`popup-step-${steps[n]!.id}`)
@@ -801,22 +777,17 @@ function PopupDraftEditor({ view }: { view: PopupEditorView }) {
                   </button>
                 ))}
               </div>
-              <button
-                type="button"
-                className={styles.play}
-                onClick={() => {
-                  if (playing) return setPlaying(false)
-                  setStep(steps[0]!.id)
-                  setPlaying(true)
-                }}
-              >
-                {playing ? (
-                  <Pause size={16} aria-hidden="true" />
-                ) : (
-                  <Play size={16} aria-hidden="true" />
-                )}
-                {playing ? 'Stop' : 'Play it'}
-              </button>
+              <SeeSteps
+                look="plain"
+                name={name}
+                store={view.brandName}
+                document={doc}
+                code={
+                  showsSuccessCode(shownContent)
+                    ? offerCode(shownContent.offer)
+                    : null
+                }
+              />
             </div>
             {others.length && panel !== 'optimize' ? (
               <div
@@ -832,7 +803,6 @@ function PopupDraftEditor({ view }: { view: PopupEditorView }) {
                       type="button"
                       aria-pressed={visitor === key}
                       onClick={() => {
-                        setPlaying(false)
                         setSeenBy(key)
                         // Their headline is on the first step.
                         setStep(firstStep)

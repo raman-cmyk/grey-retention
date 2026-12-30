@@ -135,3 +135,7 @@ The email is saved before the phone page opens. The phone page sends the same su
 `features/popups/samples/library.ts` holds the popups kept from the owner's 100 concepts; the migration's seed equals it. A style may ask the runtime for more than a tap (`play`), give its movement time (`playMs`), draw its answers another way (`look`), keep the offer secret until the email is in (`mystery`) and bring its own `questions`. Pictures are masks in `library-icons.ts`, painted in the brand's accent.
 
 A game never says that a pick or a skill changes the reward: every choice gives the store's one offer.
+
+## POP-WALK-001: see the steps
+
+`SeeSteps` (`features/popups/walk-steps.tsx`) is the one button that walks a popup's pages. Give it the name, the preview document (whole or slim) and the code its last page shows. The pages come from the document itself, so it needs no template. The window is drawn on the page's body with its own `grosRoot`, outside the card or row it was opened from.

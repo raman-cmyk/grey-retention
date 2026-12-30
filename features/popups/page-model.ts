@@ -10,13 +10,18 @@ import {
   type BrandInputs
 } from './brand-values'
 import { slimDocument } from './bare-document'
-import { libraryPreview } from './library-preview'
+import { libraryPicture } from './library-preview'
 import { bestFor, popupKind, recommendedStyle } from './autosetup'
 import { cleanPhotos, photoFocus } from './photo-check'
 import { keptFormStats, readFormStats } from './form-stats'
 import { liveKlaviyoClient } from './lists'
 import { buildPopup, publishBlockers } from './build'
-import { offerCode, offerLabel, type PopupContent } from './content'
+import {
+  offerCode,
+  offerLabel,
+  showsSuccessCode,
+  type PopupContent
+} from './content'
 import {
   approvedOfferIds,
   liveAsSaved,
@@ -163,7 +168,12 @@ export async function popupsPage(
         counts: countWords(fromKlaviyo.get(popup.id) ?? stats),
         ...optimizingWords(popup.status, tests.get(popup.id)),
         ...(alertOf.has(popup.id) ? { alert: alertOf.get(popup.id) } : {}),
-        ...(own ? { preview: slimDocument(own) } : {})
+        ...(own
+          ? {
+              preview: slimDocument(own),
+              code: showsSuccessCode(content) ? offerCode(content.offer) : null
+            }
+          : {})
       }
     })
   )
@@ -189,32 +199,33 @@ export async function popupsPage(
       Number(b.template.id === recommended) -
       Number(a.template.id === recommended)
   )
-  const items: GalleryItem[] = ranked.map(({ template, version }, i) => ({
-    id: template.id,
-    // The owner's own styles each say what they are for.
-    bestFor:
-      version.compiled.layout === 'split' && template.description
-        ? template.description
-        : bestFor[kinds.get(template.id)!],
-    recommended: template.id === recommended,
-    version: version.version,
-    title: template.title,
-    description: template.description,
-    category: template.category,
-    tags: template.tags,
-    coverUrl: template.coverUrl,
-    preview:
+  const items: GalleryItem[] = ranked.map(({ template, version }, i) => {
+    const picture =
       i < pictures
-        ? slimDocument(
-            libraryPreview(version.compiled, brand, {
-              askFirst: asksFirst(template),
-              used: shown
-            })
-          )
-        : '',
-    code: null,
-    missing: []
-  }))
+        ? libraryPicture(version.compiled, brand, {
+            askFirst: asksFirst(template),
+            used: shown
+          })
+        : null
+    return {
+      id: template.id,
+      // The owner's own styles each say what they are for.
+      bestFor:
+        version.compiled.layout === 'split' && template.description
+          ? template.description
+          : bestFor[kinds.get(template.id)!],
+      recommended: template.id === recommended,
+      version: version.version,
+      title: template.title,
+      description: template.description,
+      category: template.category,
+      tags: template.tags,
+      coverUrl: template.coverUrl,
+      preview: picture ? slimDocument(picture.document) : '',
+      code: picture?.code ?? null,
+      missing: []
+    }
+  })
   return {
     rows,
     gallery: items,

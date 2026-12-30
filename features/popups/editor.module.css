@@ -82,17 +82,6 @@
   outline: 3px solid var(--forest);
   outline-offset: 2px;
 }
-.play {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 40px;
-  padding-right: 6px;
-  color: var(--forest);
-  font-size: 14px;
-  font-weight: 600;
-  cursor: pointer;
-}
 .canvas {
   display: flex;
   flex: 1;

@@ -16,6 +16,29 @@ export type PopupStep = (typeof popupStepNames)[number]
 export const isPopupStep = (step: string): step is PopupStep =>
   (popupStepNames as readonly string[]).includes(step)
 
+/** A page in the owner's words; the last one is named after its code. */
+export const stepLabel = (step: PopupStep, hasCode: boolean) =>
+  ({
+    hook: 'Offer',
+    game: 'Game',
+    won: 'Reward',
+    ask: 'Questions',
+    signup: 'Email',
+    phone: 'Phone',
+    success: hasCode ? 'Your code' : 'Thanks'
+  })[step]
+
+/**
+ * The pages in a finished popup document, read from the document itself, so
+ * a picture anywhere can be walked without its template.
+ */
+export function documentSteps(document: string): PopupStep[] {
+  const markup = document.replace(/<(script|style)\b[\s\S]*?<\/\1>/gi, '')
+  return popupStepNames.filter((step) =>
+    markup.includes(`data-gros-section="${step}"`)
+  )
+}
+
 /**
  * The pages this popup has. `hook`, `won` and `phone` belong to the split
  * layout (POP-SPLIT-001); other styles keep game, questions, email, thanks.

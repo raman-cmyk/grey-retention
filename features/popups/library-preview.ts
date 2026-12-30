@@ -1,6 +1,7 @@
 import { generateContent, type BrandInputs } from './brand-values'
 import { buildPopup } from './build'
 import type { CompiledTemplate } from './compile'
+import { offerCode, showsSuccessCode } from './content'
 
 /**
  * POP-FIX-103: library cards show what the owner would get, built by the
@@ -56,7 +57,12 @@ export function previewBrand(brand: BrandInputs | null): BrandInputs {
   }
 }
 
-export function libraryPreview(
+/** The picture alone; `libraryPicture` also says the code it gives. */
+export const libraryPreview = (
+  ...input: Parameters<typeof libraryPicture>
+): string => libraryPicture(...input).document
+
+export function libraryPicture(
   compiled: CompiledTemplate,
   brand: BrandInputs | null,
   options: {
@@ -64,7 +70,7 @@ export function libraryPreview(
     /** Pictures the cards before it show; its own is added (POP-PHOTO-303). */
     used?: Set<string>
   } = {}
-): string {
+): { document: string; code: string | null } {
   const inputs = previewBrand(brand)
   const { content } = generateContent(compiled, inputs, {
     askFirst: options.askFirst,
@@ -79,9 +85,12 @@ export function libraryPreview(
   const values = content.values.image
     ? content.values
     : { ...content.values, image: samplePhoto }
-  return buildPopup(
-    compiled,
-    { ...content, values },
-    { brandName: inputs.brandName, mode: 'preview' }
-  ).document
+  return {
+    document: buildPopup(
+      compiled,
+      { ...content, values },
+      { brandName: inputs.brandName, mode: 'preview' }
+    ).document,
+    code: showsSuccessCode(content) ? offerCode(content.offer) : null
+  }
 }

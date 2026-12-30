@@ -10,6 +10,7 @@ import type { GalleryItem } from './gallery'
 import { useNewPopup } from './new-popup'
 import { PreviewThumb } from './preview-frame'
 import { StudioDialog } from './studio-dialog'
+import { SeeSteps } from './walk-steps'
 import styles from './studio.module.css'
 
 const kinds = [
@@ -122,6 +123,12 @@ export function PickScreen({
                 {forWords(g)}
               </span>
             </button>
+            <SeeSteps
+              className={styles.seeSteps}
+              name={g.title}
+              document={g.preview}
+              code={g.code}
+            />
           </li>
         ))}
       </ul>

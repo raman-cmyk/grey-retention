@@ -9,6 +9,7 @@ import { bareDocument } from './bare-document'
 import { Answer } from './controls'
 import type { GalleryItem } from './gallery'
 import { PreviewThumb } from './preview-frame'
+import { SeeSteps } from './walk-steps'
 import { forWords, keepFirstRequest, styleForWords } from './first-request'
 import styles from './studio.module.css'
 
@@ -190,6 +191,12 @@ export function NewPopup({
                     </span>
                   ) : null}
                 </button>
+                <SeeSteps
+                  className={styles.seeSteps}
+                  name={g.title}
+                  document={g.preview}
+                  code={g.code}
+                />
               </li>
             ))}
           </ul>

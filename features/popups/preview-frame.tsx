@@ -87,7 +87,8 @@ export function PreviewFrame({
   fill = false,
   store,
   previewStep,
-  onStepChange
+  onStepChange,
+  onDeviceChange
 }: {
   document: string
   /** The code a preview sign-up shows (the owner's chosen code). */
@@ -106,6 +107,7 @@ export function PreviewFrame({
   store?: string
   previewStep?: PopupStep
   onStepChange?: (step: string) => void
+  onDeviceChange?: (device: 'desktop' | 'mobile') => void
 }) {
   const [device, setDevice] = useState(initialDevice)
   const [run, setRun] = useState(0)
@@ -272,6 +274,7 @@ export function PreviewFrame({
             aria-pressed={device === d}
             onClick={() => {
               setDevice(d)
+              onDeviceChange?.(d)
               restart()
             }}
             className={cn(
