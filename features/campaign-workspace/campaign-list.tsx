@@ -2,8 +2,8 @@
 
 import { ChevronRight, Trash2 } from 'lucide-react'
 import { MoveButton } from './campaign-mover'
-import { campaignIcon } from './chat-ui'
-import { compareCampaigns, formatLabel, type CampaignCard } from './contracts'
+import { cardIcon } from './chat-ui'
+import { cardKind, compareCampaigns, type CampaignCard } from './contracts'
 
 function dayLabel(date: string) {
   return new Intl.DateTimeFormat('en', {
@@ -156,7 +156,7 @@ export function CampaignList({
           </div>
           <ul>
             {rows.map((card) => {
-              const Icon = campaignIcon[card.channel]
+              const Icon = cardIcon(card)
               const holiday = holidays
                 .filter((entry) => entry.date === card.date)
                 .map((entry) => entry.name)
@@ -179,11 +179,9 @@ export function CampaignList({
                     </span>
                     <span className="campaign-list-campaign">
                       <Icon size={16} aria-hidden="true" />
-                      <span className="sr-only">
-                        {formatLabel[card.channel]}
-                      </span>
                       <span>
                         <strong>{card.title}</strong>
+                        <small>{cardKind(card)}</small>
                       </span>
                     </span>
                     <CampaignPipeline active={stage.index} />

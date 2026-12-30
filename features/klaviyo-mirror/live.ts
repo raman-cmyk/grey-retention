@@ -3,6 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@/lib/supabase/database.types'
 import { resultsSourceFor } from '@/features/results/live'
 import { checkKlaviyoDeletions } from '@/features/campaign-workspace/removal-check'
+import { readEmailLooks } from './looks'
 import {
   runMirrorSchedule,
   syncOnDemand,
@@ -24,6 +25,11 @@ const settleWith =
   (tenantId, client, listed, more) =>
     checkKlaviyoDeletions(db, client, tenantId, { listed, more })
 
+const looksWith =
+  (db: Db): SyncDeps['looks'] =>
+  (tenantId, client, templates, more) =>
+    readEmailLooks(db, tenantId, client, templates, more)
+
 /**
  * The workspace's own Klaviyo account with its stored key, only while the
  * owner's `KLAVIYO_MODE=live` is on and the workspace is connected live
@@ -38,6 +44,7 @@ export function pullCampaignsNow(
   return syncOnDemand(db, tenantId, force, {
     sourceFor: (t) => resultsSourceFor(db, t, env, onDemandCallMs),
     settle: settleWith(db),
+    looks: looksWith(db),
     deadline: Date.now() + onDemandBudgetMs
   })
 }
@@ -50,6 +57,7 @@ export function runCampaignMirror(
   return runMirrorSchedule(db, {
     sourceFor: (t) => resultsSourceFor(db, t, env),
     settle: settleWith(db),
+    looks: looksWith(db),
     deadline: Date.now() + scheduleBudgetMs
   })
 }

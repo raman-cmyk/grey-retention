@@ -41,6 +41,7 @@ import {
   readMirrorSync
 } from '@/features/klaviyo-mirror/read'
 import { klaviyoOnlyCards } from '@/features/klaviyo-mirror/cards'
+import { applyEmailLooks } from '@/features/klaviyo-mirror/looks'
 
 /** KLV-MIRROR: when Klaviyo campaigns were last pulled (the toolbar pill). */
 export type KlaviyoSyncView = {
@@ -676,6 +677,7 @@ export async function campaignCalendar(
         id: `klaviyo-sent-${email.id}`,
         title: email.name ?? email.subject ?? 'Klaviyo campaign',
         channel: 'email_design',
+        formatUnknown: true,
         state: 'sent',
         date: local.slice(0, 10),
         time: local.slice(11, 16),
@@ -729,6 +731,7 @@ export async function campaignCalendar(
         // The name Klaviyo lists it by, so the owner can find it there.
         title: email.name ?? email.subject ?? 'Klaviyo campaign',
         channel: 'email_design',
+        formatUnknown: true,
         state: 'scheduled',
         date: local.slice(0, 10),
         time: local.slice(11, 16),
@@ -759,6 +762,7 @@ export async function campaignCalendar(
         known
       })
     )
+  await applyEmailLooks(db, t, cards)
   applyMoves(cards, moves.data ?? [], {
     timezone: context.timezone,
     syncedAt

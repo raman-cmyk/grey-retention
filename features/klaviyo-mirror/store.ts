@@ -49,6 +49,15 @@ export type SyncRow = {
   updated_at: string
 }
 
+/** CAMP-LOOK-001 (migration 20261231235700): plain text or a design. */
+export type LookRow = {
+  tenant_id: string
+  message_id: string
+  look: 'text' | 'design' | null
+  tries: number
+  checked_at: string
+}
+
 type MirrorDatabase = {
   public: {
     Tables: {
@@ -57,6 +66,12 @@ type MirrorDatabase = {
         Insert: Omit<MirrorRow, 'results' | 'results_at'> &
           Partial<Pick<MirrorRow, 'results' | 'results_at'>>
         Update: Partial<MirrorRow>
+        Relationships: []
+      }
+      klaviyo_email_looks: {
+        Row: LookRow
+        Insert: LookRow
+        Update: Partial<LookRow>
         Relationships: []
       }
       klaviyo_campaign_syncs: {

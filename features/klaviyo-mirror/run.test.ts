@@ -203,6 +203,36 @@ describe('one workspace’s campaign pull', () => {
     })
   })
 
+  it('reads the looks once the pull is saved, and a failure there is no failed pull', async () => {
+    const { db, tables } = fakeDb({})
+    const looks = vi.fn(async () => {
+      expect(tables.klaviyo_campaign_syncs![0]).toMatchObject({
+        state: 'ready',
+        lease_until: null
+      })
+      return 2
+    })
+    const pull = (read: typeof looks) =>
+      syncTenant(
+        db,
+        T,
+        { mode: 'light', withResults: false },
+        {
+          sourceFor: live(klaviyo({ sent: ['S1'] })),
+          now: () => now,
+          looks: read
+        }
+      )
+    expect(await pull(looks)).toMatchObject({ state: 'pulled', changed: 3 })
+    expect(
+      await pull(
+        vi.fn(async () => {
+          throw new Error('no table yet')
+        })
+      )
+    ).toMatchObject({ state: 'pulled', changed: 0 })
+  })
+
   it('reads results once, within the day’s question budget', async () => {
     const report = {
       data: {

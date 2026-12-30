@@ -524,7 +524,7 @@ test('designed email review keeps the GROS conversation and edits in the Campaig
   })
   await page.goto('/plan?month=2027-01&view=list')
   await page
-    .getByRole('button', { name: /Designed email A gift they can choose/ })
+    .getByRole('button', { name: /A gift they can choose Design/ })
     .click()
   const dialog = page.getByRole('dialog', { name: 'Digital gift cards' })
   const chat = dialog.getByRole('region', { name: 'Talk to GROS' })

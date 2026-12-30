@@ -31,11 +31,12 @@ import { ReuseDialog } from './reuse-dialog'
 import { CampaignWindow } from './campaign-window'
 import { MonthPlanIntro, MonthPlanSteps } from './month-plan-intro'
 import { readAnswer } from '@/features/gros/answer'
-import { campaignIcon, CampaignPlanReviewContext } from './chat-ui'
+import { cardIcon, CampaignPlanReviewContext } from './chat-ui'
 import { openDay } from '@/features/holidays/closed-days'
 import { addDays } from './playbooks'
 import {
   adjacentMonth,
+  cardKind,
   compareCampaigns,
   monthDays,
   type CampaignCard
@@ -944,7 +945,7 @@ export function CampaignScreen({
                           ) : null}
                         </div>
                         {daily.slice(0, 2).map((card) => {
-                          const Icon = campaignIcon[card.channel]
+                          const Icon = cardIcon(card)
                           const { label, detail } = campaignStage(card)
                           const movable = data.owner && mover.canMove(card)
                           const event = (
@@ -962,7 +963,7 @@ export function CampaignScreen({
                               <span>
                                 {card.title}
                                 <small>
-                                  {label}
+                                  {cardKind(card)} · {label}
                                   {detail ? ` · ${detail}` : ''}
                                 </small>
                               </span>

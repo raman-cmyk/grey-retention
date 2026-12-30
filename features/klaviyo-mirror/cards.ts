@@ -65,6 +65,7 @@ export function klaviyoOnlyCards(
       id: `klaviyo-${row.status}-${row.message_id}`,
       title,
       channel: 'email_design' as const,
+      formatUnknown: true,
       date,
       time: local?.slice(11, 16) ?? null,
       subject: row.subject,
