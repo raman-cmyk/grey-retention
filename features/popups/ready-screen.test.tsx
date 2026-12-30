@@ -114,6 +114,14 @@ afterEach(() => {
 })
 
 /** Both hidden fit frames report that every step fits (the runtime's own check). */
+// A working button keeps its words, so wait until it can be pressed again.
+async function pressable(name: string) {
+  await waitFor(() =>
+    expect(screen.getByRole('button', { name })).toBeEnabled()
+  )
+  return screen.getByRole('button', { name })
+}
+
 async function passFit() {
   vi.useFakeTimers()
   for (const frame of screen.getAllByTitle(
@@ -388,7 +396,7 @@ describe('Check before going live (POP-UX-201)', () => {
     await passFit()
     fireEvent.click(await screen.findByRole('button', { name: 'Go live' }))
     expect(await screen.findByLabelText('Sign-ups go to')).toHaveValue('L9')
-    fireEvent.click(await screen.findByRole('button', { name: 'Go live' }))
+    fireEvent.click(await pressable('Go live'))
     await waitFor(() =>
       expect(mocks.goLive).toHaveBeenLastCalledWith(
         expect.objectContaining({ listId: 'L9' })
@@ -438,9 +446,7 @@ describe('One line in your store (POP-UX-201)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Check my store' }))
     expect(await screen.findByText(/the line is not there yet/)).toBeVisible()
     mocks.pages.mockResolvedValue({ line: 'found', pages: 1, tools: [] })
-    fireEvent.click(
-      await screen.findByRole('button', { name: 'Check my store' })
-    )
+    fireEvent.click(await pressable('Check my store'))
     expect(
       await screen.findByRole('heading', { name: 'Check before going live' })
     ).toBeVisible()
