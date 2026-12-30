@@ -8,13 +8,15 @@ import { Button } from './button'
 export function RefreshButton({ label = 'Refresh' }: { label?: string }) {
   const { pending } = useFormStatus()
   return (
-    <Button type="submit" variant="outline" shape="pill" disabled={pending}>
-      <RefreshCw
-        className="size-4 motion-safe:data-[pending]:animate-spin"
-        data-pending={pending || undefined}
-        aria-hidden
-      />
-      {pending ? 'Refreshing…' : label}
+    <Button
+      type="submit"
+      variant="outline"
+      shape="pill"
+      disabled={pending}
+      aria-busy={pending}
+    >
+      <RefreshCw className="size-4" aria-hidden />
+      {label}
     </Button>
   )
 }

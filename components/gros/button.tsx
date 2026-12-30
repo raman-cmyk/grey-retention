@@ -8,8 +8,9 @@ import { cn } from '@/lib/utils'
  * Button (BRAND.md): a fully round pill in five kinds. One `main` (forest)
  * per card. `round` is the 64 px lime open button with an arrow, and needs
  * its spoken label. Sizes: `app` 52 px, `focus` 60 px (a focused screen),
- * `row` 44 px (inside a list row). While working, keep the label (the card
- * shows progress); disabled says why next to it.
+ * `row` 44 px (inside a list row). While working, keep the label and set
+ * `aria-busy`: the ring shows inside the button, never words under it
+ * (app/styles/working-button.css); disabled says why next to it.
  */
 export type ButtonKind = 'main' | 'lime' | 'outline' | 'quiet' | 'round'
 export type ButtonSize = 'app' | 'focus' | 'row'

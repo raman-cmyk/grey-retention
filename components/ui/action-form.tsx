@@ -49,12 +49,10 @@ export function ActionForm({
 export function SubmitButton({
   children,
   variant = 'primary',
-  pendingLabel = 'Saving…',
   disabled = false
 }: {
   children: ReactNode
   variant?: ButtonProps['variant']
-  pendingLabel?: string
   disabled?: boolean
 }) {
   const { pending } = useFormStatus()
@@ -65,9 +63,10 @@ export function SubmitButton({
     <Button
       type="submit"
       disabled={!hydrated || pending || disabled}
+      aria-busy={pending}
       variant={variant}
     >
-      {pending ? pendingLabel : children}
+      {children}
     </Button>
   )
 }

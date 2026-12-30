@@ -63,9 +63,10 @@ export function PickScreen({
               type="button"
               className={styles.dark}
               disabled={!canEdit || !chosen || pending}
+              aria-busy={pending}
               onClick={() => chosen && make(chosen)}
             >
-              {pending ? 'Building it…' : 'Use this popup'}
+              Use this popup
             </button>
           </div>
         </>

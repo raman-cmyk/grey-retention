@@ -1176,8 +1176,8 @@ describe('Campaigns workspace', () => {
       }
       await say('sorry to those who bought from the 20th')
       expect(
-        await within(dialog).findByText('Making it in Klaviyo…')
-      ).toBeVisible()
+        await within(dialog).findByRole('button', { name: 'Make this segment' })
+      ).toHaveAttribute('aria-busy', 'true')
       await vi.waitFor(() => expect(calls).toContain('create'))
       await say('send it at nine')
       expect(await within(dialog).findByText('At nine.')).toBeVisible()

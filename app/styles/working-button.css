@@ -1,0 +1,64 @@
+/*
+ * A working button (UI-BTN-001). While an action runs, the button itself
+ * shows a small turning ring in place of its words. It keeps its size and
+ * its name for screen readers, and nothing is written under it. Set
+ * `aria-busy` on the button (components/ui/use-pressed.ts when several share
+ * one busy state). `data-button` is for something that only looks like one.
+ */
+@layer base {
+  :where(button, .gros-button, [data-button])[aria-busy='true'] {
+    position: relative;
+  }
+}
+
+:is(button, .gros-button, [data-button])[aria-busy='true']:not(
+    [data-own-motion]
+  ),
+.gros-button:has([data-navigation-pending]) {
+  cursor: progress;
+  opacity: 1;
+  -webkit-text-fill-color: transparent;
+  text-decoration-color: transparent;
+}
+
+:is(button, .gros-button, [data-button])[aria-busy='true']:not(
+    [data-own-motion]
+  )
+  > *,
+.gros-button:has([data-navigation-pending]) > * {
+  opacity: 0;
+}
+
+:is(button, .gros-button, [data-button])[aria-busy='true']:not(
+    [data-own-motion]
+  )::after,
+.gros-button:has([data-navigation-pending])::after {
+  position: absolute;
+  inset: 0;
+  width: 18px;
+  height: 18px;
+  margin: auto;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  content: '';
+  animation: button-working 0.8s linear infinite;
+}
+
+/* The ring says it: no second frame around a link button that is opening. */
+.gros-button:has([data-navigation-pending]):not(:focus-visible) {
+  outline-color: transparent;
+}
+
+@keyframes button-working {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :is(button, .gros-button, [data-button])[aria-busy='true']::after,
+  .gros-button:has([data-navigation-pending])::after {
+    animation: none;
+  }
+}

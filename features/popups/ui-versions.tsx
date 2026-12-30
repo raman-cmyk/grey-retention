@@ -1,5 +1,6 @@
 'use client'
 
+import { usePressed } from '@/components/ui/use-pressed'
 import { Button } from '@/components/gros/button'
 import type { EditorTemplate } from './template-editor'
 
@@ -26,6 +27,7 @@ export function VersionList({
   onPublish: (version: number) => void
   onEdit: (version: EditorTemplate['versions'][number]) => void
 }) {
+  const working = usePressed(pending)
   return (
     <ul
       className="flex flex-col gap-[var(--space-2)]"
@@ -66,6 +68,7 @@ export function VersionList({
                   size="row"
                   label={`Publish version ${v.version}`}
                   disabled={pending || v.errors > 0}
+                  {...working(String(v.version))}
                   onClick={() => onPublish(v.version)}
                 />
               ) : null}

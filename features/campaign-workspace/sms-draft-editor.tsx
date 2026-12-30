@@ -1,4 +1,5 @@
 'use client'
+import { usePressed } from '@/components/ui/use-pressed'
 import { useEffect, useState } from 'react'
 import type { SmsDraft } from './sms-drafts'
 import { SegmentMaker } from '@/features/segments/segment-maker'
@@ -44,6 +45,7 @@ function SmsDraftFields({ initial }: { initial: SmsDraft }) {
     [busy, setBusy] = useState(false),
     [error, setError] = useState(''),
     [saved, setSaved] = useState(false)
+  const working = usePressed(busy)
   const changed = body !== draft.body || segment !== (draft.segment_id ?? '')
   const pending = !!draft.klaviyo_draft_attempt && !draft.klaviyo_campaign_id
   const locked = pending || !!draft.klaviyo_campaign_id
@@ -144,6 +146,7 @@ function SmsDraftFields({ initial }: { initial: SmsDraft }) {
         <button
           className="campaign-text-button"
           type="button"
+          {...working('save')}
           onClick={() => void save()}
           disabled={
             !changed ||
@@ -175,6 +178,7 @@ function SmsDraftFields({ initial }: { initial: SmsDraft }) {
           <button
             className="campaign-text-button"
             type="button"
+            {...working('export')}
             onClick={() => void exportDraft()}
           >
             Check Klaviyo draft
@@ -189,6 +193,7 @@ function SmsDraftFields({ initial }: { initial: SmsDraft }) {
           <button
             className="campaign-text-button"
             type="button"
+            {...working('export')}
             onClick={() => void exportDraft()}
             disabled={changed}
           >

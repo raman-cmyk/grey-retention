@@ -1,4 +1,5 @@
 'use client'
+import { usePressed } from '@/components/ui/use-pressed'
 import { useEffect, useState } from 'react'
 async function call<T>(input: unknown): Promise<T> {
   const r = await fetch('/api/v1/campaign-delivery', {
@@ -19,6 +20,7 @@ export function CampaignModeControl() {
   const [mode, setMode] = useState<Mode | null>(null),
     [busy, setBusy] = useState(false),
     [error, setError] = useState('')
+  const working = usePressed(busy)
   useEffect(() => {
     let live = true
     call<{ mode: Mode }>({ op: 'mode' })
@@ -69,6 +71,7 @@ export function CampaignModeControl() {
             type="button"
             aria-pressed={mode?.mode === value}
             disabled={!mode || busy}
+            {...working(value)}
             onClick={() => void choose(value)}
           >
             {value === 'autopilot' ? 'Autopilot' : 'Manual'}
@@ -89,6 +92,7 @@ export function CampaignModeControl() {
             type="button"
             className="campaign-button"
             disabled={busy}
+            {...working('autopilot')}
             onClick={() => void choose('autopilot')}
           >
             Enable autopilot
@@ -152,6 +156,7 @@ function BuildDeliveryContent({ build }: { build: string }) {
     [ready, setReady] = useState(false),
     [busy, setBusy] = useState(false),
     [error, setError] = useState('')
+  const working = usePressed(busy)
   useEffect(() => {
     if (busy) return
     let live = true
@@ -267,6 +272,7 @@ function BuildDeliveryContent({ build }: { build: string }) {
           type="button"
           className="campaign-button"
           disabled={busy || !!readError || !date || !time}
+          {...working('schedule')}
           onClick={() => void change('schedule')}
         >
           Schedule saved campaign
@@ -277,6 +283,7 @@ function BuildDeliveryContent({ build }: { build: string }) {
           type="button"
           className="campaign-text-button"
           disabled={busy || !!readError}
+          {...working('pullback')}
           onClick={() => void change('pullback')}
         >
           Pull back to draft
@@ -287,6 +294,7 @@ function BuildDeliveryContent({ build }: { build: string }) {
           type="button"
           className="campaign-text-button"
           disabled={busy || !!readError}
+          {...working('reconcile')}
           onClick={() => void change('reconcile')}
         >
           Check provider status

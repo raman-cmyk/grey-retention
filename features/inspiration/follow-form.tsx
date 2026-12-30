@@ -75,6 +75,7 @@ function Submit({ compact }: { compact: boolean }) {
     <button
       type="submit"
       disabled={pending || !hydrated}
+      aria-busy={pending}
       className={buttonClasses('main', compact ? 'row' : 'app')}
     >
       Follow

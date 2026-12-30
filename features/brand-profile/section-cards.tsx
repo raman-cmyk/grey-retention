@@ -228,6 +228,7 @@ function Submit({
     <button
       type="submit"
       disabled={pending || !hydrated}
+      aria-busy={pending}
       aria-label={spoken}
       className={buttonClasses(kind, kind === 'quiet' ? 'row' : 'app')}
     >

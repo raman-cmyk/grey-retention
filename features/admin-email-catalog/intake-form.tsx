@@ -195,6 +195,7 @@ export function CatalogIntake({
                 type="submit"
                 size="row"
                 disabled={!files.length || !!operation}
+                aria-busy={operation === 'upload'}
                 label="Upload"
               />
             </div>
@@ -220,6 +221,7 @@ export function CatalogIntake({
                 kind="outline"
                 size="row"
                 disabled={!figmaReady || !figmaUrl.trim() || !!operation}
+                aria-busy={operation === 'figma'}
                 label="Import"
               />
             </div>
@@ -279,8 +281,9 @@ export function CatalogRetry({ id }: { id: string }) {
         className="cursor-pointer font-semibold text-[var(--forest)] underline underline-offset-2"
         onClick={retry}
         disabled={pending}
+        aria-busy={pending}
       >
-        {pending ? 'Retrying…' : 'Retry'}
+        Retry
       </button>
       {error && <span role="alert">{error}</span>}
     </>

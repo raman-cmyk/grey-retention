@@ -54,6 +54,7 @@ export function SignupForm() {
         label="Create account"
         size="focus"
         disabled={pending}
+        aria-busy={pending}
       />
       <AuthFeedback state={state} />
     </form>

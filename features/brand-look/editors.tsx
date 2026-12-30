@@ -66,6 +66,7 @@ export function LogoEditor({
   own: boolean
 }) {
   const [state, dispatch, pending] = useActionState(saveBrandLogo, {})
+  const [resetting, setResetting] = useState(false)
   const hydrated = useHydrated()
   const form = useRef<HTMLFormElement>(null)
   const id = useId()
@@ -83,12 +84,15 @@ export function LogoEditor({
             accept="image/png,image/jpeg,image/webp,image/svg+xml"
             disabled={pending || !hydrated}
             onChange={(event) => {
-              if (event.target.files?.length) form.current?.requestSubmit()
+              if (!event.target.files?.length) return
+              setResetting(false)
+              form.current?.requestSubmit()
             }}
             className="peer sr-only"
           />
           <label
             htmlFor={id}
+            aria-busy={pending && !resetting}
             className={`${buttonClasses('outline', 'row')} peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[var(--forest)] peer-disabled:cursor-not-allowed peer-disabled:opacity-40`}
           >
             {words}
@@ -102,6 +106,8 @@ export function LogoEditor({
             <button
               type="submit"
               disabled={pending || !hydrated}
+              aria-busy={pending && resetting}
+              onClick={() => setResetting(true)}
               aria-label={`Use my website’s logo ${background}`}
               className={buttonClasses('quiet')}
             >
@@ -114,7 +120,7 @@ export function LogoEditor({
         aria-live="polite"
         className={`type-caption empty:hidden ${state.error && !pending ? 'text-[var(--signal-ink)]' : 'text-[var(--stone)]'}`}
       >
-        {pending ? 'Saving…' : (state.error ?? state.message ?? '')}
+        {pending ? '' : (state.error ?? state.message ?? '')}
       </p>
     </div>
   )

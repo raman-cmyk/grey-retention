@@ -1,4 +1,5 @@
 'use client'
+import { usePressed } from '@/components/ui/use-pressed'
 import { Check, Sparkles } from 'lucide-react'
 import { SmsDraftEditor } from './sms-draft-editor'
 import { SmsReadinessCheck } from './sms-readiness-check'
@@ -427,6 +428,7 @@ export function CampaignSetupPanel({
     }
   }
   const held = busy || !!guided?.wait
+  const working = usePressed(busy)
   const products = setupProducts(options?.products ?? [])
   const visibleProducts = products.filter(
     (p) =>
@@ -565,7 +567,8 @@ export function CampaignSetupPanel({
         </p>
       ) : null}
       {busy ? (
-        <p role="status">
+        // Saving shows in the pressed button; the words are only read out.
+        <p role="status" className={options ? 'sr-only' : undefined}>
           {options ? 'Saving your campaign…' : 'Reading your brand…'}
         </p>
       ) : null}
@@ -630,6 +633,7 @@ export function CampaignSetupPanel({
               type="button"
               className="campaign-button"
               disabled={held}
+              {...working('build')}
               onClick={() => void build()}
             >
               Create drafts
@@ -649,6 +653,7 @@ export function CampaignSetupPanel({
           onBack={guided ? guided.toDesigns : onBack}
           chat={guided ? undefined : editChat?.(input)}
           disabled={held}
+          busy={busy}
           occurrence={!!ambiguous}
           missingProduct={missingProduct}
           build={(intent) => void save(true, intent)}
@@ -659,6 +664,7 @@ export function CampaignSetupPanel({
           options={options}
           today={today}
           held={held}
+          busy={busy}
           start={groupWords}
           rewrite={guided.rewrite}
           onRewrite={guided.onRewrite}
@@ -963,6 +969,7 @@ export function CampaignSetupPanel({
               <button
                 type={missingProduct ? 'button' : 'submit'}
                 className="campaign-button"
+                {...working('save')}
                 onClick={missingProduct}
                 disabled={
                   !missingProduct &&
@@ -1291,6 +1298,7 @@ export function CampaignSetupPanel({
               <button
                 className="campaign-text-button"
                 type="button"
+                {...working('draft')}
                 onClick={() => void save(false)}
               >
                 Save draft
@@ -1299,6 +1307,7 @@ export function CampaignSetupPanel({
               <button
                 className="campaign-button"
                 type={missingProduct ? 'button' : 'submit'}
+                {...working('review')}
                 onClick={missingProduct}
                 disabled={
                   !missingProduct &&

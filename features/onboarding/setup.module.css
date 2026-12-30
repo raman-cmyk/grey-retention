@@ -912,32 +912,10 @@ a.step:hover {
   place-items: center;
 }
 
-.pending {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.6rem;
-}
-
-.pending::before {
-  width: 0.55rem;
-  height: 0.55rem;
-  border: 1.5px solid currentColor;
-  border-right-color: transparent;
-  border-radius: 50%;
-  content: '';
-  animation: setup-spin 800ms linear infinite;
-}
-
 @keyframes setup-enter {
   from {
     opacity: 0.5;
     transform: translateY(4px);
-  }
-}
-
-@keyframes setup-spin {
-  to {
-    transform: rotate(360deg);
   }
 }
 
@@ -1023,8 +1001,7 @@ a.step:hover {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .stepContent,
-  .pending::before {
+  .stepContent {
     animation: none;
   }
 }

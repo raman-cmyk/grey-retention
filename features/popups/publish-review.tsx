@@ -109,7 +109,8 @@ export function PublishReview({
         />
         <Button
           size="row"
-          label={pending ? 'Publishing…' : 'Publish now'}
+          label="Publish now"
+          aria-busy={pending}
           disabled={pending || blockers.length > 0 || !connected}
           onClick={onPublish}
         />

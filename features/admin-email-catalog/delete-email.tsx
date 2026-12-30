@@ -100,6 +100,7 @@ export function useCatalogDeletion(onDeleted: () => void) {
         <button
           type="button"
           disabled={busy}
+          aria-busy={busy}
           onClick={() => void undo()}
           className="underline disabled:opacity-40"
         >
@@ -112,7 +113,7 @@ export function useCatalogDeletion(onDeleted: () => void) {
       <AlertDialog
         open={!!target}
         title="Delete email?"
-        confirmLabel={busy ? 'Deleting…' : 'Delete email'}
+        confirmLabel="Delete email"
         pending={busy}
         onConfirm={() => void remove()}
         onCancel={() => setTarget(null)}

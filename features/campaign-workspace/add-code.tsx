@@ -136,14 +136,13 @@ export function AddCode({
             ? 'Works on your whole store, once per customer'
             : 'It must already work in your store'}
         </span>
-        <button type="submit" className="campaign-button" disabled={busy}>
-          {make
-            ? busy
-              ? 'Making…'
-              : 'Make this code'
-            : busy
-              ? 'Saving…'
-              : 'Use this code'}
+        <button
+          type="submit"
+          className="campaign-button"
+          aria-busy={busy}
+          disabled={busy}
+        >
+          {make ? 'Make this code' : 'Use this code'}
         </button>
       </div>
       {connect}

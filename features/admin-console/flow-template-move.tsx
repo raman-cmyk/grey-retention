@@ -1,5 +1,6 @@
 'use client'
 
+import { usePressed } from '@/components/ui/use-pressed'
 import { ArrowLeft, ArrowRight } from 'lucide-react'
 import { useActionState } from 'react'
 import type { ActionResult } from '@/components/gros/action'
@@ -23,6 +24,7 @@ export function MoveTemplate({
     {}
   )
   const ready = useHydrated()
+  const working = usePressed(pending)
   return (
     <form action={dispatch} aria-busy={pending} className="flex gap-1">
       <input type="hidden" name="key" value={id} />
@@ -38,6 +40,7 @@ export function MoveTemplate({
           name="way"
           value={way}
           disabled={end || pending || !ready}
+          {...working(way)}
           aria-label={`Move ${side}: ${name}`}
           title={`Move ${side}`}
           className="flex h-[44px] w-[44px] cursor-pointer items-center justify-center rounded-[var(--radius-pill)] text-[var(--forest)] hover:bg-[var(--white)] disabled:cursor-default disabled:opacity-30"

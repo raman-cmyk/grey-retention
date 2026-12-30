@@ -11,10 +11,11 @@ export function RefreshHome() {
     <button
       type="button"
       disabled={pending}
+      aria-busy={pending}
       onClick={() => start(() => router.refresh())}
       className="inline-flex min-h-11 items-center text-sm font-semibold text-[var(--forest)] underline underline-offset-4 disabled:opacity-50"
     >
-      {pending ? 'Refreshing…' : 'Try again'}
+      Try again
     </button>
   )
 }

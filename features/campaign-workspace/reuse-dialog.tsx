@@ -187,9 +187,10 @@ export function ReuseDialog({
                 type="button"
                 className="campaign-button"
                 disabled={busy}
+                aria-busy={busy}
                 onClick={() => void ask('check')}
               >
-                {busy ? 'Checking…' : 'Check again'}
+                Check again
               </button>
             )}
           </footer>
@@ -263,8 +264,13 @@ export function ReuseDialog({
           ) : null}
           {error ? <p role="alert">{error}</p> : null}
           <footer className="campaign-modal-footer campaign-reuse-footer">
-            <button type="submit" className="campaign-button" disabled={busy}>
-              {busy ? 'Scheduling…' : 'Schedule'}
+            <button
+              type="submit"
+              className="campaign-button"
+              disabled={busy}
+              aria-busy={busy}
+            >
+              Schedule
             </button>
           </footer>
         </form>

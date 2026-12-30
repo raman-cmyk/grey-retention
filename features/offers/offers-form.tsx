@@ -1,5 +1,6 @@
 'use client'
 
+import { usePressed } from '@/components/ui/use-pressed'
 import type { Route } from 'next'
 import { Heart, LogOut, Plus, ShoppingCart, UserPlus, X } from 'lucide-react'
 import {
@@ -155,6 +156,7 @@ export function OffersForm({
   const [draft, setDraft] = useState<Draft | null>(null)
   const [changed, setChanged] = useState(false)
   const [removing, startRemove] = useTransition()
+  const working = usePressed(removing)
   const [removeError, setRemoveError] = useState<string | null>(null)
   const heading = useRef<HTMLHeadingElement>(null)
 
@@ -327,6 +329,7 @@ export function OffersForm({
                   className={styles.remove}
                   aria-label={`Remove ${card.label}${card.code ? ` (${card.code})` : ''}`}
                   disabled={removing || !ready}
+                  {...working(`${card.kind}:${card.id}`)}
                   onClick={() =>
                     startRemove(async () => {
                       const done = await removeOffer(card.kind, card.id)
@@ -551,9 +554,8 @@ export function OffersForm({
             type="submit"
             form={formId}
             disabled={!ready || saving || !!draft}
-            label={
-              saving ? 'Saving' : confirm ? 'Save anyway' : 'Confirm offers'
-            }
+            aria-busy={saving}
+            label={confirm ? 'Save anyway' : 'Confirm offers'}
           />
         </div>
       </div>
@@ -679,7 +681,8 @@ function AddOffer({
           type="submit"
           size="row"
           disabled={adding}
-          label={adding ? 'Adding' : 'Add'}
+          aria-busy={adding}
+          label="Add"
         />
         <Button size="row" kind="quiet" label="Cancel" onClick={onClose} />
       </div>

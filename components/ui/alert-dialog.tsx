@@ -109,6 +109,7 @@ export function AlertDialog({
             type="button"
             variant={tone}
             disabled={pending}
+            aria-busy={pending}
             onClick={onConfirm}
             className="self-stretch sm:self-auto"
           >

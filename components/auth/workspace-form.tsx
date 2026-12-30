@@ -97,6 +97,7 @@ export function WorkspaceForm() {
         label="Create workspace"
         size="focus"
         disabled={pending}
+        aria-busy={pending}
       />
       {state.message ? (
         <p role="alert" className="type-caption text-[var(--signal-ink)]">

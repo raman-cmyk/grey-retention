@@ -199,11 +199,12 @@ export function useCampaignMover({
         <button
           type="button"
           className="campaign-button"
+          aria-busy={busy}
           disabled={busy}
           autoFocus
           onClick={() => void send(ask, { confirmed: true })}
         >
-          {busy ? 'Checking the day…' : 'Move'}
+          Move
         </button>
         <button
           type="button"
@@ -234,6 +235,7 @@ export function useCampaignMover({
           <button
             type="button"
             className="campaign-text-button"
+            aria-busy={busy}
             disabled={busy}
             onClick={() => void send(note.undo!, { undoable: false })}
           >

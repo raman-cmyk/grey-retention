@@ -1,4 +1,5 @@
 'use client'
+import { usePressed } from '@/components/ui/use-pressed'
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import type { Route } from 'next'
@@ -49,6 +50,7 @@ export function WorkEditor({
   const [error, setError] = useState(''),
     [message, setMessage] = useState(''),
     [busy, setBusy] = useState(false)
+  const working = usePressed(busy)
   const [editing, setEditing] = useState(false)
   const [reviewed, setReviewed] = useState(false),
     [request, setRequest] = useState('')
@@ -234,6 +236,7 @@ export function WorkEditor({
                 type="button"
                 className={button}
                 disabled={busy || !dirty}
+                {...working('save')}
                 onClick={() => void save()}
               >
                 Save changes
@@ -306,6 +309,7 @@ export function WorkEditor({
                 <button
                   className={button}
                   disabled={busy || dirty || !reviewed}
+                  {...working('create')}
                   onClick={async () => {
                     setBusy(true)
                     setError('')
@@ -388,6 +392,7 @@ export function WorkEditor({
           <button
             className={button}
             disabled={busy || active || !request.trim() || dirty}
+            {...working('revise')}
             onClick={async () => {
               setBusy(true)
               setError('')
@@ -446,6 +451,7 @@ export function WorkEditor({
                 <button
                   className={button}
                   disabled={busy}
+                  {...working('restore')}
                   onClick={() => void save(past.proposal)}
                 >
                   Restore as a new version

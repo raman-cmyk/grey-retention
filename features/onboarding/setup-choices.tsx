@@ -96,12 +96,11 @@ function Save({
         <button
           type="submit"
           disabled={save.pending || !save.hydrated}
+          aria-busy={save.pending}
           aria-describedby={save.error ? id : undefined}
           className={buttonClasses('main')}
         >
-          <span className={save.pending ? styles.pending : undefined}>
-            {label}
-          </span>
+          {label}
         </button>
       </div>
     </div>

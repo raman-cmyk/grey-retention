@@ -123,7 +123,9 @@ describe('Add images', () => {
   })
   it('clears a stale selection when the folder link changes', async () => {
     const user = await preview()
-    await user.type(screen.getByLabelText('Google Drive folder link'), 'x')
+    const link = screen.getByLabelText('Google Drive folder link')
+    await waitFor(() => expect(link).toBeEnabled())
+    await user.type(link, 'x')
     expect(screen.queryByRole('checkbox')).toBeNull()
     expect(screen.queryByRole('button', { name: /Import \d/ })).toBeNull()
   })

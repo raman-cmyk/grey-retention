@@ -11,9 +11,10 @@ export function RetrySetup() {
     <Button
       variant="secondary"
       disabled={pending}
+      aria-busy={pending}
       onClick={() => startTransition(() => router.refresh())}
     >
-      {pending ? 'Loading…' : 'Try again'}
+      Try again
     </Button>
   )
 }

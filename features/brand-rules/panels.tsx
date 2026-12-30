@@ -81,6 +81,7 @@ function RuleForm({
         <button
           type="submit"
           disabled={pending || !hydrated}
+          aria-busy={pending}
           className={buttonClasses('main', 'row')}
         >
           Save

@@ -1,6 +1,7 @@
 /* Full email captures keep their exact dimensions and private signed URLs. */
 /* eslint-disable @next/next/no-img-element */
 'use client'
+import { usePressed } from '@/components/ui/use-pressed'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import {
   Check,
@@ -208,6 +209,7 @@ export function ReferenceCampaignModal({
     data.revision === reviewRevision
   const [attempt, setAttempt] = useState(0)
   const [downloading, setDownloading] = useState(false)
+  const working = usePressed(busy)
   const [sectionOpen, setSectionOpen] = useState(false)
   useEffect(() => {
     const el = dialog.current
@@ -654,6 +656,7 @@ export function ReferenceCampaignModal({
           <button
             type="button"
             disabled={busy}
+            {...working('retry')}
             onClick={async () => {
               if (!data) return
               setBusy(true)
@@ -742,21 +745,20 @@ export function ReferenceCampaignModal({
         </div>
       </details>
     ) : null
-  const downloadLabel = downloading
-    ? 'Preparing…'
-    : data?.mobileOnly
-      ? data.unverified
-        ? 'Download HTML'
-        : 'Download verified HTML'
-      : campaignArtboard
-        ? 'Download'
-        : 'Download email'
+  const downloadLabel = data?.mobileOnly
+    ? data.unverified
+      ? 'Download HTML'
+      : 'Download verified HTML'
+    : campaignArtboard
+      ? 'Download'
+      : 'Download email'
   const downloadButton = canDownload ? (
     <button
       type="button"
       className="reference-download"
       onClick={() => void download()}
       disabled={downloading}
+      aria-busy={downloading}
       aria-label={downloadLabel}
       title={downloadLabel}
     >
@@ -949,19 +951,17 @@ export function ReferenceCampaignModal({
           !eligibleAudience ||
           !data?.schedulingEnabled
         }
+        {...working('approve')}
         onClick={() => void save(true)}
       >
-        {busy
-          ? 'Saving…'
-          : campaignArtboard
-            ? 'Approve and schedule'
-            : 'Review schedule'}
+        {campaignArtboard ? 'Approve and schedule' : 'Review schedule'}
       </button>
       {(ready && hasUnsavedEdits) || !campaignArtboard ? (
         <button
           className="reference-secondary"
           type="button"
           disabled={!ready || busy}
+          {...working('draft')}
           onClick={() => void save()}
         >
           Save draft
@@ -1360,6 +1360,7 @@ export function ReferenceCampaignModal({
                 <button
                   type="button"
                   className="reference-secondary"
+                  {...working('accept')}
                   disabled={busy}
                   onClick={async () => {
                     setBusy(true)

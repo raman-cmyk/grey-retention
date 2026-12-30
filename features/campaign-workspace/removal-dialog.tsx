@@ -116,6 +116,7 @@ export function CampaignRemovalDialog({
             type="button"
             className="campaign-button"
             disabled={busy}
+            aria-busy={busy}
             onClick={() => void done()}
           >
             Done
@@ -161,9 +162,10 @@ export function CampaignRemovalDialog({
             type="button"
             className="campaign-button campaign-delete-confirm"
             disabled={busy}
+            aria-busy={busy}
             onClick={() => void confirm()}
           >
-            {busy ? 'Deleting…' : 'Delete campaign'}
+            Delete campaign
           </button>
         ) : null}
       </div>

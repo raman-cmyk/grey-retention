@@ -44,7 +44,11 @@ it('shows one thing being done, holds the rest, then says why it failed', async 
     screen.getByRole('dialog', { name: 'This email needs a product' })
   ).toHaveAccessibleDescription('GROS has none ready')
   await userEvent.click(screen.getByRole('button', { name: 'Use it' }))
-  expect(screen.getByRole('status')).toHaveTextContent('Working…')
+  expect(screen.getByRole('button', { name: 'Use it' })).toHaveAttribute(
+    'aria-busy',
+    'true'
+  )
+  expect(screen.getByRole('status')).toHaveClass('sr-only')
   expect(screen.getByRole('button', { name: 'Switch' })).toBeDisabled()
   fail(new Error('x'))
   expect(await screen.findByText(/did not work just now/)).toBeVisible()

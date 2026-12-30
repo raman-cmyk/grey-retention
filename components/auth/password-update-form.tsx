@@ -44,6 +44,7 @@ export function PasswordUpdateForm() {
         label="Update password"
         size="focus"
         disabled={pending}
+        aria-busy={pending}
       />
       <AuthFeedback state={state} />
     </form>

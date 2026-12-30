@@ -84,7 +84,8 @@ export function LeaveDialog({
       <div className={styles.actions}>
         <Button
           size="row"
-          label={pending ? 'Saving…' : 'Save'}
+          label="Save"
+          aria-busy={pending}
           disabled={pending}
           onClick={onSave}
         />

@@ -181,9 +181,10 @@ export function DeliveryView({
               type="button"
               className="reference-primary"
               disabled={busy}
+              aria-busy={busy}
               onClick={schedule}
             >
-              {busy ? 'Scheduling…' : 'Schedule campaign'}
+              Schedule campaign
             </button>
           ) : stage === 'scheduled' ? (
             <>
@@ -202,6 +203,7 @@ export function DeliveryView({
                   type="button"
                   className="reference-delivery-quiet"
                   disabled={busy}
+                  aria-busy={busy}
                   onClick={pullBack}
                 >
                   Pull back to draft
@@ -215,6 +217,7 @@ export function DeliveryView({
                   type="button"
                   className="reference-secondary"
                   disabled={busy}
+                  aria-busy={busy}
                   onClick={pullBack}
                 >
                   {done < 3 ? 'Pull back to draft' : 'Check again'}

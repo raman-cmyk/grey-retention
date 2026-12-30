@@ -1,4 +1,5 @@
 'use client'
+import { usePressed } from '@/components/ui/use-pressed'
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { campaignWork } from './work-action'
@@ -15,6 +16,7 @@ export function InlineCampaignWork({ id }: { id: string }) {
   const [data, setData] = useState<Loaded | null>(null)
   const [error, setError] = useState(''),
     [busy, setBusy] = useState(false)
+  const working = usePressed(busy)
   const [editing, setEditing] = useState(false),
     [content, setContent] = useState('')
   const [reviewed, setReviewed] = useState(false)
@@ -112,7 +114,11 @@ export function InlineCampaignWork({ id }: { id: string }) {
               onChange={(e) => setContent(e.target.value)}
             />
           </label>
-          <button className="campaign-button" disabled={busy}>
+          <button
+            className="campaign-button"
+            disabled={busy}
+            {...working('save')}
+          >
             Save changes
           </button>
           <button
@@ -162,6 +168,7 @@ export function InlineCampaignWork({ id }: { id: string }) {
                 type="button"
                 className="campaign-button"
                 disabled={busy || editing || !reviewed || !data.exportEnabled}
+                {...working('create')}
                 onClick={async () => {
                   setBusy(true)
                   setError('')

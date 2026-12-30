@@ -37,6 +37,7 @@ export function ResetRequestForm() {
         label="Send reset link"
         size="focus"
         disabled={pending}
+        aria-busy={pending}
       />
       <AuthFeedback state={state} />
     </form>

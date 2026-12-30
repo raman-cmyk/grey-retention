@@ -112,7 +112,12 @@ export function BuyCredits({
             >
               {paying ? '' : state.error}
             </p>
-            <button type="submit" disabled={paying} className={buttonClasses()}>
+            <button
+              type="submit"
+              disabled={paying}
+              aria-busy={paying}
+              className={buttonClasses()}
+            >
               Pay ${pack}
             </button>
           </footer>

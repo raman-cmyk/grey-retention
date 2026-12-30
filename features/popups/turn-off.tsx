@@ -17,6 +17,7 @@ export function TurnOff({ id }: { id: string }) {
         type="button"
         className={styles.rowButton}
         disabled={pending}
+        aria-busy={pending}
         onClick={() =>
           start(async () => {
             const result = await setBrandPopupStatus(id, 'pause')
@@ -25,7 +26,7 @@ export function TurnOff({ id }: { id: string }) {
           })
         }
       >
-        {pending ? 'Turning off…' : 'Turn off'}
+        Turn off
       </button>
       <Answer error={error} />
     </>

@@ -1,5 +1,6 @@
 'use client'
 
+import { usePressed } from '@/components/ui/use-pressed'
 import { useEffect, useMemo, useRef, useState, useTransition } from 'react'
 import { Button } from '@/components/gros/button'
 import { useRouter } from 'next/navigation'
@@ -117,6 +118,7 @@ function PopupDraftEditor({ view }: { view: PopupEditorView }) {
     changes: string[]
   } | null>(null)
   const [pending, start] = useTransition()
+  const working = usePressed(pending)
   const [origins, setOrigins] = useState(content.origins.join('\n'))
   const [include, setInclude] = useState(content.display.include.join('\n'))
   const [exclude, setExclude] = useState(content.display.exclude.join('\n'))
@@ -629,6 +631,7 @@ function PopupDraftEditor({ view }: { view: PopupEditorView }) {
                     type="button"
                     className={studio.dark}
                     disabled={pending}
+                    {...working('restore')}
                     onClick={() => status('restore')}
                   >
                     Restore
@@ -642,6 +645,7 @@ function PopupDraftEditor({ view }: { view: PopupEditorView }) {
                     type="button"
                     className={studio.grey}
                     disabled={pending}
+                    {...working('pause')}
                     onClick={() => status('pause')}
                   >
                     Turn off
@@ -650,9 +654,10 @@ function PopupDraftEditor({ view }: { view: PopupEditorView }) {
                     type="button"
                     className={studio.dark}
                     disabled={pending || (!dirty && !unpublished)}
+                    {...working('done')}
                     onClick={done}
                   >
-                    {pending ? 'Working…' : 'Save changes'}
+                    Save changes
                   </button>
                 </>
               ) : (
@@ -661,14 +666,16 @@ function PopupDraftEditor({ view }: { view: PopupEditorView }) {
                     type="button"
                     className={studio.grey}
                     disabled={pending}
+                    {...working('later')}
                     onClick={saveForLater}
                   >
-                    {pending ? 'Working…' : 'Save for later'}
+                    Save for later
                   </button>
                   <button
                     type="button"
                     className={studio.dark}
                     disabled={pending || stops.length > 0}
+                    {...working('done')}
                     onClick={done}
                   >
                     {stops.length
