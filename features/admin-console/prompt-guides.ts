@@ -477,12 +477,14 @@ export const promptGuides: Record<string, PromptGuide> = {
       'Selected visitor step',
       'Current local popup draft',
       'Recent conversation',
+      'What the page shows about the popup: its state, visitors and sign-ups with their period, answers, tests and what needs attention',
       'Real brand photos and fonts'
     ],
     'A validated, undoable draft patch and explanation, and the control to open when only the owner can make the change; no save or publish action.',
-    'Runtime adds the brand book and learned rules. The chat opens a control by itself only for a request that names nothing else (“change the photo”). Code protects offers, list destinations, consent and asset provenance.',
+    'Runtime adds the brand book and learned rules. The chat opens a control by itself only for a request that names nothing else (“change the photo”). Code protects offers, list destinations, consent and asset provenance. The results are read with the owner’s own rights for each message; what cannot be read is given as unknown. The display and version buttons do not get them.',
     'features/popups/edit-agent.ts',
-    'features/popups/edit-action.ts'
+    'features/popups/edit-action.ts',
+    'features/popups/chat-facts.ts'
   ),
   'popup-photo-ranker': guide(
     'Once when the owner chooses a popup style (“Use this”), after the popup’s top candidate photos were checked on the spot, when two or more are clean and a vision model is set up (POP-IMG-101).',
@@ -885,7 +887,7 @@ export const promptGuides: Record<string, PromptGuide> = {
       'Available attachments, active campaign choices and local time. In “Send an email” and “Launch a sequence”: the question on screen, his answers and the store’s products, codes and audiences',
       'The owner’s hard rules (Brand, Do’s and don’ts) and the rules he turned down'
     ],
-    'A reply with up to two page buttons, structured proposal or authorized tool requests. When the owner names a discount code of his store and its percent, an offer to save it: code checks that he wrote both, and only his click saves it (features/gros/code-offer.ts). Very rarely also a hard rule for every email, offered only when the owner’s own words say it is lasting; code checks the quote, and nothing is saved before he says yes (features/brand-rules/rules.ts, added after these instructions).',
+    'A reply with up to two page buttons, structured proposal or authorized tool requests. When the owner names a discount code of his store and its percent, an offer to save it: code checks that he typed both himself in this chat, the percent as a percent and next to the code, and only the owner’s click saves it; nothing is offered while “Send an email” or “Launch a sequence” is open (features/gros/code-offer.ts). Very rarely also a hard rule for every email, offered only when the owner’s own words say it is lasting; code checks the quote, and nothing is saved before he says yes (features/brand-rules/rules.ts, added after these instructions).',
     'Answer the current question in the owner’s language, use verified context, and preserve choices during edits. Everyday questions (what goes out, how emails did, who the customers are, what is broken) are answered from saved reads before a paid analytics question. Page addresses are checked by the app: only its own pages and items a tool returned. In “Send an email” it takes any email the owner describes, never one from a list: it decides text or designed for that email, makes its own short list of questions for it (a detail only this email needs, or products, a discount, who gets it, the day), gives words to find fitting designs, and passes on a change to the written email. Hard steps (“Send an email”, “Launch a sequence”, account analysis, audits, strategy, segments, flows, month or sequence plans, advice such as what to send next, uploaded tables, reading account evidence and short follow-ups to it) run on Claude Sonnet when the Anthropic key is set and fall back to the copy model on failure; GROS_DEEP_CHAT=off keeps every step on the copy model. The worker supplies evidence and the runtime adds relevant memory. Tool allowlists, tenant access and confirmations are enforced separately.',
     'features/gros/agent.ts',
     'features/gros/worker.ts',

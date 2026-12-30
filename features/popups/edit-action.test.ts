@@ -8,8 +8,10 @@ const m = vi.hoisted(() => ({
   run: vi.fn(),
   service: vi.fn(),
   brand: vi.fn(),
-  ai: vi.fn()
+  ai: vi.fn(),
+  facts: vi.fn()
 }))
+vi.mock('./chat-facts', () => ({ popupFacts: m.facts }))
 vi.mock('@/features/auth/application/request-context', () => ({
   requireRequestContext: m.context
 }))
@@ -51,6 +53,7 @@ beforeEach(() => {
     rpc: vi.fn().mockResolvedValue({ data: 'reservation', error: null })
   })
   m.setup.mockReturnValue({ ready: true, provider: 'fake' })
+  m.facts.mockResolvedValue({ state: 'Live: your store shows it' })
 })
 describe('popup AI authorization', () => {
   it('uses the registered optimization prompt and rejects an unselected patch', async () => {
@@ -137,6 +140,37 @@ describe('popup AI authorization', () => {
       expect.objectContaining({ t: id })
     )
     expect(m.read).toHaveBeenCalledWith({}, id, id)
+  })
+  it('answers from the popup’s own results, read as this member (GROS-SMART-006)', async () => {
+    m.setup.mockReturnValue({ ready: true, provider: 'gemini' })
+    const output = {
+      message: '31 of 1,240 visitors signed up.',
+      values: {},
+      display: {},
+      design: {},
+      questions: null
+    }
+    m.run.mockResolvedValue({ ok: true, provider: 'gemini', output })
+    const asked = { ...request(), request: 'Is it working?' }
+    expect(await editPopup(asked)).toMatchObject({ message: output.message })
+    expect(m.facts).toHaveBeenCalledExactlyOnceWith({}, id, {
+      id,
+      status: 'draft',
+      revision: 1
+    })
+    expect(m.run.mock.calls[0]![1]).toMatchObject({
+      facts: { state: 'Live: your store shows it' }
+    })
+    // Without them the edit still works.
+    m.facts.mockRejectedValue(new Error('down'))
+    expect(await editPopup(asked)).toMatchObject({ message: output.message })
+    expect(m.run.mock.calls[1]![1]).not.toHaveProperty('facts')
+    // The two recommendation buttons say that no results are supplied.
+    await editPopup({ ...request(), intent: 'display' })
+    await editPopup({ ...request(), intent: 'optimize', areas: ['cta'] })
+    expect(m.facts).toHaveBeenCalledTimes(2)
+    for (const call of m.run.mock.calls.slice(2))
+      expect(call[1]).not.toHaveProperty('facts')
   })
   it('returns a clear error when server-only metering is unavailable', async () => {
     m.setup.mockReturnValue({ ready: true, provider: 'gemini' })

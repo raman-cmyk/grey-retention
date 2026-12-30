@@ -40,12 +40,12 @@ Six new reads for Ask GROS. They use what the app already saved: no Klaviyo call
 ## Still open (one per run, most useful first)
 
 1. **Remember a date he says.** "We are closed 3 to 10 January". GROS says honestly it is not saved. A date can use `saveHoliday`; a closed period has no kind yet, and saving it as an event would make GROS plan an email for it. (Lasting do's and don'ts such as "never write cheap" are done by BRAND-RULES-001: GROS offers a rule, his click saves it.)
-2. **Add a discount code from chat**, with a button that uses `addDiscountCode` (owner or admin, within the maximum discount).
-3. **Popups in chat.** "How is my popup doing?" The popup tables are closed to the worker: needs a read command (migration), like `need_popup_facts`.
+2. Done, GROS-SMART-002. **Add a discount code from chat**, with a button that uses `addDiscountCode` (owner or admin, within the maximum discount).
+3. **Popups in the main chat.** "How is my popup doing?" The popup's own chat knows since GROS-SMART-006. The popup tables are closed to the worker: needs a read command (migration), like `need_popup_facts`.
 4. **Credits in chat.** "How many credits do I have?" `credit_summary` is for the member only: needs a worker read (migration).
-5. **What a flow's emails say and earn**, from the kept Flows page reads, not only 90-day totals.
-6. **Earlier chats.** "What did we decide last week?" Only his own chats.
-7. **Popup chat, flow edit chat, segment maker**: same treatment (advice, follow-ups, his language, honest limits). Check each prompt against real owner sentences first.
+5. Done, GROS-SMART-005. **What a flow's emails say and earn**, from the kept Flows page reads, not only 90-day totals.
+6. Done, GROS-SMART-003. **Earlier chats.** "What did we decide last week?" Only his own chats.
+7. **Segment maker** (the flow edit chat is done by GROS-SMART-004, the popup chat by GROS-SMART-006): same treatment (advice, follow-ups, his language, honest limits). Check each prompt against real owner sentences first.
 8. **Loose words in other languages** for the model choice: the rules are English only.
 9. **A set of real owner questions as an evaluation** (question, which read it must use, what the answer must not say), so each prompt change can be checked with the live AI once the owner allows the cost.
 

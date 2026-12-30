@@ -17,6 +17,7 @@ import { readBrandPopup, readBrandInputs } from './data'
 import { cleanPhotos } from './photo-check'
 import { parseContent, type PopupContent } from './content'
 import { applyPopupEdit, popupEditorAgent } from './edit-agent'
+import { popupFacts } from './chat-facts'
 import { popupDisplayAgent, displayOnlyPatch } from './display-agent'
 import { popupStepNames } from './steps'
 import type { popupTools } from './tools'
@@ -87,9 +88,14 @@ export async function editPopup(input: {
       error:
         'AI editing is not connected. Use the text, photo and setup tools in chat.'
     }
-  const [brand, fonts] = await Promise.all([
+  const [brand, fonts, facts] = await Promise.all([
     readBrandInputs(db, context.tenantId, context),
-    brandFonts(db, context.tenantId).catch(() => [])
+    brandFonts(db, context.tenantId).catch(() => []),
+    // GROS-SMART-006: the chat answers from the popup's own results. The two
+    // recommendation buttons keep their own rules and get none.
+    valid.data.intent === 'edit'
+      ? popupFacts(db, context.tenantId, found.popup).catch(() => null)
+      : null
   ])
   // The AI may only pick photos with no words on them (POP-FIX-105); the
   // brand inputs carry the library with each photo's check.
@@ -135,6 +141,7 @@ export async function editPopup(input: {
         history: valid.data.history,
         step: valid.data.step,
         content: draft.content,
+        ...(facts ? { facts } : {}),
         brandName: brand.brandName,
         template: {
           title: found.template?.title ?? 'Popup',

@@ -371,16 +371,25 @@ export function attention(
   return out
 }
 
+/** Who counted: Klaviyo the last 30 days, GROS everything so far. */
+export type PopupNumbers = {
+  stats: PopupStats | null
+  from: 'klaviyo' | 'gros'
+}
+
 /** One popup's numbers: Klaviyo's report for a popup that lives there. */
-async function popupStats(
+export async function popupNumbers(
   client: Parameters<typeof listBrandPopups>[0],
   tenantId: string,
   popup: BrandPopup
-): Promise<PopupStats | null> {
+): Promise<PopupNumbers> {
   const stats = await readPopupStats(client, tenantId, popup.id)
-  if (!popup.klaviyo.formId) return stats
-  const reported = await klaviyoNumbers(client, tenantId, [{ popup, stats }])
-  return reported.get(popup.id) ?? stats
+  const reported = popup.klaviyo.formId
+    ? (await klaviyoNumbers(client, tenantId, [{ popup, stats }])).get(popup.id)
+    : null
+  return reported
+    ? { stats: reported, from: 'klaviyo' }
+    : { stats, from: 'gros' }
 }
 
 export async function popupEditorPage(
@@ -401,7 +410,7 @@ export async function popupEditorPage(
       brandFonts(client, context.tenantId).catch(() => []),
       appOrigin(),
       readPopupAnswers(client, context.tenantId, id),
-      popupStats(client, context.tenantId, found.popup),
+      popupNumbers(client, context.tenantId, found.popup).then((n) => n.stats),
       readPopupTests(client, context.tenantId),
       readPopupAlerts(client, context.tenantId, id)
     ])
