@@ -14,10 +14,12 @@ import {
   typedMessage
 } from './send-brief'
 import {
+  changeMessages,
   firstDay,
   holidayDay,
   sequenceAsk,
   setupBrief,
+  saysMessage,
   saysRemove,
   sendableFrom,
   tooSoon
@@ -87,6 +89,26 @@ describe('what GROS asks for a sequence', () => {
     )
     expect(heard.answers.time).toBe('15:00')
     expect(heard.log).toEqual([])
+  })
+  it('keeps a holiday answered when he only changes the time', () => {
+    const day = { answer: 'date' as const, heard: true as const }
+    const heard = applyHeard(
+      { ...noAnswers, date: '2027-01-01', sequence: ask('new-year') },
+      [day],
+      {
+        products: [],
+        offer: null,
+        message: null,
+        audience: null,
+        date: null,
+        time: '09:00'
+      },
+      { products: [], audiences: [], offers: [] },
+      '2026-12-29',
+      true
+    )
+    expect(heard.answers.time).toBe('09:00')
+    expect(heard.log).toEqual([day])
   })
   it('shows no product for a plan of texts only', () => {
     const texts = sequenceAsk(findPlaybook('restock')!, [
@@ -225,5 +247,82 @@ describe('CAMP-SEQ-CHAT-002: a day that is too soon', () => {
     expect(at('2026-12-30T12:26:00Z')).toBe('2026-12-31')
     // The page is from another day: nothing to compare with.
     expect(at('2026-12-31T12:26:00Z')).toBe('2026-12-30')
+  })
+})
+
+describe('CAMP-SEQ-PLAN-001: changes to the plan', () => {
+  it('takes a holiday from the country of the store', () => {
+    const day = (id: string, country?: string) =>
+      holidayDay(findPlaybook(id)!, '2027-01-05', country)
+    expect(day('mothers-day', 'GB')).toBe('2027-03-07')
+    expect(day('mothers-day', 'INTL')).toBe('2027-05-09')
+    expect(day('fathers-day', 'AU')).toBe('2027-09-05')
+    // India's list has none: the date most countries keep.
+    expect(day('fathers-day', 'IN')).toBe('2027-06-20')
+    expect(day('fathers-day', 'XX')).toBe('2027-06-20')
+    expect(day('restock', 'US')).toBeUndefined()
+    for (const country of ['US', 'GB', 'AU', 'CA', 'NZ', 'IN', 'INTL'])
+      for (const id of ['bfcm', 'valentines', 'new-year', 'mothers-day'])
+        expect(day(id, country)).toMatch(/^\d{4}-/)
+  })
+  const drop = [
+    { title: 'Early access', channel: 'email_design', out: true },
+    { title: 'It’s live', channel: 'sms', out: true },
+    { title: 'Last chance', channel: 'email_design', out: true },
+    { title: 'First tease', channel: 'sms', out: false, late: true }
+  ]
+  it('gives every message of a sequence its own title', () => {
+    for (const { id, touchpoints } of playbooks) {
+      const titles = touchpoints.map(({ title }) => title.toLowerCase())
+      expect([id, new Set(titles).size]).toEqual([id, titles.length])
+    }
+  })
+  it.each([
+    ['remove the last chance email', 'Last chance', false],
+    ['Please delete “Last chance”.', 'Last chance', false],
+    ['can you take its live out', 'It’s live', false],
+    ['put the last chance email back', 'Last chance', true]
+  ])('reads "%s" by itself', (words, title, out) => {
+    expect(saysMessage(words, drop)).toEqual({ title, out: !out })
+  })
+  it.each([
+    'remove the last email',
+    'remove the last chance sms',
+    'remove last chance and early access',
+    'don’t remove last chance',
+    'remove the discount'
+  ])('leaves "%s" to GROS', (words) => {
+    expect(saysMessage(words, drop)).toBeNull()
+  })
+  it('says only what was really done', () => {
+    expect(
+      changeMessages(drop, { remove: ['Last chance'], back: [] })
+    ).toMatchObject({
+      remove: ['Last chance'],
+      text: 'Done, I removed “Last chance”. 2 messages are left. You can still put it back.'
+    })
+    expect(
+      changeMessages(drop, { remove: ['Not there'], back: [] }).text
+    ).toMatch(/^Nothing changed/)
+    // GROS asked about a late one, and he names it.
+    expect(
+      changeMessages(drop, { remove: ['First tease'], back: [] })
+    ).toMatchObject({
+      remove: ['First tease'],
+      text: expect.stringMatching(/^Done, I removed “First tease”. 3 messages/)
+    })
+    // Its time has passed: it can not come back on this date.
+    expect(
+      changeMessages(drop, { remove: [], back: ['First tease'] })
+    ).toMatchObject({ back: [], text: expect.stringMatching(/already passed/) })
+    expect(
+      changeMessages(drop, {
+        remove: drop.map(({ title }) => title),
+        back: []
+      })
+    ).toMatchObject({
+      remove: [],
+      text: expect.stringMatching(/^Keep at least one/)
+    })
   })
 })

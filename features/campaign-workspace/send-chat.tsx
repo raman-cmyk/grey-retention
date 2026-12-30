@@ -44,6 +44,9 @@ import {
   type SendLine,
   type SendQuestion
 } from './send-brief'
+import { addDiscountCode } from '@/features/offers/actions'
+import { AddCode } from './add-code'
+import { saysMessage } from './sequence-questions'
 import { ProductTile } from './product-tile'
 import { setupCall } from './setup-client'
 import { setupNeedOf } from './setup-contract'
@@ -59,6 +62,7 @@ export type SendStore = {
   audiences: { id: string; label: string }[]
   offers: { code: string; percent: number; expiresAt?: string | null }[]
   offersUnread?: boolean
+  maxDiscountPercent?: number | null
 }
 type Options = SendStore
 const productsShown = 6
@@ -110,6 +114,9 @@ export function SendChat({
   restart,
   done,
   notice,
+  choices,
+  onMessages,
+  known,
   onStore
 }: {
   talk: SendTalk
@@ -144,6 +151,16 @@ export function SendChat({
       says?: (words: string) => boolean
     }[]
   }
+  /** CAMP-SEQ-PLAN-001: quick answers under `done`. */
+  choices?: { label: string; choose: () => void }[]
+  /** He wants messages out of the plan, or back in; answers what was done. */
+  onMessages?: (
+    asked: { remove: string[]; back: string[] },
+    /** His answers with a new date he gave in the same words. */
+    given?: SendAnswers
+  ) => string
+  /** Read before in this window: a segment made there can still be new. */
+  known?: SendStore | null
   /** What the store has, once it is read and after he makes a segment. */
   onStore?: (store: SendStore) => void
 }) {
@@ -176,6 +193,7 @@ export function SendChat({
   }
   /** Held here, not on the card: he can type or change while it runs. */
   const making = useMaking('email', madeHere)
+  const earlier = useRef(known)
   const told = useRef(onStore)
   useEffect(() => {
     told.current = onStore
@@ -189,7 +207,15 @@ export function SendChat({
     setupCall<{ options: Options }>({ op: 'options' }).then(
       (read) => {
         if (!live) return
-        setOptions(read.options)
+        const { audiences } = read.options
+        const before = earlier.current?.audiences ?? []
+        setOptions({
+          ...read.options,
+          audiences: [
+            ...audiences,
+            ...before.filter(({ id }) => !audiences.some((a) => a.id === id))
+          ]
+        })
       },
       (e: unknown) => {
         if (!live) return
@@ -312,6 +338,40 @@ export function SendChat({
     if (!nextQuestion(lines, usable(next))) ready?.(next, products)
   }
 
+  /** The code he just added, until the store's list has it. */
+  const newCode = useRef<string | null>(null)
+  /** Saves a code he already has in his store, then chooses it. */
+  async function addCode(form: FormData) {
+    const code = String(form.get('code')).trim()
+    const tooShort = `${code} ends before your last message goes out.`
+    if (offers.some((o) => o.code === code)) {
+      answer('offer', { offer: code })
+      return null
+    }
+    if (options?.offers.some((o) => o.code === code)) return tooShort
+    const result = await addDiscountCode({}, form)
+    if (result.error) return result.error
+    const read = await setupCall<{ options: Options }>({ op: 'options' }).then(
+      (r) => r.options,
+      () => null
+    )
+    if (!read)
+      return `${code} is saved, but your codes could not be read again. Close this and choose it in a moment.`
+    const listed = read.offers.some((o) => o.code === code)
+    const fits = offersFor(read.offers, given).some((o) => o.code === code)
+    if (fits) newCode.current = code
+    setOptions((now) => ({
+      ...read,
+      // A segment made here can still be on its way to the list.
+      audiences: now?.audiences ?? read.audiences
+    }))
+    return fits
+      ? null
+      : listed
+        ? tooShort
+        : (result.message ?? `${code} is saved, but it can’t be used yet.`)
+  }
+
   const heardWho = segmentWords(answers.who ?? '')
   const makeHeard = (who: string) => making.make(segmentWords(who))
   // The segment of the group he asked for answers who, once and only when he
@@ -319,6 +379,18 @@ export function SendChat({
   const settle = useRef(answer)
   useEffect(() => {
     settle.current = answer
+  })
+  useEffect(() => {
+    const code = newCode.current
+    if (!code || thinking) return
+    if (question !== 'offer') {
+      // He answered it another way while the code was saved.
+      newCode.current = null
+      return
+    }
+    if (!offers.some((o) => o.code === code)) return
+    newCode.current = null
+    settle.current('offer', { offer: code })
   })
   const settled = useRef<{ chosen?: string; empty?: string }>({})
   useEffect(() => {
@@ -379,8 +451,10 @@ export function SendChat({
   const asking = !!thinking?.text.endsWith('?')
   const answering = !!thinking?.detail
   const finish = useRef(ready)
+  const planned = useRef(onMessages)
   useEffect(() => {
     finish.current = ready
+    planned.current = onMessages
   })
   useEffect(() => {
     if (!turn || !options) return
@@ -431,9 +505,19 @@ export function SendChat({
           const open = nextQuestion(heard.log, now.usable(heard.answers))
           const moved =
             heard.changed.length > 0 || heard.restyled || (!!open && !failed)
+          // The app takes messages out and says so, never the model.
+          const asked =
+            !failed && reply?.campaignUi?.type === 'email'
+              ? reply.campaignUi.messages
+              : null
+          const done =
+            asked && (asked.remove.length || asked.back.length)
+              ? planned.current?.(asked, heard.answers)
+              : undefined
           const lines: SendLine[] = [
             ...heard.log,
-            { from: 'gros', text: words, rule: reply?.rule }
+            { from: 'gros', text: words, rule: reply?.rule },
+            ...(done ? [{ from: 'gros' as const, text: done }] : [])
           ]
           setProgress('')
           // He named a group without a segment himself: GROS makes it now.
@@ -491,6 +575,23 @@ export function SendChat({
       choice.choose()
       return
     }
+    const message =
+      onMessages && saysMessage(words, answers.sequence?.messages ?? [])
+    if (message) {
+      setText('')
+      const text = onMessages({
+        remove: message.out ? [message.title] : [],
+        back: message.out ? [] : [message.title]
+      })
+      change(() => ({
+        log: [
+          ...log,
+          { from: 'you', text: words, quick: true },
+          { from: 'gros', text }
+        ]
+      }))
+      return
+    }
     const own =
       // GROS reads what he wants to say: "next Friday" becomes a date.
       question === 'message' && (answers.topic || answers.sequence)
@@ -541,14 +642,16 @@ export function SendChat({
           answers,
           store,
           notice
-            ? `${notice.text} He presses his choice on the card, or gives a new date here. You can not remove messages yourself.`
+            ? `${notice.text} He presses his choice on the card, or tells you here.`
             : question
               ? questionText(question, answers)
-              : step === 2
-                ? 'Which design should this email follow? He picks it on the card.'
-                : answers.channel === 'email_text'
-                  ? 'He is reading the written email on the card, and creates it there. Does he want anything different?'
-                  : 'Is everything right? He checks it and starts the build on the card.'
+              : answers.sequence
+                ? 'Does he want to change anything in this plan?'
+                : step === 2
+                  ? 'Which design should this email follow? He picks it on the card.'
+                  : answers.channel === 'email_text'
+                    ? 'He is reading the written email on the card, and creates it there. Does he want anything different?'
+                    : 'Is everything right? He checks it and starts the build on the card.'
         ),
         campaign: null,
         attachments: [],
@@ -576,7 +679,7 @@ export function SendChat({
     const chat = now?.parentElement
     // A wide card starts at its question; a short one ends the chat.
     if (chat) chat.scrollTop = step === 1 ? chat.scrollHeight : now.offsetTop
-  }, [lines, step, question, thinking, notice?.text])
+  }, [lines, step, question, thinking, notice?.text, choices?.length])
 
   const said = (q: SendQuestion): string => {
     switch (q) {
@@ -631,6 +734,8 @@ export function SendChat({
       ? [line.answer]
       : []
   )
+  const heardLabel = (q: SendQuestion) =>
+    (q === 'date' && answers.sequence?.anchor) || heardLabels[q]
   const lostOffer =
     question === 'offer' && !!given.offer && answers.offer === undefined
   const ask = question ? (
@@ -650,6 +755,7 @@ export function SendChat({
       making={making}
       heard={making.read?.text === heardWho && !!making.made}
       make={() => void makeHeard(answers.who ?? '')}
+      addCode={addCode}
       say={(words) => void say(words, true)}
       skip={skipDetail}
       byHand={
@@ -710,16 +816,20 @@ export function SendChat({
           )}
           {heard.length && step !== 3 ? (
             <li className="campaign-send-heard">
-              <dl aria-label="Your email so far">
+              <dl
+                aria-label={
+                  answers.sequence ? 'Your launch so far' : 'Your email so far'
+                }
+              >
                 {heard.map((q) => (
                   <div key={q}>
-                    <dt>{heardLabels[q]}</dt>
+                    <dt>{heardLabel(q)}</dt>
                     <dd>{said(q)}</dd>
                     {locked || thinking ? null : (
                       <button
                         type="button"
                         className="campaign-text-button"
-                        aria-label={`Change: ${heardLabels[q]}`}
+                        aria-label={`Change: ${heardLabel(q)}`}
                         onClick={() => reopen(q)}
                       >
                         Change
@@ -814,7 +924,18 @@ export function SendChat({
               )}
             </>
           ) : done ? (
-            <p className="campaign-conversation-bubble">{done}</p>
+            <>
+              <p className="campaign-conversation-bubble">{done}</p>
+              {choices?.length ? (
+                <Choices label="What to change">
+                  {choices.map(({ label, choose }) => (
+                    <Choice key={label} on={false} choose={choose}>
+                      {label}
+                    </Choice>
+                  ))}
+                </Choices>
+              ) : null}
+            </>
           ) : (
             <>
               {thinking ? (
@@ -976,6 +1097,7 @@ function SendCard({
   making,
   heard,
   make,
+  addCode,
   say,
   skip,
   byHand
@@ -996,6 +1118,8 @@ function SendCard({
   making: SegmentMaking
   heard: boolean
   make: () => void
+  /** Saves a code he has and chooses it; says why when it can't. */
+  addCode: (form: FormData) => Promise<string | null>
   /** A quick answer, said to GROS as if he typed it. */
   say: (words: string) => void
   skip: () => void
@@ -1004,6 +1128,7 @@ function SendCard({
 }) {
   const [picked, setPicked] = useState(answers.productIds)
   const [search, setSearch] = useState('')
+  const [adding, setAdding] = useState(false)
   const [day, setDay] = useState({ date: answers.date, time: answers.time })
   // GROS-ASK-004: any email, in his own words: never a list of kinds.
   if (question === 'topic')
@@ -1130,11 +1255,25 @@ function SendCard({
           >
             {answers.topic || answers.sequence ? 'No code' : 'No discount'}
           </Choice>
+          {adding || options?.offersUnread ? null : (
+            <Choice on={false} choose={() => setAdding(true)}>
+              Add a code
+            </Choice>
+          )}
         </Choices>
         {options?.offersUnread ? (
           <span role="alert">Your codes could not be read just now.</span>
-        ) : !offers.length ? (
-          fixLink(needDefinitions.codes.fix!.href, 'Add a code')
+        ) : adding ? (
+          <AddCode
+            most={options?.maxDiscountPercent}
+            today={today}
+            save={addCode}
+            cancel={() => setAdding(false)}
+            limits={fixLink(
+              needDefinitions.codes.fix!.href,
+              'Change your max discount'
+            )}
+          />
         ) : null}
       </>
     )

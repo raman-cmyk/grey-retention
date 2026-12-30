@@ -1253,6 +1253,14 @@ export function CampaignSetupPanel({
                         }}
                       >
                         <option value="">Use the design choice above</option>
+                        {input.references[String(index)] &&
+                        !references.some(
+                          (r) => r.id === input.references[String(index)]
+                        ) ? (
+                          <option value={input.references[String(index)]}>
+                            The design you chose
+                          </option>
+                        ) : null}
                         {references.map((r) => (
                           <option key={r.id} value={r.id}>
                             {r.subject ?? 'Email design'}

@@ -421,7 +421,7 @@ export function applyHeard(
     // A sequence's main day is a fact in its emails: a time alone never sets it.
     date:
       patch.date !== undefined ||
-      (patch.time !== undefined && !answers.sequence)
+      (patch.time !== undefined && (!answers.sequence || inLog(log, 'date')))
   }
   const changed: SendQuestion[] = [
     ...(fresh || next.title !== answers.title ? (['topic'] as const) : []),
@@ -545,7 +545,7 @@ export function sendContext(
     `The app is now asking: ${asking}`,
     `On the cards so far: ${JSON.stringify(chosen)}`,
     answers.sequence
-      ? `Launch a sequence: ${answers.sequence.name}, ${answers.sequence.count} messages to one audience. date is this day: ${answers.sequence.anchor}.`
+      ? `Launch a sequence: ${answers.sequence.name}, ${answers.sequence.count} messages to one audience. date is this day: ${answers.sequence.anchor}. Messages, with their exact titles: ${answers.sequence.messages.map(({ title, channel, out }) => `“${title}” (${channel === 'sms' ? 'SMS' : 'email'}${out ? '' : ', not going out'})`).join(' | ')}. A code that is not under Offers: he adds it with the button “Add a code” in the code question.`
       : `Still open in your list: ${JSON.stringify(
           answers.plan.map(({ about, question }) => ({ about, question }))
         )}. Details already asked, never ask them again: ${JSON.stringify(answers.asked)}`,

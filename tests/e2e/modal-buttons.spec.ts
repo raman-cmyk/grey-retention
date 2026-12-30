@@ -248,6 +248,17 @@ test('every step of the campaign windows shows its main button without scrolling
   }
   await dialog.getByRole('button', { name: 'I’ll pick' }).click()
   await seesButton(page, dialog, 'Next')
+  // CAMP-SEQ-PLAN-001: the finished plan opens again in the chat.
+  await press('Change the plan')
+  await seesButton(page, dialog, 'Done')
+  await press('Remove a message')
+  await dialog
+    .getByRole('button', { name: /^Remove “/ })
+    .last()
+    .click()
+  await expect(dialog.getByText(/Done, I removed “/)).toBeVisible()
+  await expect(dialog.getByText(/· 1 removed/)).toBeVisible()
+  await press('Done')
   await dialog.getByRole('button', { name: 'Next', exact: true }).click()
   await seesButton(page, dialog, 'Set it up')
   await dialog.getByRole('button', { name: 'Set it up' }).click()
