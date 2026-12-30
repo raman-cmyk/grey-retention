@@ -999,42 +999,6 @@
   gap: var(--space-3);
   padding: 0 var(--space-4) var(--space-4);
 }
-.composer {
-  display: flex;
-  align-items: flex-end;
-  gap: var(--space-2);
-  padding: 6px 6px 6px var(--space-4);
-  border: 1.5px solid var(--forest);
-  border-radius: 26px;
-}
-.composer > textarea {
-  flex: 1;
-  min-width: 0;
-  max-height: 140px;
-  padding: 9px 0;
-  resize: none;
-  field-sizing: content;
-  background: transparent;
-  outline: none;
-}
-.composer:focus-within {
-  outline: 2px solid var(--lime-deep);
-  outline-offset: 2px;
-}
-.composer > button {
-  flex: none;
-  width: 40px;
-  height: 40px;
-  border-radius: var(--radius-pill);
-  background: var(--forest);
-  color: var(--white);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-.composer > button:disabled {
-  opacity: 0.4;
-}
 @media (min-width: 900px) {
   .workspace {
     grid-template-columns: 272px minmax(0, 1fr);
@@ -1053,6 +1017,12 @@
   .frame,
   .notYet {
     min-height: 0;
+  }
+}
+/* CHAT-ROOM-001: the chat is as wide as a phone where there is room. */
+@media (min-width: 1400px) {
+  .workspace {
+    grid-template-columns: 272px minmax(0, 1fr) 390px;
   }
 }
 @media (min-width: 900px) and (max-width: 1199px) {

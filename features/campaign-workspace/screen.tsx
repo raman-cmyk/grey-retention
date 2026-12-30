@@ -139,13 +139,14 @@ const newSend: Send = {
  * one. Only an email being set up right now stays until that is done.
  */
 const freshSend = (s: Send): Send =>
-  s.building ? { ...s, step: 2, design: null } : newSend
+  s.building ? { ...s, step: 2, beside: undefined, design: null } : newSend
 /** Nobody saw the error, so his email comes back once: one answer tries again. */
 const setupFailed = (s: Send): Send => ({
   ...s,
   building: false,
   failed: true,
   step: 1,
+  beside: undefined,
   log: [
     ...reopened(fullLog(s.log, s.answers), 'audience'),
     {
@@ -462,6 +463,7 @@ export function CampaignScreen({
     setSend((s) => ({
       ...s,
       step: 2,
+      beside: 2,
       design: null,
       answers: { ...s.answers, channel: 'email_design' }
     }))
@@ -474,6 +476,7 @@ export function CampaignScreen({
     setSend((s) => ({
       ...s,
       step: 3,
+      beside: 3,
       check: s.check + 1,
       answers,
       products,
@@ -566,6 +569,7 @@ export function CampaignScreen({
     setSend({
       ...newSend,
       step: 2,
+      beside: 2,
       // A saved idea can be older than a new part of the answers.
       answers: { ...noAnswers, ...idea.answers },
       products: idea.products
@@ -732,10 +736,12 @@ export function CampaignScreen({
                 sendTitle(sendAnswers.topic, input.productIds, products),
               toDesigns,
               onInput: (input) =>
-                changeThis((s) => ({
-                  ...s,
-                  answers: answersFrom(s.answers, input)
-                })),
+                changeThis((s) =>
+                  // It waits beside the chat: his answer there comes first.
+                  s.step === 1
+                    ? s
+                    : { ...s, answers: answersFrom(s.answers, input) }
+                ),
               onSaved: (row) => changeThis((s) => ({ ...s, row })),
               onBuilding: (building) => {
                 changeThis((s) =>
@@ -1421,7 +1427,14 @@ export function CampaignScreen({
                       checkSend(answers, products, null)
                     else if (send.design)
                       checkSend(answers, products, send.design)
-                    else setSend((s) => ({ ...s, step: 2, answers, products }))
+                    else
+                      setSend((s) => ({
+                        ...s,
+                        step: 2,
+                        beside: 2,
+                        answers,
+                        products
+                      }))
                   }}
                   design={
                     [chosenDesign, ...data.references].find(
@@ -1461,7 +1474,9 @@ export function CampaignScreen({
                       </button>
                     </>
                   }
-                  check={send.step === 3 ? setupPanel : null}
+                  check={
+                    send.step === 3 || send.beside === 3 ? setupPanel : null
+                  }
                 />
               ) : direct ? (
                 setupPanel
