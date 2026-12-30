@@ -84,6 +84,14 @@ describe('client design copy review', () => {
     expect(checkCampaignCopy(copy, input)).toEqual([])
   })
 
+  it('hands over the owner’s tone sliders when he set them (UI-BRAND-12)', async () => {
+    const { store } = await context()
+    expect(brandWritingContext(store).owner_tone).toBeUndefined()
+    expect(
+      JSON.stringify(brandWritingContext({ ...store, tone: 'calm, warm' }))
+    ).toContain('calm, warm')
+  })
+
   it('flags recycled subjects, duplicate preview text and unsupported sales copy', async () => {
     const input = await context()
     const issues = checkCampaignCopy(

@@ -2,6 +2,7 @@ import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database, Json } from '@/lib/supabase/database.types'
 import { logger } from '@/lib/logger'
+import { untyped } from '@/features/popups/data'
 import { TagError, type Ask } from '@/features/intelligence/passes'
 import { importable } from '@/features/klaviyo-push/html'
 import type { FindingInput, SitePageKind } from '../findings'
@@ -11,6 +12,7 @@ import {
   pageTimeoutMs,
   type SiteFetcher
 } from './fetch'
+import { mergeSiteColors, pageColors, type ColorScores } from './colors'
 import type { SiteFont } from './fonts'
 import { logoCandidates, logoTone, pickLogos } from './logos'
 import { pagesToRead, readPage, type ReadPage } from './pages'
@@ -55,6 +57,8 @@ export type SiteRun = {
   fonts?: number
   /** How many design tokens were kept (PICK-006); absent when none were looked for. */
   tokens?: number
+  /** How many colors were kept (UI-BRAND-12); absent when none were looked for. */
+  colors?: number
   /** Whether the store's visible privacy-policy link was kept. */
   privacy?: boolean
 }
@@ -342,6 +346,16 @@ export async function readBrandSite(
         () => now() > deadline
       )
   }
+  // Each live page's colors, in page order (UI-BRAND-12): the same styles.
+  const colorPages: Promise<ColorScores | null>[] = []
+  const colorsOf = (n: number, page: { html: string; url: string }) => {
+    if (
+      sheets &&
+      page.html.length <= maxPhotoPage &&
+      now() + callMs <= deadline
+    )
+      colorPages[n] = pageColors(page, sheets, () => now() > deadline)
+  }
   const home = homeUrl(domain)
   if (!home) skip(`https://${domain || 'unknown'}/`, 'home', 'no_domain')
   else {
@@ -353,6 +367,7 @@ export async function readBrandSite(
       photosOf(0, first, 'home')
       fontsOf(0, first)
       tokensOf(0, first)
+      colorsOf(0, first)
       // The logos are looked for while the other pages are read.
       const picture = fetcher.picture?.bind(fetcher)
       if (fetcher.live && picture)
@@ -386,6 +401,7 @@ export async function readBrandSite(
         photosOf(n + 1, fetched, target.kind)
         fontsOf(n + 1, fetched)
         tokensOf(n + 1, fetched)
+        colorsOf(n + 1, fetched)
         const outcome = await read(
           readPage(fetched.html, fetched.url, target.kind),
           n + 1
@@ -503,6 +519,21 @@ export async function readBrandSite(
     // False: a newer read of the site already kept its own.
     else if (kept.data === true) run.tokens = Object.keys(tokens).length
   }
+  const pageColorsFound = await Promise.all(colorPages)
+  const colors = mergeSiteColors(pageColorsFound)
+  // None found: the colors kept earlier stay (as the logos do).
+  if (colors.length) {
+    // The generated types do not know this command yet.
+    const kept = await untyped(db).rpc('record_site_colors', {
+      job: job.id,
+      lease: job.lease_token!,
+      colors
+    })
+    if (kept.error)
+      logger.warn('Site colors not kept', { code: kept.error.code })
+    // False: a newer read of the site already kept its own.
+    else if (kept.data === true) run.colors = colors.length
+  }
   if (privacy) {
     const kept = await recordSitePrivacy(db, job.id, job.lease_token!, privacy)
     if (kept.error)
@@ -536,6 +567,7 @@ export async function readBrandSite(
     photos: run.photos ?? null,
     fonts: run.fonts ?? null,
     tokens: run.tokens ?? null,
+    colors: run.colors ?? null,
     privacy: run.privacy ?? null
   })
   return run

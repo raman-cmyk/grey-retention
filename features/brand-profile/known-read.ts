@@ -14,6 +14,8 @@ import {
   usableNow
 } from '@/features/offers/source'
 import { untyped } from '@/features/popups/data'
+import { readOwnerLook } from '@/features/brand-look/choice'
+import { readSiteColors } from '@/features/brand-look/site-colors'
 import { brandOfferInventory } from './offers'
 import { photoLibrary } from '@/features/onboarding/photo-library'
 import {
@@ -50,6 +52,9 @@ const maxCodes = 50
 const emptyCutouts: CutoutsView = { images: [], waiting: 0, failed: 0 }
 const emptyKit = {
   revision: undefined as number | undefined,
+  // Unread is not the same as none picked: nothing is asked then.
+  main: undefined as string | null | undefined,
+  site: [] as string[],
   colors: [] as string[],
   fonts: [] as string[]
 }
@@ -162,14 +167,20 @@ export async function readKnown(db: Db, tenantId: string): Promise<Known> {
         : emptyKnown.logo
     }),
     part('colors', emptyKit, async () => {
-      const row = await one(
-        db
-          .from('brand_kits')
-          .select('colors,fonts,revision')
-          .eq('tenant_id', tenantId)
-          .maybeSingle()
-      )
+      const [row, own, found] = await Promise.all([
+        one(
+          db
+            .from('brand_kits')
+            .select('colors,fonts,revision')
+            .eq('tenant_id', tenantId)
+            .maybeSingle()
+        ),
+        readOwnerLook(db, tenantId),
+        readSiteColors(db, tenantId)
+      ])
       return {
+        main: own.mainColor,
+        site: found && sameSite(found.domain) ? found.colors : [],
         revision: row?.revision ?? 0,
         colors: unique((row?.colors ?? []).filter((c) => hex.test(c))),
         fonts: unique((row?.fonts ?? []).filter((f) => fontName.test(f)))
@@ -346,6 +357,8 @@ export async function readKnown(db: Db, tenantId: string): Promise<Known> {
     logo,
     colors: kit.colors,
     colorsRevision: kit.revision,
+    mainColor: kit.main,
+    siteColors: kit.site,
     fontChoice: fonts.choice,
     fonts: fonts.list.length
       ? fonts.list

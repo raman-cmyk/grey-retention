@@ -31,7 +31,7 @@ type AngleDatabase = {
           tenant_id: string
           /** The reason as it was first found, before any edit. */
           found_key: string
-          found_in: 'emails' | 'ads'
+          found_in: 'emails' | 'ads' | 'owner'
           decided_at: string | null
           created_at: string
         }
@@ -114,6 +114,15 @@ type AngleDatabase = {
         }
         Returns: number
       }
+      add_own_angle: {
+        Args: {
+          t: string
+          own_words: string
+          own_niche: string | null
+          own_kind: string | null
+        }
+        Returns: string
+      }
     }
     Enums: Record<string, never>
     CompositeTypes: Record<string, never>
@@ -124,4 +133,4 @@ export const angleDb = (db: SupabaseClient<Database>) =>
   db as unknown as AngleDb
 
 export const angleColumns =
-  'id,words,kind,niche,state,revision,ad_source,ad_count,ad_spend,ad_purchases,ad_purchase_value,ad_roas,ad_currency' as const
+  'id,words,kind,niche,state,revision,found_in,ad_source,ad_count,ad_spend,ad_purchases,ad_purchase_value,ad_roas,ad_currency' as const

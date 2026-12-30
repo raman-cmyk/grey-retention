@@ -684,6 +684,8 @@ describe('ownStoreSource (ONB-057b part 2)', () => {
       ['brand_fonts', 'eq', 'tenant_id', tenantId],
       // ONB-NEW-001: how his text emails read.
       ['setup_choices', 'eq', 'tenant_id', tenantId],
+      // UI-BRAND-12: where his tone sliders stand.
+      ['brand_tone', 'eq', 'tenant_id', tenantId],
       // BRAND-RULES-001: his own do's and don'ts.
       ['agent_memory_rules', 'eq', 'tenant_id', tenantId],
       ['agent_memory_rules', 'eq', 'source', 'owner_rule'],

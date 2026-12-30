@@ -221,7 +221,8 @@ export type NeedFacts = {
     reading: boolean
   } | null
   logo: { onLight: boolean; onDark: boolean; reading: boolean } | null
-  colors: { count: number; reading: boolean } | null
+  /** `found`: on his website, for him to confirm (UI-BRAND-12). */
+  colors: { count: number; found?: number; reading: boolean } | null
   photos: { clean: number; waiting: number; failed: number } | null
   voice: { ready: boolean; source: string | null; reading: boolean } | null
   customers: { ready: boolean; source: string | null; reading: boolean } | null
@@ -326,6 +327,11 @@ const verdicts: {
   colors: ({ colors }) => {
     if (!colors) return null
     if (colors.count >= 2) return ready(`${colors.count} colors`)
+    if (colors.found)
+      return needsYou(
+        `${colors.found} found on your website`,
+        'Pick your main color'
+      )
     if (colors.reading) return checking()
     return standIn(colors.count ? 'Only one found' : 'None found on your store')
   },

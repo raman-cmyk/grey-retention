@@ -158,6 +158,12 @@ describe('evaluateNeeds', () => {
     ],
     [
       'colors',
+      'needs_you',
+      { colors: { count: 0, found: 3, reading: false } },
+      '3 found on your website'
+    ],
+    [
+      'colors',
       'stand_in',
       { colors: { count: 1, reading: false } },
       'Only one found'

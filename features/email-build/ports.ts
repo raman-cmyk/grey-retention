@@ -125,6 +125,8 @@ export type Store = {
    * sample store, before a history read and when the letters say too little.
    */
   founderVoice?: FounderVoice
+  /** UI-BRAND-12: the owner's tone sliders in words (`toneWords`). */
+  tone?: string
   /**
    * Pick #3: the brand's own web fonts, heading fonts first, as the Site
    * reader kept them from the workspace's current website (`brandFonts`),
