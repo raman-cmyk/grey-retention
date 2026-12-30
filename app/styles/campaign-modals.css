@@ -75,14 +75,10 @@
    bottom and only the chat above it scrolls, with every card inside it. */
 .campaign-page .campaign-dialog.campaign-send-dialog {
   width: min(1080px, calc(100vw - 48px));
+  /* CAMP-UX-018: full height from the start, also while the chat is empty. */
+  height: min(860px, calc(100dvh - 48px));
   padding-bottom: var(--modal-space);
   overflow: hidden;
-}
-.campaign-page
-  .campaign-dialog.campaign-send-dialog:has(
-    .campaign-conversation-messages > li
-  ) {
-  height: min(860px, calc(100dvh - 48px));
 }
 .campaign-send-chat {
   display: flex;
