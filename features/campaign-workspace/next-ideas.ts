@@ -1,6 +1,7 @@
 import { addDays } from '@/features/strategy/pulse'
 import { sendParts, type SentEmail } from '@/features/onboarding/history/facts'
 import { localDateTime } from '@/lib/local-time'
+import type { ClosedDays } from '@/features/holidays/closed-days'
 import type { KeyDate } from '@/features/holidays/key-dates'
 import type { CustomerInsights } from '@/features/audiences/insights'
 import type { CampaignCard } from './contracts'
@@ -81,6 +82,8 @@ export type IdeaInput = {
   /** Scheduled in Klaviyo: their day and whether they speak of an offer. */
   scheduled: { date: string; offer: boolean }[]
   dates: KeyDate[]
+  /** GROS-SMART-011: days he is closed; no idea is ever on one. */
+  closed?: Pick<ClosedDays, 'from' | 'to'>[]
   products: IdeaProduct[]
   /** The next approved angles, in order. */
   angles: IdeaAngle[]
@@ -104,7 +107,8 @@ const quietDays = 10
 /** Similar past emails needed before any money is said. */
 const minSimilar = 3
 const minRecipients = 100
-const horizon = 21
+/** Ideas are for this many days after today. */
+export const horizon = 21
 
 const daysBetween = (from: string, to: string) =>
   Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000)
@@ -504,6 +508,7 @@ export function nextIdeas(input: IdeaInput): NextIdea[] {
   const free = (day: string) =>
     !busy.has(day) &&
     !taken.has(day) &&
+    !input.closed?.some((c) => c.from <= day && day <= c.to) &&
     Array.from({ length: 7 }, (_, i) => addDays(day, -i)).filter((d) =>
       busy.has(d)
     ).length < input.weekly

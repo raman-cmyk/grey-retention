@@ -119,7 +119,7 @@ export const appPages = [
   {
     href: '/settings/holidays',
     label: 'Holidays',
-    does: 'the brand’s own events and holidays, used in planning'
+    does: 'the brand’s own events and holidays, used in planning, and the days he is closed: see and delete them'
   },
   {
     href: '/settings',

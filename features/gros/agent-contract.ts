@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { workProposalSchema } from './work-contract'
 import { ruleHeard } from '@/features/brand-rules/heard'
 import { codeHeard } from './code-offer'
+import { closedHeard } from './closed-offer'
 import { dateHeard } from './date-offer'
 import { campaignUiSchema } from '@/features/campaign-workspace/contracts'
 import {
@@ -83,7 +84,9 @@ export const decisionSchema = z.object({
   /** GROS-SMART-002: a discount code he named, to save with one click. */
   code: codeHeard.default(null),
   /** GROS-SMART-008: a day of the brand he named, to keep with one click. */
-  event: dateHeard.default(null)
+  event: dateHeard.default(null),
+  /** GROS-SMART-011: days he is closed, to keep free with one click. */
+  closed: closedHeard.default(null)
 })
 export type ChatDecision = z.infer<typeof decisionSchema>
 export type ToolObservation = {

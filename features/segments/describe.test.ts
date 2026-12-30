@@ -235,6 +235,22 @@ describe('more of what owners ask for (GROS-SMART-009)', () => {
     )
   })
 
+  it.each([
+    ['hats', 'Straw Hat'],
+    ['mugs', 'Blue Mug'],
+    ['tea', 'Green Tea'],
+    ['knives', 'Chef Knife'],
+    ['candies', 'Mint Candy'],
+    ['dresses', 'Linen Dress'],
+    ['kaars', 'Geurkaars']
+  ])('finds %s in a big store', (word, title) => {
+    const store = [...Array.from({ length: 300 }, (_, i) => `Item ${i}`), title]
+    expect(productsFor(`people who bought ${word}`, store)[0]).toBe(title)
+    expect(productsFor('people who bought tea', ['Teak Bowl', 'Tea'])[0]).toBe(
+      'Tea'
+    )
+  })
+
   it('says what he can type instead when a part cannot be done', () => {
     const answer = (instead: unknown) =>
       proposeSegment(
@@ -246,6 +262,9 @@ describe('more of what owners ask for (GROS-SMART-009)', () => {
       error:
         'GROS cannot rank customers. Try: “people who spent at least $300 in all”'
     })
+    expect(
+      proposeSegment(heard({ left_out: 'No cities' }), 'email', [])
+    ).toEqual({ error: 'No cities. Describe them another way.' })
     for (const none of [null, undefined, '', 7, 'x'.repeat(300)])
       expect(answer(none)).toEqual({
         error: 'GROS cannot rank customers. Describe them another way.'

@@ -5,6 +5,8 @@ import type { ReactNode } from 'react'
 import { readAnswer } from './answer'
 import { WorkflowActions } from './workflow-actions'
 import { SaveCode } from './save-code'
+import { closedHelpWords } from './closed-offer'
+import { SaveClosed } from './save-closed'
 import { SaveDate } from './save-date'
 import { RuleOfferCard } from '@/features/brand-rules/offer-card'
 import type { RuleAnswer } from '@/features/brand-rules/words'
@@ -367,6 +369,10 @@ export function AnswerBody({
       ) : null}
       {owner && answer.code ? <SaveCode offer={answer.code} /> : null}
       {owner && answer.event ? <SaveDate offer={answer.event} /> : null}
+      {owner && answer.closed ? <SaveClosed offer={answer.closed} /> : null}
+      {owner && answer.closedHelp ? (
+        <p className="my-5 text-sm">{closedHelpWords}</p>
+      ) : null}
       {owner && answer.rule ? (
         <div className="my-5">
           <RuleOfferCard

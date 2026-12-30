@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Check, X } from 'lucide-react'
 import { syncKlaviyo } from '@/features/connections/status-store'
+import { openDay, type ClosedDays } from '@/features/holidays/closed-days'
 import { SegmentSelect } from '@/features/segments/segment-select'
 import type { MadeSegment } from '@/features/segments/service'
 import type { CampaignCard } from './contracts'
@@ -14,13 +15,17 @@ const nextDay = (date: string) =>
     .toISOString()
     .slice(0, 10)
 
-/** The first day after today with nothing scheduled on it. */
-export function freeDay(today: string, cards: CampaignCard[]) {
+/** The first day after today with nothing scheduled on it that he is open. */
+export function freeDay(
+  today: string,
+  cards: CampaignCard[],
+  closed?: ClosedDays[] | null
+) {
   const taken = new Set(
     cards.flatMap((c) => (c.state === 'scheduled' && c.date ? [c.date] : []))
   )
-  let day = nextDay(today)
-  while (taken.has(day)) day = nextDay(day)
+  let day = openDay(nextDay(today), closed)
+  while (taken.has(day)) day = openDay(nextDay(day), closed)
   return day
 }
 
@@ -28,6 +33,7 @@ export function freeDay(today: string, cards: CampaignCard[]) {
 export function ReuseDialog({
   card,
   cards,
+  closed,
   today,
   timezone,
   audiences,
@@ -36,6 +42,7 @@ export function ReuseDialog({
 }: {
   card: CampaignCard
   cards: CampaignCard[]
+  closed?: ClosedDays[] | null
   today: string
   timezone: string
   audiences: { id: string; label: string }[]
@@ -45,7 +52,7 @@ export function ReuseDialog({
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const submitting = useRef(false)
-  const [date, setDate] = useState(() => freeDay(today, cards))
+  const [date, setDate] = useState(() => freeDay(today, cards, closed))
   const [time, setTime] = useState(card.time?.slice(0, 5) ?? '10:00')
   /** What the owner picked; until then, the segment it went to. */
   const [picked, setPicked] = useState<string | null>(null)

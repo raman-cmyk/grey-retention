@@ -28,9 +28,11 @@ export const dateOfferSchema = z.object({
 export type DateOffer = z.infer<typeof dateOfferSchema>
 
 /** The languages store owners write a month in; the button uses English. */
-const languages = 'en en-GB es fr de it pt nl sv da nb pl cs tr hi'.split(' ')
-const plain = (text: string) => text.normalize('NFC').toLowerCase()
-const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+export const languages =
+  'en en-GB es fr de it pt nl sv da nb pl cs tr hi'.split(' ')
+export const plain = (text: string) => text.normalize('NFC').toLowerCase()
+export const escaped = (text: string) =>
+  text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 const at = (date: string) => new Date(`${date}T12:00:00Z`)
 
 /**
@@ -38,7 +40,7 @@ const at = (date: string) => new Date(`${date}T12:00:00Z`)
  * short month as its number ("3."): that is no name, or "15 seats" would be
  * the 1st of May.
  */
-const monthNames = (date: string) =>
+export const monthNames = (date: string) =>
   [
     ...new Set(
       languages.flatMap((language) =>
@@ -57,21 +59,24 @@ const monthNames = (date: string) =>
     )
   ].filter((name) => /\p{L}/u.test(name))
 
-type Written = { start: number; end: number; year: string | null }
+/** What stands between two days: "14 to 16", "14–16", "vom 14. bis zum 16.". */
+export const between =
+  "(?:-|–|—|,|&|/|to|through|thru|until|till|bis(?: zum)?|jusqu['’]au|au|hasta(?: el)?|fino al|até|al|a|tot(?: en met)?|t/m|and|et|y|e|und|en|och|og|i)(?: the| de| den| el| le| o)?"
+
+export type Written = { start: number; end: number; year: string | null }
 
 /**
  * Where he wrote this day and month, and the year he put next to it:
  * "14 March", "March 14th, 2027", "14/3", "14. 3. 2027", "14 de marzo".
  */
-function writtenDays(text: string, date: string): Written[] {
+export function writtenDays(text: string, date: string): Written[] {
   const [, m, d] = date.split('-').map(Number) as [number, number, number]
   const month = `(?:${monthNames(date).map(escaped).join('|')})\\.?`
   const day = `0?${d}(?:st|nd|rd|th|er|e|:e|:a|\\.|º|ª|°)?`
   const first =
     d === 1 ? '|first of |premier |primero de |primeiro de |primo ' : ''
   // "14 to 16 March" and "14, 15 and 16 March" start on 14 March.
-  const more =
-    '(?:\\s?(?:-|–|,|&|to|until|till|bis|au|al|a|t/m|and|et|y|e|und|en|och|og|i)\\s?\\d{1,2}(?!\\d)(?:st|nd|rd|th|\\.)?){0,4}'
+  const more = `(?:\\s?(?:${between})\\s?\\d{1,2}(?!\\d)(?:st|nd|rd|th|\\.)?){0,4}`
   const year =
     "(?:[\\s,./-]*(?:de |del |of )?(?<year>(?:19|20)\\d{2}(?!\\d)|['’]\\d{2}(?!\\d)))?"
   const shapes = [
@@ -91,7 +96,7 @@ function writtenDays(text: string, date: string): Written[] {
 }
 
 /** The sentence around the day: "The shop is closed on Sundays" is another. */
-function sentenceOf(text: string, { start, end }: Written) {
+export function sentenceOf(text: string, { start, end }: Written) {
   const before = text.slice(0, start)
   const from = Math.max(
     ...[...before.matchAll(/[.!?]\s|\n/g)].map((m) => m.index + 1),
@@ -112,7 +117,7 @@ const closed =
 /** "Put it on Holidays" is the page of the app. */
 const page =
   /\b(?:put|add|save|keep|note|mark|store|write|list|set|remember)\b[^.!?\n]{0,40}\bon (?:my |our |the )?holidays\b/gi
-const isClosed = (text: string) => closed.test(text.replace(page, ' '))
+export const isClosed = (text: string) => closed.test(text.replace(page, ' '))
 const thatDay =
   /(?<!\p{L})(?:(?:that|this) (?:day|date)|then|ce jour|ese día|esse dia|quel giorno|die dag|diese[mnr]? tag|an dem tag)(?!\p{L})/iu
 /** "No emails that day" after it is about the same day. */

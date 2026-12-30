@@ -11,7 +11,10 @@ vi.mock('./workflow-actions', () => ({ WorkflowActions: () => null }))
 vi.mock('@/features/brand-rules/actions', () => ({ answerRuleOffer: vi.fn() }))
 const offers = vi.hoisted(() => ({ addDiscountCode: vi.fn() }))
 vi.mock('@/features/offers/actions', () => offers)
-const holidays = vi.hoisted(() => ({ addHolidayOnce: vi.fn() }))
+const holidays = vi.hoisted(() => ({
+  addHolidayOnce: vi.fn(),
+  addClosedDays: vi.fn()
+}))
 vi.mock('@/features/holidays/actions', () => holidays)
 import { AnswerBody } from './answer-body'
 import { answerPlainText, readAnswer } from './answer'
@@ -110,6 +113,41 @@ it('adds a day he named to Holidays with one click, for the owner only (GROS-SMA
   const bad = readAnswer(body({ ...yearly, date: 'soon' }))
   expect(bad?.event).toBeUndefined()
   expect(bad?.blocks).toHaveLength(1)
+})
+it('keeps his closed days free with one click, for the owner only (GROS-SMART-011)', async () => {
+  holidays.addClosedDays.mockResolvedValue({ message: 'Saved.' })
+  const days = { from: '2027-01-03', to: '2027-01-10' }
+  const body = (closed: unknown) =>
+    JSON.stringify({
+      format: 'gros-answer-v1',
+      blocks: [{ type: 'text', text: 'Not saved yet.' }],
+      source: '',
+      closed
+    })
+  const { rerender } = render(<AnswerBody body={body(days)} />)
+  expect(screen.queryByRole('button', { name: /campaign emails/ })).toBeNull()
+  rerender(<AnswerBody body={body(days)} owner />)
+  expect(holidays.addClosedDays).not.toHaveBeenCalled()
+  fireEvent.click(
+    screen.getByRole('button', {
+      name: 'No campaign emails: Sun 3 January to Sun 10 January 2027'
+    })
+  )
+  await waitFor(() => expect(holidays.addClosedDays).toHaveBeenCalledOnce())
+  const sent = holidays.addClosedDays.mock.calls[0]![1] as FormData
+  expect(Object.fromEntries(sent)).toEqual(days)
+  expect(await screen.findByText('Saved.')).toBeVisible()
+  // Words the app could not check: how to write them, for him only.
+  const help = JSON.stringify({
+    ...JSON.parse(body(undefined)),
+    closedHelp: true
+  })
+  rerender(<AnswerBody body={help} owner />)
+  expect(screen.getByText(/closed 3 to 10 January\.$/)).toBeVisible()
+  rerender(<AnswerBody body={help} />)
+  expect(screen.queryByText(/closed 3 to 10 January\.$/)).toBeNull()
+  expect(readAnswer(body({ from: 'soon' }))?.closed).toBeUndefined()
+  expect(readAnswer(body({ from: 'soon' }))?.blocks).toHaveLength(1)
 })
 const context: AnswerContext = {
   campaigns: [

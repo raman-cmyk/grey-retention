@@ -10,7 +10,9 @@ vi.mock('@/lib/supabase/server', () => supabase)
 vi.mock('@/lib/env/server', () => ({ getServerEnvironment: () => env.values }))
 
 import {
+  addClosedDays,
   addHolidayOnce,
+  deleteClosedDays,
   deleteHoliday,
   saveHoliday,
   setHolidayCountry
@@ -286,5 +288,61 @@ describe('setHolidayCountry', () => {
     expect(
       (await setHolidayCountry({}, form({ country: 'AU' }))).error
     ).toMatch(/Only the workspace owner/)
+  })
+})
+
+describe('closed days (GROS-SMART-011)', () => {
+  const days = { from: '2027-01-03', to: '2027-01-10' }
+  it('saves them once for the owner’s workspace', async () => {
+    rpc.mockResolvedValueOnce({ data: true, error: null })
+    expect((await addClosedDays({}, form(days))).message).toContain('Saved.')
+    expect(rpc).toHaveBeenCalledWith('save_closed_days', {
+      t: tenant,
+      first_day: '2027-01-03',
+      last_day: '2027-01-10'
+    })
+    rpc.mockResolvedValueOnce({ data: false, error: null })
+    expect(await addClosedDays({}, form(days))).toEqual({
+      message: 'Sun 3 January to Sun 10 January 2027: already saved.'
+    })
+  })
+
+  it('refuses staff and days that do not hold, before the database', async () => {
+    for (const bad of [
+      { from: 'soon', to: '2027-01-10' },
+      { from: '2027-01-10', to: '2027-01-03' },
+      { from: '2027-01-03', to: '2027-05-03' }
+    ])
+      expect((await addClosedDays({}, form(bad))).error).toBeTruthy()
+    expect((await deleteClosedDays({}, form({ id: 'x' }))).error).toBeTruthy()
+    auth.requireRequestContext.mockResolvedValue({
+      tenantId: tenant,
+      tenantRole: 'staff'
+    })
+    expect((await addClosedDays({}, form(days))).error).toContain('owner')
+    expect((await deleteClosedDays({}, form({ id: entry }))).error).toContain(
+      'owner'
+    )
+    expect(rpc).not.toHaveBeenCalled()
+  })
+
+  it('removes them, and says plainly when the database refuses', async () => {
+    rpc.mockResolvedValueOnce({ data: null, error: null })
+    expect(await deleteClosedDays({}, form({ id: entry }))).toEqual({
+      message: 'Deleted.'
+    })
+    expect(rpc).toHaveBeenCalledWith('delete_closed_days', {
+      t: tenant,
+      days: entry
+    })
+    for (const [code, words] of [
+      ['PT409', '50 closed periods'],
+      ['42501', 'Only the workspace owner'],
+      ['23514', 'over, or longer'],
+      ['XX000', 'Nothing was changed']
+    ] as const) {
+      rpc.mockResolvedValueOnce({ data: null, error: { code } })
+      expect((await addClosedDays({}, form(days))).error).toContain(words)
+    }
   })
 })

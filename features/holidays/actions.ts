@@ -5,6 +5,13 @@ import { requireRequestContext } from '@/features/auth/application/request-conte
 import type { FormResult } from '@/components/ui/action-form'
 import { getServerEnvironment } from '@/lib/env/server'
 import { createClient } from '@/lib/supabase/server'
+import {
+  closedDb,
+  closedFailed,
+  closedSpan,
+  closedWords,
+  shiftDay
+} from './closed-days'
 import { readEntryForm } from './entries'
 import { isHolidayCountry } from './platform'
 
@@ -136,6 +143,60 @@ export async function deleteHoliday(
     expected_revision: picked.data.revision
   })
   if (removed.error) return failed(removed.error)
+  refresh()
+  return { message: 'Deleted.' }
+}
+
+const closedForm = z
+  .object({ from: z.iso.date(), to: z.iso.date() })
+  .refine((v) => v.from <= v.to && v.to <= shiftDay(v.from, closedSpan))
+
+/**
+ * GROS-SMART-011: the button under a GROS reply. Keeps these days free of
+ * campaign emails; a second click adds nothing.
+ */
+export async function addClosedDays(
+  _state: FormResult,
+  form: FormData
+): Promise<FormResult> {
+  const session = await ownerSession()
+  if ('error' in session) return { error: session.error }
+  const days = closedForm.safeParse({
+    from: form.get('from'),
+    to: form.get('to')
+  })
+  if (!days.success) return { error: 'Tell GROS the days again.' }
+  const { context, db } = session
+  const saved = await closedDb(db).rpc('save_closed_days', {
+    t: context.tenantId,
+    first_day: days.data.from,
+    last_day: days.data.to
+  })
+  if (saved.error) return closedFailed(saved.error)
+  refresh()
+  return {
+    message:
+      saved.data === true
+        ? 'Saved. New plans have no emails on these days. A plan you already have, emails you scheduled and your flows do not change.'
+        : `${closedWords(days.data)}: already saved.`
+  }
+}
+
+/** Removes one closed period (after the owner confirms). */
+export async function deleteClosedDays(
+  _state: FormResult,
+  form: FormData
+): Promise<FormResult> {
+  const session = await ownerSession()
+  if ('error' in session) return { error: session.error }
+  const id = z.uuid().safeParse(form.get('id'))
+  if (!id.success) return { error: 'Reload the page and try again.' }
+  const { context, db } = session
+  const removed = await closedDb(db).rpc('delete_closed_days', {
+    t: context.tenantId,
+    days: id.data
+  })
+  if (removed.error) return closedFailed(removed.error)
   refresh()
   return { message: 'Deleted.' }
 }

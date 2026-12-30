@@ -138,6 +138,14 @@ describe('what the popup chat knows (GROS-SMART-006)', () => {
     }
   })
 
+  it('never calls 30 empty days in Klaviyo "none yet"', async () => {
+    m.form.mockResolvedValue(new Map([['Form1', { views: 0, submissions: 0 }]]))
+    m.stats.mockResolvedValue(counts(0, 0))
+    expect((await popupFacts(db, 't1', popup(inKlaviyo))).results).toBe(
+      'nothing counted in the last 30 days'
+    )
+  })
+
   it('tells few visitors, no visitors and a draft apart', async () => {
     m.stats.mockResolvedValue(counts(12, 0))
     expect((await popupFacts(db, 't1', popup())).results).toMatchObject({

@@ -6,13 +6,14 @@ import {
   readKlaviyoHistory,
   weeklySendLimit
 } from '@/features/onboarding/history/read'
+import { closedDates } from '@/features/holidays/closed-days'
 import { klaviyoOnlyCards } from '@/features/klaviyo-mirror/cards'
 import { readMirrorCampaigns } from '@/features/klaviyo-mirror/read'
 import { addDays } from '@/features/strategy/pulse'
 import { logger } from '@/lib/logger'
 import { createClient } from '@/lib/supabase/server'
 import { campaignPageData } from './data'
-import { nextIdeas, type NextIdea } from './next-ideas'
+import { horizon, nextIdeas, type NextIdea } from './next-ideas'
 import { setupNeedOf } from './setup-contract'
 import { defaultAudience } from './setup-defaults'
 import { setupOptions } from './setup-prepare'
@@ -26,6 +27,8 @@ export type NextIdeas = {
   stale: boolean
   /** A newer read of the customers is under way. */
   refreshing: boolean
+  /** GROS-SMART-011: he is closed on some of the days ideas are for. */
+  closed?: boolean
 }
 const none: NextIdeas = {
   state: 'unavailable',
@@ -84,6 +87,9 @@ export async function readNextIdeas(
     if ('error' in options) throw options.error
     // An email that could not be read could be the idea sent yesterday.
     if (page.error) throw new Error(page.error)
+    // Unread, an idea could land on a day he is closed.
+    const { closed } = page
+    if (!closed) throw new Error('closed_days_unreadable')
     // Unknown stock could be none: nothing is suggested on a guess.
     if (empty.error) throw empty.error
     const soldOut = new Set(empty.data.map((p) => p.id))
@@ -115,6 +121,12 @@ export async function readNextIdeas(
       state: 'ready',
       stale: !(now - Date.parse(real?.insights.readAt ?? '') <= dayMs),
       refreshing: customers?.state === 'reading' || real?.refreshing === true,
+      closed:
+        closedDates(
+          closed,
+          addDays(page.today, 1),
+          addDays(page.today, horizon)
+        ).length > 0,
       ideas: nextIdeas({
         today: page.today,
         timezone: context.timezone,
@@ -125,6 +137,7 @@ export async function readNextIdeas(
         cards: [...page.cards, ...later],
         scheduled: history.scheduled,
         dates: page.holidays?.dates ?? [],
+        closed,
         products: options.products
           .filter((p) => !soldOut.has(p.id))
           .map((p) => ({

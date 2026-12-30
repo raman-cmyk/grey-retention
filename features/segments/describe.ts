@@ -15,7 +15,7 @@ import {
  */
 export type SegmentChannel = 'email' | 'sms'
 export const segmentDescribePromptKey = 'segment-describe'
-export const segmentDescribePromptVersion = '2026-12-30.1'
+export const segmentDescribePromptVersion = '2026-12-30.2'
 export const segmentDescribeInstructions = `You turn a store owner's description of a group of customers into segment rules. Return typed JSON with name, include, exclude, left_out and instead.
 A person is in the segment when they match every rule in include and no rule in exclude. Use as few rules as the description needs, at most 4 in include and 4 in exclude. Owners write quickly, often in a second language: read what they mean.
 Rule kinds:
@@ -24,7 +24,7 @@ Rule kinds:
 - purchased_between: placed an order from one day to another, both included, as from and to in YYYY-MM-DD. Use it for a named time such as Christmas or last June. Work the days out from today, and take the most recent such time that has started. When no last day is given, such as "since December 20" or "bought from the 20th", to is null: orders still to come count too. For one single day, to is the same day as from.
 - not_purchased: placed no order in the last within_days, or never ordered when null.
 - spent: spent at_least money in the store's currency in the last within_days, or in all when null.
-- bought_product: bought any of products in the last within_days, or ever when null. Copy product names exactly from the store's products given to you, and take every product the owner's words clearly mean, up to 50: "candles" is every candle in the list. Never write a name that is not in that list.
+- bought_product: bought any of products in the last within_days, or ever when null. Copy product names exactly from the store's products given to you, and take every product the owner's words clearly mean, up to 50: "candles" is every candle in the list. When more than 50 fit, leave the rule out and say in left_out that these are too many products for one segment. Never write a name that is not in that list.
 - viewed: looked at a product in the store in the last within_days, up to 365.
 - cart: put something in the cart or started to check out in the last within_days, up to 365. It cannot name the product in the cart.
 - joined: became known to the store in the last within_days, up to 365.
@@ -113,17 +113,40 @@ export type HeardSegment = z.infer<typeof heardSegment>
 
 const plain = (title: string) => title.trim().toLowerCase().replace(/\s+/g, ' ')
 
+/** Short words of a description that name no product. */
+const small = new Set(
+  'who the and for not all buy has had are was our out any new one two you get got day but did ever last from with that this them they have more than once'.split(
+    ' '
+  )
+)
+
 /**
  * The product names GROS may choose from, at most 200: those that share a
  * word with his description first, so "candles" finds every candle of a big
  * store, then the best sellers.
  */
 export function productsFor(description: string, titles: readonly string[]) {
-  const stems = (plain(description).match(/[\p{L}\p{M}]{4,}/gu) ?? []).map(
-    // "candles" also finds "Candle".
-    (word) => word.slice(0, Math.max(4, word.length - 2))
+  const stems = (plain(description).match(/[\p{L}\p{M}]{3,}/gu) ?? []).flatMap(
+    (word) => {
+      // "Candles" also finds "Candle", "knives" "Knife", "candies" "Candy".
+      if (word.length > 5)
+        return [
+          word.slice(0, -2),
+          ...(word.endsWith('ves') ? [`${word.slice(0, -3)}f`] : []),
+          ...(word.endsWith('ies') ? [`${word.slice(0, -3)}y`] : [])
+        ]
+      return small.has(word) ? [] : [word.replace(/s$/, '')]
+    }
   )
-  const named = (title: string) => stems.some((s) => plain(title).includes(s))
+  const named = (title: string) => {
+    const words = plain(title).match(/[\p{L}\p{M}]+/gu) ?? []
+    return stems.some((stem) =>
+      // "Tea" is a word of its own, never the start of "Teak".
+      stem.length > 3
+        ? words.some((word) => word.includes(stem))
+        : words.some((word) => word === stem || word === `${stem}s`)
+    )
+  }
   return [
     ...titles.filter(named),
     ...titles.filter((title) => !named(title))
@@ -247,7 +270,7 @@ export function proposeSegment(
   // One press makes it, so a segment that misses a part he asked for never is.
   if (left_out)
     return {
-      error: `${left_out} ${instead ? `Try: “${instead.replace(/["“”]/g, '')}”` : 'Describe them another way.'}`
+      error: `${left_out.replace(/[^.!?。।]$/u, '$&.')} ${instead ? `Try: “${instead.replace(/["“”]/g, '')}”` : 'Describe them another way.'}`
     }
   if (!include.length && !exclude.length) return { error: cannot }
   if (

@@ -27,7 +27,7 @@ let went: string[] | null
 let posts: (() => Promise<unknown>)[]
 const ask = vi.fn()
 const close = vi.fn()
-const show = () =>
+const show = (closed?: { id: string; from: string; to: string }[]) =>
   render(
     <ReuseDialog
       card={card}
@@ -35,6 +35,7 @@ const show = () =>
         card,
         { ...card, id: 'next', state: 'scheduled', date: '2026-12-30' }
       ]}
+      closed={closed}
       today="2026-12-29"
       timezone="America/New_York"
       audiences={audiences}
@@ -67,6 +68,12 @@ afterEach(() => {
 const segment = (name: string) => screen.findByDisplayValue(name)
 const press = (name: string) =>
   fireEvent.click(screen.getByRole('button', { name }))
+
+it('never suggests a day he is closed (GROS-SMART-011)', async () => {
+  show([{ id: 'c1', from: '2026-12-31', to: '2027-01-04' }])
+  expect(await segment('Engaged 90 Days')).toBeVisible()
+  expect(screen.getByLabelText('Date')).toHaveValue('2027-01-05')
+})
 
 it('asks only for the day and segment, with the same segment and the next free day chosen', async () => {
   show()

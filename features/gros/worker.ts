@@ -1,7 +1,9 @@
 import 'server-only'
 import { ruleOffer } from '@/features/brand-rules/rules'
 import { codeOffer } from './code-offer'
+import { closedClash, closedHelp, closedOffer } from './closed-offer'
 import { dateOffer } from './date-offer'
+import { readClosedDays } from '@/features/holidays/closed-days'
 import { rulesForChat } from '@/features/brand-rules/store'
 import { readAnswer } from './answer'
 import { figmaBackendEnabled } from '@/features/figma-design/runtime'
@@ -398,7 +400,8 @@ export async function runGrosTurn(
               actions: [],
               open: [],
               code: null,
-              event: null
+              event: null,
+              closed: null
             }
           : result.output
         if (decision.replica) {
@@ -447,17 +450,32 @@ export async function runGrosTurn(
           const work = proposal
             ? await persistWorkProposal(db, turn, proposal)
             : undefined
-          // GROS-SMART-002 and 008: only what he typed himself is offered.
+          // GROS-SMART-002, 008 and 011: only what he typed himself is offered.
           const his =
-            decision.code || decision.event ? await hisMessages(db, turn) : []
+            decision.code || decision.event || decision.closed
+              ? await hisMessages(db, turn)
+              : []
           const today = localDateTime(
             new Date(now()).toISOString(),
             timezone
           ).slice(0, 10)
+          // "Next Friday" counts from the message he sent now.
+          const justSaid = his.at(-1) === question
+          const closedSaid = { messages: his, today, now: justSaid }
+          // A month plan names what it puts on days he is closed.
+          const clash =
+            decision.campaignUi?.type === 'plan'
+              ? closedClash(
+                  decision.campaignUi.campaigns,
+                  await readClosedDays(db, turn.tenant, today).catch(() => [])
+                )
+              : null
           await saveTurn(db, turn, checkpoint, 'Reply ready', {
             answer: JSON.stringify(
               finalAnswer(
-                decision,
+                clash
+                  ? { ...decision, message: `${decision.message}\n\n${clash}` }
+                  : decision,
                 {
                   ...checkpoint,
                   observations: [
@@ -484,10 +502,10 @@ export async function runGrosTurn(
                 dateOffer(decision.event, {
                   messages: his,
                   today,
-                  // "Next Friday" counts from the message he sent now.
-                  relative:
-                    his.at(-1) === question ? relativeDays(question, today) : []
-                })
+                  relative: justSaid ? relativeDays(question, today) : []
+                }),
+                closedOffer(decision.closed, closedSaid) ??
+                  (closedHelp(decision.closed, closedSaid) ? 'help' : null)
               )
             )
           })

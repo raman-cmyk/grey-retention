@@ -32,6 +32,7 @@ import { queryGrosFile } from './file-store'
 import { toolSchemaView } from './tool-schema'
 import { draftToolNames } from '@/lib/providers/klaviyo/mcp-policy'
 import { z } from 'zod'
+import { readClosedDays, shiftDay } from '@/features/holidays/closed-days'
 import { planningKeyDates } from '@/features/holidays/key-dates'
 import { originalReferenceLayout } from '@/features/campaign-workspace/reference-layout'
 import {
@@ -293,7 +294,7 @@ export function databaseGrosTools(
         return r.data
       }
       case 'workspace': {
-        const [profile, campaigns, offers, connection, shopify] =
+        const [profile, campaigns, offers, connection, shopify, closed] =
           await Promise.all([
             db
               .from('brand_profiles')
@@ -316,7 +317,13 @@ export function databaseGrosTools(
               .eq('tenant_id', tenant)
               .eq('provider', 'klaviyo')
               .maybeSingle(),
-            storeConnected(db, tenant)
+            storeConnected(db, tenant),
+            // GROS-SMART-011: from yesterday, so no timezone misses today.
+            readClosedDays(
+              db,
+              tenant,
+              shiftDay(new Date().toISOString().slice(0, 10), -1)
+            ).catch(() => null)
           ])
         if (profile.error || campaigns.error || connection.error)
           throw new Error('workspace_unavailable')
@@ -338,7 +345,15 @@ export function databaseGrosTools(
           })),
           offers: offers && { ...offers, codes: offers.codes.slice(0, 10) },
           connection: connection.data,
-          ...(shopify ? { shopify: 'connected' } : {})
+          ...(shopify ? { shopify: 'connected' } : {}),
+          closed_days: closed
+            ? [
+                ...closed.slice(0, 20).map(({ from, to }) => ({ from, to })),
+                ...(closed.length > 20
+                  ? [{ more_later: closed.length - 20 }]
+                  : [])
+              ]
+            : 'could not be read: unknown, not none'
         }
         // ANGLE-002: only what still fits the tool limit is added.
         const withAngles = { ...read, approved_angles: approvedAngles }

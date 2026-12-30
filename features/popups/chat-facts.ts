@@ -82,7 +82,9 @@ function resultsOf(popup: BrandPopup, numbers: PopupNumbers | null) {
   if (!views && !submissions)
     return popup.status === 'draft'
       ? 'none yet: it was never on the store'
-      : 'no visitor counted yet'
+      : numbers.from === 'klaviyo'
+        ? 'nothing counted in the last 30 days'
+        : 'no visitor counted yet'
   const waiting = stats.held + stats.failed
   return {
     period:

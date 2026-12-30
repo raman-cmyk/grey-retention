@@ -166,10 +166,28 @@ export function holidayDay(playbook: Playbook, today: string) {
   const day = on(year)
   return day && day < today ? on(year + 1) : day
 }
-/** The day the card starts on: the holiday, or as soon as every message fits. */
-export function firstDay(playbook: Playbook, opened: string, today: string) {
+/**
+ * The day the card starts on: the holiday, or as soon as every message fits,
+ * none of them on a day he is closed.
+ */
+export function firstDay(
+  playbook: Playbook,
+  opened: string,
+  today: string,
+  closed?: readonly { from: string; to: string }[] | null
+) {
+  const holiday = holidayDay(playbook, today)
+  if (holiday) return holiday
   const ready = addDays(today, leadDays(playbook))
-  return holidayDay(playbook, today) ?? (opened > ready ? opened : ready)
+  const first = opened > ready ? opened : ready
+  const shut = (anchor: string) =>
+    playbook.touchpoints.some((tp) => {
+      const date = addDays(anchor, tp.day)
+      return closed?.some((c) => c.from <= date && date <= c.to)
+    })
+  for (let i = 0; i < 200; i++)
+    if (!shut(addDays(first, i))) return addDays(first, i)
+  return first
 }
 
 /** What the writer reads: his words, with what they answer. */

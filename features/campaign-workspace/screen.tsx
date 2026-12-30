@@ -30,6 +30,7 @@ import { CampaignWindow } from './campaign-window'
 import { MonthPlanIntro, MonthPlanSteps } from './month-plan-intro'
 import { readAnswer } from '@/features/gros/answer'
 import { campaignIcon, CampaignPlanReviewContext } from './chat-ui'
+import { openDay } from '@/features/holidays/closed-days'
 import { addDays } from './playbooks'
 import {
   adjacentMonth,
@@ -386,7 +387,7 @@ export function CampaignScreen({
       send.answers.date ??
       (opening
         ? opening.date <= data.today
-          ? addDays(data.today, 1)
+          ? openDay(addDays(data.today, 1), data.closed)
           : opening.date
         : null)
   }
@@ -508,7 +509,8 @@ export function CampaignScreen({
             date:
               date > data.today
                 ? date
-                : (send.answers.date ?? addDays(data.today, 1))
+                : (send.answers.date ??
+                  openDay(addDays(data.today, 1), data.closed))
           },
           send.products,
           null
@@ -639,6 +641,7 @@ export function CampaignScreen({
         purpose={opening.purpose}
         date={opening.date}
         today={data.today}
+        closed={data.closed}
         references={data.references}
         audience={opening.audience}
         holidays={upcomingHolidays}
@@ -660,6 +663,7 @@ export function CampaignScreen({
       }
       opening={opening}
       today={data.today}
+      closed={data.closed}
       references={setupReferences}
       editChat={(choices) =>
         chat?.kind === 'ready' ? (
@@ -1113,6 +1117,7 @@ export function CampaignScreen({
             key={reusing.id}
             card={reusing}
             cards={data.cards}
+            closed={data.closed}
             today={data.today}
             timezone={data.timezone}
             audiences={segments}

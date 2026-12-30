@@ -11,6 +11,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 const actions = vi.hoisted(() => ({
   saveHoliday: vi.fn(async () => ({})),
   deleteHoliday: vi.fn(async () => ({})),
+  deleteClosedDays: vi.fn(async () => ({})),
   setHolidayCountry: vi.fn(async () => ({}))
 }))
 vi.mock('@/features/holidays/actions', () => actions)
@@ -56,6 +57,7 @@ const page = (over: Partial<HolidaysPage> = {}): HolidaysPage => ({
     { date: '2026-12-25', name: 'Christmas Day', category: 'civic' }
   ],
   own: [drop, closed],
+  closed: [],
   state: 'ready',
   ...over
 })
@@ -80,6 +82,53 @@ describe('Holidays and events under Settings (UI-SETd)', () => {
     expect(notes.startsWith(shown.slice(0, -1))).toBe(true)
     expect(row).not.toHaveTextContent('End.')
     expect(screen.getByLabelText(/Notes/)).toHaveValue(notes)
+  })
+
+  it('lists the days he is closed, which only the owner can delete (GROS-SMART-011)', () => {
+    const days = {
+      id: '00000000-0000-4000-8000-0000000000d3',
+      from: '2027-01-03',
+      to: '2027-01-10'
+    }
+    const { rerender } = render(
+      <HolidaysScreen
+        page={page({ own: [], closed: [days] })}
+        owner
+        editing={null}
+      />
+    )
+    const [row] = within(card('Your dates')).getAllByRole('listitem')
+    expect(row).toHaveTextContent(
+      'ClosedSun 3 January to Sun 10 January 2027 · No campaign emails'
+    )
+    expect(
+      fieldsOf(
+        within(row!).getByRole('button', {
+          name: 'Delete: Closed, Sun 3 January to Sun 10 January 2027'
+        })
+      )
+    ).toEqual({ id: days.id })
+    rerender(
+      <HolidaysScreen
+        page={page({ own: [], closed: [days] })}
+        owner={false}
+        editing={null}
+      />
+    )
+    expect(card('Your dates')).toHaveTextContent('Closed')
+    expect(within(card('Your dates')).queryByRole('button')).toBeNull()
+    // Unknown is never "no dates".
+    rerender(
+      <HolidaysScreen
+        page={page({ own: [], closed: null })}
+        owner
+        editing={null}
+      />
+    )
+    expect(card('Your dates')).toHaveTextContent(
+      'Your closed days could not be read just now.'
+    )
+    expect(card('Your dates')).not.toHaveTextContent('No dates yet.')
   })
 
   it('lists the owner’s dates with Edit and Delete for each', () => {

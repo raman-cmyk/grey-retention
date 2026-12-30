@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { findPlaybook, playbooks, touchpointsFor } from './playbooks'
+import { addDays, findPlaybook, playbooks, touchpointsFor } from './playbooks'
 import {
   applyHeard,
   messageQuestion,
@@ -106,6 +106,25 @@ describe('what GROS asks for a sequence', () => {
     const restock = findPlaybook('restock')!
     expect(firstDay(restock, '2026-12-01', '2026-12-29')).toBe('2027-01-03')
     expect(firstDay(restock, '2027-02-01', '2026-12-29')).toBe('2027-02-01')
+  })
+  it('suggests no first day that puts a message on a closed day', () => {
+    const restock = findPlaybook('restock')!
+    const closed = [{ from: '2027-01-02', to: '2027-01-10' }]
+    const day = firstDay(restock, '2026-12-01', '2026-12-29', closed)
+    const dates = restock.touchpoints.map((tp) => addDays(day, tp.day))
+    expect(day > '2027-01-10').toBe(true)
+    expect(dates.filter((d) => d >= '2027-01-02' && d <= '2027-01-10')).toEqual(
+      []
+    )
+    expect(firstDay(restock, '2026-12-01', '2026-12-29', null)).toBe(
+      '2027-01-03'
+    )
+    // A holiday does not move.
+    expect(
+      firstDay(findPlaybook('new-year')!, '2026-12-01', '2026-12-29', [
+        { from: '2027-01-01', to: '2027-01-02' }
+      ])
+    ).toBe('2027-01-01')
   })
   it('offers a code only when it lives until the last message', () => {
     const sequence = { ...ask('sale-event'), lastDay: 3 }
