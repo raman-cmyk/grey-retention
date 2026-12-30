@@ -23,7 +23,8 @@ export const setupHref: Route = '/journey/setup'
 /** FLOW-ONE-001: Flows with Add new flow open, on one template or on all. */
 export const addHref = (template = 'all') => `/journey?add=${template}` as Route
 export const designHref: Route = '/journey/design'
-export const packHref = (id: string) => `${designHref}/${id}` as Route
+export const packHref = (id: string) =>
+  `${designHref}?pack=${encodeURIComponent(id)}` as Route
 export const flowHref = (id: string) => `/journey/${id}` as Route
 export const connectHref: Route = '/settings?section=connections'
 

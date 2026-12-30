@@ -13,7 +13,7 @@ import type { PackEmail } from './model'
 const round =
   'inline-flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-full hover:bg-[var(--mist)] disabled:cursor-not-allowed disabled:opacity-30'
 
-/** PACK-001: every email of a pack; a click opens the whole email. */
+/** PACK-001: every email of a pack, from top to bottom; a click opens it larger. */
 export function PackGallery({
   emails,
   owner
@@ -36,7 +36,7 @@ export function PackGallery({
     )
   return (
     <>
-      <ul className="grid grid-cols-2 gap-[var(--space-5)] md:grid-cols-3 xl:grid-cols-4">
+      <ul className="grid grid-cols-2 items-start gap-[var(--space-5)] lg:grid-cols-3">
         {emails.map((email, i) => (
           <li key={email.id} className="min-w-0">
             <button
@@ -45,7 +45,7 @@ export function PackGallery({
               aria-label={`Open: ${email.title}`}
               className="block w-full cursor-pointer rounded-[var(--radius-md)] ring-[var(--forest)] hover:ring-2"
             >
-              <EmailThumb card={email} eager={i < 8} />
+              <EmailThumb card={email} eager={i < 6} whole />
             </button>
           </li>
         ))}

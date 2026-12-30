@@ -11,22 +11,40 @@ export type EmailPicture = {
   htmlPreview: string | null
 }
 
+/** The width an email's HTML is drawn at, and its height until it is known. */
+const drawn = { width: 600, height: 800 }
+
 export function EmailThumb({
   card,
-  eager
+  eager,
+  whole = false
 }: {
   card: EmailPicture
   eager: boolean
+  /** The email down to its last line, not only its top. */
+  whole?: boolean
 }) {
+  const [height, setHeight] = useState(drawn.height)
+  // A picture knows its own height; HTML says it once it is drawn.
+  const natural = whole && !!card.thumb && !card.htmlPreview
   return (
-    <span className="relative block aspect-[3/4] overflow-hidden rounded-[var(--radius-md)] bg-[var(--white)]">
+    <span
+      className="relative block overflow-hidden rounded-[var(--radius-md)] bg-[var(--white)]"
+      style={
+        natural ? undefined : { aspectRatio: `${drawn.width} / ${height}` }
+      }
+    >
       {card.thumb ? (
         // eslint-disable-next-line @next/next/no-img-element -- private stored preview, no image optimization required
         <img
           src={card.thumb}
           alt=""
           loading={eager ? 'eager' : 'lazy'}
-          className="block size-full object-cover object-top"
+          className={
+            natural
+              ? 'block h-auto w-full'
+              : 'block size-full object-cover object-top'
+          }
         />
       ) : (
         <span className="flex size-full items-center justify-center text-[var(--stone)]">
@@ -34,7 +52,12 @@ export function EmailThumb({
         </span>
       )}
       {card.htmlPreview ? (
-        <HtmlThumbnail url={card.htmlPreview} title={card.title} />
+        <HtmlThumbnail
+          url={card.htmlPreview}
+          title={card.title}
+          height={height}
+          onHeight={whole ? setHeight : undefined}
+        />
       ) : null}
     </span>
   )
@@ -67,7 +90,21 @@ function usePreviewSource(url: string, enabled = true) {
   return { html, failed }
 }
 
-function HtmlThumbnail({ url, title }: { url: string; title: string }) {
+function HtmlThumbnail({
+  url,
+  title,
+  height,
+  onHeight
+}: {
+  url: string
+  title: string
+  height: number
+  /**
+   * Told how tall the email is. The page can then look into the frame;
+   * scripts, forms and links stay off in it all the same.
+   */
+  onHeight?: (height: number) => void
+}) {
   const container = useRef<HTMLSpanElement>(null)
   const [visible, setVisible] = useState(false)
   const [scale, setScale] = useState(0.4)
@@ -97,7 +134,7 @@ function HtmlThumbnail({ url, title }: { url: string; title: string }) {
     const element = container.current
     if (!element) return
     const resize = () => {
-      if (element.clientWidth > 0) setScale(element.clientWidth / 600)
+      if (element.clientWidth > 0) setScale(element.clientWidth / drawn.width)
     }
     resize()
     if (typeof ResizeObserver !== 'function') return
@@ -116,12 +153,21 @@ function HtmlThumbnail({ url, title }: { url: string; title: string }) {
         <iframe
           title={`Card preview of ${title}`}
           srcDoc={html}
-          sandbox=""
+          sandbox={onHeight ? 'allow-same-origin' : ''}
+          onLoad={
+            onHeight
+              ? (event) => {
+                  const page = event.currentTarget.contentDocument
+                  const tall = page?.documentElement.scrollHeight
+                  if (tall) onHeight(tall)
+                }
+              : undefined
+          }
           referrerPolicy="no-referrer"
           tabIndex={-1}
           aria-hidden
-          width={600}
-          height={800}
+          width={drawn.width}
+          height={height}
           scrolling="no"
           style={{ transform: `scale(${scale})`, transformOrigin: 'top left' }}
           className="pointer-events-none absolute top-0 left-0 border-0 bg-white"

@@ -592,7 +592,6 @@ export async function chooseDesigns(
             : 'Your choice could not be saved. Try again.'
     }
   revalidatePath('/journey/design')
-  revalidatePath(`/journey/design/${parsed.data.pack}`)
   revalidatePath('/journey')
   return { message: 'Flows you build from now on use this pack.' }
 }

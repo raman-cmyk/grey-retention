@@ -1,4 +1,10 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within
+} from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('server-only', () => ({}))
@@ -114,59 +120,114 @@ describe('design packs (FLOW-105)', () => {
     expect(keepsLeadArtwork(step('bold'), { leadArtwork: false })).toBe(false)
   })
 
-  it('asks for a choice, then shows it as the owner’s own', () => {
-    render(
-      <PackScreen chosen={null} failed={false} owner store="Acme" buildOn />
+  const real = (n: number, name: string, emails: number) => ({
+    id: `00000000-0000-4000-8000-00000000000${n}`,
+    name,
+    note: 'Skincare',
+    published: true,
+    emails: Array.from({ length: emails }, (_, i) => ({
+      id: `${n}-${i}`,
+      title: `${name} ${i + 1}`,
+      thumb: `https://x.example/${n}-${i}.jpg`,
+      htmlPreview: null,
+      emailType: 'welcome',
+      role: 'first',
+      quality: 5,
+      forCampaign: true
+    }))
+  })
+  const option = (name: RegExp) =>
+    within(screen.getByRole('group', { name: 'Design packs' })).getByRole(
+      'button',
+      { name }
     )
-    expect(screen.getAllByRole('button')).toHaveLength(packs.length)
-    cleanup()
+  const opened = () => screen.queryAllByRole('button', { name: /^Open: / })
+  const use = () => screen.queryByRole('button', { name: /^Use this pack/ })
+
+  it('opens on the store’s own pack with every email, and no way off to Flows', () => {
+    const [soft, loud] = [real(1, 'Soft', 13), real(2, 'Loud', 4)]
     render(
       <PackScreen
-        chosen={packOf('bold')}
+        chosen={null}
+        designs={[loud, soft]}
+        mine={soft}
         failed={false}
         owner
         store="Acme"
-        buildOn
       />
     )
-    expect(
-      screen.getByRole('heading', { name: 'Your style is Bold' })
-    ).toBeVisible()
-    expect(screen.getAllByText('Your pack')).toHaveLength(1)
-    expect(screen.getAllByRole('button')).toHaveLength(packs.length - 1)
-    // A flow keeps the look it was built with.
-    expect(screen.getByText('Flows you build from now on get')).toBeVisible()
-    expect(screen.getByRole('link', { name: 'Build flows' })).toBeVisible()
+    expect(screen.getByRole('heading', { name: 'Soft' })).toBeVisible()
+    expect(opened()).toHaveLength(13)
+    expect(use()).toBeNull()
+    expect(screen.queryByRole('link', { name: /flows/i })).toBeNull()
+
+    // Another pack shows at once, and only Use this pack changes to it.
+    fireEvent.click(option(/^Loud/))
+    expect(opened()).toHaveLength(4)
+    expect(use()).toHaveAccessibleName('Use this pack: Loud')
+    fireEvent.click(option(/^Bold/))
+    expect(opened()).toHaveLength(0)
+    expect(use()).toHaveAccessibleName('Use this pack: Bold')
+    fireEvent.click(option(/^Soft/))
+    expect(opened()).toHaveLength(13)
   })
 
-  it('does not say "Build flows" while GROS cannot build', () => {
+  it('keeps a chosen pack that is hidden since, and says when it is empty', () => {
     render(
       <PackScreen
-        chosen={packOf('bold')}
+        chosen={null}
+        designs={[real(2, 'Loud', 4)]}
+        mine={{ ...real(1, 'Soft', 0), published: false }}
         failed={false}
         owner
         store="Acme"
-        buildOn={false}
       />
     )
-    expect(screen.queryByRole('link', { name: 'Build flows' })).toBeNull()
-    expect(screen.getByRole('link', { name: 'See your flows' })).toBeVisible()
+    expect(screen.getByRole('heading', { name: 'Soft' })).toBeVisible()
+    expect(screen.getByText(/has no emails right now/)).toBeVisible()
+  })
+
+  it('opens the pack an old link asks for, and its own for an unknown one', () => {
+    const [soft, loud] = [real(1, 'Soft', 2), real(2, 'Loud', 4)]
+    const page = (start: string) => (
+      <PackScreen
+        chosen={null}
+        designs={[soft, loud]}
+        mine={soft}
+        start={start}
+        failed={false}
+        owner
+        store="Acme"
+      />
+    )
+    render(page(loud.id))
+    expect(screen.getByRole('heading', { name: 'Loud' })).toBeVisible()
+    cleanup()
+    render(page('gone'))
+    expect(screen.getByRole('heading', { name: 'Soft' })).toBeVisible()
+  })
+
+  it('asks for a choice, then shows it as the owner’s own', () => {
+    render(<PackScreen chosen={null} failed={false} owner store="Acme" />)
+    expect(screen.getByText(/feels like your brand/)).toBeVisible()
+    expect(use()).toHaveAccessibleName('Use this pack: Clean')
+    cleanup()
+    render(
+      <PackScreen chosen={packOf('bold')} failed={false} owner store="Acme" />
+    )
+    expect(screen.getByRole('heading', { name: 'Bold' })).toBeVisible()
+    expect(screen.queryByText(/feels like your brand/)).toBeNull()
+    expect(use()).toBeNull()
   })
 
   it('offers no choice to staff, or when the choice could not be read', () => {
     render(
-      <PackScreen
-        chosen={null}
-        failed={false}
-        owner={false}
-        store="Acme"
-        buildOn
-      />
+      <PackScreen chosen={null} failed={false} owner={false} store="Acme" />
     )
-    expect(screen.queryByRole('button')).toBeNull()
+    expect(use()).toBeNull()
     cleanup()
-    render(<PackScreen chosen={null} failed owner store="Acme" buildOn />)
-    expect(screen.queryByRole('button')).toBeNull()
+    render(<PackScreen chosen={null} failed owner store="Acme" />)
+    expect(use()).toBeNull()
     expect(screen.getByText(/could not read your choice/)).toBeVisible()
   })
 

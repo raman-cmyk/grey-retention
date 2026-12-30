@@ -66,7 +66,7 @@ test('PACK-001 the admin makes a pack of emails and an owner chooses it', async 
     const shop = await context.newPage()
     const owner = await newOwner(shop, { prefix: 'pack', name: 'Pack shop' })
     await shop.goto('/journey/design')
-    await shop.getByRole('link', { name: `See all emails: ${name}` }).click()
+    // All its emails are on the page itself (PACK-002).
     await expect(shop.getByRole('button', { name: /^Open: / })).toHaveCount(2)
     await shop
       .getByRole('button', { name: /^Open: / })
@@ -85,8 +85,13 @@ test('PACK-001 the admin makes a pack of emails and an owner chooses it', async 
     await email.getByRole('button', { name: 'Next email' }).click()
     await expect(email.getByText('2 of 2')).toBeVisible()
     await email.getByRole('button', { name: 'Close' }).click()
-    await shop.getByRole('button', { name: `Choose: ${name}` }).click()
-    await expect(shop.getByText('Your pack')).toBeVisible()
+    await shop.getByRole('button', { name: `Use this pack: ${name}` }).click()
+    await expect(
+      shop.getByText('Flows you build from now on use this pack.')
+    ).toBeVisible()
+    await expect(
+      shop.getByRole('button', { name: `${name} Your pack` })
+    ).toBeVisible()
     const saved = await owner
       .from('journey_settings' as never)
       .select('design_pack,design_pack_id')
@@ -115,9 +120,7 @@ test('PACK-001 the admin makes a pack of emails and an owner chooses it', async 
       page.getByRole('button', { name: 'Show to stores' })
     ).toBeVisible()
     await shop.goto('/journey/design')
-    await expect(
-      shop.getByRole('heading', { name: `Your pack is ${name}` })
-    ).toBeVisible()
+    await expect(shop.getByRole('heading', { name: name })).toBeVisible()
   } finally {
     await context.close()
   }

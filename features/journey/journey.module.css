@@ -406,11 +406,83 @@
   background: var(--forest);
   color: var(--white);
 }
-/* FLOW-105: design packs, three cards in a row. */
-.cards {
+/* PACK-002: the packs in a list, and the whole pack beside it. */
+.packPage {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr));
-  gap: var(--space-5);
+  gap: var(--space-6);
+  align-items: start;
+  scroll-margin-top: var(--space-5);
+}
+.packList {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--space-3);
+  border-radius: var(--radius-lg);
+  background: var(--white);
+}
+.packOption {
+  flex: none;
+  padding: var(--space-2) var(--space-3);
+  border-radius: 12px;
+  text-align: left;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  cursor: pointer;
+}
+.packOption:hover {
+  background: var(--mist);
+}
+.packOption[aria-pressed='true'] {
+  background: var(--lime-soft);
+}
+.packThumb {
+  flex: none;
+  width: 42px;
+  height: 56px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  overflow: hidden;
+}
+.packThumb > span {
+  height: 100%;
+  border-radius: 0;
+}
+.swatch {
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+.swatch > :first-child {
+  height: 4px;
+}
+.swatch > :last-child {
+  height: 10px;
+}
+@media (max-width: 899px) {
+  /* One row to swipe, so the emails are still on the first screen. */
+  .packList {
+    min-width: 0;
+    flex-direction: row;
+    align-items: center;
+    overflow-x: auto;
+  }
+  .packPage {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (min-width: 900px) {
+  .packPage {
+    grid-template-columns: 256px minmax(0, 1fr);
+  }
+  .packList {
+    position: sticky;
+    top: var(--space-5);
+    max-height: calc(100dvh - 2 * var(--space-5));
+    overflow-y: auto;
+  }
 }
 .search {
   flex: 0 1 300px;
@@ -444,20 +516,6 @@
   height: 52px;
   border-radius: var(--radius-pill);
   background: var(--mist);
-}
-.pack {
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-  border-radius: var(--radius-lg);
-  background: var(--white);
-}
-.pack {
-  padding: 17px;
-  border: 3px solid transparent;
-}
-.pack[data-mine='true'] {
-  border-color: var(--forest);
 }
 /* FLOW-LIB-001: an example message, drawn 320 wide and shown smaller. */
 .small {
@@ -606,10 +664,8 @@
   overflow-wrap: anywhere;
 }
 .sample {
-  height: 372px;
-  padding: 14px;
-  border-radius: var(--radius-md);
-  background: var(--mist);
+  max-width: 680px;
+  height: 480px;
   display: flex;
   gap: var(--space-3);
 }
@@ -644,27 +700,6 @@
   min-height: 0;
   align-items: center;
   justify-content: center;
-}
-/* PACK-001: real emails in place of the drawn ones, cut at the bottom. */
-.cover,
-.coverMini {
-  min-width: 0;
-  min-height: 0;
-  overflow: hidden;
-}
-.cover {
-  flex: 2.1;
-  border-radius: 10px;
-}
-.coverMini {
-  flex: 1;
-  border-radius: 10px;
-}
-.cover > span,
-.coverMini > span {
-  height: 100%;
-  aspect-ratio: auto;
-  border-radius: 0;
 }
 .flow {
   display: grid;
