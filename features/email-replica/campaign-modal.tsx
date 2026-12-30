@@ -1241,171 +1241,173 @@ export function ReferenceCampaignModal({
               ) : null}
             </div>
           </section>
-          <section
-            className="reference-campaign-settings"
-            aria-label="Campaign settings"
-          >
-            {campaignArtboard ? (
-              <>
-                <div className="reference-review-fields">
+          <div className="reference-campaign-side">
+            <section
+              className="reference-campaign-settings"
+              aria-label="Campaign settings"
+            >
+              {campaignArtboard ? (
+                <>
+                  <div className="reference-review-fields">
+                    <div className="reference-who">
+                      <span>Who</span>
+                      {audienceField}
+                    </div>
+                    <div className="reference-review-when">
+                      <span>When</span>
+                      <details>
+                        <summary>
+                          <span>{whenLabel}</span>
+                          <ChevronDown size={16} aria-hidden="true" />
+                        </summary>
+                        <div className="reference-review-timing">
+                          {timingFields}
+                        </div>
+                      </details>
+                    </div>
+                  </div>
+                  {chosenChat}
+                  {locked && active ? (
+                    <p role="status">{data?.progress}</p>
+                  ) : null}
+                </>
+              ) : (
+                <>
+                  {copyFields}
+                  {sectionEditor}
+                  {ready && onSwap ? (
+                    <button
+                      type="button"
+                      className="reference-secondary"
+                      disabled={busy}
+                      onClick={() => onSwap(edits)}
+                    >
+                      Swap design
+                    </button>
+                  ) : null}
+                  {campaignChat}
+                  <div className="reference-send-settings">
+                    <h3>When do you want to send it?</h3>
+                    {timingFields}
+                  </div>
                   <div className="reference-who">
-                    <span>Who</span>
+                    Audience
                     {audienceField}
                   </div>
-                  <div className="reference-review-when">
-                    <span>When</span>
-                    <details>
-                      <summary>
-                        <span>{whenLabel}</span>
-                        <ChevronDown size={16} aria-hidden="true" />
-                      </summary>
-                      <div className="reference-review-timing">
-                        {timingFields}
-                      </div>
-                    </details>
-                  </div>
-                </div>
-                {chosenChat}
-                {locked && active ? (
-                  <p role="status">{data?.progress}</p>
-                ) : null}
-              </>
-            ) : (
-              <>
-                {copyFields}
-                {sectionEditor}
-                {ready && onSwap ? (
+                  {approvalActions}
+                  {locked && active ? (
+                    <p role="status" className="reference-live-status">
+                      {data?.progress}
+                    </p>
+                  ) : null}
+                </>
+              )}
+              {data?.klaviyoUrl ? (
+                <a
+                  href={data.klaviyoUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="reference-back"
+                >
+                  Open in Klaviyo
+                </a>
+              ) : null}
+              {notice ? (
+                <p role="status" className="reference-saved">
+                  <Check size={16} />
+                  {notice}
+                </p>
+              ) : null}
+              {data?.clientClaudeJobId &&
+              (!data.ready || (data.canAcceptDraft && !held)) ? (
+                <div className="reference-save-note">
+                  <p>
+                    Use <code>{stealEmailDesignSkillName}</code> in Claude for
+                    job <code>{data.clientClaudeJobId}</code>.
+                  </p>
                   <button
                     type="button"
-                    className="reference-secondary"
-                    disabled={busy}
-                    onClick={() => onSwap(edits)}
+                    className="button-link"
+                    onClick={() => {
+                      void navigator.clipboard
+                        .writeText(runStealSkill(data.clientClaudeJobId!))
+                        .then(() => setNotice('Claude prompt copied'))
+                        .catch(() =>
+                          setNotice('Open Claude setup to copy the task prompt')
+                        )
+                    }}
                   >
-                    Swap design
-                  </button>
-                ) : null}
-                {campaignChat}
-                <div className="reference-send-settings">
-                  <h3>When do you want to send it?</h3>
-                  {timingFields}
+                    Copy Claude prompt
+                  </button>{' '}
+                  <a
+                    href={stealClaudeUrl(data.clientClaudeJobId)}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Open in Claude
+                  </a>{' '}
+                  <a href="/settings/claude">Claude setup</a>
                 </div>
-                <div className="reference-who">
-                  Audience
-                  {audienceField}
-                </div>
-                {approvalActions}
-                {locked && active ? (
-                  <p role="status" className="reference-live-status">
-                    {data?.progress}
-                  </p>
-                ) : null}
-              </>
-            )}
-            {data?.klaviyoUrl ? (
-              <a
-                href={data.klaviyoUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="reference-back"
-              >
-                Open in Klaviyo
-              </a>
-            ) : null}
-            {notice ? (
-              <p role="status" className="reference-saved">
-                <Check size={16} />
-                {notice}
-              </p>
-            ) : null}
-            {data?.clientClaudeJobId &&
-            (!data.ready || (data.canAcceptDraft && !held)) ? (
-              <div className="reference-save-note">
-                <p>
-                  Use <code>{stealEmailDesignSkillName}</code> in Claude for job{' '}
-                  <code>{data.clientClaudeJobId}</code>.
+              ) : null}
+              {problem}
+              {data?.canAcceptDraft && active ? (
+                <p className="reference-muted">
+                  Claude may still be improving this draft. Using it now stops
+                  that work.
                 </p>
+              ) : null}
+              {data?.canAcceptDraft && active ? (
                 <button
                   type="button"
-                  className="button-link"
-                  onClick={() => {
-                    void navigator.clipboard
-                      .writeText(runStealSkill(data.clientClaudeJobId!))
-                      .then(() => setNotice('Claude prompt copied'))
-                      .catch(() =>
-                        setNotice('Open Claude setup to copy the task prompt')
-                      )
+                  className="reference-secondary"
+                  disabled={busy}
+                  onClick={async () => {
+                    setBusy(true)
+                    try {
+                      const r = await campaignRequest('accept', {
+                        id: data.id,
+                        revision: data.revision
+                      })
+                      if ('error' in r) setError(r.error)
+                      else {
+                        setError('')
+                        setData(r.campaign)
+                        setNotice('Draft accepted. You can edit it now.')
+                        setAttempt((a) => a + 1)
+                      }
+                    } catch {
+                      setError('The draft could not be accepted. Try again.')
+                    } finally {
+                      setBusy(false)
+                    }
                   }}
                 >
-                  Copy Claude prompt
-                </button>{' '}
-                <a
-                  href={stealClaudeUrl(data.clientClaudeJobId)}
-                  target="_blank"
-                  rel="noreferrer"
+                  Use this draft
+                </button>
+              ) : null}
+              {data?.notes?.length ? (
+                <ul
+                  className="reference-save-note"
+                  aria-label="Phone check notes"
                 >
-                  Open in Claude
-                </a>{' '}
-                <a href="/settings/claude">Claude setup</a>
-              </div>
+                  {data.notes.map((note) => (
+                    <li key={note}>{note}</li>
+                  ))}
+                </ul>
+              ) : null}
+              {ready && !campaignArtboard ? (
+                <p className="reference-save-note">
+                  Your design is saved. Save draft to keep your campaign edits.
+                </p>
+              ) : null}
+            </section>
+            {campaignArtboard ? (
+              <footer className="reference-artboard-footer">
+                {approvalActions}
+              </footer>
             ) : null}
-            {problem}
-            {data?.canAcceptDraft && active ? (
-              <p className="reference-muted">
-                Claude may still be improving this draft. Using it now stops
-                that work.
-              </p>
-            ) : null}
-            {data?.canAcceptDraft && active ? (
-              <button
-                type="button"
-                className="reference-secondary"
-                disabled={busy}
-                onClick={async () => {
-                  setBusy(true)
-                  try {
-                    const r = await campaignRequest('accept', {
-                      id: data.id,
-                      revision: data.revision
-                    })
-                    if ('error' in r) setError(r.error)
-                    else {
-                      setError('')
-                      setData(r.campaign)
-                      setNotice('Draft accepted. You can edit it now.')
-                      setAttempt((a) => a + 1)
-                    }
-                  } catch {
-                    setError('The draft could not be accepted. Try again.')
-                  } finally {
-                    setBusy(false)
-                  }
-                }}
-              >
-                Use this draft
-              </button>
-            ) : null}
-            {data?.notes?.length ? (
-              <ul
-                className="reference-save-note"
-                aria-label="Phone check notes"
-              >
-                {data.notes.map((note) => (
-                  <li key={note}>{note}</li>
-                ))}
-              </ul>
-            ) : null}
-            {ready && !campaignArtboard ? (
-              <p className="reference-save-note">
-                Your design is saved. Save draft to keep your campaign edits.
-              </p>
-            ) : null}
-          </section>
+          </div>
         </div>
-        {campaignArtboard ? (
-          <footer className="reference-artboard-footer">
-            {approvalActions}
-          </footer>
-        ) : null}
       </div>
     </dialog>,
     portalHost
