@@ -348,7 +348,9 @@ export type AnswerCounts = {
 export async function readPopupAnswers(
   db: Db,
   tenantId: string,
-  id: string
+  id: string,
+  /** Throws when it cannot be read; the page shows nothing instead. */
+  strict = false
 ): Promise<AnswerCounts[]> {
   const { data, error } = await untyped(db).rpc('brand_popup_answers', {
     t: tenantId,
@@ -356,6 +358,7 @@ export async function readPopupAnswers(
   })
   if (error) {
     logger.warn('popups.answers_unavailable', { code: error.code })
+    if (strict) throw new Error('answers_unavailable')
     return []
   }
   return Array.isArray(data) ? (data as AnswerCounts[]) : []
@@ -756,7 +759,8 @@ export type PopupTests = {
 /** Every popup's running test and finished tests (members; never throws). */
 export async function readPopupTests(
   db: Db,
-  tenantId: string
+  tenantId: string,
+  strict = false
 ): Promise<Map<string, PopupTests>> {
   const { data, error } = await untyped(db).rpc('brand_popup_tests', {
     t: tenantId
@@ -764,6 +768,7 @@ export async function readPopupTests(
   const out = new Map<string, PopupTests>()
   if (error || !data || typeof data !== 'object') {
     if (error) logger.warn('popups.tests_unavailable', { code: error.code })
+    if (error && strict) throw new Error('tests_unavailable')
     return out
   }
   for (const [id, raw] of Object.entries(data as Record<string, unknown>)) {
@@ -809,7 +814,8 @@ export type PopupAlert = { popupId: string; kind: string; message: string }
 export async function readPopupAlerts(
   db: Db,
   tenantId: string,
-  popupId?: string
+  popupId?: string,
+  strict = false
 ): Promise<PopupAlert[]> {
   let query = untyped(db)
     .from('popup_alerts')
@@ -822,6 +828,7 @@ export async function readPopupAlerts(
     .limit(50)
   if (error) {
     logger.warn('popups.alerts_unavailable', { code: error.code })
+    if (strict) throw new Error('alerts_unavailable')
     return []
   }
   return (data ?? []).map((r) => ({

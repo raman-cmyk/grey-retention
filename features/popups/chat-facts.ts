@@ -23,6 +23,8 @@ type Db = Parameters<typeof readPopupTests>[0]
 /** Klaviyo may be slow; the owner waits for an answer. */
 const waitMs = 5_000
 
+const unknown = 'could not be read now: unknown, not zero'
+
 export type PopupFacts = Record<string, unknown>
 
 export async function popupFacts(
@@ -37,9 +39,9 @@ export async function popupFacts(
     )
   const [numbers, answers, tests, alerts] = await Promise.all([
     read(popupNumbers(db, tenantId, popup)),
-    read(readPopupAnswers(db, tenantId, popup.id)),
-    read(readPopupTests(db, tenantId)),
-    read(readPopupAlerts(db, tenantId, popup.id))
+    read(readPopupAnswers(db, tenantId, popup.id, true)),
+    read(readPopupTests(db, tenantId, true)),
+    read(readPopupAlerts(db, tenantId, popup.id, true))
   ])
   const own = tests?.get(popup.id)
   return {
@@ -51,17 +53,28 @@ export async function popupFacts(
         }
       : {}),
     results: resultsOf(popup, numbers),
-    ...(alerts?.length
-      ? { needs_attention: alerts.slice(0, 4).map((a) => a.message) }
-      : {}),
-    ...(answers?.length ? { what_they_answered: answered(answers) } : {}),
-    ...(own ? testsOf(own) : {})
+    // "None" is an answer; a failed read is not.
+    needs_attention: !alerts
+      ? unknown
+      : alerts.length
+        ? alerts.slice(0, 4).map((a) => a.message)
+        : 'nothing',
+    what_they_answered: !answers
+      ? unknown
+      : answers.length
+        ? answered(answers)
+        : 'no answers yet',
+    ...(!tests
+      ? { tests: unknown }
+      : own && (own.running || own.history.length)
+        ? testsOf(own)
+        : { tests: 'none so far' })
   }
 }
 
 function resultsOf(popup: BrandPopup, numbers: PopupNumbers | null) {
   const stats = numbers?.stats
-  if (!stats) return 'could not be read now: unknown, not zero'
+  if (!stats) return unknown
   const { views, submissions } = stats
   // Klaviyo shows this one and did not answer: GROS's own zero says nothing.
   if (popup.klaviyo.formId && numbers.from === 'gros' && !views && !submissions)
@@ -77,7 +90,7 @@ function resultsOf(popup: BrandPopup, numbers: PopupNumbers | null) {
         ? 'last 30 days'
         : 'all time, with every earlier version of this popup',
     ...signUps(views, submissions),
-    ...(waiting ? { emails_not_in_klaviyo_yet: waiting } : {})
+    ...(waiting ? { emails_not_in_klaviyo_yet_all_time: waiting } : {})
   }
 }
 
@@ -107,8 +120,9 @@ function testsOf(tests: PopupTests) {
             what: areaName(tests.running.area),
             change: cut(tests.running.summary, 200),
             since: tests.running.startedAt.slice(0, 10),
-            saw_the_old: tests.running.viewsA,
-            saw_the_new: tests.running.viewsB
+            // Counted before the popup opens: some left first.
+            could_have_seen_the_old: tests.running.viewsA,
+            could_have_seen_the_new: tests.running.viewsB
           }
         }
       : {}),
@@ -126,8 +140,8 @@ function testsOf(tests: PopupTests) {
             ended: t.endedAt.slice(0, 10),
             ...(t.viewsA && t.viewsB
               ? {
-                  old: `${t.signupsA} of ${t.viewsA} signed up`,
-                  new: `${t.signupsB} of ${t.viewsB} signed up`
+                  old: `${t.signupsA} of ${t.viewsA} who could have seen it signed up`,
+                  new: `${t.signupsB} of ${t.viewsB} who could have seen it signed up`
                 }
               : {})
           }))

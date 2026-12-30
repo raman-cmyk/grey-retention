@@ -143,4 +143,138 @@ describe('a day he names, offered for Holidays (GROS-SMART-008)', () => {
       })
     ).toBe('Add to Holidays: Candle launch, Fri 8 January 2027')
   })
+
+  it('a number is not a day (GROS-SMART-010)', () => {
+    const once = (text: string, name: string, date: string) =>
+      offer(text, { name, date, every_year: false })
+    for (const [text, name, date] of [
+      ['Our fair is in May, we have 15 seats', 'Fair', '2027-05-01'],
+      ['We have 12 products for our launch', 'Launch', '2027-02-01'],
+      ['Our launch sold 143 candles', 'Launch', '2027-03-14'],
+      ['The launch candle weighs 14.3 kg', 'Launch', '2027-03-14'],
+      ['Our launch costs 14.3% more', 'Launch', '2027-03-14']
+    ] as const)
+      expect(once(text, name, date), text).toBeNull()
+    expect(
+      offer('Our anniversary is in January, we turn 11', { date: '2027-01-01' })
+    ).toBeNull()
+  })
+
+  it.each([
+    'Unser Jubiläum, our anniversary, ist am 14. 3. 2019',
+    'our anniversary is 14.3.',
+    'our anniversary: 14.3.19',
+    'our anniversary is 2019/03/14',
+    'our anniversary is 14-Mar-2019',
+    'our anniversary is den 14:e mars',
+    'our anniversary is 14° marzo',
+    'our anniversary is 14 and 15 March',
+    'our anniversary is 14, 15 and 16 March',
+    'our anniversary is 14 & 15 March',
+    'our anniversary is March 14 and 15',
+    'anniversary les 14 et 15 mars'
+  ])('hears “%s” too', (text) => {
+    expect(offer(text)).not.toBeNull()
+  })
+
+  it('hears the first of a month in words', () => {
+    for (const text of [
+      'Our anniversary is the first of May',
+      'our anniversary is 1° maggio',
+      'our anniversary, le premier mai'
+    ])
+      expect(offer(text, { date: '2027-05-01' }), text).not.toBeNull()
+    expect(
+      offer('Our first May candle, an anniversary', { date: '2027-05-01' })
+    ).toBeNull()
+  })
+
+  it('the page Holidays, and being closed another day, take nothing away', () => {
+    for (const text of [
+      'Our anniversary is 14 March, put it on Holidays',
+      'Our anniversary is 14 March. The shop is closed on Sundays.',
+      'Notre anniversaire, anniversary, est le 14 mars. Notre boutique est fermée le dimanche',
+      "Don't forget to send an email on 14 March, our anniversary"
+    ])
+      expect(offer(text), text).not.toBeNull()
+    for (const [text, name] of [
+      ['Our closing sale is 14 March', 'Closing sale'],
+      ['Our vacation collection launches 14 March', 'Vacation collection']
+    ] as const)
+      expect(offer(text, { name, every_year: false }), text).not.toBeNull()
+  })
+
+  it('a day he is away or wants no email is never offered', () => {
+    for (const text of [
+      "We don't send on 14 March, it is our anniversary",
+      "Don't email anyone on 14 March, our anniversary",
+      'We are away 14 March for our anniversary',
+      'We are on holiday 14 March, our anniversary',
+      'Our anniversary is 14 March. No emails that day please.',
+      'Our anniversary is 14 March. We are closed then.',
+      'Anniversary: am 14. 3. ist geschlossen',
+      ['We will be closed for our anniversary', '14 March'],
+      ['Our anniversary is 14 March', 'please no emails that day']
+    ])
+      expect(offer(text), String(text)).toBeNull()
+  })
+
+  it('the year counts only next to the day, or when it is still ahead', () => {
+    const once = (text: string, name: string, date: string) =>
+      offer(text, { name, date, every_year: false })
+    expect(
+      once(
+        'Our 2026 winter collection launches 8 January',
+        'Winter collection',
+        '2027-01-08'
+      )
+    ).not.toBeNull()
+    const launch = (text: string, date: string) =>
+      once(text, 'Candle launch', date)
+    for (const text of [
+      'We launch 2000 candles on 14 March',
+      'We launch the candle on 14 March, we started in 2019 with one'
+    ])
+      expect(launch(text, '2027-03-14'), text).not.toBeNull()
+    for (const text of [
+      'The candle launch is 14/3/28',
+      "The candle launch is 14 March '28",
+      'The candle launch is March 14th, 2028',
+      'In 2028 we launch the candle, on 14 March'
+    ]) {
+      expect(launch(text, '2028-03-14'), text).not.toBeNull()
+      expect(launch(text, '2027-03-14'), text).toBeNull()
+    }
+  })
+
+  it('a yearly day may be told as “tomorrow”', () => {
+    const over = { date: '2026-12-31' }
+    const text = 'Our anniversary is tomorrow, remember it every year'
+    expect(offer(text, over, ['2026-12-31'])).toEqual({
+      name: 'Brand anniversary',
+      date: '2026-12-31',
+      everyYear: true
+    })
+    expect(offer(text, over)).toBeNull()
+  })
+
+  it('“our” does not tie a name to a day', () => {
+    expect(
+      offer(
+        [
+          'Remember our summer party',
+          'How are sales?',
+          'our parcel comes 14 March'
+        ],
+        { name: 'Our summer party', every_year: false }
+      )
+    ).toBeNull()
+  })
+
+  it('stays quick on a long message', () => {
+    const long = '14, 15, 16, 14 14. 14- march 14 '.repeat(160)
+    const start = performance.now()
+    offer(Array.from({ length: 16 }, () => long))
+    expect(performance.now() - start).toBeLessThan(2_000)
+  })
 })

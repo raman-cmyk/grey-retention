@@ -69,8 +69,16 @@ describe('what the popup chat knows (GROS-SMART-006)', () => {
         saw_it: 1240,
         new_emails: 31,
         sign_up_rate: '2.5%'
-      }
+      },
+      // Read, and there is none: he may be told so.
+      needs_attention: 'nothing',
+      what_they_answered: 'no answers yet',
+      tests: 'none so far'
     })
+    // A failed read must throw here, or it would be told as none.
+    expect(m.answers.mock.calls[0]![3]).toBe(true)
+    expect(m.tests.mock.calls[0]![2]).toBe(true)
+    expect(m.alerts.mock.calls[0]![3]).toBe(true)
     for (const read of [m.stats, m.answers, m.tests, m.alerts])
       expect(read.mock.calls[0]!.slice(0, 2)).toEqual([db, 't1'])
     expect(m.answers.mock.calls[0]![2]).toBe('p1')
@@ -89,7 +97,7 @@ describe('what the popup chat knows (GROS-SMART-006)', () => {
       saw_it: 400,
       new_emails: 20,
       sign_up_rate: '5%',
-      emails_not_in_klaviyo_yet: 3
+      emails_not_in_klaviyo_yet_all_time: 3
     })
   })
 
@@ -107,7 +115,10 @@ describe('what the popup chat knows (GROS-SMART-006)', () => {
     expect(await popupFacts(db, 't1', popup())).toEqual({
       state: 'Live: your store shows it',
       seen_on_store_since: '2026-12-01',
-      results: expect.stringContaining('unknown, not zero')
+      results: expect.stringContaining('unknown, not zero'),
+      needs_attention: expect.stringContaining('unknown, not zero'),
+      what_they_answered: expect.stringContaining('unknown, not zero'),
+      tests: expect.stringContaining('unknown, not zero')
     })
   })
 
@@ -152,7 +163,7 @@ describe('what the popup chat knows (GROS-SMART-006)', () => {
       't1',
       popup({ status: 'draft', publishedRevision: null })
     )
-    expect(draft).toEqual({
+    expect(draft).toMatchObject({
       state: 'Draft: not on your website',
       results: 'none yet: it was never on the store'
     })
@@ -216,13 +227,17 @@ describe('what the popup chat knows (GROS-SMART-006)', () => {
           ]
         }
       ],
-      testing_now: { what: 'Photo', saw_the_old: 90, saw_the_new: 88 },
+      testing_now: {
+        what: 'Photo',
+        could_have_seen_the_old: 90,
+        could_have_seen_the_new: 88
+      },
       tested_before: [
         {
           what: 'Headline',
           result: 'the new one won and stays',
-          old: '12 of 600 signed up',
-          new: '20 of 610 signed up'
+          old: '12 of 600 who could have seen it signed up',
+          new: '20 of 610 who could have seen it signed up'
         }
       ],
       sign_ups_from_tests: '+12% since launch'

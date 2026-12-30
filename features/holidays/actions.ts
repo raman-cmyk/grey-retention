@@ -96,15 +96,20 @@ export async function addHolidayOnce(
     .eq('tenant_id', context.tenantId)
     .limit(500)
   if (had.error) return failed(had.error)
-  const same = had.data.some(
+  const same = had.data.filter(
     (row) =>
       sameName(row.name) === sameName(name) &&
       (row.event_date === date ||
         (row.repeats_annually && row.event_date.slice(5) === date.slice(5)))
   )
-  return same
-    ? { message: `“${name}” is already in your Holidays.` }
-    : saveHoliday(state, form)
+  if (!same.length) return saveHoliday(state, form)
+  // The button said "every year": one year only is not what he asked for.
+  return parsed.data.repeatsAnnually &&
+    !same.some((row) => row.repeats_annually)
+    ? {
+        error: `“${name}” is in your Holidays for ${date.slice(0, 4)} only. Open Settings, Holidays to make it come back every year.`
+      }
+    : { message: `“${name}” is already in your Holidays.` }
 }
 
 const target = z.object({

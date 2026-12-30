@@ -163,6 +163,20 @@ describe('addHolidayOnce, the button under a GROS reply (GROS-SMART-008)', () =>
     expect((await addHolidayOnce({}, form(asked))).message).toMatch(/^Added/)
   })
 
+  it('says so when it is there for one year only (GROS-SMART-010)', async () => {
+    const once = { ...row, event_date: '2027-03-14', repeats_annually: false }
+    had([once])
+    expect(await addHolidayOnce({}, form(asked))).toEqual({
+      error: expect.stringMatching(/for 2027 only.*every year/)
+    })
+    expect(rpc).not.toHaveBeenCalled()
+    had([once])
+    // Without "every year" that entry is all he asked for.
+    const single = form(asked)
+    single.delete('repeats')
+    expect((await addHolidayOnce({}, single)).message).toMatch(/already/)
+  })
+
   it('saves nothing when the list cannot be read, for staff, or with an id', async () => {
     had(null)
     expect((await addHolidayOnce({}, form(asked))).error).toMatch(

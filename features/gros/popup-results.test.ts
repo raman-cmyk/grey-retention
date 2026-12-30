@@ -154,6 +154,29 @@ describe('popups in Ask GROS (GROS-SMART-007)', () => {
       (await read({ signals: quiet({ storeSeenAt: '2026-12-20T09:00:00Z' }) }))
         .website_last_loaded_gros
     ).toBe('2026-12-20')
+    // The page with the line gets a button.
+    const found = await read({
+      signals: quiet({ everSeen: false, storeSeenAt: null })
+    })
+    expect(
+      pageLinks(
+        ['/popups/a/ready?line=1'],
+        [
+          {
+            tool: { name: 'popup_results', question: null, id: null },
+            data: found
+          }
+        ]
+      )
+    ).toEqual([{ href: '/popups/a/ready?line=1', label: 'Open the GROS line' }])
+    // On since five minutes after three weeks off: the store was not heard
+    // from because nothing was on, not because the line is gone.
+    expect(
+      await read({
+        popups: [popup('a', { published_at: '2026-12-30T11:55:00Z' })],
+        signals: quiet({ storeSeenAt: '2026-12-09T09:00:00Z' })
+      })
+    ).not.toHaveProperty('website_last_loaded_gros')
     // Seen before through a line of its own: "never" would be wrong.
     expect(
       await read({ signals: quiet({ storeSeenAt: null }) })
@@ -227,7 +250,7 @@ describe('popups in Ask GROS (GROS-SMART-007)', () => {
     expect(row).not.toHaveProperty('results')
     expect(await read({ popups: [] })).toMatchObject({
       popups: [],
-      note: expect.stringMatching(/no popup in this app yet/)
+      note: expect.stringMatching(/never say that he never made one/)
     })
   })
 
@@ -287,5 +310,49 @@ describe('popups in Ask GROS (GROS-SMART-007)', () => {
     expect(pageLinks(['/popups/a', '/popups/zzz'], seen)).toEqual([
       { href: '/popups/a', label: 'Open Popup a' }
     ])
+  })
+
+  it('does not tell a popup that is off as one that collected nothing (GROS-SMART-010)', async () => {
+    const off = (over: Row = {}) =>
+      popup('a', {
+        status: 'paused',
+        published_at: '2026-06-01T10:00:00Z',
+        ...over
+      })
+    const none = () =>
+      signals({
+        viewsDay: 0,
+        viewsWeek: 0,
+        viewsRevision: 0,
+        signupsRevision: 0
+      })
+    const [long] = (await read({ popups: [off()], signals: none })).popups
+    expect(long!.results).toMatch(/never say that it collected nothing/)
+    // Some of the last 30 days count: said until when.
+    const [some] = (await read({ popups: [off()] })).popups
+    expect(some!.results).toMatchObject({
+      period:
+        'since 2026-11-30, until it was turned off, only the version that went live last',
+      new_emails: 20
+    })
+    // On all this time and still nobody: that zero is real.
+    const [on] = (
+      await read({ popups: [off({ status: 'published' })], signals: none })
+    ).popups
+    expect(on!.results).toMatchObject({ saw_it: 0, new_emails: 0 })
+    expect((await read({})).note).toMatch(/total of all time/)
+  })
+
+  it('an off popup hides new words nobody saw and tells a failed read', async () => {
+    const [row] = (
+      await read({
+        popups: [popup('a', { status: 'paused', revision: 4 })],
+        alerts: null,
+        tests: null
+      })
+    ).popups
+    expect(row).not.toHaveProperty('headline')
+    expect(row!.needs_attention).toMatch(/unknown/)
+    expect(row!.tests).toMatch(/unknown/)
   })
 })

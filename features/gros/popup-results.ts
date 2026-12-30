@@ -84,7 +84,8 @@ export async function readPopupResults(
   if (!ids.length)
     return {
       popups: [],
-      note: 'He made no popup in this app yet. A signup form he made in Klaviyo itself is in forms.'
+      read_at: new Date(now).toISOString(),
+      note: 'No popup is in use in this app. Archived ones are left out here, so never say that he never made one. A signup form he made in Klaviyo itself is in forms.'
     }
   const some = ids.slice(0, mostRead).map((p) => p.id)
   const [rows, signals, tests, alerts] = await Promise.all([
@@ -154,13 +155,19 @@ export async function readPopupResults(
   const unread = some.length - popups.length
   // The GROS line in the theme: without it no popup of ours can show. Only
   // told when a live one was not seen today; a popup with a line of its own,
-  // or shown by Klaviyo, does not need it.
-  const unseen = signals.find((s, i) => {
+  // or shown by Klaviyo, does not need it. The store is only heard from while
+  // a popup is on, so the first day says nothing about the line.
+  const at = signals.findIndex((s, i) => {
     const p = rows[i]
     return (
-      s && p?.status === 'published' && !p.klaviyo.formId && !Number(s.viewsDay)
+      s &&
+      p?.status === 'published' &&
+      !p.klaviyo.formId &&
+      !Number(s.viewsDay) &&
+      now - Date.parse(p.publishedAt ?? '') >= day
     )
   })
+  const unseen = signals[at]
   const line = unseen?.storeSeenAt
     ? date(unseen.storeSeenAt)
     : unseen && !unseen.everSeen
@@ -169,8 +176,17 @@ export async function readPopupResults(
   const report = {
     popups,
     ...(unread ? { popups_not_read: unread } : {}),
-    ...(line ? { website_last_loaded_gros: line } : {}),
-    note: 'What visitors answered is on the page of the popup, not here. Archived popups are left out.'
+    ...(line
+      ? {
+          website_last_loaded_gros: line,
+          line_for_his_theme: {
+            name: 'the GROS line',
+            open: `/popups/${some[at]}/ready?line=1`
+          }
+        }
+      : {}),
+    read_at: new Date(now).toISOString(),
+    note: 'new_emails and saw_it are only of the period that is named. The total of all time and what visitors answered are on the page of the popup. Archived popups are left out.'
   }
   let left = ids.length - some.length
   while (popups.length > 1 && JSON.stringify(report).length > maxChars - 40) {
@@ -182,8 +198,11 @@ export async function readPopupResults(
 
 /** What a visitor sees; a changed draft is not what they see. */
 function whatItShows(popup: BrandPopup) {
-  const live = popup.status === 'published'
-  if (live && popup.revision !== popup.publishedRevision) return {}
+  if (
+    popup.publishedRevision != null &&
+    popup.revision !== popup.publishedRevision
+  )
+    return {}
   const { content } = popup
   const heading = content.values.heading?.trim()
   return {
@@ -220,9 +239,16 @@ function resultsOf(
   // Klaviyo shows this one and did not answer: our own zero says nothing.
   if (!s || (form && !views && !submissions)) return { results: unknown }
   const liveFrom = Date.parse(popup.publishedAt)
+  const off = popup.status !== 'published'
+  // It may have been off all these days: this is not "nobody signed up".
+  if (off && !views && !submissions && now - liveFrom > windowMs)
+    return {
+      results:
+        'nothing counted in the last 30 days, and it is off now. What it collected before is on its page: never say that it collected nothing.'
+    }
   return {
     results: {
-      period: `since ${date(Math.max(liveFrom, now - windowMs))}, only the version that went live last`,
+      period: `since ${date(Math.max(liveFrom, now - windowMs))}${off ? ', until it was turned off' : ''}, only the version that went live last`,
       ...signUps(views, submissions)
     },
     // Every version counts here, so a new version does not look like a stop.
@@ -241,14 +267,15 @@ function needs(
   popup: BrandPopup
 ): Record<string, unknown> {
   if (!alerts)
-    return popup.status === 'published' ? { needs_attention: unknown } : {}
+    return popup.status === 'draft' ? {} : { needs_attention: unknown }
   return alerts.length
     ? { needs_attention: alerts.slice(0, 3).map((a) => cut(a.message, 300)) }
     : {}
 }
 
 function testsOf(tests: Test[] | null, date: (at: string) => string) {
-  if (!tests?.length) return {}
+  if (!tests) return { tests: unknown }
+  if (!tests.length) return {}
   const running = tests.find((t) => t.status === 'running')
   const won = tests.filter((t) => t.status === 'won').slice(0, 3)
   return {
