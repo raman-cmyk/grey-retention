@@ -41,6 +41,7 @@ import { loadGrosFiles } from './file-store'
 import { runReplica } from '@/features/email-replica/run'
 import { ReplicaSourceError } from '@/features/email-replica/source'
 import { unpackQuestion } from './message-context'
+import { privateChat } from './store-reads'
 import { isSendChat } from '@/features/campaign-workspace/send-brief'
 import { chatTier, deepChatEnv } from './model-route'
 
@@ -334,7 +335,21 @@ export async function runGrosTurn(
               ).data)
     )
     // BRAND-RULES-001: what he has, turned down or was offered before.
-    const { rules, turnedDown } = await rulesForChat(db, turn.tenant)
+    const { rules, turnedDown } = await rulesForChat(db, {
+      tenantId: turn.tenant,
+      userId: turn.actor
+    })
+    // GROS-PRIV-002: what he turned down can come from another, private chat.
+    // The model hears it only where nobody else reads the reply; code drops
+    // the same rule everywhere (`known`).
+    const tellTurnedDown =
+      turnedDown.length > 0 &&
+      (await privateChat(db, {
+        tenant: turn.tenant,
+        actor: turn.actor,
+        chat: turn.chat,
+        timezone
+      }).catch(() => false))
     const offered = history.flatMap(
       (m) => (m.role === 'user' ? null : readAnswer(m.body)?.rule?.rule) ?? []
     )
@@ -366,7 +381,7 @@ export async function runGrosTurn(
             workspace,
             attachments: files?.files,
             images: files?.images,
-            ...(turnedDown.length ? { rules_turned_down: turnedDown } : {})
+            ...(tellTurnedDown ? { rules_turned_down: turnedDown } : {})
           },
           {
             tenantId: turn.tenant,

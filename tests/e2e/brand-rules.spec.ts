@@ -49,27 +49,32 @@ test('BRAND-RULES-001 the owner writes, changes and removes his do’s and don�
     { auth: { persistSession: false, autoRefreshToken: false } }
   )
   const rule = 'Never use the word “bargain”.'
-  const written = await service
-    .from('chat_messages')
-    .update({
-      body: JSON.stringify({
-        format: 'gros-answer-v1',
-        blocks: [{ type: 'text', text: 'I took “bargain” out of the draft.' }],
-        source: 'Based on this conversation and your brand context.',
-        rule: {
-          id: randomUUID(),
-          kind: 'dont',
-          rule,
-          words: ['bargain'],
-          said: 'Never use the word bargain in our emails'
-        }
+  const answerWith = async (offered: string, words: string[]) => {
+    const written = await service
+      .from('chat_messages')
+      .update({
+        body: JSON.stringify({
+          format: 'gros-answer-v1',
+          blocks: [
+            { type: 'text', text: 'I took “bargain” out of the draft.' }
+          ],
+          source: 'Based on this conversation and your brand context.',
+          rule: {
+            id: randomUUID(),
+            kind: 'dont',
+            rule: offered,
+            words,
+            said: 'Never use the word bargain in our emails'
+          }
+        })
       })
-    })
-    .eq('conversation_id', chat)
-    .eq('role', 'assistant')
-    .select('id')
-  expect(written.error).toBeNull()
-  expect(written.data).toHaveLength(1)
+      .eq('conversation_id', chat)
+      .eq('role', 'assistant')
+      .select('id')
+    expect(written.error).toBeNull()
+    expect(written.data).toHaveLength(1)
+  }
+  await answerWith(rule, ['bargain'])
   await page.reload()
   const offer = page.getByRole('region', { name: 'Save as a rule' })
   await expect(offer.getByText(rule)).toBeVisible()
@@ -82,4 +87,18 @@ test('BRAND-RULES-001 the owner writes, changes and removes his do’s and don�
   await offer.getByRole('link', { name: 'Do’s and don’ts' }).click()
   await expect(donts.getByText(rule)).toBeVisible()
   await expect(donts.getByText('Blocked: “bargain”')).toBeVisible()
+
+  // “Only this time” is no rule, and stays answered too (GROS-PRIV-002).
+  const declined = 'Never name our supplier.'
+  await answerWith(declined, [])
+  await page.goto(`/gros?chat=${chat}`)
+  await expect(offer.getByText(declined)).toBeVisible()
+  await offer.getByRole('button', { name: 'Only this time' }).click()
+  await expect(offer.getByRole('status')).toHaveText('Only this time.')
+  await page.reload()
+  await expect(offer.getByRole('status')).toHaveText('Only this time.')
+  await expect(offer.getByRole('button')).toHaveCount(0)
+  await page.goto('/brand/rules')
+  await expect(donts.getByText(rule)).toBeVisible()
+  await expect(donts.getByText(declined)).toHaveCount(0)
 })

@@ -148,14 +148,15 @@ export async function answerRuleOffer(
   if ('error' in me) return { error: me.error }
   const parsed = ruleOfferSchema.safeParse(offer)
   if (!parsed.success || typeof keep !== 'boolean') return { error: reload }
-  const { id, kind, rule, words, said } = parsed.data
+  const { id, kind, rule, words } = parsed.data
   const { error } = await untyped(me.db).rpc('save_owner_rule', {
     t: me.tenantId,
     request: id,
     rule_kind: kind,
     rule_text: rule,
     blocked: kind === 'dont' ? cleanWords(words) : [],
-    said,
+    // Words from a private chat stay there (GROS-PRIV-002).
+    said: '',
     keep
   })
   if (error) return { error: refused(error) }

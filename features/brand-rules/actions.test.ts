@@ -43,7 +43,7 @@ const offer = {
   kind: 'dont' as const,
   rule: 'Never say “cheap”.',
   words: ['cheap'],
-  said: 'never say cheap'
+  said: 'please never say cheap again'
 }
 beforeEach(() => {
   mocks.role = 'owner'
@@ -109,6 +109,8 @@ describe('the owner’s do’s and don’ts', () => {
     expect(await answerRuleOffer(offer, true)).toEqual({})
     expect(await answerRuleOffer(offer, false)).toEqual({})
     expect(mocks.rpc.mock.calls.map((c) => c[1].keep)).toEqual([true, false])
+    // His exact words from the chat are never kept with the rule.
+    expect(JSON.stringify(mocks.rpc.mock.calls)).not.toContain(offer.said)
     expect(
       (await answerRuleOffer({ ...offer, id: 'x' }, true)).error
     ).toBeTruthy()

@@ -908,7 +908,7 @@ export async function askFlowChange(
     now.save?.held || (working && !about?.html && !about?.text?.trim())
   const own = closed
     ? { rules: [], turnedDown: [] }
-    : await rulesForChat(db, context.tenantId)
+    : await rulesForChat(db, context)
   const talk = closed
     ? null
     : await talkAboutFlow(context.tenantId, now, email, words, turns, own)
