@@ -128,7 +128,8 @@ export type Question = { text: string; options: string[] }
 export const questionLimits = {
   questions: 4,
   text: 80,
-  options: 6,
+  /** Twelve: a birthday's month is one tap (POP-LIB-100). */
+  options: 12,
   option: 40
 } as const
 
@@ -205,7 +206,7 @@ export function parseQuestions(input: unknown): {
       problems.push({
         field: 'questions',
         message:
-          'A question needs its words (3 to 80 characters) and 2 to 6 answers of up to 40 characters.'
+          'A question needs its words (3 to 80 characters) and 2 to 12 answers of up to 40 characters.'
       })
       continue
     }

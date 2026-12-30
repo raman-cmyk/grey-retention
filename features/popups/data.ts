@@ -156,7 +156,7 @@ export async function listTemplates(db: Db): Promise<TemplateSummary[]> {
     .from('popup_templates')
     .select(templateColumns)
     .order('updated_at', { ascending: false })
-    .limit(200)
+    .limit(300)
   if (error) throw new Error(error.message ?? 'popup templates')
   return (data ?? []).map(toTemplate)
 }
@@ -203,27 +203,62 @@ export async function readGallery(db: Db) {
     .select(templateColumns)
     .eq('status', 'published')
     .order('updated_at', { ascending: false })
-    .limit(100)
+    .limit(300)
   if (error) throw new Error(error.message ?? 'popup gallery')
-  const templates = (data ?? []).map(toTemplate)
-  // One read for them all: the library has dozens of styles (POP-LIB-050).
-  const read = templates.length
-    ? await untyped(db)
-        .from('popup_template_versions')
-        .select(`template_id,${versionColumns}`)
-        .in(
-          'template_id',
-          templates.map((t) => t.id)
-        )
-    : { data: [], error: null }
-  if (read.error)
-    throw new Error(read.error.message ?? 'popup template versions')
-  return templates.flatMap((t) => {
-    const row = (read.data ?? []).find(
-      (r: Row) =>
-        r.template_id === t.id && Number(r.version) === t.publishedVersion
+  return withVersions(db, (data ?? []).map(toTemplate))
+}
+
+/**
+ * The version each template shows: the published one, or the newest of one
+ * that is not. One read for them all, without the pasted source: it is as
+ * large as the compiled design, and only a design from an older compiler
+ * needs it (POP-LIB-100).
+ */
+export async function withVersions(db: Db, templates: TemplateSummary[]) {
+  if (!templates.length) return []
+  const shown = (t: TemplateSummary) => t.publishedVersion ?? t.latestVersion
+  const read = async (of: TemplateSummary[], columns: string) => {
+    // A hundred at a time: a longer list of ids makes too long an address.
+    const parts = Array.from({ length: Math.ceil(of.length / 100) }, (_, i) =>
+      of.slice(i * 100, i * 100 + 100)
     )
-    return row ? [{ template: t, version: toVersion(row) }] : []
+    const rows = await Promise.all(
+      parts.map(async (part) => {
+        const { data, error } = await untyped(db)
+          .from('popup_template_versions')
+          .select(`template_id,${columns}`)
+          .in(
+            'template_id',
+            part.map((t) => t.id)
+          )
+          .in('version', [...new Set(part.map(shown))])
+        if (error) throw new Error(error.message ?? 'popup template versions')
+        return (data ?? []) as Row[]
+      })
+    )
+    return rows.flat()
+  }
+  const rows = await read(
+    templates,
+    'version,schema,compiled,compiler_version,issues,note,created_at'
+  )
+  const rowOf = (from: Row[], t: TemplateSummary) =>
+    from.find((r) => r.template_id === t.id && Number(r.version) === shown(t))
+  const old = templates.filter((t) => {
+    const row = rowOf(rows, t)
+    return row && Number(row.compiler_version) !== COMPILER_VERSION
+  })
+  const sources = await read(old, versionColumns)
+  return templates.flatMap((template) => {
+    const row = rowOf(sources, template) ?? rowOf(rows, template)
+    return row
+      ? [
+          {
+            template,
+            version: toVersion({ source_html: '', source_css: '', ...row })
+          }
+        ]
+      : []
   })
 }
 

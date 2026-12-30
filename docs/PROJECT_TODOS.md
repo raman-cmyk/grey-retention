@@ -579,3 +579,7 @@ Approved: selected designs can become drafts immediately. Make changes opens the
 Superseded the same day by GROS-INS-013 (below). Approved owner decision: Competitors opens every Observer-approved Exemplary brand, independent of follows or niche. Keep Observer as the quality gate and collect new messages automatically. Implementation and verification: [GROS-INS-ALL](handoffs/GROS-INS-ALL.md). Release pending.
 
 - 30 Dec 2026 (GROS-INS-013, review). Owner, after seeing that page: "Dont show all exemplary brands just connect competitors". This replaces the decision above. Competitors opens on the brands the store follows; the "All Exemplary brands" tab is gone. Your niche and GROS best picks stay.
+
+## 30 December 2026 — The rest of the 100 popup ideas
+
+- (POP-LIB-100, review) Owner: "Most of the 100 popup ideas … I can't see styles you uploaded in the admin. fix this". Implemented: 35 more styles and a picture of every style in Admin > Popups. 21 ideas are not styles, with the reason for each in [POP-LIB-100](handoffs/POP-LIB-100.md). Not tried on a real store.

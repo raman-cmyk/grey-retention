@@ -26,7 +26,7 @@ import { colorSlots, textSlots, type SlotValues, type TextSlot } from './slots'
  */
 
 /** SHA-256 of `popupRuntime` (base64). `runtime.test.ts` keeps it equal. */
-export const runtimeHash = 'sha256-Kn3EukH8zoS9Xr/xdDLw6IwB5E3dNWISuWwZtD1GpH8='
+export const runtimeHash = 'sha256-pgKxZWQy7R5Em2j8dQeL5hBgJprXc6frY0CKh1tDsik='
 
 export type FontFace = {
   family: string
@@ -102,7 +102,7 @@ export function popupMarkup(
       ? `<img class="gros-logo" src="${escapeAttr(values.logo)}" alt="${escapeAttr(options.brandName)}">`
       : `<p class="gros-brand">${escapeText(options.brandName)}</p>`
   if (template.layout === 'split')
-    return `<div class="gros-root gros-split" data-layout="split"${template.play ? ` data-play="${template.play}"` : ''}${template.playMs ? ` data-play-ms="${template.playMs}"` : ''}${template.look ? ` data-look="${template.look}"` : ''} data-picks="${reveal ? reveal.picks : 0}" data-reward="${escapeAttr(rewardText)}" data-sms="${options.sms ? 'on' : 'off'}" data-show-code="${options.showCode === true ? 'on' : 'off'}" data-mode="${options.mode}" data-step="">
+    return `<div class="gros-root gros-split" data-layout="split"${template.play ? ` data-play="${template.play}"` : ''}${template.taps ? ` data-taps="${template.taps}"` : ''}${template.order ? ` data-order="${template.order.join(',')}"` : ''}${template.playMs ? ` data-play-ms="${template.playMs}"` : ''}${template.look ? ` data-look="${template.look}"` : ''} data-picks="${reveal ? reveal.picks : 0}" data-reward="${escapeAttr(rewardText)}" data-sms="${options.sms ? 'on' : 'off'}" data-show-code="${options.showCode === true ? 'on' : 'off'}" data-mode="${options.mode}" data-step="">
 <div class="gros-backdrop" data-gros-close="backdrop"></div>
 <div class="gros-dialog${values.image ? ' gros-has-media' : ''}" role="dialog" aria-modal="true" aria-labelledby="gros-title" tabindex="-1">
 <button class="gros-close" type="button" data-gros-close="dismiss" aria-label="Close">${closeIcon}</button>

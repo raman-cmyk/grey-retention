@@ -36,6 +36,10 @@ export const popupRuntime = `(function () {
   var split = root.getAttribute('data-layout') === 'split';
   var play = root.getAttribute('data-play') || '';
   var playMs = Number(root.getAttribute('data-play-ms')) || 1100;
+  var taps = Number(root.getAttribute('data-taps')) || 0;
+  var order = play === 'order' ? (root.getAttribute('data-order') || '').split(',').filter(Boolean).map(Number) : [];
+  var rank = root.getAttribute('data-look') === 'rank';
+  var tapped = 0;
   var cover = null;
   var picked = 0;
   var busy = false;
@@ -72,14 +76,29 @@ export const popupRuntime = `(function () {
   var cards = Array.prototype.slice.call(root.querySelectorAll('[data-gros-card]'));
   var next = root.querySelector('.gros-next');
   cards.forEach(function (card, i) {
+    // Choices that differ carry their own word: a letter, "Higher", "Rock".
+    var said = card.querySelector('.pz-say');
+    var choice = (said ? said.textContent.trim() + ', choice ' : 'Choice ') + (i + 1) + ' of ' + cards.length;
     card.setAttribute('role', 'button');
     card.setAttribute('tabindex', '0');
-    card.setAttribute('aria-label', split ? (cards.length > 1 ? 'Choice ' + (i + 1) + ' of ' + cards.length : 'Play') : 'Card ' + (i + 1) + ' of ' + cards.length + ', face down');
+    card.setAttribute('aria-label', split ? (cards.length > 1 ? choice : 'Play') : 'Card ' + (i + 1) + ' of ' + cards.length + ', face down');
     function pick(ev) {
       if (ev) ev.preventDefault();
       if (picked >= picks) return;
       // A finger rubs or holds; the button and the keyboard simply play.
-      if (play && ev && ev.type === 'click' && ev.detail > 0) return;
+      if (play === 'tap' && ev && ev.type === 'click' && ev.detail > 0) {
+        tapped += 1;
+        root.style.setProperty('--gros-tapped', String(Math.min(1, tapped / taps)));
+        if (tapped < taps) return;
+      } else if (play && !order.length && ev && ev.type === 'click' && ev.detail > 0) return;
+      if (play === 'tap') root.style.setProperty('--gros-tapped', '1');
+      // A puzzle with one right order: a wrong card says so and stays.
+      if (order.length && order[picked] !== i + 1 && !card.classList.contains('gros-picked')) {
+        say('Not that one. Try another.');
+        card.classList.add('gros-wrong');
+        setTimeout(function () { card.classList.remove('gros-wrong'); }, 400);
+        return;
+      }
       if (cover) { cover.style.opacity = '0'; cover = null; }
       if (card.classList.contains('gros-picked')) { say((split ? 'Choice ' : 'Card ') + (i + 1) + (split ? ' is already picked. Pick another.' : ' is already turned over. Pick another card.')); return; }
       var link = card.querySelector('[data-gros-step="' + picked + '"]');
@@ -88,7 +107,7 @@ export const popupRuntime = `(function () {
       target.classList.add('gros-on');
       card.classList.add('gros-picked');
       card.setAttribute('aria-disabled', 'true');
-      card.setAttribute('aria-label', (split ? (cards.length > 1 ? 'Choice ' + (i + 1) + ' of ' + cards.length : 'Played') : 'Card ' + (i + 1) + ' of ' + cards.length + ', turned over') + (reward ? ': ' + reward : ''));
+      card.setAttribute('aria-label', (split ? (cards.length > 1 ? choice : 'Played') : 'Card ' + (i + 1) + ' of ' + cards.length + ', turned over') + (reward ? ': ' + reward : ''));
       picked += 1;
       root.setAttribute('data-picked', String(picked));
       var left = picks - picked;
@@ -157,15 +176,25 @@ export const popupRuntime = `(function () {
   var answers = [];
   var qi = 0;
   function toSignup() { show('signup'); focusFirst('#gros-email'); }
+  function listOf(q) { return Array.prototype.map.call(q.querySelectorAll('.gros-option'), function (o) { return (o.textContent || '').trim(); }).sort().join('|'); }
   function showQuestion(i) {
     qi = i;
     qs.forEach(function (q, j) { q.hidden = j !== i; });
     root.setAttribute('data-question', String(i));
+    // A ranking: what came first cannot also come second. Only while every
+    // question so far has the same answers: the owner may have edited them.
+    if (rank) {
+      var own = Array.prototype.slice.call(qs[i].querySelectorAll('.gros-option'));
+      var same = own.length > i + 1 && qs.slice(0, i).every(function (q) { return listOf(q) === listOf(qs[i]); });
+      own.forEach(function (o) {
+        o.hidden = same && answers.slice(0, i).some(function (a) { return a && a.answer === (o.textContent || '').trim(); });
+      });
+    }
     if (progress) progress.textContent = 'Question ' + (i + 1) + ' of ' + qs.length;
     if (bar) bar.style.width = Math.round(((i + 1) / qs.length) * 100) + '%';
     if (questionBar) { questionBar.setAttribute('aria-valuenow', String(i + 1)); questionBar.setAttribute('aria-valuetext', 'Question ' + (i + 1) + ' of ' + qs.length); }
     if (back) back.hidden = i === 0;
-    focusFirst('[data-gros-question="' + i + '"] .gros-option');
+    focusFirst('[data-gros-question="' + i + '"] .gros-option:not([hidden])');
   }
   function startAsk() { show('ask'); showQuestion(0); }
   qs.forEach(function (q, i) {
@@ -175,6 +204,7 @@ export const popupRuntime = `(function () {
       b.addEventListener('click', function () {
         options.forEach(function (o) { o.setAttribute('aria-pressed', o === b ? 'true' : 'false'); });
         answers[i] = { question: text, answer: (b.textContent || '').trim() };
+        if (rank) answers.length = i + 1;
         clearTimeout(timer);
         timer = setTimeout(function () { if (i + 1 < qs.length) showQuestion(i + 1); else toSignup(); }, reduce ? 0 : 220);
       });
@@ -186,7 +216,7 @@ export const popupRuntime = `(function () {
   });
   if (next) next.addEventListener('click', function () {
     // The split layout's button is never a dead end: it turns a card over.
-    if (split) { var card = cards.filter(function (c) { return !c.classList.contains('gros-picked'); })[0]; if (picked < picks && card) card.click(); return; }
+    if (split) { var card = order.length ? cards[order[picked] - 1] : cards.filter(function (c) { return !c.classList.contains('gros-picked'); })[0]; if (picked < picks && card) card.click(); return; }
     if (picks && picked < picks) return; if (qs.length) startAsk(); else toSignup(); });
   // Signup.
   var email = root.querySelector('#gros-email');
