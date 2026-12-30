@@ -1,5 +1,5 @@
 'use client'
-import { useContext, useState, type ReactNode } from 'react'
+import { useContext, useEffect, useState, type ReactNode } from 'react'
 import { Check, Search, X } from 'lucide-react'
 import type { AudienceIntent } from '@/features/audiences/campaign-intent'
 import type { ClosedDays } from '@/features/holidays/closed-days'
@@ -12,10 +12,12 @@ import {
   noAnswers,
   offersFor,
   questionText,
+  reopened,
   sendQuestions,
   usableAnswers,
   type SendAnswers,
-  type SendLine
+  type SendLine,
+  type SendQuestion
 } from './send-brief'
 import { SendChat, type SendStore, type SendTalk } from './send-chat'
 import {
@@ -24,11 +26,13 @@ import {
   sendableFrom,
   saysRemove,
   sequenceAsk,
+  changeMessages,
   setupBrief,
   tooSoon
 } from './sequence-questions'
-import { designScore } from './design-model'
-import { CampaignPreview } from './preview'
+import { pickDesigns, type SequenceDesigns } from './design-model'
+import { SequenceDesignGrid, type SequenceDesign } from './sequence-design-grid'
+import { sequenceDesigns } from './sequence-designs'
 import { CampaignReplyContext } from './reply-context'
 import {
   addDays,
@@ -70,6 +74,9 @@ const shortDate = (day: string) =>
   dayLabel(day, { weekday: 'short', day: 'numeric' })
 const relative = (d: number) =>
   d === 0 ? 'Day 0' : d < 0 ? `Day −${-d}` : `Day +${d}`
+/** One message, also when another intensity adds or drops some around it. */
+const messageKey = ({ day, title }: { day: number; title: string }) =>
+  `${day}:${title}`
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 
 /**
@@ -217,6 +224,7 @@ export function SequencePlanner({
   closed,
   references,
   holidays,
+  country,
   audience,
   onSetup,
   onClose,
@@ -235,8 +243,10 @@ export function SequencePlanner({
   closed?: ClosedDays[] | null
   references: CampaignPageData['references']
   holidays: string[]
+  /** Where the store sells: a holiday brings its own date from there. */
+  country?: string
   audience?: AudienceIntent
-  onSetup?: (choices: SequenceSetupChoices) => void
+  onSetup?: (choices: SequenceSetupChoices, designs: SequenceDesign[]) => void
   onClose?: () => void
 }) {
   const reply = useContext(CampaignReplyContext)
@@ -247,18 +257,24 @@ export function SequencePlanner({
   const [playbook, setPlaybook] = useState<Playbook>(initial ?? playbooks[0])
   const [step, setStep] = useState<Step>('sequence')
   const [intensity, setIntensity] = useState<Intensity>('balanced')
-  const newTalk: SendTalk = {
+  const newTalk = (p: Playbook): SendTalk => ({
     step: 1,
     answers: { ...noAnswers, audience: audience?.segmentId ?? '' },
     products: [],
     // He came from this group, so GROS does not ask who gets it.
-    log: audience?.segmentId ? [{ answer: 'audience' }] : [],
+    log: [
+      ...(audience?.segmentId ? [{ answer: 'audience' as const }] : []),
+      // A holiday has its own day: GROS knows it, he can still change it.
+      ...(onSetup && holidayDay(p, today, country)
+        ? [{ answer: 'date' as const, heard: true as const }]
+        : [])
+    ],
     chat: null,
     ask: null,
     rewrite: null
-  }
+  })
   /** CAMP-SEQ-CHAT-001: the owner's answers to GROS in Info. */
-  const [talk, setTalk] = useState(newTalk)
+  const [talk, setTalk] = useState(() => newTalk(playbook))
   const [store, setStore] = useState<SendStore | null>(null)
   // Staff can't read the store here: they plan on in the GROS chat.
   const [time, setTime] = useState('10:00')
@@ -268,27 +284,61 @@ export function SequencePlanner({
   const from = sendableFrom(today, talk.answers.time, store?.timezone)
   const anchor =
     talk.answers.date ??
-    holidayDay(playbook, today) ??
+    holidayDay(playbook, today, country) ??
     firstDay(playbook, date, from, closed)
   const [picks, setPicks] = useState<Record<number, string | undefined>>({})
   const [active, setActive] = useState<number | null>(null)
   const [manualDesign, setManualDesign] = useState(false)
+  /** CAMP-SEQ-PLAN-001: messages he took out of the plan himself. */
+  const [removed, setRemoved] = useState<string[]>([])
+  /** He is changing the finished plan with GROS. */
+  const [fixing, setFixing] = useState<false | 'ask' | 'remove'>(false)
+  const [library, setLibrary] = useState<
+    (SequenceDesigns & { of: string }) | null
+  >(null)
+  /** Designs he found with the search, so a chosen one keeps its name. */
+  const [searched, setSearched] = useState<SequenceDesign[]>([])
   const touchpoints = touchpointsFor(playbook, intensity)
-  const plan = datePlan(touchpoints, anchor, from)
-  const live = plan.filter((tp) => !tp.past && !tp.needsNonOpeners)
+  const plan = datePlan(touchpoints, anchor, from).map((tp) => ({
+    ...tp,
+    removed: removed.includes(messageKey(tp))
+  }))
+  const live = plan.filter(
+    (tp) => !tp.past && !tp.needsNonOpeners && !tp.removed
+  )
+  const messagesOf = (dated: typeof plan) =>
+    dated
+      .filter((tp) => !tp.needsNonOpeners)
+      .map((tp) => ({
+        title: tp.title,
+        channel: tp.channel,
+        out: !tp.past && !tp.removed,
+        late: tp.past,
+        removed: tp.removed
+      }))
+  const messages = messagesOf(plan)
   const counts = mix(live)
   const given: SendAnswers = {
     ...talk.answers,
     date: anchor,
     who: talk.answers.who ?? (audience?.segmentId ? undefined : audience?.name),
-    sequence: sequenceAsk(playbook, live)
+    sequence: sequenceAsk(playbook, live, messages)
   }
   const answers = store
     ? usableAnswers(given, { ...store, offers: offersFor(store.offers, given) })
     : given
   const log = neededLog(talk.log, answers)
   const dated = log.some((l) => 'answer' in l && l.answer === 'date')
-  const soon = dated ? tooSoon(playbook, plan, anchor, from, closed) : null
+  const soon = dated
+    ? tooSoon(
+        playbook,
+        plan.filter((tp) => !tp.removed),
+        anchor,
+        from,
+        closed,
+        country
+      )
+    : null
   /** What GROS tells him about his day, until he changed it or removed messages. */
   const early = soon && soon.key !== kept ? soon : null
   if (kept && soon?.key !== kept) setKept('')
@@ -328,6 +378,49 @@ export function SequencePlanner({
         { from: 'gros', text: asked },
         { from: 'you', text: label, quick: true },
         { from: 'gros', text: done }
+      ]
+    }))
+  }
+  /** Takes messages out of the plan or back in, and says what was done. */
+  const changePlan = (
+    asked: { remove: string[]; back: string[] },
+    moved?: SendAnswers
+  ) => {
+    const day = moved?.date ?? anchor
+    const first = moved
+      ? sendableFrom(today, moved.time, store?.timezone)
+      : from
+    const done = changeMessages(
+      messagesOf(
+        datePlan(touchpoints, day, first).map((tp, i) => ({
+          ...tp,
+          removed: plan[i]!.removed
+        }))
+      ),
+      asked
+    )
+    const keys = (titles: string[]) =>
+      plan.filter((tp) => titles.includes(tp.title)).map(messageKey)
+    const back = keys(done.back)
+    if (done.remove.length || back.length)
+      setRemoved((all) => [
+        ...all.filter((key) => !back.includes(key)),
+        ...keys(done.remove)
+      ])
+    return done.text
+  }
+  const press = (
+    label: string,
+    asked: { remove: string[]; back: string[] }
+  ) => {
+    const text = changePlan(asked)
+    setFixing('ask')
+    setTalk((t) => ({
+      ...t,
+      log: [
+        ...t.log,
+        { from: 'you', text: label, quick: true },
+        { from: 'gros', text }
       ]
     }))
   }
@@ -379,25 +472,71 @@ export function SequencePlanner({
     })
   const designed = plan
     .map((tp, i) => ({ tp, i }))
-    .filter(({ tp }) => tp.channel === 'email_design' && !tp.past)
-  const appliedPicks = { ...picks }
-  const used = new Set(Object.values(picks))
-  for (const { i, tp } of designed) {
-    if (appliedPicks[i]) continue
-    const ranked = references
-      .filter((r) => r.html)
+    .filter(
+      ({ tp }) => tp.channel === 'email_design' && !tp.past && !tp.removed
+    )
+  const needsLibrary = designed.length > 0 && step !== 'sequence'
+  const found = library?.of === playbook.id ? library : null
+  // Read while he answers GROS, so the designs are there when he gets to them.
+  useEffect(() => {
+    if (!needsLibrary || found) return
+    let live = true
+    const of = playbook.id
+    sequenceDesigns(of).then(
+      (read) => live && setLibrary({ ...read, of }),
+      // The brands he follows are on the page already.
+      () => live && setLibrary({ found: [], pack: null, of })
+    )
+    return () => {
+      live = false
+    }
+  }, [needsLibrary, found, playbook.id])
+  const designs: SequenceDesign[] = [
+    ...(found?.found ?? []).map((d) => ({ ...d, picture: null })),
+    ...references
+      .filter((r) => r.html && !found?.found.some(({ id }) => id === r.id))
       .map((r) => ({
         id: r.id,
-        score: designScore(`${playbook.name} ${tp.title}`, r.subject ?? '', '')
-      }))
-      .sort((a, b) => b.score - a.score)
-    const next = ranked.find((r) => !used.has(r.id)) ?? ranked[0]
-    if (next) {
-      appliedPicks[i] = next.id
-      used.add(next.id)
-    }
+        subject: r.subject || 'Email design',
+        source: '',
+        html: r.html,
+        picture: null
+      })),
+    ...(found?.pack?.emails ?? []).map((email) => ({
+      id: email.id,
+      subject: email.title,
+      source: 'Your design pack',
+      html: null,
+      picture: email
+    }))
+  ]
+  const known = [
+    ...designs,
+    ...searched.filter(({ id }) => !designs.some((d) => d.id === id))
+  ]
+  const chosen = Object.fromEntries(
+    designed.flatMap(({ i }) => (picks[i] ? [[i, picks[i]]] : []))
+  )
+  const appliedPicks: Record<number, string | undefined> = {
+    ...pickDesigns(
+      designed
+        .filter(({ i }) => !picks[i])
+        .map(({ i, tp }) => ({
+          key: i,
+          about: `${playbook.name} ${tp.title}`
+        })),
+      found ?? { found: [], pack: null },
+      references,
+      Object.values(chosen)
+    ),
+    ...chosen
   }
-  const pastCount = plan.filter((tp) => tp.past && !tp.needsNonOpeners).length
+  const pastCount = plan.filter(
+    (tp) => tp.past && !tp.needsNonOpeners && !tp.removed
+  ).length
+  const removedCount =
+    plan.filter((tp) => tp.removed && !tp.needsNonOpeners).length +
+    (soon && !early ? pastCount : 0)
   const hasDesigns = designed.length > 0
   const order: Step[] = [
     'sequence',
@@ -406,34 +545,55 @@ export function SequencePlanner({
     ...(hasDesigns ? (['designs'] as Step[]) : []),
     'review'
   ]
-  const at = order.indexOf(step)
+  // The last designed email can be removed while he is at Designs.
+  const at =
+    step === 'designs' && !hasDesigns
+      ? order.indexOf('dates')
+      : order.indexOf(step)
   const go = (s: Step) => {
+    setFixing(false)
     setStep(s)
-    if (s === 'designs' && active === null && designed[0])
-      setActive(designed[0].i)
   }
+  /** The email he is choosing a design for. */
+  const current = designed.some(({ i }) => i === active)
+    ? active
+    : (designed[0]?.i ?? null)
   const choosePlaybook = (p: Playbook) => {
     setPlaybook(p)
     setPicks({})
     setActive(null)
     if (p.id === playbook.id) return
     setKept('')
+    setRemoved([])
     // Another sequence asks other questions. Only who gets it stays answered;
     // the products stay ticked on the card.
+    const fresh = newTalk(p)
     setTalk((t) => ({
-      ...newTalk,
+      ...fresh,
       chat: t.chat,
       answers: {
-        ...newTalk.answers,
+        ...fresh.answers,
         audience: t.answers.audience,
         productIds: t.answers.productIds,
         time: t.answers.time
       },
-      log: t.log.filter((l) => 'answer' in l && l.answer === 'audience')
+      log: [
+        ...t.log.filter((l) => 'answer' in l && l.answer === 'audience'),
+        ...fresh.log.filter((l) => 'answer' in l && l.answer === 'date')
+      ]
     }))
   }
-  const referenceName = (id?: string) =>
-    references.find((r) => r.id === id)?.subject
+  const referenceName = (id?: string) => known.find((d) => d.id === id)?.subject
+
+  /** What a designed email will follow, in a few words. */
+  const designLabel = (i: number) => {
+    const id = appliedPicks[i]
+    if (picks[i]) return referenceName(id)
+    if (!found) return 'Finding a design…'
+    if (found.pack?.emails.some((email) => email.id === id))
+      return 'From your design pack'
+    return id ? `GROS pick · ${referenceName(id)}` : 'In your brand style'
+  }
 
   function submit() {
     reply?.(
@@ -458,41 +618,96 @@ export function SequencePlanner({
 
   function saveSequence() {
     // A send time passed while he chose designs: GROS asks first.
-    if (early) return go('dates')
-    onSetup?.({
-      title: playbook.name,
-      date: anchor,
-      time: answers.time,
-      // The setup needs a line to go on; he can change it there.
-      brief: setupBrief(
-        answers.sequence!,
-        answers.message,
-        answers.offer,
-        told.products
-      ),
-      productIds: showsProducts ? answers.productIds : [],
-      offerCode: answers.offer ?? null,
-      audience: answers.audience,
-      playbook: playbook.id,
-      intensity,
-      references: Object.fromEntries(
-        designed.flatMap(({ i }) =>
-          appliedPicks[i] ? [[String(i), appliedPicks[i]!]] : []
+    if (open) return go('dates')
+    const used = new Set(Object.values(appliedPicks))
+    onSetup?.(
+      {
+        title: playbook.name,
+        date: anchor,
+        time: answers.time,
+        // The setup needs a line to go on; he can change it there.
+        brief: setupBrief(
+          answers.sequence!,
+          answers.message,
+          answers.offer,
+          told.products
+        ),
+        productIds: showsProducts ? answers.productIds : [],
+        offerCode: answers.offer ?? null,
+        audience: answers.audience,
+        playbook: playbook.id,
+        intensity,
+        references: Object.fromEntries(
+          designed.flatMap(({ i }) =>
+            appliedPicks[i] ? [[String(i), appliedPicks[i]!]] : []
+          )
+        ),
+        skipped: plan.flatMap((tp, index) =>
+          tp.past || tp.needsNonOpeners || tp.removed ? [index] : []
         )
-      ),
-      skipped: plan.flatMap((tp, index) =>
-        tp.past || tp.needsNonOpeners ? [index] : []
-      )
-    })
+      },
+      known.filter(({ id }) => used.has(id))
+    )
   }
 
-  if (step === 'review')
+  /** The finished plan, open again in the chat with GROS. */
+  function changeThePlan() {
+    setStep(hasDesigns ? 'designs' : 'dates')
+    setFixing('ask')
+  }
+  const askedOf = (question: SendQuestion) =>
+    !!answers.sequence?.questions.includes(question)
+  const again = (label: string, question: SendQuestion) => ({
+    label,
+    choose: () =>
+      setTalk((t) => ({
+        ...t,
+        answers: { ...t.answers, date: anchor },
+        log: reopened(t.log, question)
+      }))
+  })
+  const changes =
+    fixing === 'remove'
+      ? [
+          ...live.map(({ title }) => ({
+            label: `Remove “${title}”`,
+            choose: () =>
+              press(`Remove “${title}”`, { remove: [title], back: [] })
+          })),
+          { label: 'Keep them all', choose: () => setFixing('ask') }
+        ]
+      : [
+          ...(live.length > 1
+            ? [
+                {
+                  label: 'Remove a message',
+                  choose: () => setFixing('remove')
+                }
+              ]
+            : []),
+          ...plan
+            .filter((tp) => tp.removed && !tp.past)
+            .map(({ title }) => ({
+              label: `Put “${title}” back`,
+              choose: () =>
+                press(`Put “${title}” back`, { remove: [], back: [title] })
+            })),
+          again('Change the date or time', 'date'),
+          ...(askedOf('products')
+            ? [again('Change the products', 'products')]
+            : []),
+          ...(askedOf('offer') ? [again('Change the code', 'offer')] : []),
+          again('Change who gets it', 'audience')
+        ]
+
+  if (step === 'review' && !fixing)
     return (
       <SequenceReview
         counts={counts}
         messages={live}
         onBack={() => go(hasDesigns ? 'designs' : 'dates')}
         onClose={onClose}
+        onChange={onSetup ? () => changeThePlan() : undefined}
         onConfirm={onSetup ? saveSequence : reply ? submit : undefined}
       />
     )
@@ -505,7 +720,7 @@ export function SequencePlanner({
               type="button"
               key={s}
               aria-current={s === step ? 'step' : undefined}
-              disabled={i > at}
+              disabled={i > at || (!!fixing && open)}
               onClick={() => go(s)}
             >
               {i < at ? <Check size={14} aria-hidden="true" /> : null}
@@ -525,7 +740,10 @@ export function SequencePlanner({
         ) : null}
       </header>
       <div className="sequence-body">
-        <section className="sequence-main" aria-label={stepNames[step]}>
+        <section
+          className="sequence-main"
+          aria-label={fixing ? 'Change the plan' : stepNames[step]}
+        >
           {step === 'sequence' ? (
             <>
               <PlaybookPicker
@@ -561,7 +779,14 @@ export function SequencePlanner({
                       role="radio"
                       key={level.id}
                       aria-checked={intensity === level.id}
-                      onClick={() => setIntensity(level.id)}
+                      onClick={() => {
+                        if (level.id === intensity) return
+                        setIntensity(level.id)
+                        // Another number of messages is another plan.
+                        setRemoved([])
+                        setPicks({})
+                        setActive(null)
+                      }}
                     >
                       <span className="sequence-level-name">{level.name}</span>
                       <span className="sequence-level-mix">
@@ -577,9 +802,11 @@ export function SequencePlanner({
             </>
           ) : null}
 
-          {step === 'dates' && onSetup ? (
+          {(step === 'dates' || fixing) && onSetup ? (
             <>
-              <h3 className="sr-only">Tell GROS about it</h3>
+              <h3 className={fixing ? 'sequence-title' : 'sr-only'}>
+                {fixing ? 'Change the plan' : 'Tell GROS about it'}
+              </h3>
               <SendChat
                 talk={talk}
                 answers={given}
@@ -588,8 +815,12 @@ export function SequencePlanner({
                 change={(update) => setTalk((t) => ({ ...t, ...update(t) }))}
                 restart={() => {
                   setKept('')
-                  setTalk(newTalk)
+                  setRemoved([])
+                  setTalk(newTalk(playbook))
                 }}
+                onMessages={changePlan}
+                choices={fixing ? changes : undefined}
+                known={store}
                 onStore={setStore}
                 notice={
                   early
@@ -627,7 +858,13 @@ export function SequencePlanner({
                       }
                     : undefined
                 }
-                done="I have everything I need. Go on when you’re ready."
+                done={
+                  fixing === 'remove'
+                    ? 'Which message should I remove?'
+                    : fixing
+                      ? 'What do you want to change? You can also just tell me, like “remove the last chance email”.'
+                      : 'I have everything I need. Go on when you’re ready.'
+                }
               />
             </>
           ) : null}
@@ -679,7 +916,7 @@ export function SequencePlanner({
             </>
           ) : null}
 
-          {step === 'designs' ? (
+          {step === 'designs' && !fixing ? (
             <>
               <h3 className="sequence-title">Steal a design</h3>
               <p className="sequence-note">
@@ -715,7 +952,7 @@ export function SequencePlanner({
                       <li key={i}>
                         <button
                           type="button"
-                          aria-pressed={active === i}
+                          aria-pressed={current === i}
                           onClick={() => setActive(i)}
                         >
                           <span>
@@ -725,88 +962,66 @@ export function SequencePlanner({
                             </span>
                           </span>
                           <span className="sequence-design-choice">
-                            {picks[i]
-                              ? referenceName(picks[i])
-                              : referenceName(appliedPicks[i])
-                                ? `GROS pick · ${referenceName(appliedPicks[i])}`
-                                : 'Build from your brand'}
+                            {designLabel(i)}
                           </span>
                         </button>
                       </li>
                     ))}
                   </ul>
-                  {active !== null ? (
-                    references.length ? (
-                      <>
-                        <div className="sequence-design-actions">
+                  {current !== null ? (
+                    <>
+                      <div className="sequence-design-actions">
+                        <button
+                          type="button"
+                          className="campaign-text-button"
+                          onClick={() =>
+                            setPicks((p) => ({ ...p, [current]: undefined }))
+                          }
+                        >
+                          Let GROS pick
+                        </button>
+                        {picks[current] && designed.length > 1 ? (
                           <button
                             type="button"
                             className="campaign-text-button"
                             onClick={() =>
-                              setPicks((p) => ({ ...p, [active]: undefined }))
+                              setPicks(
+                                Object.fromEntries(
+                                  designed.map(({ i }) => [i, picks[current]])
+                                )
+                              )
                             }
                           >
-                            Let GROS pick
+                            Use for every designed email
                           </button>
-                          {picks[active] && designed.length > 1 ? (
-                            <button
-                              type="button"
-                              className="campaign-text-button"
-                              onClick={() =>
-                                setPicks(
-                                  Object.fromEntries(
-                                    designed.map(({ i }) => [i, picks[active]])
-                                  )
-                                )
-                              }
-                            >
-                              Use for every designed email
-                            </button>
-                          ) : null}
-                        </div>
-                        <div
-                          className="campaign-reference-grid"
-                          aria-label={`Design for ${plan[active]?.title ?? 'email'}`}
-                        >
-                          {references.map((r) => (
-                            <button
-                              type="button"
-                              key={r.id}
-                              className={
-                                picks[active] === r.id ? 'is-selected' : ''
-                              }
-                              aria-pressed={picks[active] === r.id}
-                              onClick={() =>
-                                setPicks((p) => ({ ...p, [active]: r.id }))
-                              }
-                            >
-                              <CampaignPreview
-                                title={r.subject}
-                                channel="email_design"
-                                html={r.html}
-                                text={null}
-                              />
-                              <span>{r.subject}</span>
-                            </button>
-                          ))}
-                        </div>
-                      </>
-                    ) : (
-                      <p className="sequence-note">
-                        No followed-brand designs yet. GROS will design these
-                        from your brand.
-                      </p>
-                    )
+                        ) : null}
+                      </div>
+                      <SequenceDesignGrid
+                        label={`Design for ${plan[current]?.title ?? 'email'}`}
+                        designs={designs}
+                        loading={!found}
+                        chosen={picks[current]}
+                        choose={(design) => {
+                          if (!known.some(({ id }) => id === design.id))
+                            setSearched((all) => [
+                              ...all,
+                              { picture: null, ...design }
+                            ])
+                          setPicks((p) => ({ ...p, [current]: design.id }))
+                        }}
+                      />
+                    </>
                   ) : null}
                 </>
               ) : (
                 <div className="sequence-auto-design">
                   <h4>GROS picks a design for each email</h4>
                   <ul>
-                    <li>From the followed brands in your niche</li>
+                    <li>From brands in your niche and brands you follow</li>
                     <li>
-                      A different look for each email where your library allows
-                      it
+                      {found?.pack
+                        ? 'Or from your design pack, when none fits'
+                        : 'A different look for each email, when there are enough'}
                     </li>
                     <li>Your colors, your products, your voice</li>
                   </ul>
@@ -818,7 +1033,7 @@ export function SequencePlanner({
         </section>
 
         <aside className="sequence-summary" aria-label="Your sequence">
-          <h3>{step === 'dates' ? 'Info needed' : 'Your launch'}</h3>
+          <h3>{step === 'dates' && !fixing ? 'Info needed' : 'Your launch'}</h3>
           <p>
             <strong>
               {told.products && at > order.indexOf('dates')
@@ -831,9 +1046,9 @@ export function SequencePlanner({
           <p>
             {intensities.find((l) => l.id === intensity)?.name} ·{' '}
             {plural(live.length, 'message')}
-            {soon && !early && onSetup ? ` · ${pastCount} removed` : ''}
+            {removedCount && onSetup ? ` · ${removedCount} removed` : ''}
           </p>
-          {step === 'dates' ? (
+          {step === 'dates' && !fixing ? (
             <>
               {onSetup ? (
                 <dl className="sequence-locked">
@@ -862,7 +1077,7 @@ export function SequencePlanner({
                 return (
                   <li
                     key={i}
-                    className={`${tp.day === 0 ? 'is-anchor' : ''} ${tp.past ? 'is-past' : ''}`}
+                    className={`${tp.day === 0 ? 'is-anchor' : ''} ${tp.past || tp.removed ? 'is-past' : ''}`}
                   >
                     <span className="sequence-when">
                       <strong>
@@ -879,9 +1094,11 @@ export function SequencePlanner({
                     <span className="sequence-what">
                       <strong>{tp.title}</strong>
                       <span>
-                        {tp.past
-                          ? 'Skipped · date has passed'
-                          : formatLabel[tp.channel]}
+                        {tp.removed
+                          ? 'Removed'
+                          : tp.past
+                            ? 'Skipped · date has passed'
+                            : formatLabel[tp.channel]}
                       </span>
                     </span>
                   </li>
@@ -889,16 +1106,32 @@ export function SequencePlanner({
               })}
             </ol>
           )}
+          {step === 'designs' && !fixing && onSetup ? (
+            <button
+              type="button"
+              className="sequence-change"
+              onClick={changeThePlan}
+            >
+              Change the plan
+            </button>
+          ) : null}
         </aside>
       </div>
       <footer className="sequence-footer campaign-modal-footer">
         <button
           type="button"
           className="campaign-button"
-          disabled={step === 'dates' && (!live.length || open)}
-          onClick={() => go(order[at + 1]!)}
+          disabled={
+            step === 'dates' || fixing
+              ? !live.length || open
+              : // He sees what GROS picks before he goes on.
+                step === 'designs' && !found
+          }
+          onClick={() =>
+            go(fixing ? (hasDesigns ? 'designs' : 'review') : order[at + 1]!)
+          }
         >
-          Next
+          {fixing ? 'Done' : 'Next'}
         </button>
       </footer>
     </div>
@@ -909,12 +1142,14 @@ function SequenceReview({
   counts,
   messages,
   onBack,
+  onChange,
   onClose,
   onConfirm
 }: {
   counts: ReturnType<typeof mix>
   messages: DatedTouchpoint[]
   onBack: () => void
+  onChange?: () => void
   onClose?: () => void
   onConfirm?: () => void
 }) {
@@ -988,6 +1223,15 @@ function SequenceReview({
         <button type="button" className="campaign-text-button" onClick={onBack}>
           Back
         </button>
+        {onChange ? (
+          <button
+            type="button"
+            className="campaign-text-button"
+            onClick={onChange}
+          >
+            Change the plan
+          </button>
+        ) : null}
         <button
           type="button"
           className="campaign-button"

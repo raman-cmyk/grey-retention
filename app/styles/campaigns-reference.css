@@ -2610,3 +2610,54 @@
 .campaign-move-bar button {
   flex: none;
 }
+
+/* CAMP-SEQ-PLAN-001: a code added inside the chat. */
+.campaign-add-code {
+  display: grid;
+  grid-template-columns: 2fr 1fr 1.4fr;
+  gap: 10px;
+}
+.campaign-add-code label {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  color: var(--stone);
+  font-size: 14px;
+}
+.campaign-add-code .campaign-input {
+  width: 100%;
+  min-width: 0;
+  color: var(--ink);
+}
+.campaign-page .sequence-design-search .campaign-input {
+  background: var(--mist);
+  width: 100%;
+}
+.campaign-reference-grid > button > span.sequence-pack-email {
+  display: block;
+  padding: 0;
+  overflow: hidden;
+}
+.campaign-reference-grid small {
+  display: block;
+  color: var(--stone);
+  font-size: 13px;
+}
+.campaign-page .sequence-change {
+  width: 100%;
+  min-height: 44px;
+  margin-top: 12px;
+  border-radius: 999px;
+  background: var(--white);
+  color: var(--forest);
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.campaign-page .sequence-change:focus-visible {
+  outline: 2px solid var(--forest);
+  outline-offset: 3px;
+}
+.campaign-page .campaign-send-card .campaign-modal-error {
+  padding: 0;
+}

@@ -10,6 +10,7 @@ import {
   type ReactNode
 } from 'react'
 import { Plus, Users, X } from 'lucide-react'
+import { Button } from '@/components/gros/button'
 import { BrandLogo } from './brand-logo'
 
 type Brand = { name: string; domain: string; logo: string | null }
@@ -156,5 +157,19 @@ export function BrandManagerTrigger() {
         ) : null}
       </span>
     </button>
+  )
+}
+
+/** For a store with no competitors yet: opens Manage brands on the page. */
+export function AddCompetitorButton() {
+  const manager = useContext(BrandManagerContext)
+  if (!manager) return null
+  return (
+    <Button
+      label="Add a competitor"
+      size="row"
+      aria-haspopup="dialog"
+      onClick={manager.show}
+    />
   )
 }

@@ -22,8 +22,11 @@ const mocks = vi.hoisted(() => ({
   topic: vi.fn(),
   holiday: vi.fn(),
   move: vi.fn(),
-  moveStatus: vi.fn()
+  moveStatus: vi.fn(),
+  designs: vi.fn(),
+  addCode: vi.fn()
 }))
+vi.mock('./sequence-designs', () => ({ sequenceDesigns: mocks.designs }))
 vi.mock('./design-search', () => ({
   searchCampaignDesigns: mocks.search,
   searchHolidayDesigns: mocks.holiday,
@@ -34,7 +37,7 @@ vi.mock('@/features/gros/workflow-actions', () => ({
   WorkflowActions: () => null
 }))
 vi.mock('@/features/brand-rules/actions', () => ({ answerRuleOffer: vi.fn() }))
-vi.mock('@/features/offers/actions', () => ({ addDiscountCode: vi.fn() }))
+vi.mock('@/features/offers/actions', () => ({ addDiscountCode: mocks.addCode }))
 vi.mock('@/features/holidays/actions', () => ({
   addHolidayOnce: vi.fn(),
   addClosedDays: vi.fn()
@@ -173,6 +176,7 @@ const chat: AskView = {
 }
 beforeEach(() => {
   vi.clearAllMocks()
+  mocks.designs.mockResolvedValue({ found: [], pack: null })
   mocks.search.mockResolvedValue({ items: [], error: null })
   mocks.setupCall.mockResolvedValue({
     options: {
@@ -1365,6 +1369,21 @@ describe('Campaigns workspace', () => {
       fireEvent.click(within(dialog).getByRole('button', { name: 'Next' }))
     return within(dialog)
   }
+  /** A sequence that is not among the first cards. */
+  const toInfoOf = (name: string) => {
+    render(<CampaignScreen data={data} chat={chat} initial={null} />)
+    const shelf = screen.getByRole('region', { name: 'Launch a sequence' })
+    fireEvent.change(within(shelf).getByRole('searchbox'), {
+      target: { value: name }
+    })
+    fireEvent.click(within(shelf).getByRole('button', { name }))
+    const dialog = within(
+      screen.getByRole('dialog', { name: 'Launch a campaign sequence' })
+    )
+    for (let i = 0; i < 2; i++)
+      fireEvent.click(dialog.getByRole('button', { name: 'Next' }))
+    return dialog
+  }
   it('says in the chat that a day is too soon, and changes it or removes messages', async () => {
     const info = toInfo('Product drop')
     const press = async (label: string) =>
@@ -1562,6 +1581,205 @@ describe('Campaigns workspace', () => {
       expect(
         info.getByRole('complementary', { name: 'Your sequence' })
       ).toHaveTextContent(/It sold out in two days last time\..*Jan 10/)
+    } finally {
+      fetching.mockRestore()
+    }
+  })
+  it('knows the day of a holiday and lets him change it', async () => {
+    const info = toInfoOf('New year')
+    const panel = info.getByRole('complementary', { name: 'Your sequence' })
+    expect(panel).toHaveTextContent('New Year’s DayFri, Jan 1')
+    const press = async (name: string) =>
+      fireEvent.click(await info.findByRole('button', { name }))
+    await press('Tallow Balm')
+    await press('Use this product')
+    await press('No code')
+    await press('Nothing special')
+    await press('Engaged 90 days')
+    // Never asked for the date.
+    expect(info.getByText(/I have everything I need/)).toBeVisible()
+    await press('Change: New Year’s Day')
+    expect(info.getByLabelText('Date')).toHaveValue('2027-01-01')
+  })
+  it('adds his own code in the chat and chooses it', async () => {
+    const info = toInfo('Sale')
+    const press = async (name: string) =>
+      fireEvent.click(await info.findByRole('button', { name }))
+    await press('Tallow Balm')
+    await press('Use this product')
+    await press('Add a code')
+    const fill = (label: string, value: string) =>
+      fireEvent.change(info.getByLabelText(label), { target: { value } })
+    const store = await mocks.setupCall.mock.results[0]!.value
+    mocks.setupCall.mockResolvedValue({
+      options: {
+        ...store.options,
+        maxDiscountPercent: 20,
+        offers: [
+          ...store.options.offers,
+          { id: 'n', code: 'NY20', percent: 20, expiresAt: null }
+        ]
+      }
+    })
+    mocks.addCode.mockResolvedValueOnce({
+      error: 'NY20 is already in your list.'
+    })
+    fill('Code', 'NY20')
+    fill('Percent off', '20')
+    await press('Use this code')
+    expect(await info.findByRole('alert')).toHaveTextContent(
+      'already in your list'
+    )
+    mocks.addCode.mockResolvedValueOnce({ message: 'Added NY20.' })
+    await press('Use this code')
+    expect(
+      await info.findByText('Anything customers must know? (optional)')
+    ).toBeVisible()
+    expect(info.getByText('20% off · NY20')).toBeVisible()
+    expect(Object.fromEntries(mocks.addCode.mock.lastCall![1])).toEqual({
+      code: 'NY20',
+      percent: '20',
+      expires: ''
+    })
+  })
+  it('never saves a code above his biggest discount', async () => {
+    const before = await mocks.setupCall({ op: 'options' })
+    mocks.setupCall.mockResolvedValue({
+      options: { ...before.options, maxDiscountPercent: 20 }
+    })
+    mocks.addCode.mockClear()
+    const info = toInfo('Sale')
+    const press = async (name: string) =>
+      fireEvent.click(await info.findByRole('button', { name }))
+    await press('Tallow Balm')
+    await press('Use this product')
+    await press('Add a code')
+    fireEvent.change(info.getByLabelText('Code'), { target: { value: 'BIG' } })
+    fireEvent.change(info.getByLabelText('Percent off'), {
+      target: { value: '50' }
+    })
+    await press('Use this code')
+    expect(await info.findByRole('alert')).toHaveTextContent(
+      'The most you allow is 20% off.'
+    )
+    expect(mocks.addCode).not.toHaveBeenCalled()
+  })
+  it('changes the finished plan in the chat, and hands on niche designs', async () => {
+    mocks.designs.mockResolvedValue({
+      found: [
+        {
+          id: 'niche',
+          subject: 'Back at last',
+          source: 'Another soap brand',
+          channel: 'email_design',
+          html: '<p>niche</p>',
+          text: ''
+        }
+      ],
+      pack: {
+        name: 'Heaven',
+        emails: [
+          {
+            id: 'pack',
+            title: 'Pack email',
+            thumb: null,
+            htmlPreview: null,
+            about: 'restock',
+            quality: 90
+          }
+        ]
+      }
+    })
+    const info = toInfo()
+    const press = async (name: string | RegExp) =>
+      fireEvent.click(await info.findByRole('button', { name }))
+    await press('Tallow Balm')
+    await press('Use this product')
+    await press('Nothing special')
+    await press('Engaged 90 days')
+    await press('Use this date')
+    await press('Next')
+    expect(
+      await info.findByText('Or from your design pack, when none fits')
+    ).toBeVisible()
+    await press('I’ll pick')
+    expect(info.getByText('GROS pick · Back at last')).toBeVisible()
+    expect(info.getByText('Another soap brand')).toBeVisible()
+    expect(info.queryByText(/Build from your brand/)).toBeNull()
+    const panel = info.getByRole('complementary', { name: 'Your sequence' })
+    const before = within(panel).getAllByRole('listitem').length
+    await press('Change the plan')
+    expect(info.getByText(/What do you want to change/)).toBeVisible()
+    await press('Remove a message')
+    const [first] = info.getAllByRole('button', { name: /^Remove “/ })
+    const title = /“(.+)”/.exec(first!.textContent!)![1]!
+    fireEvent.click(first!)
+    expect(
+      info.getByText(new RegExp(`Done, I removed “${title}”`))
+    ).toBeVisible()
+    expect(panel).toHaveTextContent('1 removed')
+    expect(within(panel).getAllByRole('listitem')).toHaveLength(before)
+    // Back in with his own words, then out again.
+    const say = (value: string) => {
+      fireEvent.change(info.getByLabelText('Message to GROS'), {
+        target: { value }
+      })
+      fireEvent.click(info.getByRole('button', { name: 'Send' }))
+    }
+    say(`put ${title} back`)
+    expect(panel).not.toHaveTextContent('1 removed')
+    say(`remove the ${title} message`)
+    expect(panel).toHaveTextContent('1 removed')
+    await press('Done')
+    await press('Next')
+    await press('Set it up')
+    const seen = mocks.setup.mock.lastCall![0]
+    expect(seen.seed.skipped).toHaveLength(1)
+    expect(Object.values(seen.seed.references)).toContain('niche')
+    expect(seen.references).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: 'niche', subject: 'Back at last' })
+      ])
+    )
+  })
+  it('takes messages out when GROS understood which ones', async () => {
+    mocks.ask.mockResolvedValue({ chat: 'chat-1', turn: 'turn-1' })
+    const fetching = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation(async () =>
+        Response.json({
+          id: 'turn-1',
+          chat: 'chat-1',
+          status: 'succeeded',
+          progress: '',
+          canResume: false,
+          body: JSON.stringify({
+            format: 'gros-answer-v1',
+            source: '',
+            blocks: [{ type: 'text', text: 'A calmer launch.' }],
+            campaignUi: {
+              type: 'email',
+              products: [],
+              offer: null,
+              message: null,
+              audience: null,
+              date: null,
+              time: null,
+              messages: { remove: ['Final reminder'], back: [] }
+            }
+          })
+        })
+      )
+    try {
+      const info = toInfo('Sale')
+      await info.findByRole('button', { name: 'Tallow Balm' })
+      fireEvent.change(info.getByLabelText('Message to GROS'), {
+        target: { value: 'I do not want the final push' }
+      })
+      fireEvent.click(info.getByRole('button', { name: 'Send' }))
+      expect(await info.findByText('A calmer launch.')).toBeVisible()
+      expect(mocks.ask.mock.lastCall![0].context).toContain('“Final reminder”')
+      expect(info.getByText(/Done, I removed “Final reminder”/)).toBeVisible()
     } finally {
       fetching.mockRestore()
     }

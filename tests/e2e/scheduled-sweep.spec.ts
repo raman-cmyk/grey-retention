@@ -411,7 +411,7 @@ test('INB-002 a sample inbox email keeps its images and its 600px screenshot sho
 
   // The owner, who follows northwind.example, sees the picture in Competitors.
   await login(page, 'owner')
-  await page.goto('/inspiration?source=competitors')
+  await page.goto('/inspiration')
   const card = page.getByAltText('Screenshot of Spring layers are here')
   await expect(card).toBeVisible()
   // The picture loads lazily, once on screen; its real size is the stored one.
@@ -526,13 +526,11 @@ test('INB-002 a sample inbox email keeps its images and its 600px screenshot sho
   await expect(collection).toHaveText('11 emails')
   await expect(collection).toHaveAttribute(
     'href',
-    '/inspiration?source=competitors&brand=northwind.example'
+    '/inspiration?brand=northwind.example'
   )
   await expect(northwind).toContainText('Sample')
   await collection.click()
-  await expect(page).toHaveURL(
-    /\/inspiration\?source=competitors&brand=northwind\.example$/
-  )
+  await expect(page).toHaveURL(/\/inspiration\?brand=northwind\.example$/)
   await expect(
     page.getByAltText('Screenshot of Spring layers are here')
   ).toBeVisible()
