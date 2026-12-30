@@ -91,6 +91,7 @@ const teamCard = (over: Partial<Team> | null = {}) => (
                 canManage: true,
                 roster: [me, sam, ana, gone],
                 invites: [fresh, old],
+                emailsInvites: false,
                 now: Date.parse('2026-11-16T12:00:00Z'),
                 ...over
               }
@@ -217,7 +218,7 @@ describe('Team card on Settings (UI-SETb)', () => {
       'Managers can invite people, change their access and see reports and usage. Only the owner approves copy, designs and sending.'
     )
     expect(within(c).getByLabelText('Email')).toHaveAccessibleDescription(
-      'No email is sent yet. Ask them to sign up with this address.'
+      'No email is sent yet. After you invite them, press Copy link and send it to them.'
     )
     // Who changed what is the Recent changes card: no link to /team.
     expect(within(c).queryByRole('link')).toBeNull()
@@ -327,7 +328,7 @@ describe('Team card on Settings (UI-SETb)', () => {
     )
     expect(email).toHaveAttribute('aria-invalid', 'true')
     expect(email).toHaveAccessibleDescription(
-      'No email is sent yet. Ask them to sign up with this address. This person is already on the team.'
+      'No email is sent yet. After you invite them, press Copy link and send it to them. This person is already on the team.'
     )
     expect(email).toHaveValue('sam@cedarlane.example')
     expect(email).toHaveFocus()
@@ -422,6 +423,31 @@ describe('Team card on Settings (UI-SETb)', () => {
       )
     )
     expect(answerLine().className).toContain('text-[var(--signal-ink)]')
+  })
+
+  it('copies the sign-up link of an invite, and says so', async () => {
+    const user = userEvent.setup()
+    render(teamCard())
+    await user.click(
+      within(card()).getByRole('button', {
+        name: 'Copy link: new@cedarlane.example'
+      })
+    )
+    await waitFor(() =>
+      expect(answerLine()).toHaveTextContent(
+        'Link copied. Send it to new@cedarlane.example.'
+      )
+    )
+    expect(await navigator.clipboard.readText()).toBe(
+      `${window.location.origin}/signup?email=new%40cedarlane.example`
+    )
+  })
+
+  it('says invites go out by email once that is set up', () => {
+    render(teamCard({ emailsInvites: true }))
+    expect(within(card()).getByLabelText('Email')).toHaveAccessibleDescription(
+      'We email them a link to join.'
+    )
   })
 
   it('cancels an invite: the answer stays when its row leaves, and takes the cursor', async () => {

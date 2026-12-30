@@ -41,7 +41,8 @@ describe('sending the confirmation email again', () => {
     )
     expect(resend).toHaveBeenCalledWith({
       type: 'signup',
-      email: 'owner@cedar.example'
+      email: 'owner@cedar.example',
+      options: { emailRedirectTo: 'http://localhost:3000/auth/callback' }
     })
   })
 

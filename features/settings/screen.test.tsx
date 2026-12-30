@@ -128,6 +128,7 @@ function view(over: Partial<SettingsView> = {}): SettingsView {
       canManage: true,
       roster: [],
       invites: [],
+      emailsInvites: false,
       now: 0
     },
     account: { name: 'Sam Cedar', email: 'owner@cedarlane.example' },

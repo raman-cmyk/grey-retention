@@ -9,15 +9,26 @@ export const metadata: Metadata = { title: 'Sign in' }
 export default async function ClientLoginPage({
   searchParams
 }: {
-  searchParams: Promise<{ next?: string | string[] }>
+  searchParams: Promise<{
+    next?: string | string[]
+    error?: string | string[]
+  }>
 }) {
-  const { next } = await searchParams
+  const { next, error } = await searchParams
   return (
     <SiteAuthCard current="/login">
       <SignInPanel
         title="Welcome back"
         highlightLast
-        lead={<SiteLead>Log in to see what the crew drafted</SiteLead>}
+        lead={
+          <SiteLead>
+            {/* An email link opened in another browser cannot sign in, but
+                the address is confirmed all the same (/auth/callback). */}
+            {error === 'callback'
+              ? 'Log in to go on. Resetting your password? Ask for a new link and open it in this browser'
+              : 'Log in to see what the crew drafted'}
+          </SiteLead>
+        }
         after={
           <SiteSwitch
             question="New to GROS?"

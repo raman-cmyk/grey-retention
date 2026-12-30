@@ -17,6 +17,7 @@ import {
   type PendingInvite,
   type TeamMember
 } from '@/features/team/rules'
+import { CopyInviteLink } from './copy-invite-link'
 import { InviteForm } from './invite-form'
 import type { SettingsView } from './page-model'
 
@@ -94,7 +95,9 @@ export function TeamCard({
                   again in a minute.
                 </p>
               )}
-              {team.canManage ? <InviteForm /> : null}
+              {team.canManage ? (
+                <InviteForm emailsInvites={team.emailsInvites} />
+              ) : null}
             </ActionAnswers>
             {team.canManage ? null : (
               <p className="type-body text-[var(--stone)]">
@@ -201,7 +204,7 @@ function MemberRow({
   )
 }
 
-/** An open or expired invite, with Resend (7 more days) and Cancel invite. */
+/** An open or expired invite, with Resend (7 more days), Copy link and Cancel invite. */
 function InviteRow({ invite, now }: { invite: PendingInvite; now: number }) {
   return (
     <ListRow
@@ -225,6 +228,7 @@ function InviteRow({ invite, now }: { invite: PendingInvite; now: number }) {
             size="row"
             fields={{ id: invite.id }}
           />
+          <CopyInviteLink email={invite.email} />
           <ActionButton
             action={cancelInvite}
             label="Cancel invite"

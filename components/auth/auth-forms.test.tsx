@@ -113,6 +113,13 @@ describe('Account forms (UI-AUTH)', () => {
     expect(form.get('email')).toBe('sam@cedarlane.example')
   })
 
+  it('fills in the address an invite link brings', () => {
+    render(<SignupForm email="ana@cedarlane.example" />)
+    expect(screen.getByLabelText('Work email')).toHaveValue(
+      'ana@cedarlane.example'
+    )
+  })
+
   it('asks for a reset link by email', async () => {
     actions.requestPasswordReset.mockResolvedValueOnce({
       status: 'success',

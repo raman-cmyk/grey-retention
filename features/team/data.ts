@@ -1,5 +1,6 @@
 import 'server-only'
 import { getServerEnvironment } from '@/lib/env/server'
+import { inviteMailer } from '@/lib/providers/invite-email'
 import { createClient } from '@/lib/supabase/server'
 import {
   canManageTeam,
@@ -20,6 +21,8 @@ export type TeamPage = {
   invites: PendingInvite[] | null
   /** Recent team changes (managers only); null when they could not load. */
   events: TeamEvent[] | null
+  /** Invites go out by email (the platform's email key is set). */
+  emailsInvites: boolean
   /** When the page was built, for "Expires in N days". */
   now: number
   state: 'ready' | 'demo' | 'no_database' | 'missing_command' | 'load_failed'
@@ -94,7 +97,14 @@ export async function teamPage(
   now = Date.now()
 ): Promise<TeamPage> {
   const canManage = canManageTeam(context.tenantRole)
-  const base = { canManage, members: [], invites: [], events: [], now }
+  const base = {
+    canManage,
+    members: [],
+    invites: [],
+    events: [],
+    emailsInvites: inviteMailer() !== null,
+    now
+  }
   if (getServerEnvironment().AUTH_MODE === 'demo')
     return { ...base, state: 'demo' }
   const db = await createClient()

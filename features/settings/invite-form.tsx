@@ -18,9 +18,10 @@ import { ownerOnlyNote, roleHelp } from '@/features/team/rules'
  * A refusal about the address is the Email field's own error and keeps
  * what was typed; every other answer (a saved invite, no right, signed
  * out) shows in the card's one line, so the card never shows two. A saved
- * invite empties Email for the next one. No email is sent yet.
+ * invite empties Email for the next one. `emailsInvites` says whether the
+ * invite goes out by email or its link is sent by hand (TEAM-INVITE-001).
  */
-export function InviteForm() {
+export function InviteForm({ emailsInvites }: { emailsInvites: boolean }) {
   const id = useId()
   const card = useCardAnswer()
   const tell = card?.tell
@@ -75,7 +76,9 @@ export function InviteForm() {
           error={fieldError}
         />
         <p id={`${id}-sent`} className="type-caption text-[var(--stone)]">
-          No email is sent yet. Ask them to sign up with this address.
+          {emailsInvites
+            ? 'We email them a link to join.'
+            : 'No email is sent yet. After you invite them, press Copy link and send it to them.'}
         </p>
       </div>
       <Buttons id={id} />

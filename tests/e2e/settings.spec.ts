@@ -153,7 +153,7 @@ test('UI-SETb the owner invites, resends and cancels on the Team card', async ({
       exact: false
     })
   ).toBeVisible()
-  await expect(team.getByText(/no email was sent/)).toBeVisible()
+  await expect(team.getByText(/no email was sent/i)).toBeVisible()
   await expect(email).toHaveValue('')
   const invite = team
     .getByRole('list', { name: 'Pending invites' })
@@ -170,7 +170,7 @@ test('UI-SETb the owner invites, resends and cancels on the Team card', async ({
 
   await invite.getByRole('button', { name: `Resend: ${newcomer}` }).click()
   await expect(
-    team.getByText('Invite renewed for 7 more days. No email was sent.')
+    team.getByText(/^Invite renewed for 7 more days\. No email was sent/)
   ).toBeVisible()
   await invite
     .getByRole('button', { name: `Cancel invite: ${newcomer}` })
@@ -354,6 +354,7 @@ test('UI-SETa staff see Settings without the owner’s controls', async ({
     'Save timezone',
     // UI-SETb: staff see the team, but no button changes it.
     'Invite as',
+    'Copy link',
     'Resend',
     'Cancel invite',
     'Make Manager',

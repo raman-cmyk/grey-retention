@@ -5,6 +5,8 @@ vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }))
 const auth = vi.hoisted(() => ({ requireRequestContext: vi.fn() }))
 const supabase = vi.hoisted(() => ({ createClient: vi.fn() }))
 const env = vi.hoisted(() => ({ values: { AUTH_MODE: 'supabase' } }))
+const mail = vi.hoisted(() => ({ inviteMailer: vi.fn() }))
+vi.mock('@/lib/providers/invite-email', () => mail)
 vi.mock('@/features/auth/application/request-context', () => auth)
 vi.mock('@/lib/supabase/server', () => supabase)
 vi.mock('@/lib/env/server', () => ({ getServerEnvironment: () => env.values }))
@@ -35,11 +37,20 @@ const change = {
 
 let rpc: ReturnType<typeof vi.fn>
 const signedInAs = (tenantRole: string) =>
-  auth.requireRequestContext.mockResolvedValue({ tenantId: tenant, tenantRole })
+  auth.requireRequestContext.mockResolvedValue({
+    userId: member,
+    tenantId: tenant,
+    tenantRole,
+    tenantName: 'Cedar Lane'
+  })
 beforeEach(() => {
   env.values = { AUTH_MODE: 'supabase' }
   signedInAs('owner')
-  rpc = vi.fn(async () => ({ data: null, error: null }))
+  mail.inviteMailer.mockReturnValue(null)
+  rpc = vi.fn(async (name: string) => ({
+    data: name === 'invite_team' ? invite : null,
+    error: null
+  }))
   supabase.createClient.mockResolvedValue({ rpc })
 })
 afterEach(() => vi.clearAllMocks())
@@ -51,7 +62,7 @@ describe('inviteTeammate', () => {
       form({ email: ' Ana@Example.com ', role: 'admin' })
     )
     expect(result.message).toBe(
-      'Invite saved for ana@example.com as Manager. Email sending is not switched on yet, so no email was sent.'
+      'Invite saved for ana@example.com as Manager. No email was sent: email sending is not switched on yet. Press Copy link and send it to them.'
     )
     expect(rpc).toHaveBeenCalledWith('invite_team', {
       t: tenant,
@@ -146,10 +157,90 @@ describe('inviteTeammate', () => {
   })
 })
 
+describe('emailing an invite (TEAM-INVITE-001)', () => {
+  const send = vi.fn()
+  let count: number | null
+  beforeEach(() => {
+    count = 1
+    send.mockReset().mockResolvedValue(true)
+    mail.inviteMailer.mockReturnValue({ send })
+    const from = (table: string) => {
+      const answer =
+        table === 'tenant_invites'
+          ? {
+              data: {
+                email: 'ana@example.com',
+                role: 'admin',
+                expires_at: '2027-01-06T00:00:00Z'
+              },
+              error: null
+            }
+          : { count, error: null }
+      const chain: Record<string, unknown> = {}
+      for (const m of ['select', 'eq', 'or', 'in', 'gte'])
+        chain[m] = () => chain
+      chain.maybeSingle = async () => answer
+      chain.then = (done: (v: unknown) => void) => done(answer)
+      return chain
+    }
+    supabase.createClient.mockResolvedValue({ rpc, from })
+  })
+  const ask = () =>
+    inviteTeammate({}, form({ email: 'ana@example.com', role: 'admin' }))
+
+  it('sends the saved address its sign-up link, and again on Resend', async () => {
+    expect((await ask()).message).toBe(
+      'Invite emailed to ana@example.com as Manager.'
+    )
+    expect(send).toHaveBeenCalledWith({
+      to: 'ana@example.com',
+      workspace: 'Cedar Lane',
+      role: 'Manager',
+      link: expect.stringMatching(/\/signup\?email=ana%40example\.com$/),
+      idempotencyKey: `invite-${invite}-${Date.parse('2027-01-06T00:00:00Z')}`
+    })
+    expect((await resendInvite({}, form({ id: invite }))).message).toBe(
+      'Invite emailed again. It is open for 7 more days.'
+    )
+    expect(send).toHaveBeenCalledTimes(2)
+  })
+
+  it('keeps the invite and says so when the email does not go out', async () => {
+    send.mockResolvedValue(false)
+    expect((await ask()).message).toMatch(/^Invite saved .*did not go out/)
+    send.mockRejectedValue(new Error('down'))
+    expect((await ask()).message).toMatch(/^Invite saved .*did not go out/)
+  })
+
+  it('stops at the daily limit, and sends nothing when it cannot count', async () => {
+    count = 21
+    expect((await ask()).message).toMatch(/limit is reached/)
+    count = null
+    expect((await ask()).message).toMatch(/did not go out/)
+    expect(send).not.toHaveBeenCalled()
+  })
+
+  it('never emails a link to localhost from the live app', async () => {
+    vi.stubEnv('NODE_ENV', 'production')
+    expect((await ask()).message).toMatch(/did not go out/)
+    expect(send).not.toHaveBeenCalled()
+    vi.unstubAllEnvs()
+  })
+
+  it('emails nobody when the invite was refused', async () => {
+    rpc.mockResolvedValue({
+      data: null,
+      error: { code: 'PT409', message: 'Already invited' }
+    })
+    expect((await ask()).error).toMatch(/already has an invite/)
+    expect(send).not.toHaveBeenCalled()
+  })
+})
+
 describe('resendInvite and cancelInvite', () => {
   it('resend renews the invite, cancel cancels it', async () => {
     expect((await resendInvite({}, form({ id: invite }))).message).toBe(
-      'Invite renewed for 7 more days. No email was sent.'
+      'Invite renewed for 7 more days. No email was sent: email sending is not switched on yet. Press Copy link and send it to them.'
     )
     expect(rpc).toHaveBeenLastCalledWith('resend_team_invite', {
       t: tenant,
