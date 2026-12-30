@@ -14,6 +14,18 @@ test('the super admin edits a sequence card and a store sees it', async ({
     .getByRole('link', { name: 'Sequence cards' })
     .click()
   await expect(page.getByRole('link', { name: /^Edit / })).toHaveCount(34)
+  // A run that stopped halfway, such as when the dev server restarts itself,
+  // leaves the card changed: put it back, or no retry can pass.
+  const changed = page.getByRole('link', { name: 'Edit Teach them' })
+  if (await changed.count()) {
+    await changed.click()
+    page.once('dialog', (dialog) => void dialog.accept())
+    await page.getByRole('button', { name: 'Back to the original' }).click()
+    await expect(
+      page.getByText('The card is back to its original.')
+    ).toBeVisible()
+    await page.goto('/admin/sequences')
+  }
   await page.getByRole('link', { name: 'Edit How-to series' }).click()
   await expect(
     page.getByRole('heading', { level: 1, name: 'How-to series' })

@@ -23,7 +23,7 @@ import { readReferenceOriginal } from '@/features/campaign-workspace/reference-l
 import { catalogBucket } from '@/features/admin-email-catalog/contracts'
 import { readCatalogReferenceEntry } from '@/features/admin-email-catalog/references'
 import { ownStoreSource } from '@/features/onboarding/store-source'
-import { offersAt } from '@/features/email-build/ports'
+import { offersAt, type Store } from '@/features/email-build/ports'
 import { SupabaseOfferSource } from '@/features/offers/source'
 import { SupabaseMemoryStore } from '@/features/agents/supabase-stores'
 import { resolvePrompt } from '@/features/prompts/resolve'
@@ -77,10 +77,24 @@ import { checkClientDesign } from './qa'
 import {
   brandPhotoPage,
   cutoutBrowseId,
+  isScenePhoto,
   openBrandPhoto,
+  photoSource,
   photoSources,
   readBrandPhotos
 } from './brand-photos'
+import {
+  acceptedPictures,
+  asksForPicture,
+  findRepeats,
+  isScene,
+  lastUse,
+  pictureKey,
+  readRecentEmails,
+  recentScenesBrief,
+  repeatIssues,
+  stillAsks
+} from './recent-pictures'
 import { readCampaignContext } from './campaign-context'
 import {
   campaignDirectionIssues,
@@ -191,6 +205,7 @@ import {
   ownDesignJob,
   type ClientDesignDb,
   type DesignActor,
+  type DesignAsset,
   type DesignJob
 } from './store'
 
@@ -316,6 +331,12 @@ const readKitColours = async (db: ClientDesignDb, tenant: string) => {
     .maybeSingle()
   return (kit.data?.colors ?? []).slice(0, 16)
 }
+
+/** Logos and the founder's portrait may be in every email. */
+const alwaysAllowed = (store: Store) => [
+  ...brandLogoUrls(store.brand),
+  ...[store.confirmed?.founder?.photo?.image ?? []].flat()
+]
 
 async function flowEmailChanges(
   db: ClientDesignDb,
@@ -886,6 +907,68 @@ export function clientDesignTools(
       fonts: { creative, changed }
     }
   }
+  /** IMG-REPEAT-001: a scene that is in one of the store's last emails. What
+   * cannot be read now never stops a design. */
+  const repeatedScenes = async (
+    job: DesignJob,
+    used: Pick<
+      DesignAsset,
+      'id' | 'job_id' | 'path' | 'role' | 'source_url' | 'product_id'
+    >[],
+    context: Awaited<ReturnType<typeof campaignAndBrand>>
+  ): Promise<DesignIssue[]> => {
+    const { campaign, setup, step, store, ownerMessage, productPhotos } =
+      context
+    if (
+      !stillAsks(job) ||
+      [setup?.goal, setup?.brief, ownerMessage].some(asksForPicture)
+    )
+      return []
+    const never = alwaysAllowed(store)
+    const placed = used.filter((asset) => isScene(asset, never))
+    if (!placed.length) return []
+    const [recent, accepted, changes] = await Promise.all([
+      readRecentEmails(db, actor, job, never),
+      acceptedPictures(db, job),
+      step ? flowEmailChanges(db, actor, campaign) : []
+    ])
+    if (changedByOwner(changes)) return []
+    const repeats = await findRepeats(
+      db,
+      placed.filter(({ id }) => !accepted.has(id)),
+      recent
+    )
+    if (!repeats.length) return []
+    const [{ photos }, canGenerate] = await Promise.all([
+      readBrandPhotos(
+        db,
+        actor.tenant_id,
+        store,
+        productPhotos,
+        undefined,
+        !!job.playbook?.flow_design
+      ),
+      canGenerateClientBackground(db, actor.tenant_id)
+    ])
+    const here = placed.map(({ source_url }) => pictureKey(source_url))
+    return repeatIssues(
+      repeats,
+      photos
+        .filter(isScenePhoto)
+        .map((photo) => ({
+          photo_id: photo.photo_id,
+          label: photo.label,
+          source: photoSource(photo)
+        }))
+        .filter(({ source }) => !here.includes(pictureKey(source))),
+      recent,
+      // One new scene per email: not when this email already made its own.
+      canGenerate &&
+        !placed.some(({ source_url }) =>
+          source_url.includes('/api/client-design/generated-background/')
+        )
+    )
+  }
   const assess = async (draft: DesignSubmission, job: DesignJob) => {
     // Claude answers for its own design only: the owner's logo and links in
     // the footer are not checked as if Claude had placed them.
@@ -893,6 +976,7 @@ export function clientDesignTools(
       ...draft,
       html: withGrosFooter(withoutFlowFonts(draft.html))
     }
+    const context = await campaignAndBrand(db, actor, job)
     const {
       campaign,
       step,
@@ -908,7 +992,7 @@ export function clientDesignTools(
       maxDiscountPercent,
       productPhotos,
       socials
-    } = await campaignAndBrand(db, actor, job)
+    } = context
     const receipt = job.playbook?.copy_stage
       ? await readCopyReceipt(
           db.storage.from('reference-campaigns'),
@@ -979,7 +1063,14 @@ export function clientDesignTools(
         .filter((asset) => logos.includes(asset.source_url))
         .map((asset) => asset.id)
     })
-    issues.push(...uploadIssues)
+    issues.push(
+      ...uploadIssues,
+      ...(await repeatedScenes(
+        job,
+        registered.filter(({ id }) => input.asset_ids.includes(id)),
+        context
+      ).catch(() => []))
+    )
     // Sending weighs the email as it is saved, with GROS's footer and fonts.
     if (!issues.some(({ check }) => check === 'weight'))
       issues.push(
@@ -1457,13 +1548,16 @@ export function clientDesignTools(
           socials
         } = context
         const flowDesign = !!step && !!job.playbook?.flow_design
-        const [changes, packEmails, made, brandFaces, kitColours] =
+        const [changes, packEmails, made, brandFaces, kitColours, recent] =
           await Promise.all([
             flowEmailChanges(db, actor, campaign),
             readFlowPack(db, job.playbook?.flow_pack),
             flowDesign ? madeFlowEmails(db, actor.tenant_id, step.flow) : [],
             readFlowFonts(db, actor.tenant_id),
-            flowDesign ? readKitColours(db, actor.tenant_id) : []
+            flowDesign ? readKitColours(db, actor.tenant_id) : [],
+            readRecentEmails(db, actor, job, alwaysAllowed(store)).catch(
+              () => []
+            )
           ])
         const families = storeFamilies(brandFaces, store.brand.font)
         const pinned = job.playbook?.flow_pack
@@ -1652,6 +1746,7 @@ export function clientDesignTools(
           editorial_context: editorialContext,
           editorial_plan_required: !!job.playbook?.editorial_stage,
           campaign_context_next_page_tool: 'get_campaign_context',
+          recent_scenes: recentScenesBrief(recent),
           brand_photo_tools: {
             browse: 'list_brand_photos',
             open: 'open_brand_photo',
@@ -1775,21 +1870,30 @@ export function clientDesignTools(
         product_id: z.uuid().optional(),
         offset: z.number().int().min(0).max(20000).default(0)
       }),
-      'Browse the workspace’s labeled catalog photos, cutouts, lifestyle, customer and founder photos, brand kit and uploaded assets. Filter by type or product and follow next_offset for more.',
+      'Browse the workspace’s labeled catalog photos, cutouts, lifestyle, customer and founder photos, brand kit and uploaded assets. Filter by type or product and follow next_offset for more. used_emails_ago marks a scene photo that is still resting: choose one without it.',
       async ({ job_id, lease_token, source, kind, product_id, offset }) => {
         const job = await ownDesignJob(db, actor, job_id)
         checkLease(job, actor, lease_token)
         const { store, productPhotos } = await campaignAndBrand(db, actor, job)
-        const { photos, unavailable_sources } = await readBrandPhotos(
-          db,
-          actor.tenant_id,
-          store,
-          productPhotos,
-          product_id,
-          !!job.playbook?.flow_design
-        )
+        const [{ photos, unavailable_sources }, recent] = await Promise.all([
+          readBrandPhotos(
+            db,
+            actor.tenant_id,
+            store,
+            productPhotos,
+            product_id,
+            !!job.playbook?.flow_design
+          ),
+          readRecentEmails(db, actor, job, alwaysAllowed(store)).catch(() => [])
+        ])
+        const marked = photos.map((photo) => {
+          const ago = isScenePhoto(photo)
+            ? lastUse(photoSource(photo), recent)
+            : null
+          return ago ? { ...photo, used_emails_ago: ago } : photo
+        })
         return {
-          ...brandPhotoPage(photos, { source, kind, offset }),
+          ...brandPhotoPage(marked, { source, kind, offset }),
           unavailable_sources
         }
       }
@@ -2002,7 +2106,7 @@ export function clientDesignTools(
     ),
     generate_background: tool(
       claimKey.extend(backgroundOptions),
-      'Create one decorative Gemini hero background using the enabled workspace design allowance. No product or reference images are sent to Gemini.',
+      'Create one decorative Gemini hero background using the enabled workspace design allowance. No product or reference images are sent to Gemini. Ask for another place, subject and light than recent_scenes in get_job.',
       async (input) => {
         const job = await ownDesignJob(db, actor, input.job_id)
         checkLease(job, actor, input.lease_token)

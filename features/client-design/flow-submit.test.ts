@@ -61,10 +61,13 @@ const rpc = vi.fn()
 
 async function submit(
   try_count: number,
-  flow_review?: Omit<typeof review, 'content_flags'> & {
+  flow_review?: Omit<typeof review, 'content_flags' | 'images'> & {
     content_flags: string[]
+    images: unknown[]
   },
-  html = design.html
+  html = design.html,
+  lists: Record<string, unknown[]> = {},
+  asset_ids: string[] = []
 ) {
   const store = { ...(await sampleStoreSource.read('fixture')), sample: false }
   vi.mocked(ownStoreSource).mockReturnValue({ read: async () => store })
@@ -116,10 +119,14 @@ async function submit(
     const query = {
       select: () => query,
       eq: () => query,
+      neq: () => query,
+      in: () => query,
+      is: () => query,
+      gte: () => query,
       order: () => query,
       limit: () => query,
       then: (done: (value: unknown) => unknown) =>
-        done({ data: [], error: null }),
+        done({ data: lists[table] ?? [], error: null }),
       maybeSingle: async () => ({ data: rows[table] ?? null, error: null })
     }
     return query
@@ -136,6 +143,7 @@ async function submit(
   ).submit_design.call({
     ...design,
     html,
+    asset_ids,
     sections: [{ ...design.sections[0], html }],
     flow_review
   })
@@ -197,5 +205,59 @@ describe('submitting a flow email (FLOW-DESIGN-001)', () => {
     expect((await submit(0, weak)).p_qa.passed).toBe(false)
     rpc.mockClear()
     expect((await submit(1, weak)).p_qa.passed).toBe(true)
+  })
+
+  it('asks twice for another background when it was in the last email, then takes it (IMG-REPEAT-001)', async () => {
+    const [used, before, other] = [jobId, tenant, owner]
+    const barn = {
+      path: 'x',
+      role: 'lifestyle',
+      product_id: null,
+      source_url: 'https://cdn.shopify.com/files/barn.jpg'
+    }
+    const lists = {
+      client_design_jobs: [{ id: other, created_at: '2026-12-29' }],
+      client_design_submissions: [
+        { job_id: other, version: 1, subject: 'Barn', asset_ids: [before] }
+      ],
+      client_design_assets: [
+        { ...barn, id: used, job_id: jobId },
+        { ...barn, id: before, job_id: other }
+      ],
+      // A photo the store uploaded and never used yet.
+      assets: [
+        {
+          id: owner,
+          category: 'lifestyle',
+          filename: 'porch.jpg',
+          storage_path: `${tenant}/porch.jpg`,
+          product_id: null,
+          media_type: 'image/jpeg',
+          classification_source: 'owner'
+        }
+      ]
+    }
+    const seen = {
+      ...review,
+      images: [
+        { asset_id: used, inspected_at_render_size: true, promotional_text: [] }
+      ]
+    }
+    for (const [tries, passed] of [
+      [0, false],
+      [1, false],
+      [2, true]
+    ] as const) {
+      rpc.mockClear()
+      const saved = await submit(tries, seen, design.html, lists, [used])
+      expect(saved.p_qa.passed).toBe(passed)
+      if (!passed)
+        expect(saved.p_qa.issues).toMatchObject([
+          {
+            check: 'repeated_picture',
+            allowed: expect.stringContaining('porch.jpg')
+          }
+        ])
+    }
   })
 })
