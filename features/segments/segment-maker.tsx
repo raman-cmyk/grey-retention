@@ -126,10 +126,11 @@ export function MakeHeardSegment({
         type="button"
         className={styles.heard}
         disabled={!!making.busy}
+        aria-busy={!!making.busy}
         onClick={press}
       >
         <Sparkles size={18} aria-hidden="true" />
-        {making.busy ? 'Making it in Klaviyo…' : 'Make this segment'}
+        Make this segment
       </button>
       {making.error ? (
         <p role="alert" className={styles.error}>
@@ -321,9 +322,10 @@ function MakerDialog({
             type="button"
             className={styles.main}
             disabled={!!busy || said.length < 3}
+            aria-busy={!!busy}
             onClick={() => void make(said)}
           >
-            {busy ? 'Making it in Klaviyo…' : 'Make segment'}
+            Make segment
           </button>
         )}
       </footer>

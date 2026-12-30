@@ -86,6 +86,7 @@ export function ConnectionMarks({
           aria-label={syncing ? 'Syncing Klaviyo' : `${words}. Sync now`}
           title={syncing ? 'Syncing Klaviyo' : `${words}. Click to sync`}
           aria-busy={syncing}
+          data-own-motion
           onClick={() => void syncKlaviyo(true)}
         >
           {klaviyoMark}

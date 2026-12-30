@@ -125,7 +125,8 @@ export function SuppressButton({
             <Button
               kind="main"
               size="row"
-              label={working ? 'Suppressing…' : `Suppress ${who}`}
+              label={`Suppress ${who}`}
+              aria-busy={working}
               disabled={working || sample}
               onClick={() =>
                 start(async () => {

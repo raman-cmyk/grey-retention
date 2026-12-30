@@ -40,6 +40,10 @@ The owner explicitly confirmed the opening animation list was a list of unwanted
 - Do not replace these with a different decorative animation recipe. Start with immediate state changes; add only purposeful, unobtrusive motion after a specific need is established, with reduced-motion support.
 - Confirm success with clear text/icon/state, not a pulse. Show genuine progress without theatrical delays.
 
+## Working buttons
+
+Owner rule, 30 December 2026: while a button works, the animation is **inside the button**. Never write "Working…", "Saving…" or anything else under a button or in place of its words. Use `aria-busy` on the button (or `usePressed` when several buttons share one busy state); `app/styles/working-button.css` draws the ring. Only the pressed button shows it. Errors and results stay as readable words.
+
 ## Loading-screen direction
 
 The owner refined the loading direction on 9 December 2026: **minimal and modern**. The illustrated sci-fi design was rejected. Use a compact GROS mark, a single thin activity indicator and one short status line; keep the surrounding canvas open. No wireframes, paper stacks, nodes, brackets or decorative scene. Motion stays subtle and exists only during actual loading, with a static reduced-motion version. Never hold navigation for an animation or simulate progress percentages.

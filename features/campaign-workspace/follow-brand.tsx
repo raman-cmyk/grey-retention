@@ -220,15 +220,14 @@ function BrandPreview({
       ) : null}
       {state.error ? <p role="alert">{state.error}</p> : null}
       <form action={follow} className="campaign-follow-actions">
-        {pending ? null : (
-          <button
-            className="campaign-text-button"
-            type="button"
-            onClick={onBack}
-          >
-            Back
-          </button>
-        )}
+        <button
+          className="campaign-text-button"
+          type="button"
+          disabled={pending}
+          onClick={onBack}
+        >
+          Back
+        </button>
         {state.message || followed ? (
           <>
             <Link href={library} className="campaign-text-button">
@@ -248,8 +247,9 @@ function BrandPreview({
               className="campaign-button"
               type="submit"
               disabled={pending}
+              aria-busy={pending}
             >
-              {pending ? 'Following…' : 'Follow'}
+              Follow
             </button>
           </>
         ) : (

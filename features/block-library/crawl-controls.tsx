@@ -123,11 +123,12 @@ export function CrawlControls({ canChange }: { canChange: boolean }) {
         <button
           type="button"
           disabled={pending}
+          aria-busy={pending}
           onClick={() => void perform(command)}
           className="inline-flex h-10 items-center gap-2 rounded-lg bg-[var(--forest)] px-4 text-sm font-medium text-white disabled:opacity-60"
         >
           <Icon size={16} />
-          {pending ? 'Saving…' : text}
+          {text}
         </button>
       ) : null}
       {error ? (

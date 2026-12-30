@@ -1,4 +1,5 @@
 'use client'
+import { usePressed } from '@/components/ui/use-pressed'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { SegmentSelect } from '@/features/segments/segment-select'
 import type { MadeSegment } from '@/features/segments/service'
@@ -27,6 +28,7 @@ export function LetterCheck({
   options,
   today,
   held,
+  busy: saving = false,
   start,
   rewrite,
   onRewrite,
@@ -41,6 +43,8 @@ export function LetterCheck({
   today: string
   /** Saving, building, or GROS is answering him. */
   held: boolean
+  /** The email is being saved: its button shows it. */
+  busy?: boolean
   /** What is known about a group without a segment. */
   start?: string
   /** What he asked GROS to change in the words. */
@@ -110,6 +114,7 @@ export function LetterCheck({
   }, [about, letter, input.audience, write, writing, rewrite, onRewrite])
 
   // A change he asked for is always in the email he creates.
+  const working = usePressed(saving)
   const busy = held || writing || !!rewrite
   return (
     <div className="campaign-letter-check">
@@ -234,6 +239,7 @@ export function LetterCheck({
             // A sale can still go out plain; his own message never does.
             (!letter && !(error && !isMessage(input)))
           }
+          {...working('create')}
           onClick={create}
         >
           Create this email

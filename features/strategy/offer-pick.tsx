@@ -87,6 +87,7 @@ function Submit({ describedBy }: { describedBy?: string }) {
     <button
       type="submit"
       disabled={pending || !hydrated}
+      aria-busy={pending}
       aria-describedby={describedBy}
       className={buttonClasses('main', 'app')}
     >

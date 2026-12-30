@@ -33,8 +33,9 @@ export function CuratedNicheForm({ brand }: { brand: CuratedBrand }) {
           className={buttonClasses('quiet', 'row')}
           type="submit"
           disabled={pending}
+          aria-busy={pending}
         >
-          {pending ? 'Saving…' : 'Save'}
+          Save
         </button>
       </div>
       <p

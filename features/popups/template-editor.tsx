@@ -1,5 +1,6 @@
 'use client'
 
+import { usePressed } from '@/components/ui/use-pressed'
 import type { Route } from 'next'
 import { useState, useTransition, type ChangeEvent } from 'react'
 import { Button, ButtonLink } from '@/components/gros/button'
@@ -98,6 +99,7 @@ export function TemplateEditor({
     'original'
   )
   const [pending, start] = useTransition()
+  const working = usePressed(pending)
 
   const source = `${html}\u0000${css}\u0000${JSON.stringify(schema)}`
   const stale = !check || checkedSource !== source
@@ -283,6 +285,7 @@ export function TemplateEditor({
             <Button
               label="Check and preview"
               disabled={pending || !html.trim()}
+              {...working('check')}
               onClick={() => runCheck()}
             />
             <Answer error={sourceAnswer.error} message={sourceAnswer.message} />
@@ -405,6 +408,7 @@ export function TemplateEditor({
                       kind="outline"
                       size="row"
                       label="Apply the mapping"
+                      {...working('map')}
                       disabled={pending}
                       onClick={() => runCheck(schema)}
                     />
@@ -428,12 +432,14 @@ export function TemplateEditor({
             />
             <Button
               label={template ? 'Save as a new version' : 'Save the template'}
+              {...working('save')}
               disabled={pending || stale || errors > 0 || !titleOk}
               kind="quiet"
               onClick={() => save()}
             />
             <Button
               label="Add to popup library"
+              {...working('add')}
               disabled={pending || stale || errors > 0 || !titleOk}
               onClick={() => save(true)}
             />
@@ -465,6 +471,7 @@ export function TemplateEditor({
                   <Button
                     kind="quiet"
                     label="Unpublish"
+                    {...working('unpublish')}
                     disabled={pending}
                     onClick={() => status('unpublish')}
                   />
@@ -473,6 +480,7 @@ export function TemplateEditor({
                   <Button
                     kind="quiet"
                     label="Restore"
+                    {...working('restore')}
                     disabled={pending}
                     onClick={() => status('restore')}
                   />
@@ -480,6 +488,7 @@ export function TemplateEditor({
                   <Button
                     kind="quiet"
                     label="Archive"
+                    {...working('archive')}
                     disabled={pending}
                     onClick={() => status('archive')}
                   />
@@ -487,6 +496,7 @@ export function TemplateEditor({
                 <Button
                   kind="quiet"
                   label="Duplicate"
+                  {...working('duplicate')}
                   disabled={pending}
                   onClick={() =>
                     start(async () =>

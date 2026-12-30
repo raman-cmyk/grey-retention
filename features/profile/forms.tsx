@@ -130,7 +130,12 @@ export function AccountForm({
             error={errors.phone}
           />
         </div>
-        <Button type="submit" label="Save changes" disabled={pending} />
+        <Button
+          type="submit"
+          label="Save changes"
+          disabled={pending}
+          aria-busy={pending}
+        />
         <Status state={state} />
       </form>
     </FormCard>
@@ -187,7 +192,12 @@ export function PasswordForm({ email }: { email: string }) {
             error={errors.confirm}
           />
         </div>
-        <Button type="submit" label="Update password" disabled={pending} />
+        <Button
+          type="submit"
+          label="Update password"
+          disabled={pending}
+          aria-busy={pending}
+        />
         <Status state={state} />
       </form>
     </FormCard>

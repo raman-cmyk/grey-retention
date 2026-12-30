@@ -20,8 +20,8 @@ import { buttonClasses, type ButtonKind, type ButtonSize } from './button'
  * A GROS button that runs a server action (Plan next 15 days, Create email).
  * It keeps its words while working (BRAND.md: the page shows the progress),
  * cannot be pressed twice or before the page's JavaScript runs (a native
- * post would lose the action's answer), and says under itself what went
- * wrong (or what was done), in the action's own plain words. With
+ * post would lose the action's answer), and shows the working ring inside itself (`aria-busy`),
+ * and says under itself what went wrong (or what was done), in the action's own plain words. With
  * `children` (GROS `Field`s) it is a small form: the fields sit above it.
  * Inside `ActionAnswers` the answer shows in the card's one place instead,
  * so it stays when the button goes with the change it made (Remove), and
@@ -238,7 +238,7 @@ export function ActionButton({
           : undefined
       }
       className={cn(
-        'flex flex-col items-start',
+        'relative flex flex-col items-start',
         children ? 'gap-[var(--space-4)]' : 'gap-[var(--space-2)]'
       )}
     >
@@ -262,9 +262,9 @@ export function ActionButton({
         describedBy={describedBy}
       />
       {pending ? (
-        <p role="status" className="type-caption text-[var(--stone)]">
+        <span role="status" className="sr-only">
           Working…
-        </p>
+        </span>
       ) : null}
       {area ? null : <AnswerLine id={own} answer={answer} />}
     </form>
@@ -290,6 +290,7 @@ function Submit({
     <button
       type="submit"
       disabled={pending || !hydrated}
+      aria-busy={pending}
       aria-label={spoken}
       aria-describedby={describedBy}
       className={buttonClasses(kind, size)}

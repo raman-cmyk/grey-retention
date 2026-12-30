@@ -1,5 +1,6 @@
 'use client'
 
+import { usePressed } from '@/components/ui/use-pressed'
 import { useState, type ReactNode } from 'react'
 import type { Route } from 'next'
 import { ArrowUpRight, Check } from 'lucide-react'
@@ -61,6 +62,7 @@ export function StealCheck({
   onBack,
   chat,
   disabled,
+  busy = false,
   occurrence,
   missingProduct,
   build,
@@ -82,6 +84,8 @@ export function StealCheck({
   onBack?: () => void
   chat?: ReactNode
   disabled: boolean
+  /** The email he asked for is being saved: the pressed button shows it. */
+  busy?: boolean
   occurrence: boolean
   /** GROS has no product to show: the buttons say what to do instead. */
   missingProduct?: () => void
@@ -90,6 +94,7 @@ export function StealCheck({
   onMade: (segment: MadeSegment) => void
 }) {
   const [search, setSearch] = useState('')
+  const working = usePressed(busy)
   const selected = products.filter(({ id }) => input.productIds.includes(id))
   /** GROS-ASK-005: an email in his own words may show none. */
   const noProduct = !selected.length && !needsProduct(input)
@@ -315,6 +320,7 @@ export function StealCheck({
           className="campaign-button secondary"
           type="button"
           disabled={disabled || (!canBuild && !missingProduct)}
+          {...working('scheduled')}
           onClick={() => (missingProduct ?? build)('scheduled')}
         >
           Keep it on schedule
@@ -323,6 +329,7 @@ export function StealCheck({
           className="campaign-button"
           type="button"
           disabled={disabled || (!canBuild && !missingProduct)}
+          {...working('now')}
           onClick={() => (missingProduct ?? build)('now')}
         >
           Design it right now

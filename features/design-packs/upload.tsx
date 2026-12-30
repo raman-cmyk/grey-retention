@@ -77,6 +77,7 @@ export function PackUpload({ pack, room }: { pack: string; room: number }) {
         <label
           htmlFor="pack-files"
           className={`${buttonClasses('main', 'row')} focus-within:ring-2 ${off ? 'pointer-events-none opacity-40' : ''}`}
+          aria-busy={busy}
         >
           Upload emails
           <input

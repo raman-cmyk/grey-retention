@@ -107,8 +107,13 @@ export function AddCode({
           Cancel
         </button>
         <span>It must already work in your store</span>
-        <button type="submit" className="campaign-button" disabled={busy}>
-          {busy ? 'Saving…' : 'Use this code'}
+        <button
+          type="submit"
+          className="campaign-button"
+          aria-busy={busy}
+          disabled={busy}
+        >
+          Use this code
         </button>
       </div>
     </form>

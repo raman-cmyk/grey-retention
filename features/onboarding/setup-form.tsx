@@ -12,7 +12,6 @@ import { buttonClasses, type ButtonKind } from '@/components/gros/button'
 import { Field } from '@/components/gros/input'
 import { useHydrated } from '@/components/ui/use-hydrated'
 import type { SetupAnswer } from './setup-actions'
-import styles from './setup.module.css'
 
 type SetupAction = (state: SetupAnswer, form: FormData) => Promise<SetupAnswer>
 
@@ -135,10 +134,11 @@ function Submit({
     <button
       type="submit"
       disabled={pending || !hydrated}
+      aria-busy={pending}
       aria-describedby={describedBy}
       className={buttonClasses(kind, 'focus')}
     >
-      <span className={pending ? styles.pending : undefined}>{label}</span>
+      {label}
     </button>
   )
 }

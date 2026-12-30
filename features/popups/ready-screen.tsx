@@ -1,5 +1,6 @@
 'use client'
 
+import { usePressed } from '@/components/ui/use-pressed'
 import type { Route } from 'next'
 import { useCallback, useEffect, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
@@ -228,6 +229,7 @@ function CheckScreen({
 }) {
   const router = useRouter()
   const [pending, start] = useTransition()
+  const working = usePressed(pending)
   const [answer, setAnswer] = useState<GoLiveAnswer>({})
   const [fit, setFit] = useState<FitResult>('checking')
   const [store, setStore] = useState<StorePagesAnswer | null>(null)
@@ -479,17 +481,16 @@ function CheckScreen({
               disabled={
                 pending || saving || !ready || view.popup.status === 'archived'
               }
+              {...working('live')}
               onClick={goLive}
             >
-              {pending
-                ? 'Going live…'
-                : busy.length
-                  ? 'GROS is checking'
-                  : bad.length
-                    ? `Fix ${toFix} to go live`
-                    : changed
-                      ? 'Update live popup'
-                      : 'Go live'}
+              {busy.length
+                ? 'GROS is checking'
+                : bad.length
+                  ? `Fix ${toFix} to go live`
+                  : changed
+                    ? 'Update live popup'
+                    : 'Go live'}
             </button>
           ) : (
             <strong>View only</strong>
@@ -662,9 +663,10 @@ function CheckScreen({
                 type="button"
                 className={styles.pillDark}
                 disabled={pending}
+                {...working('make')}
                 onClick={() => act(makeWelcomeEmail)}
               >
-                {pending ? 'Making it…' : 'Make the welcome email'}
+                Make the welcome email
               </button>
             </Card>
           ) : null}
@@ -679,10 +681,11 @@ function CheckScreen({
                   type="button"
                   className={styles.pillDark}
                   aria-label="Turn on the welcome email"
+                  {...working('on')}
                   disabled={pending}
                   onClick={() => act(turnOnWelcomeEmail)}
                 >
-                  {pending ? 'Turning on…' : 'Turn on'}
+                  Turn on
                 </button>
               ) : (
                 <span>The workspace owner turns it on.</span>
@@ -1004,9 +1007,10 @@ function LineScreen({
               type="button"
               className={styles.dark}
               disabled={checking}
+              aria-busy={checking}
               onClick={check}
             >
-              {checking ? 'Opening your store…' : 'Check my store'}
+              Check my store
             </button>
           </div>
         </>

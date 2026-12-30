@@ -144,15 +144,13 @@ export function FixHere({
                       type="button"
                       className={buttonClass}
                       disabled={busy !== null}
+                      aria-busy={busy === option.key}
                       onClick={() => void choose(option)}
                     >
                       {option.label}
                     </button>
                     {busy === option.key ? (
-                      <span
-                        role="status"
-                        className="type-caption text-[var(--ink-soft)]"
-                      >
+                      <span role="status" className="sr-only">
                         Working…
                       </span>
                     ) : null}

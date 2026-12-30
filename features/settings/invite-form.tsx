@@ -1,5 +1,6 @@
 'use client'
 
+import { usePressed } from '@/components/ui/use-pressed'
 import { useActionState, useEffect, useId, useRef } from 'react'
 import { useFormStatus } from 'react-dom'
 import { useCardAnswer } from '@/components/gros/action'
@@ -105,12 +106,14 @@ function Buttons({ id }: { id: string }) {
   const { pending } = useFormStatus()
   const hydrated = useHydrated()
   const off = pending || !hydrated
+  const working = usePressed(pending)
   return (
     <div className="flex flex-wrap gap-[var(--space-3)]">
       <Button
         type="submit"
         name="role"
         value="staff"
+        {...working('staff')}
         label="Invite as Staff"
         disabled={off}
         aria-describedby={`${id}-staff`}
@@ -119,6 +122,7 @@ function Buttons({ id }: { id: string }) {
         type="submit"
         name="role"
         value="admin"
+        {...working('admin')}
         label="Invite as Manager"
         kind="outline"
         disabled={off}

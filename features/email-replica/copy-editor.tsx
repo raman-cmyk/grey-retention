@@ -104,9 +104,10 @@ export function CampaignCopyEditor({
         type="button"
         className="reference-secondary"
         disabled={disabled || !instruction.trim()}
+        aria-busy={suggesting}
         onClick={() => void requestRewrite()}
       >
-        {suggesting ? 'Rewriting…' : 'Suggest a rewrite'}
+        Suggest a rewrite
       </button>
       <label>
         Email copy

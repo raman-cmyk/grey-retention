@@ -1,5 +1,6 @@
 'use client'
 
+import { usePressed } from '@/components/ui/use-pressed'
 import type { Route } from 'next'
 import { useState } from 'react'
 import { Button } from '@/components/gros/button'
@@ -25,6 +26,7 @@ export function RuleOfferCard({
     () => given.get(offer.id) ?? null
   )
   const [busy, setBusy] = useState(false)
+  const working = usePressed(busy)
   const [error, setError] = useState<string | null>(null)
   const answer = mine ?? answered ?? null
   const say = async (keep: boolean) => {
@@ -70,11 +72,13 @@ export function RuleOfferCard({
           <Button
             label="Save as a rule"
             size="row"
+            {...working('save')}
             disabled={busy}
             onClick={() => void say(true)}
           />
           <Button
             label="Only this time"
+            {...working('once')}
             kind="quiet"
             disabled={busy}
             onClick={() => void say(false)}

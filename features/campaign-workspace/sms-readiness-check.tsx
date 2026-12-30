@@ -25,9 +25,10 @@ export function SmsReadinessCheck() {
         className="campaign-text-button"
         type="button"
         disabled={busy}
+        aria-busy={busy}
         onClick={() => void check()}
       >
-        {busy ? 'Checking SMS…' : 'Check SMS readiness'}
+        Check SMS readiness
       </button>
       {sms ? (
         <p role="status">

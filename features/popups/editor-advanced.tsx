@@ -68,6 +68,7 @@ export function AdvancedSection(
                 size="row"
                 label={`Upgrade to version ${template.newer}`}
                 disabled={props.pending || props.dirty}
+                aria-busy={props.pending}
                 onClick={() =>
                   props.say(
                     upgradeBrandPopup({

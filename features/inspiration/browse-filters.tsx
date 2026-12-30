@@ -95,6 +95,7 @@ export function BrowseFilters({
           <button
             type="submit"
             disabled={pending}
+            aria-busy={pending}
             aria-label={pending ? 'Searching…' : 'Search'}
             className="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-[var(--stone)] hover:text-[var(--ink)] focus-visible:outline-2 disabled:opacity-40"
           >

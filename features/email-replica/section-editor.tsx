@@ -328,6 +328,7 @@ export function SectionEditor({
                   type="submit"
                   className="reference-primary"
                   disabled={busy}
+                  aria-busy={busy}
                 >
                   Add section
                 </button>
@@ -384,7 +385,12 @@ export function SectionEditor({
           </label>
           {fields}
           {error ? <p role="alert">{error}</p> : null}
-          <button className="reference-primary" type="submit" disabled={busy}>
+          <button
+            className="reference-primary"
+            type="submit"
+            disabled={busy}
+            aria-busy={busy}
+          >
             Add section
           </button>
         </form>

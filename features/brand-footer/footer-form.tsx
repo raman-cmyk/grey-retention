@@ -80,6 +80,7 @@ export function FooterForm({
           <button
             type="submit"
             disabled={pending || !hydrated}
+            aria-busy={pending}
             className={buttonClasses(
               'main',
               from === 'setup' ? 'focus' : 'row'

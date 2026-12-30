@@ -27,7 +27,7 @@ export function useNewPopup() {
   const [pending, start] = useTransition()
   const [choosing, setChoosing] = useState<string | null>(null)
   const make = (item: GalleryItem, words = '') => {
-    setChoosing(item.id)
+    setChoosing(words ? 'words' : item.id)
     start(async () => {
       setAnswer({})
       keepFirstRequest(words)
@@ -112,15 +112,14 @@ export function NewPopup({
               <div className={styles.composerFoot}>
                 <span className={styles.knows}>
                   <Sparkles size={16} aria-hidden="true" />
-                  {pending
-                    ? 'GROS is building it…'
-                    : 'GROS knows your brand, photos and codes'}
+                  GROS knows your brand, photos and codes
                 </span>
                 <button
                   type="submit"
                   aria-label="Build it"
                   className={styles.roundDark}
                   disabled={pending || !words.trim()}
+                  aria-busy={choosing === 'words'}
                 >
                   <ArrowRight size={20} aria-hidden="true" />
                 </button>
@@ -185,8 +184,13 @@ export function NewPopup({
                     className={styles.cardPicture}
                   />
                   {canEdit ? (
-                    <span className={styles.useThis} aria-hidden="true">
-                      {choosing === g.id ? 'Building it…' : 'Use this'}
+                    <span
+                      className={styles.useThis}
+                      aria-hidden="true"
+                      data-button
+                      aria-busy={choosing === g.id}
+                    >
+                      Use this
                     </span>
                   ) : null}
                 </button>

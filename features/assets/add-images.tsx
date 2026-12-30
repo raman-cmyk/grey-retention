@@ -1,5 +1,6 @@
 'use client'
 
+import { usePressed } from '@/components/ui/use-pressed'
 import Image from 'next/image'
 import { useState, useTransition } from 'react'
 import { Plus, FolderInput, Upload } from 'lucide-react'
@@ -24,6 +25,7 @@ export function AddImages() {
   const [error, setError] = useState('')
   const [progress, setProgress] = useState('')
   const [pending, startTransition] = useTransition()
+  const working = usePressed(pending)
   const saved = new Set(
     outcomes.filter((o) => o.status !== 'failed').map((o) => o.id)
   )
@@ -37,7 +39,6 @@ export function AddImages() {
   const preview = () =>
     startTransition(async () => {
       setError('')
-      setProgress('Reading folder…')
       try {
         const result = await previewDriveImages(link)
         if ('error' in result) setError(result.error)
@@ -110,12 +111,13 @@ export function AddImages() {
         onClose={() => {
           if (!pending) setOpen(false)
         }}
-        cancelLabel={pending ? 'Importing…' : 'Done'}
+        cancelLabel="Done"
         footer={
           mode === 'drive' && listing ? (
             <Button
               label={`Import ${selected.size} ${selected.size === 1 ? 'image' : 'images'}`}
               disabled={pending || !selected.size}
+              {...working('import')}
               onClick={add}
             />
           ) : undefined
@@ -181,6 +183,7 @@ export function AddImages() {
                     kind="outline"
                     size="row"
                     disabled={pending || !link.trim()}
+                    {...working('preview')}
                   />
                 </div>
                 <p

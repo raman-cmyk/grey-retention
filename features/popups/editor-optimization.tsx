@@ -149,14 +149,11 @@ export function PopupOptimization({
         type="button"
         className={styles.optimizeButton}
         disabled={disabled || busy || !areas.length}
+        aria-busy={busy}
         onClick={() => void generate()}
       >
         <Sparkles size={16} />
-        {busy
-          ? 'Creating alternative…'
-          : candidate
-            ? 'Create another version'
-            : 'Create alternative'}
+        {candidate ? 'Create another version' : 'Create alternative'}
       </button>
       <p className={styles.hint}>
         Uses your GROS credits. Live A/B testing isn’t connected.
