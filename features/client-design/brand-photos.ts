@@ -47,7 +47,20 @@ type BrandPhoto = {
   visual_label?: ProductPhoto['visual_label']
   url?: string
   storagePath?: string
+  /** A scene photo that is still resting (IMG-REPEAT-001). */
+  used_emails_ago?: number
 }
+
+/** The name a placed photo is saved under. */
+export const photoSource = (photo: Pick<BrandPhoto, 'photo_id' | 'url'>) =>
+  photo.url ?? 'brand-upload:' + photo.photo_id
+
+/** A photo that can be the background or scene of an email. */
+export const isScenePhoto = (photo: BrandPhoto) =>
+  photo.usage === 'email_or_reference' &&
+  !photo.product_id &&
+  photo.kind !== 'logo' &&
+  photo.source !== 'founder'
 
 export const cutoutBrowseId = (productId: string, sourcePhotoId: string) =>
   photoId(productId, 'cutout:' + sourcePhotoId)
@@ -268,7 +281,13 @@ export function brandPhotoPage(
       (!filter.source || photo.source === filter.source) &&
       (!filter.kind || photo.kind === filter.kind)
   )
-  const ordered = matching.sort((a, b) => a.usage.localeCompare(b.usage))
+  // Rested photos first, then those used longest ago.
+  const ordered = matching.sort(
+    (a, b) =>
+      a.usage.localeCompare(b.usage) ||
+      (b.used_emails_ago ?? Infinity) - (a.used_emails_ago ?? Infinity) ||
+      0
+  )
   const end = filter.offset + 25
   return {
     photos: ordered.slice(filter.offset, end).map(photoMetadata),
@@ -309,7 +328,7 @@ export async function openBrandPhoto(
     return new Uint8Array(await image.data.arrayBuffer())
   }
   const metadata = photoMetadata(photo)
-  const sourceUrl = photo.url ?? 'brand-upload:' + photo.photo_id
+  const sourceUrl = photoSource(photo)
   if (useInEmail && photo.usage === 'email_or_reference') {
     const provenance = photo.product_id
       ? assetProductSource(inventory, {
