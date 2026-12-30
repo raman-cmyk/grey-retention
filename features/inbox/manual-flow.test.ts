@@ -80,9 +80,11 @@ function setup() {
   }
   const main = {
     ...client,
-    search: vi.fn(
-      async (_query: unknown, _options?: unknown) => [] as number[]
-    ),
+    search: vi.fn(async (_query: unknown, _options?: unknown) => {
+      void _query
+      void _options
+      return [] as number[]
+    }),
     fetchOne: vi.fn(async () => ({
       source: Buffer.from(raw('old-capture@gmail.com'))
     }))
