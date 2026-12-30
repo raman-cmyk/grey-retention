@@ -498,6 +498,11 @@
   font-size: 15px;
   font-weight: 600;
 }
+.campaign-list-campaign small {
+  color: var(--stone);
+  font-size: 12px;
+  font-weight: 500;
+}
 .campaign-list-holiday {
   display: block;
   margin-top: 2px;

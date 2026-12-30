@@ -1,17 +1,26 @@
 'use client'
 import { createContext, useContext, useState } from 'react'
-import { ArrowRight, FileText, Mail, MessageSquare } from 'lucide-react'
+import { ArrowRight, FileText, Image, Mail, MessageSquare } from 'lucide-react'
 import type { z } from 'zod'
-import { campaignUiSchema, formatLabel, type CampaignPlan } from './contracts'
+import {
+  campaignUiSchema,
+  formatLabel,
+  type CampaignCard,
+  type CampaignPlan
+} from './contracts'
 export const CampaignPlanReviewContext = createContext<
   ((campaign: CampaignPlan['campaigns'][number]) => void) | null
 >(null)
 
 export const campaignIcon = {
-  email_design: Mail,
+  email_design: Image,
   email_text: FileText,
   sms: MessageSquare
 }
+/** A picture for a design, a page of lines for text, an envelope if unknown. */
+export const cardIcon = (
+  card: Pick<CampaignCard, 'channel' | 'formatUnknown'>
+) => (card.formatUnknown ? Mail : campaignIcon[card.channel])
 export function CampaignChatUi({
   ui,
   reply,

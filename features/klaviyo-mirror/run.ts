@@ -47,6 +47,9 @@ export const mirrorTiming = {
  */
 export const reportCap = 24
 
+/** Reading which emails are text starts nothing new after this long. */
+const looksMs = 6_000
+
 export type SyncOutcome =
   | {
       state: 'pulled'
@@ -75,6 +78,17 @@ export type SyncDeps = {
     tenantId: string,
     client: KlaviyoClient,
     listed: Map<string, MessageStatus>,
+    more: () => boolean
+  ) => Promise<number>
+  /**
+   * CAMP-LOOK-001: last, reads which emails are text and which are designs.
+   * `templates` is what this pull listed, by message. Its count is added to
+   * the changes.
+   */
+  looks?: (
+    tenantId: string,
+    client: KlaviyoClient,
+    templates: Map<string, string>,
     more: () => boolean
   ) => Promise<number>
 }
@@ -285,6 +299,34 @@ export async function syncTenant(
       state: 'ready',
       reason: notes.length ? notes.join(',').slice(0, 80) : null
     })
+    // The pull is saved: this only adds to it, in its own short time.
+    const looksUntil = now() + looksMs
+    if (deps.looks)
+      changed += await deps
+        .looks(
+          tenantId,
+          source.client,
+          new Map(
+            read.messages.flatMap((msg) =>
+              msg.templateId && msg.channel === 'email'
+                ? [[msg.id, msg.templateId] as const]
+                : []
+            )
+          ),
+          () => more() && now() < looksUntil
+        )
+        .catch((error: unknown) => {
+          // The campaigns are saved; the next pull reads on.
+          logger.warn('Klaviyo email looks not read', {
+            code:
+              error instanceof KlaviyoError
+                ? error.kind
+                : String(
+                    (error as { code?: unknown })?.code ?? 'looks_error'
+                  ).slice(0, 40)
+          })
+          return 0
+        })
     return {
       state: 'pulled',
       changed,

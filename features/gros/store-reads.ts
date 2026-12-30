@@ -153,7 +153,9 @@ export function calendarReport(
     ...(card.subject && card.subject !== card.title
       ? { subject: card.subject.slice(0, 120) }
       : {}),
-    kind: channels[card.channel],
+    kind: card.formatUnknown
+      ? 'email (text or designed: not known yet)'
+      : channels[card.channel],
     status: going(card, window.today)[1],
     ...(card.statusLabel ? { detail: card.statusLabel } : {}),
     ...(reasons.has(card.id) ? { reason: reasons.get(card.id) } : {}),

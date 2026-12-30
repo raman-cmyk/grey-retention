@@ -116,6 +116,11 @@ export type CampaignCard = {
   id: string
   title: string
   channel: CampaignFormat
+  /**
+   * CAMP-LOOK-001: an email that lives in Klaviyo and was not read yet, so
+   * nobody knows if it is text or a design. Never shown as either.
+   */
+  formatUnknown?: boolean
   state: 'scheduled' | 'sent' | 'ready' | 'draft' | 'working' | 'failed'
   statusLabel?: string
   date: string | null
@@ -188,6 +193,15 @@ export const formatLabel: Record<CampaignFormat, string> = {
   email_design: 'Designed email',
   email_text: 'Text email',
   sms: 'SMS'
+}
+/** The kind of a campaign in one word, for the list and the calendar. */
+export function cardKind(
+  card: Pick<CampaignCard, 'channel' | 'formatUnknown'>
+) {
+  if (card.formatUnknown) return 'Email'
+  return { email_design: 'Design', email_text: 'Text', sms: 'SMS' }[
+    card.channel
+  ]
 }
 
 /** Strict calendar dates, kept as local days rather than parsed in host time. */
