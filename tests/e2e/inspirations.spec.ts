@@ -323,7 +323,7 @@ test('GROS-INS-ALL defaults to shared Exemplary emails and keeps browsing separa
   expect(incoming.error).toBeNull()
   await page.reload()
   await expect(
-    page.getByRole('heading', {
+    page.getByRole('button', {
       name: 'New shared email after collection',
       exact: true
     })
