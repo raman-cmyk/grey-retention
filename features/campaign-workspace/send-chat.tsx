@@ -25,6 +25,7 @@ import {
   detailDone,
   freshLetter,
   fullLog,
+  isAnswered,
   makingText,
   messageRoom,
   messageQuestion,
@@ -643,7 +644,11 @@ export function SendChat({
   const last = log.at(-1)
   /** GROS just asked him something itself: that is the question now. */
   const inTalk =
-    question === 'topic' && !!last && 'from' in last && last.from === 'gros'
+    question === 'topic' &&
+    !isAnswered('topic', answers) &&
+    !!last &&
+    'from' in last &&
+    last.from === 'gros'
   return (
     <section className="campaign-send-chat" aria-label="Chat with GROS">
       <div className="campaign-send-log">

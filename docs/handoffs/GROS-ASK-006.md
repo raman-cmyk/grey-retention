@@ -20,6 +20,8 @@ same picture GROS asked "Which do you want?" and right below it the app asked
 - Closing the window ends the chat. Every way in starts a new one: New, a day on
   the calendar, a link. Only an email that is being set up right now stays until
   that is done, and nothing of it can land in the next chat (`changeThis`).
+  When that fails while the window is closed, his email comes back once, with the
+  same request, so a retry never makes a second campaign.
 - A click next to the window no longer closes a chat he is in. Close and Escape do.
 - While GROS finds out what he wants, only GROS's words ask (`inTalk`).
 - His first words are the message, also when they end in a question. A

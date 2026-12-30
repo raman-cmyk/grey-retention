@@ -62,6 +62,8 @@ import { SequencePlanner } from './sequence-planner'
 import type { SetupInput, SetupRow } from './setup-contract'
 import {
   answersFrom,
+  fullLog,
+  reopened,
   keepIdea,
   asText,
   noAnswers,
@@ -94,6 +96,8 @@ type Send = SendTalk & {
   built: boolean
   /** Saving or building right now: nothing may change under it. */
   building: boolean
+  /** Its set up failed while the window was closed: he sees it once. */
+  failed: boolean
   /** Counts how often Check opened, so it always starts from his answers. */
   check: number
 }
@@ -110,6 +114,7 @@ const newSend: Send = {
   row: null,
   built: false,
   building: false,
+  failed: false,
   rewrite: null,
   check: 0
 }
@@ -119,6 +124,20 @@ const newSend: Send = {
  */
 const freshSend = (s: Send): Send =>
   s.building ? { ...s, step: 2, design: null } : newSend
+/** Nobody saw the error, so his email comes back once: one answer tries again. */
+const setupFailed = (s: Send): Send => ({
+  ...s,
+  building: false,
+  failed: true,
+  step: 1,
+  log: [
+    ...reopened(fullLog(s.log, s.answers), 'audience'),
+    {
+      from: 'gros',
+      text: 'I could not finish this email. Your answers are still here: choose who gets it, and I try again.'
+    }
+  ]
+})
 const titles: Record<Mode, string> = {
   sequence: 'Launch a campaign sequence',
   single: 'Send an email',
@@ -491,7 +510,7 @@ export function CampaignScreen({
   ) {
     if (!opening && !selected)
       origin.current = document.activeElement as HTMLElement | null
-    if (!opening) setSend(freshSend)
+    if (!opening) setSend((s) => (s.failed ? s : freshSend(s)))
     const next = {
       mode,
       ...intent,
@@ -670,7 +689,14 @@ export function CampaignScreen({
                   answers: answersFrom(s.answers, input)
                 })),
               onSaved: (row) => changeThis((s) => ({ ...s, row })),
-              onBuilding: (building) => changeThis((s) => ({ ...s, building })),
+              onBuilding: (building) => {
+                changeThis((s) =>
+                  // Not on Check any more: he closed the window meanwhile.
+                  building || s.step === 3 || s.built
+                    ? { ...s, building }
+                    : setupFailed(s)
+                )
+              },
               wait: !!send.ask,
               rewrite: send.rewrite,
               onRewrite: (id) =>
@@ -1133,7 +1159,10 @@ export function CampaignScreen({
           }}
           onClick={(e) => {
             // A slip of the mouse must not end a chat he is in.
-            if (clickedBackdrop(e) && !(sending && send.log.length))
+            if (
+              clickedBackdrop(e) &&
+              !(sending && (send.log.length || send.step > 1))
+            )
               dismissPlanner()
           }}
         >

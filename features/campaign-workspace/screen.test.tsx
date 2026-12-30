@@ -663,11 +663,24 @@ describe('Campaigns workspace', () => {
       within(dialog).queryByRole('button', { name: 'Start over' })
     ).toBeNull()
 
+    const reopenAfterFailure = async () => {
+      expect(dialog).toHaveTextContent('I could not finish this email.')
+      await press('Engaged 90 days')
+      const again = mocks.setup.mock.lastCall![0]
+      expect(again.guided.request).toBe(first.guided.request)
+      expect(again.seed.brief).toBe('We open our doors on January 16.')
+    }
     await tellGros(dialog, 'we open our doors')
     await press('Engaged 90 days')
     fetching.mockRestore()
     const first = mocks.setup.mock.lastCall![0]
     act(() => first.guided.onBuilding(true))
+    await reopen()
+    expect(dialog).toHaveTextContent('Your last email is still being set up')
+    // It fails with nobody watching: his email is there once, to try again.
+    act(() => first.guided.onBuilding(false))
+    await reopenAfterFailure()
+    act(() => mocks.setup.mock.lastCall![0].guided.onBuilding(true))
     await reopen()
     expect(dialog).toHaveTextContent('Your last email is still being set up')
     act(() => first.guided.onBuilt(false))
