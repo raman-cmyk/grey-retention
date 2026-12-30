@@ -41,6 +41,7 @@ import {
 import type { CampaignPageData } from './data'
 import { useMadeSegments } from '@/features/segments/segment-maker'
 import { ReferenceCampaignModal } from '@/features/email-replica/campaign-modal'
+import type { SequenceDesign } from './sequence-design-grid'
 import { DesignFinder } from './design-finder'
 import { topicTerms } from './holiday-match'
 import { HolidayOffer, holidaySeed, type OfferChoice } from './holiday-offer'
@@ -317,6 +318,7 @@ export function CampaignScreen({
     else setSelected(c)
   }
   const [chosenDesign, setChosenDesign] = useState<CampaignDesign | null>(null)
+  const [sequenceDesigns, setSequenceDesigns] = useState<SequenceDesign[]>([])
   const [galleryQuery, setGalleryQuery] = useState('')
   const pickReference = Boolean(opening?.gallery)
   const [holidayOffer, setHolidayOffer] = useState<OfferChoice | null>(null)
@@ -366,7 +368,7 @@ export function CampaignScreen({
     (reference) =>
       reference && reference.id === (opening?.reference ?? seed?.reference)
   )
-  const setupReferences =
+  const mainReferences =
     referenceInSetup &&
     !data.references.some(({ id }) => id === referenceInSetup.id)
       ? [
@@ -378,6 +380,13 @@ export function CampaignScreen({
           ...data.references
         ]
       : data.references
+  // Designs from his niche or design pack keep their names in the setup.
+  const setupReferences = [
+    ...mainReferences,
+    ...sequenceDesigns
+      .filter(({ id }) => !mainReferences.some((r) => r.id === id))
+      .map(({ id, subject, html }) => ({ id, subject, html: html ?? '' }))
+  ]
   const isSteal = Boolean(
     opening?.reference && (!seed || seed.mode === 'steal')
   )
@@ -541,6 +550,7 @@ export function CampaignScreen({
     setDirect(false)
     setSeed(undefined)
     setChosenDesign(null)
+    setSequenceDesigns([])
     setSend(freshSend)
     setGalleryQuery('')
     setOpening(null)
@@ -631,9 +641,11 @@ export function CampaignScreen({
         references={data.references}
         audience={opening.audience}
         holidays={upcomingHolidays}
+        country={data.holidays?.country}
         onSetup={
           data.owner
-            ? (choices) => {
+            ? (choices, designs) => {
+                setSequenceDesigns(designs)
                 setSeed({ ...choices, mode: 'sequence' })
                 setDirect(true)
               }

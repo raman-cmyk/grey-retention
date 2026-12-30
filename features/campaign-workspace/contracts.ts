@@ -77,6 +77,16 @@ export const heardEmailSchema = z.object({
   design_words: z.array(z.string().max(40)).max(8).nullish(),
   /** GROS-ASK-003: what to change in the written email he is reading. */
   rewrite: z.string().max(300).nullish(),
+  /**
+   * CAMP-SEQ-PLAN-001: messages of a sequence he wants out of the plan, or
+   * back in it, by their exact titles.
+   */
+  messages: z
+    .object({
+      remove: z.array(z.string().max(200)).max(20),
+      back: z.array(z.string().max(200)).max(20)
+    })
+    .nullish(),
   date: z.iso.date().nullable(),
   time: z
     .string()
