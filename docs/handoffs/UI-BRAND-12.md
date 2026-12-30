@@ -14,7 +14,7 @@ Products and photos already have the opposite button (Show again, Undo first), s
 
 ## How
 
-- Migration `20261231235800_brand_page_tools.sql`: `brand_tone` + `set_brand_tone`; `brand_site_colors` + `record_site_colors` (the site read's own job only); `brand_changes` with `undoable_brand_changes` and `undo_brand_change`; `add_own_angle`. The six commands that change Brand keep their names and arguments: each is now a thin wrapper that notes what was there before and calls the old body, moved to `private.write_brand_*`.
+- Migration `20261231235810_brand_page_tools.sql`: `brand_tone` + `set_brand_tone`; `brand_site_colors` + `record_site_colors` (the site read's own job only); `brand_changes` with `undoable_brand_changes` and `undo_brand_change`; `add_own_angle`. The six commands that change Brand keep their names and arguments: each is now a thin wrapper that notes what was there before and calls the old body, moved to `private.write_brand_*`.
 - `features/brand-tone`, `features/brand-undo`, `features/onboarding/site/colors.ts`, `features/brand-look/site-colors.ts`, `features/brand-profile/{browse,filter-bar,product-browser,photo-browser}`, `features/angles/add-own.tsx`.
 - The sliders have their own table and their own field for the writers. They never touch `brand_profiles.voice`, which holds the writing style.
 
