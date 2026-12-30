@@ -871,6 +871,56 @@ describe('saving a built flow in Klaviyo as a draft (FLOW-103)', () => {
     expect(JSON.stringify(flow)).not.toContain('"live"')
   })
 
+  it('saves both versions of an A/B test in one flow (ABT-001)', async () => {
+    const html = email.replace('</p>', '</p><p>15% off with BACK15</p>')
+    const flow = built()
+    flow.emails = flow.emails.map((e) => ({ ...e, html }))
+    const change = {
+      kind: 'offer' as const,
+      from: { code: 'BACK15', percent: 15 },
+      to: { code: 'BACK10', percent: 10 }
+    }
+    const a = account()
+    const r = row()
+    r.ports.test = async () => change
+    expect(await save(a, r, { flow })).toMatchObject({ state: 'saved' })
+    expect(a.made.templates).toHaveLength(4)
+    expect(
+      a.made.templates.map((t) => [
+        t.html.includes('15% off with BACK15'),
+        t.html.includes('10% off with BACK10')
+      ])
+    ).toEqual([
+      [true, false],
+      [true, false],
+      [false, true],
+      [false, true]
+    ])
+    const body = JSON.stringify(a.sent.find((s) => s.path === '/api/flows'))
+    expect(body.match(/profile-sample/g)).toHaveLength(1)
+    expect(body.match(/"type":"send-email"/g)).toHaveLength(4)
+    expect(body).not.toContain('"live"')
+  })
+
+  it('adopts the flow Klaviyo made, also when a code ended since (ABT-001)', async () => {
+    const a = account({ flows: [{ id: 'Flw9', name, metric: 'MtrCart' }] })
+    const r = row()
+    r.state.progress.asked = { flow: '2026-12-01T00:00:00.000Z' }
+    r.ports.test = async () => ({ problem: 'The code BACK10 no longer fits.' })
+    expect(await save(a, r)).toMatchObject({ state: 'saved', flowId: 'Flw9' })
+    expect(a.writes()).toEqual([])
+  })
+
+  it('makes nothing when version B cannot be made (ABT-001)', async () => {
+    const a = account()
+    const r = row()
+    r.ports.test = async () => ({ problem: 'The code BACK10 no longer fits.' })
+    const result = await save(a, r)
+    expect(result).toMatchObject({ note: 'The code BACK10 no longer fits.' })
+    expect(a.made.flows).toHaveLength(0)
+    expect(r.state.state).not.toBe('saved')
+  })
+
   it('saves Left checkout with the reader’s own checkout link (FLOW-108)', async () => {
     const extra = {
       checkout_url: 'https://store.example/checkouts/abc/recover?key=secret',

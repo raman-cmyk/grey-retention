@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import { notFound, redirect } from 'next/navigation'
 import { z } from 'zod'
 import { PageFrame, TopBar } from '@/components/gros/nav'
+import { flowTestRows } from '@/features/ab-tests/store'
 import { requireRequestContext } from '@/features/auth/application/request-context'
 import {
   builtFlow,
@@ -67,11 +68,13 @@ export default async function BuiltFlowPage({
   // read. Null when Klaviyo cannot say; the page then says so.
   const owner = context.tenantRole === 'owner'
   const service = createServiceClient()
-  const [klaviyo, lists, reported, offerless] = await Promise.all([
+  const [klaviyo, lists, reported, offerless, tests] = await Promise.all([
     savedFlowNow(db, context.tenantId, flow),
     owner && journeySaveOn() ? startLists(db, context.tenantId, flow) : null,
     reportedProblems(service, context.tenantId, flow),
-    missingOffers(service, context.tenantId, flow)
+    missingOffers(service, context.tenantId, flow),
+    // ABT-001: never stops the page.
+    flowTestRows(db, context.tenantId, { flow: flow.id }).catch(() => [])
   ])
   const saved = flowWithResults(flow, klaviyo)
   return (
@@ -92,6 +95,7 @@ export default async function BuiltFlowPage({
         changes={changes}
         reported={reported}
         offerless={offerless}
+        test={tests[0]?.id ?? null}
         results={
           saved
             ? {

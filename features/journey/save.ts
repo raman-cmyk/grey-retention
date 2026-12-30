@@ -11,6 +11,7 @@ import {
   withBackgrounds,
   withImages
 } from '@/features/klaviyo-push/html'
+import { versionB, type FlowChangeB } from '@/features/ab-tests/change'
 import { gmailClipBytes } from '@/features/release-qa/checks'
 import { logger } from '@/lib/logger'
 import { readEvents, readPages } from '@/lib/providers/klaviyo/catalog'
@@ -143,6 +144,11 @@ export type SavePorts = {
       >[]
     | null
   >
+  /**
+   * ABT-001: version B of this flow, read while the claim holds it, or why
+   * there cannot be one now. Null: the flow has no A/B test.
+   */
+  test?(): Promise<FlowChangeB | null | { problem: string }>
   /** False when the claim was lost: nothing more may be made. */
   note(token: string, step: Partial<SaveProgress>): Promise<boolean>
   finish(
@@ -409,6 +415,8 @@ export async function saveFlowToKlaviyo(input: {
       words: `${flow.texts ? 'A message' : 'An email'} changed while you clicked. Click Save again.`
     })
 
+  let lettersB: BuiltFlow['emails'] = []
+  let textsB: BuiltFlow['emails'] = []
   const letters = flow.emails.filter((e) => e.channel !== 'text')
   const texts = flow.emails.filter((e) => e.channel === 'text')
   const lastWait = flow.emails.at(-1)?.waitHours ?? 0
@@ -582,6 +590,29 @@ export async function saveFlowToKlaviyo(input: {
       throw new Pause(inDoubtWords)
     // Asked long enough ago and not there: it was not made.
     if (progress.asked.flow) await note({ asked: { flow: '' } })
+
+    // ABT-001: version B is made from the emails as they are now. Only here:
+    // a flow Klaviyo made already was adopted above, whatever its codes do.
+    const test = ports.test
+      ? await ports.test().catch(() => ({
+          problem:
+            'GROS could not read the A/B test just now. Click Save again.'
+        }))
+      : null
+    if (test && 'problem' in test) throw new Pause(test.problem)
+    if (test) {
+      const other = versionB(flow.emails, test)
+      const cannot =
+        'problem' in other
+          ? other.problem
+          : saveProblem({ ...flow, emails: other.messages }, input.store)
+      if ('problem' in other || cannot)
+        throw new Pause(
+          `Version B of the A/B test cannot be made. ${cannot}`.slice(0, 300)
+        )
+      lettersB = other.messages.filter((e) => e.channel !== 'text')
+      textsB = other.messages.filter((e) => e.channel === 'text')
+    }
     if (!list && !starts.length)
       return {
         outcome: 'failed',
@@ -711,7 +742,7 @@ export async function saveFlowToKlaviyo(input: {
     //    goes out under an older template.
     const moved = new Set(Object.values(progress.images))
     const templates: string[] = []
-    for (const e of letters) {
+    for (const e of [...letters, ...lettersB]) {
       const inKlaviyo = withBackgrounds(
         withImages(e.html!, progress.images),
         progress.images
@@ -854,6 +885,18 @@ export async function saveFlowToKlaviyo(input: {
             subject: e.subject!.trim(),
             preview: (e.preview ?? '').trim()
           })),
+          ...(lettersB.length
+            ? {
+                test: {
+                  emails: lettersB.map((e, i) => ({
+                    templateId: templates[letters.length + i]!,
+                    subject: e.subject!.trim(),
+                    preview: (e.preview ?? '').trim()
+                  })),
+                  texts: textsB.map((e) => flowTextBody(e.text!, link!))
+                }
+              }
+            : {}),
           fromEmail: sender.fromEmail,
           // Never a name Klaviyo would read as a tag.
           fromLabel:

@@ -2,6 +2,7 @@ import type { Route } from 'next'
 import { Suspense, type ReactNode } from 'react'
 import { Card } from '@/components/gros/card'
 import { NavigationLink as Link } from '@/components/gros/navigation-link'
+import { splitOf } from '@/features/ab-tests/split'
 import { money, percent } from '@/features/results/results-screen'
 import type { FlowDefinition } from '@/lib/providers/klaviyo/flow-definitions'
 import type { FlowRange } from '@/lib/providers/klaviyo/flow-totals'
@@ -107,6 +108,14 @@ async function Remark({
 }) {
   const [results, now] = await Promise.all([read, flow])
   if (results.state === 'none' || !now) return null
+  // ABT-001: half of the people get version B of every message.
+  const split = built && splitOf(now)
+  if (
+    split &&
+    split.a.length === built.length &&
+    split.b.length === built.length
+  )
+    return null
   const changed = built && !sameMessages(now, built)
   if (!changed && !countsMore(now, results)) return null
   return (

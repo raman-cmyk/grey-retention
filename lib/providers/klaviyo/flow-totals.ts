@@ -22,6 +22,8 @@ export const flowTotalStatistics = [
   'clicks_unique',
   'conversion_value'
 ] as const
+/** Asked for beside them; a flow is never "unknown" without it. */
+const orderStatistic = 'conversion_uniques'
 
 export type FlowTotal = {
   /** Messages sent: one person can get more than one. */
@@ -29,6 +31,8 @@ export type FlowTotal = {
   delivered: number
   clicked: number
   sales: number
+  /** People who ordered after it (ABT-001); not set: not known. */
+  ordered?: number
 }
 
 export type FlowTotals = {
@@ -55,7 +59,7 @@ export async function readFlowTotals(
         data: {
           type: 'flow-values-report',
           attributes: {
-            statistics: flowTotalStatistics,
+            statistics: [...flowTotalStatistics, orderStatistic],
             timeframe: { key: flowRanges[range] },
             conversion_metric_id: placedOrderMetricId,
             group_by: ['flow_id', 'flow_message_id', 'send_channel']
@@ -83,11 +87,16 @@ export async function readFlowTotals(
       old + (statistics[key] ?? 0)
     const addTo = (all: Map<string, FlowTotal>, to: string) => {
       const was = all.get(to)
+      const ordered = statistics[orderStatistic]
       all.set(to, {
         sent: add('recipients', was?.sent),
         delivered: add('delivered', was?.delivered),
         clicked: add('clicks_unique', was?.clicked),
-        sales: add('conversion_value', was?.sales)
+        sales: add('conversion_value', was?.sales),
+        // One part without it: the whole is not known.
+        ...(ordered !== undefined && (!was || was.ordered !== undefined)
+          ? { ordered: ordered + (was?.ordered ?? 0) }
+          : {})
       })
     }
     addTo(flows, id)

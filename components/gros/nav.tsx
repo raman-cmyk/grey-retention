@@ -10,7 +10,7 @@ import { Mark } from './mark'
 import { NoticesButton, type NoticeCount } from './notices-button'
 
 /**
- * Stable member navigation: GROS identity, seven destinations, whether
+ * Stable member navigation: GROS identity, eight destinations, whether
  * Klaviyo and Claude are active, notifications and settings. Page titles live in the content; Home contains Ask GROS.
  * The identity and geometry stay consistent through loading and navigation.
  */
@@ -28,7 +28,9 @@ export const navItems = [
   // Brand book and Brand assets under it.
   { key: 'brand', label: 'Brand', href: '/brand' },
   // POP-001: the brand's signup popups for its website.
-  { key: 'popups', label: 'Popups', href: '/popups' }
+  { key: 'popups', label: 'Popups', href: '/popups' },
+  // ABT-001: every A/B test of the store, and what to test next.
+  { key: 'tests', label: 'A/B tests', href: '/tests' }
 ] as const satisfies readonly {
   key: string
   label: string

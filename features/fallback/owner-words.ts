@@ -15,6 +15,7 @@ export const teamNames = {
   'popup-optimization-preview': 'The popup optimization preview',
   'popup-display-optimizer': 'The popup display optimizer',
   'popup-editor': 'The popup editor',
+  'ab-test-ideas': 'The A/B test finder',
   'photo-check': 'The photo check',
   'popup-challenger': 'The popup test writer',
   'popup-photo-ranker': 'The popup photo chooser',

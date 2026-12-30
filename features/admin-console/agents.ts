@@ -80,6 +80,7 @@ import {
   cloneRepairPlanner
 } from '@/features/figma-design/clone-review-agents'
 import { exactCloneAgent } from '@/features/figma-design/exact-clone'
+import { testIdeasAgent } from '@/features/ab-tests/ideas-agent'
 import { popupOptimizationAgent } from '@/features/popups/optimization-agent'
 import { popupChallengerAgent } from '@/features/popups/challenger'
 import { popupDisplayAgent } from '@/features/popups/display-agent'
@@ -174,6 +175,7 @@ export type AgentStage =
   | 'Ask GROS chat'
   | 'Competitor analysis'
   | 'Popups'
+  | 'A/B tests'
 
 export type AgentEntry = {
   key: string
@@ -369,6 +371,12 @@ const entries: AgentEntry[] = [
     'Popup test writer',
     'Writes one headline or button alternative for a live popup test; code allows only those words, never the offer, list or consent.',
     'Popups'
+  ),
+  from(
+    d(testIdeasAgent),
+    'A/B test finder',
+    'Orders the tests a store’s flows can run now, says why, and writes the other subject. Code decides which tests exist, their codes and percents.',
+    'A/B tests'
   ),
   from(
     d(popupOptimizationAgent),
@@ -830,7 +838,8 @@ export const agentStages: AgentStage[] = [
   'Block library',
   'Competitor analysis',
   'Ask GROS chat',
-  'Popups'
+  'Popups',
+  'A/B tests'
 ]
 
 export function agentEntry(key: string): AgentEntry | null {

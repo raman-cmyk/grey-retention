@@ -579,3 +579,5 @@ Approved: selected designs can become drafts immediately. Make changes opens the
 Superseded the same day by GROS-INS-013 (below). Approved owner decision: Competitors opens every Observer-approved Exemplary brand, independent of follows or niche. Keep Observer as the quality gate and collect new messages automatically. Implementation and verification: [GROS-INS-ALL](handoffs/GROS-INS-ALL.md). Release pending.
 
 - 30 Dec 2026 (GROS-INS-013, review). Owner, after seeing that page: "Dont show all exemplary brands just connect competitors". This replaces the decision above. Competitors opens on the brands the store follows; the "All Exemplary brands" tab is gone. Your niche and GROS best picks stay.
+
+- 30 Dec 2026 (ABT-001, review). Owner: "Make a whole separate section for A/B tests", with conditional splitting in GROS flows, and "a whole best thing to test AI". Implemented: A/B tests in the menu, offer and subject tests inside a flow GROS built, one list with the popup and email tests GROS had, and "Best thing to test". Not tried on a real Klaviyo account or with the live AI. The popup offer test is its own task.

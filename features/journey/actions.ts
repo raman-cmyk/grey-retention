@@ -1,6 +1,7 @@
 'use server'
 
 import { ruleOffer } from '@/features/brand-rules/rules'
+import { savedTest } from '@/features/ab-tests/store'
 import { rulesForChat } from '@/features/brand-rules/store'
 import type { RuleOffer } from '@/features/brand-rules/words'
 import type { Route } from 'next'
@@ -369,7 +370,11 @@ export async function saveBuiltFlow(
     flow,
     store,
     client: live.client,
-    ports: savePorts(db, service, context.tenantId, flow.id),
+    ports: {
+      ...savePorts(db, service, context.tenantId, flow.id),
+      // ABT-001: half of the people get version B of its A/B test.
+      test: savedTest(db, service, context.tenantId, flow.id)
+    },
     list: parsed.data.list || null,
     smartSending: settings.smartSending,
     textSmartSending: settings.textSmartSending

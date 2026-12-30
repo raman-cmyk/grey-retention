@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { KlaviyoError } from './client'
+import { splitFilter } from './journey-flow'
 
 /**
  * FLOW-EDIT-001: one step of a flow the store already has in Klaviyo, read
@@ -87,6 +88,23 @@ export type StepChange = {
   /** The words of a text message. */
   body?: string
   delay?: Delay
+  /** ABT-001: who goes to version A at GROS's random split: all or nobody. */
+  sample?: 0 | 100
+}
+
+/** A split that asks only for a random part of the people; null: another. */
+export function sampleOf(step: FlowStep): number | null {
+  if (step.type !== 'conditional-split') return null
+  const groups = record(step.data.profile_filter).condition_groups
+  const only = Array.isArray(groups) && groups.length === 1 ? groups[0] : null
+  const conditions = record(only).conditions
+  const rule =
+    Array.isArray(conditions) && conditions.length === 1
+      ? record(conditions[0])
+      : null
+  return rule?.type === 'profile-sample' && typeof rule.percentage === 'number'
+    ? rule.percentage
+    : null
 }
 
 const tests = ['ab-test', 'content-experiment']
@@ -147,6 +165,14 @@ export function changedStep(step: FlowStep, change: StepChange): FlowStep {
     data.unit = change.delay.unit
     data.value = change.delay.value
     data.secondary_value = change.delay.secondary
+  }
+  if (change.sample !== undefined) {
+    if (
+      sampleOf(step) === null ||
+      (change.sample !== 0 && change.sample !== 100)
+    )
+      throw new Error('Not a random split')
+    data.profile_filter = splitFilter(change.sample)
   }
   if (words || change.body !== undefined) {
     // A step that tests versions: its message is a step of its own.
@@ -231,6 +257,7 @@ export function restOf(step: FlowStep, changed: StepChange): string {
   if (changed.delay)
     for (const key of ['unit', 'value', 'secondary_value']) delete data[key]
   if (changed.status) delete data.status
+  if (changed.sample !== undefined) delete data.profile_filter
   if (data.message) {
     const message = { ...record(data.message) }
     if (changed.subject !== undefined) delete message.subject_line

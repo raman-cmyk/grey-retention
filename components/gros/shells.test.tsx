@@ -12,7 +12,7 @@ import { FocusShell, StepCards, onboardingSteps } from './steps'
 afterEach(cleanup)
 
 describe('TopBar and AppPage (UI-DS)', () => {
-  it('has the seven menu items, the current one marked, and Ask GROS and Settings', () => {
+  it('has the eight menu items, the current one marked, and Ask GROS and Settings', () => {
     render(<TopBar current="inspiration" title="Competitors" />)
     expect(screen.getByRole('link', { name: 'GROS home' })).toBeVisible()
     expect(screen.queryByRole('heading', { level: 1 })).toBeNull()
@@ -27,7 +27,8 @@ describe('TopBar and AppPage (UI-DS)', () => {
       // UI-BRAND-2: Brand is a main page (owner decision of 25 Nov).
       'Brand',
       // POP-001: the popup library.
-      'Popups'
+      'Popups',
+      'A/B tests'
     ])
     expect(menu.getByRole('link', { name: 'Brand' })).toHaveAttribute(
       'href',
