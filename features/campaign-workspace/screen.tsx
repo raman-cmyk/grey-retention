@@ -53,7 +53,7 @@ import { StealHandoff, StealSteps } from './steal-flow'
 import { KlaviyoAutoSync } from '@/features/klaviyo-mirror/auto-sync'
 import { CampaignRemovalDialog } from './removal-dialog'
 import { DeletedInKlaviyoNotes } from './deleted-notes'
-import { OlderIdeasContext } from './plan-approve'
+import { KeepNewestPlan, OlderIdeasContext } from './plan-approve'
 import type { CampaignDesign } from './design-model'
 import { findPlaybook } from './playbooks'
 import { SequenceCardFace } from './sequence-card'
@@ -658,6 +658,17 @@ export function CampaignScreen({
   const waitingPlan = data.owner
     ? data.waitingPlans.find((p) => p.month === data.month)
     : undefined
+  // Approving a plan that waits already replaces them all.
+  const stackedPlan =
+    data.owner && !waitingPlan
+      ? data.stackedPlans.find((p) => p.month === data.month)
+      : undefined
+  const stackedIdeas = data.cards.filter(
+    (c) =>
+      c.move?.kind === 'plan' &&
+      c.chat !== stackedPlan?.chat &&
+      c.date?.startsWith(data.month)
+  ).length
   const upcomingHolidays = holidays
     .filter((h) => h.date >= data.today)
     .map((h) => `${h.date}: ${h.name}`)
@@ -897,6 +908,13 @@ export function CampaignScreen({
               notes={data.deletedInKlaviyo}
               owner={data.owner}
             />
+            {stackedPlan && stackedIdeas ? (
+              <KeepNewestPlan
+                key={stackedPlan.month}
+                stacked={stackedPlan}
+                older={stackedIdeas}
+              />
+            ) : null}
             {waitingPlan ? (
               <div className="campaign-deleted-notes campaign-waiting-plan">
                 <p>

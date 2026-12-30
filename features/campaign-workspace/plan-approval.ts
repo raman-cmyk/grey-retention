@@ -9,6 +9,7 @@ export type PlanMessage = {
   conversation_id: string
   body: string
   actor_id?: string | null
+  created_at?: string
   evidence?: unknown
 }
 export type WaitingPlan = {
@@ -20,6 +21,14 @@ export type WaitingPlan = {
 }
 /** What every chat of Plan my month carries (`openingContext`). */
 export const monthChatWords = 'Help me plan campaigns for '
+
+/** Old plans of one month on top of each other: the newest of them. */
+export type StackedPlans = { month: string; chat: string; plan: CampaignPlan }
+
+/** Approve plan exists since then: a later plan without a mark waits too. */
+const approvalsSince = Date.parse('2026-12-31T00:00:00Z')
+const beforeApprovals = (message: PlanMessage) =>
+  Date.parse(message.created_at ?? '') < approvalsSince
 
 const monthOf = (date: string) => date.slice(0, 7)
 /** The month most of its emails are in; the earlier one when equal. */
@@ -51,11 +60,15 @@ const byOwner = (message: PlanMessage, owners: ReadonlySet<string>) =>
  * PLAN-APPROVE-001: only a plan the owner approved is on his calendar. A newer
  * plan of the same chat waits, and the approved one stays until he approves
  * the change. Approving a month replaces the ideas of older plans for that
- * month. Plans from before there was an approval stay where they were.
+ * month. Plans from before there was an approval stay where they were;
+ * `stacked` names the months with several of them, so the owner can keep only
+ * the newest one himself.
  */
 export function calendarPlans(
   messages: readonly PlanMessage[],
-  owners: ReadonlySet<string>
+  owners: ReadonlySet<string>,
+  /** Chats of Plan my month: their old plans are tries at a whole month. */
+  monthChats: ReadonlySet<string> = new Set()
 ) {
   const plans: {
     message: string
@@ -69,6 +82,7 @@ export function calendarPlans(
   const settled = new Set<string>()
   const asked = new Set<string>()
   const legacy = new Set<string>()
+  const tries = new Map<string, StackedPlans & { chats: number }>()
   for (const message of messages) {
     const chat = message.conversation_id
     const answer = readAnswer(message.body)
@@ -76,7 +90,10 @@ export function calendarPlans(
     if (!answer || ui?.type !== 'plan') continue
     const month = planMonth(ui.campaigns)
     const approved = byOwner(message, owners) ? answer.approved : undefined
-    if (!approved && (answer.proposed || answer.approved)) {
+    if (
+      !approved &&
+      (answer.proposed || answer.approved || !beforeApprovals(message))
+    ) {
       const key = `${chat}|${month}`
       if (!asked.has(key) && !settled.has(key) && !replaced.has(month))
         waiting.push({ chat, count: ui.campaigns.length, month })
@@ -86,7 +103,21 @@ export function calendarPlans(
     if (!approved) {
       if (legacy.has(chat)) continue
       legacy.add(chat)
+      if (monthChats.has(chat)) {
+        const newest = tries.get(month)
+        if (newest) newest.chats++
+        else if (!replaced.has(month))
+          tries.set(month, {
+            month,
+            chat,
+            plan: { title: ui.title, campaigns: ui.campaigns },
+            chats: 1
+          })
+      }
     }
+    // An older version of the same plan: an email he moved out of it or took
+    // away never comes back.
+    if (settled.has(`${chat}|${month}`)) continue
     plans.push({
       message: message.id,
       chat,
@@ -101,7 +132,10 @@ export function calendarPlans(
     for (const { date } of ui.campaigns) settled.add(`${chat}|${monthOf(date)}`)
     if (approved?.month) replaced.add(approved.month)
   }
-  return { plans, waiting }
+  const stacked: StackedPlans[] = [...tries.values()].flatMap(
+    ({ chats, ...newest }) => (chats > 1 ? [newest] : [])
+  )
+  return { plans, waiting, stacked }
 }
 
 /** In one chat, oldest first: only the newest plan of a month can be approved. */

@@ -24,6 +24,7 @@ const message = (
 ) => ({
   id,
   actor_id,
+  created_at: '2026-12-30T10:00:00Z',
   conversation_id: chat,
   evidence: { source },
   body: JSON.stringify({
@@ -156,5 +157,50 @@ describe('a plan waits for the owner', () => {
         message('3', 'a', [campaign('Three', '2027-03-01')])
       ])
     ]).toEqual(['2', '3'])
+  })
+  it('names a month with several old plans and takes none away itself', () => {
+    const old = [
+      message('3', 'c', [campaign('Newest February')]),
+      message('2', 'b', [campaign('Older February')]),
+      message('1', 'launch', [campaign('Launch day')])
+    ]
+    const chats = new Set(['b', 'c'])
+    const before = calendarPlans(old, owners, chats)
+    expect(before.plans.map((p) => p.chat)).toEqual(['c', 'b', 'launch'])
+    expect(before.stacked).toMatchObject([{ month: '2027-02', chat: 'c' }])
+    // The owner keeps the newest: the others go, only in February.
+    const after = calendarPlans(
+      [
+        approved('4', 'c', [campaign('Newest February')]),
+        ...old,
+        message('0', 'd', [campaign('March idea', '2027-03-04')])
+      ],
+      owners,
+      chats
+    )
+    expect(
+      after.plans.flatMap((p) => p.campaigns.map((c) => c.campaign.title))
+    ).toEqual(['Newest February', 'March idea'])
+    expect(after.stacked).toEqual([])
+  })
+  it('lets a new plan without a mark wait', () => {
+    const late = {
+      ...message('m', 'a', [campaign('Late')]),
+      created_at: '2027-01-02T00:00:00Z'
+    }
+    const { plans, waiting } = calendarPlans([late], owners)
+    expect(plans).toEqual([])
+    expect(waiting).toHaveLength(1)
+  })
+  it('never brings back an email he moved to another month and back', () => {
+    const rest = campaign('Balm', '2027-02-05')
+    const more = campaign('Soap', '2027-02-06')
+    expect(
+      titles([
+        approved('3', 'a', [rest, more, campaign('Last day', '2027-02-27')]),
+        approved('2', 'a', [rest, more, campaign('Last day', '2027-03-02')]),
+        approved('1', 'a', [rest, more, campaign('Last day', '2027-02-27')])
+      ])
+    ).toEqual(['Balm', 'Soap', 'Last day'])
   })
 })

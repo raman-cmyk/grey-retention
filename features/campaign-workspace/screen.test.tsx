@@ -116,6 +116,7 @@ const data: CampaignPageData = {
   klaviyoSync: null,
   deletedInKlaviyo: [],
   waitingPlans: [],
+  stackedPlans: [],
   audiences: [],
   error: null,
   holidays: {

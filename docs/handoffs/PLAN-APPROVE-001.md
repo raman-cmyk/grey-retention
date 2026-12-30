@@ -16,7 +16,7 @@ Owner, 30 Dec 2026: "I haven't even approved the campaigns. There's not even an 
 - A change GROS makes to an approved plan waits too; the approved one stays until then.
 - Only the newest plan of a month in a chat has the button.
 - Campaigns shows the owner "Your plan of 12 campaigns for February waits for your approval" with a button back to it.
-- Plans from before this change stay on the calendar, until the owner decides or approves a new plan of that month.
+- Plans from before this change stay on the calendar. A month with several of them shows the owner "Keep only the newest", with the number of ideas that go; it changes only that month of that store, after his press. (On 30 Dec 2026 he chose this for February.) Nothing is deleted: the chats keep every plan.
 
 Rules: `features/campaign-workspace/plan-approval.ts`. No migration, no new dependency. `answerSchema` got `proposed` and `approved` (both optional). `gros-assistant` prompt version 2026-12-31.1.
 

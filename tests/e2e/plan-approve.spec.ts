@@ -26,7 +26,7 @@ test('PLAN-APPROVE-001 a month plan reaches the calendar only when the owner app
     reference: null
   })
   // The plans are written by the test: no live AI here.
-  const planChat = async (words: string, plan: object) => {
+  const planChat = async (words: string, plan: object, written?: string) => {
     await page.goto('/gros')
     await startChat(page, words)
     const chat = new URL(page.url()).searchParams.get('chat')!
@@ -44,7 +44,7 @@ test('PLAN-APPROVE-001 a month plan reaches the calendar only when the owner app
     ] as const) {
       const saved = await service
         .from('chat_messages')
-        .update({ body })
+        .update({ body, ...(written ? { created_at: written } : {}) })
         .eq('conversation_id', chat)
         .eq('role', role)
         .select('id')
@@ -52,14 +52,42 @@ test('PLAN-APPROVE-001 a month plan reaches the calendar only when the owner app
       expect(saved.data).toHaveLength(1)
     }
   }
-  // A plan from before there was an approval, and a new one.
-  await planChat('Plan February, first try', {
-    campaignUi: {
-      type: 'plan',
-      title: 'February',
-      campaigns: [planned('Old linen idea', '05')]
-    }
-  })
+  // Two plans from before there was an approval, and a new one.
+  await planChat(
+    'Plan February, very first try',
+    {
+      campaignUi: {
+        type: 'plan',
+        title: 'February',
+        campaigns: [planned('Oldest linen idea', '06')]
+      }
+    },
+    '2026-12-28T10:00:00Z'
+  )
+  await planChat(
+    'Plan February, first try',
+    {
+      campaignUi: {
+        type: 'plan',
+        title: 'February',
+        campaigns: [planned('Old linen idea', '05')]
+      }
+    },
+    '2026-12-29T10:00:00Z'
+  )
+  const shot = async (name: string) => {
+    if (process.env.MODAL_SHOTS)
+      await page.screenshot({ path: `${process.env.MODAL_SHOTS}/${name}.png` })
+  }
+  await page.goto(`/plan?month=${month}`)
+  // Old plans on top of each other: only his press takes ideas away.
+  await expect(page.getByText('Oldest linen idea').first()).toBeVisible()
+  await shot('stacked')
+  await page
+    .getByRole('button', { name: 'Keep only the newest', exact: true })
+    .click()
+  await expect(page.getByText('Oldest linen idea')).toHaveCount(0)
+  await expect(page.getByText('Old linen idea').first()).toBeVisible()
   await planChat('Plan February again', {
     proposed: true,
     campaignUi: {
@@ -71,10 +99,6 @@ test('PLAN-APPROVE-001 a month plan reaches the calendar only when the owner app
       ]
     }
   })
-  const shot = async (name: string) => {
-    if (process.env.MODAL_SHOTS)
-      await page.screenshot({ path: `${process.env.MODAL_SHOTS}/${name}.png` })
-  }
   await page.goto(`/plan?month=${month}`)
   await expect(page.getByText('Old linen idea').first()).toBeVisible()
   await expect(page.getByText('How to wash linen')).toHaveCount(0)

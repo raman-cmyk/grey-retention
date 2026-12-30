@@ -38,6 +38,7 @@ import { deletedInKlaviyo, removalDb } from './removal-store'
 import {
   calendarPlans,
   monthChatWords,
+  type StackedPlans,
   type WaitingPlan
 } from './plan-approval'
 import {
@@ -83,6 +84,7 @@ export async function campaignPageData(
       klaviyoSync: null as KlaviyoSyncView | null,
       deletedInKlaviyo: [] as DeletedInKlaviyo[],
       waitingPlans: [] as WaitingPlan[],
+      stackedPlans: [] as StackedPlans[],
       audiences: [] as { id: string; label: string }[],
       references: [],
       error: 'Sign in to read your saved campaigns.'
@@ -195,7 +197,7 @@ export async function campaignCalendar(
       ? null
       : db
           .from('chat_messages')
-          .select('id,conversation_id,actor_id,body,evidence')
+          .select('id,conversation_id,actor_id,created_at,body,evidence')
           .eq('tenant_id', t)
           .eq('role', 'assistant')
           .eq('synthetic', false)
@@ -615,24 +617,28 @@ export async function campaignCalendar(
       /* Older unsupported setups cannot produce campaign rows. */
     }
   }
-  const { plans: approvedPlans, waiting } = calendarPlans(
-    savedPlans?.data ?? [],
-    new Set(owners?.data?.map((o) => o.profile_id))
-  )
-  const monthChats =
-    waiting.length && !worker
-      ? await db
-          .from('chat_messages')
-          .select('conversation_id')
-          .eq('tenant_id', t)
-          .eq('role', 'user')
-          .in(
-            'conversation_id',
-            waiting.map((plan) => plan.chat)
-          )
-          .like('body', `%${monthChatWords}%`)
-      : null
+  const planChats = [
+    ...new Set(savedPlans?.data?.map((m) => m.conversation_id))
+  ]
+  const monthChats = planChats.length
+    ? await db
+        .from('chat_messages')
+        .select('conversation_id')
+        .eq('tenant_id', t)
+        .eq('role', 'user')
+        .in('conversation_id', planChats)
+        .like('body', `%${monthChatWords}%`)
+    : null
   const wholeMonths = new Set(monthChats?.data?.map((m) => m.conversation_id))
+  const {
+    plans: approvedPlans,
+    waiting,
+    stacked
+  } = calendarPlans(
+    savedPlans?.data ?? [],
+    new Set(owners?.data?.map((o) => o.profile_id)),
+    wholeMonths
+  )
   for (const { message, chat, campaigns: ideas } of approvedPlans)
     for (const { campaign: planned, index } of ideas) {
       if (
@@ -828,6 +834,7 @@ export async function campaignCalendar(
   const gone: DeletedInKlaviyo[] = []
   const view = {
     deletedInKlaviyo: gone,
+    stackedPlans: stacked,
     waitingPlans: waiting.map((plan) => ({
       ...plan,
       wholeMonth: wholeMonths.has(plan.chat)
