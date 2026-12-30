@@ -186,7 +186,8 @@ export const PopupChat = forwardRef<
     ready?: boolean
     /** The owner started chatting: make room. */
     onEngage?: () => void
-    renderTool: (tool: ChatTool) => ReactNode
+    /** Opens a control in its own part of the editor. */
+    onOpenTool: (tool: ChatTool) => void
     onChange: (content: PopupContent) => void
   }
 >(function PopupChat(
@@ -201,7 +202,7 @@ export const PopupChat = forwardRef<
     testing,
     ready = false,
     onEngage,
-    renderTool,
+    onOpenTool,
     onChange
   },
   ref
@@ -234,10 +235,7 @@ export const PopupChat = forwardRef<
       openedTool.current?.scrollIntoView?.({ block: 'start' })
   }, [messages, busy])
   const openTool = (tool: ChatTool) => {
-    setMessages((all) => [
-      ...withoutTools(all),
-      { role: 'assistant', text: toolLabels[tool], tool }
-    ])
+    onOpenTool(tool)
   }
   useImperativeHandle(ref, () => ({ openTool }))
   const send = async (words = request) => {
@@ -422,7 +420,6 @@ export const PopupChat = forwardRef<
                     <X size={16} />
                   </button>
                 </div>
-                {renderTool(m.tool)}
               </div>
             ) : (
               m.text

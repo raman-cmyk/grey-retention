@@ -505,7 +505,7 @@ html:has(.window) {
 .dialog:has(> .foot)::after {
   content: none;
 }
-.dialog:not([data-size='studio']) > * {
+.dialog:not([data-size='editor']) > * {
   flex-shrink: 0;
 }
 .dialog[data-size='small'] {
@@ -517,9 +517,28 @@ html:has(.window) {
 .dialog[data-size='large'] {
   max-width: 1160px;
 }
-.dialog[data-size='studio'] {
-  max-width: 1320px;
-  height: calc(100dvh - 48px);
+.dialog[data-size='editor'] {
+  gap: 12px;
+  height: calc(100dvh - 32px);
+  max-height: none;
+  padding: 0 16px;
+  border-radius: 24px;
+}
+.dialog[data-size='editor'] .dialogTop {
+  position: static;
+  margin: 0;
+  padding: 14px 4px 0 8px;
+}
+.dialog[data-size='editor'] .nameInput {
+  max-width: 420px;
+  font-size: 20px;
+  letter-spacing: -0.01em;
+}
+.dialog[data-size='editor']::after {
+  height: 4px;
+}
+.overlay:has(> [data-size='editor']) {
+  padding: 16px;
 }
 .dialogTop {
   position: sticky;

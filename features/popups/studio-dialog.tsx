@@ -57,7 +57,7 @@ export function StudioDialog({
 }: {
   title: ReactNode
   step?: 1 | 2 | 3
-  size?: 'small' | 'medium' | 'large' | 'studio'
+  size?: 'small' | 'medium' | 'large' | 'editor'
   /** Extra round buttons beside Close. */
   tools?: ReactNode
   closeHref?: string
