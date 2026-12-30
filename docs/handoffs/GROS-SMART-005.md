@@ -1,6 +1,6 @@
 # GROS-SMART-005: Ask GROS knows what is inside one flow
 
-- **Status:** built on top of GROS-SMART-004 (local, after GROS-SMART-001's pull request), not in a pull request yet
+- **Status:** built and tested on fakes; in one pull request with GROS-SMART-002 to 011
 - **Task:** "why does my welcome flow not sell?", "which email in it is weak?", "what does my cart email say?", "who gets this flow?". Ask GROS had only one total per flow and Klaviyo's raw definition, without numbers per message or any email words.
 - **Owned paths:** `features/gros/one-flow.ts`
 

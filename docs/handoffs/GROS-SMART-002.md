@@ -1,6 +1,6 @@
 # GROS-SMART-002: save a discount code from the chat
 
-- **Status:** built on top of GROS-SMART-001 (its pull request is still open), not in a pull request yet
+- **Status:** built and tested on fakes; in one pull request with GROS-SMART-002 to 011
 - **Task:** the owner writes "I made code SPRING15, 15% off until 10 January" in Ask GROS. One button under the reply saves it, so he does not type it again in Settings.
 - **Owned paths:** `features/gros/code-offer.ts`, `features/gros/save-code.tsx`, `tests/e2e/gros-code.spec.ts`
 

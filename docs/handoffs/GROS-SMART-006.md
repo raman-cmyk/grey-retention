@@ -1,6 +1,6 @@
 # GROS-SMART-006: the popup's chat knows how the popup is doing
 
-- **Status:** built on top of GROS-SMART-005 (local, after GROS-SMART-001's pull request), not in a pull request yet
+- **Status:** built and tested on fakes; in one pull request with GROS-SMART-002 to 011
 - **Task:** a live popup says "It is live. Ask me about it", but its chat had only the draft. "Is it working?", "why does nobody sign up?", "what did you test?", "what do people answer?" got a guess.
 - **Owned paths:** `features/popups/chat-facts.ts`
 

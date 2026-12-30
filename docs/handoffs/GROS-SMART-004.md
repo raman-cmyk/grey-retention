@@ -1,6 +1,6 @@
 # GROS-SMART-004: the chat of a running flow knows its numbers
 
-- **Status:** built on top of GROS-SMART-003 (local, after GROS-SMART-001's pull request), not in a pull request yet
+- **Status:** built and tested on fakes; in one pull request with GROS-SMART-002 to 011
 - **Task:** on the edit page of a flow that is in Klaviyo, an owner asks "how is this doing?", "which email is the weakest?", "turn off the worst one" or "who gets this?". GROS had none of those facts there, while the flow's page shows them.
 - **Owned paths:** `features/journey/did.ts`, `features/journey/live-edit/facts.ts`
 

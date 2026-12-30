@@ -1,6 +1,6 @@
 # GROS-SMART-003: GROS looks back into earlier chats
 
-- **Status:** built on top of GROS-SMART-002 (local, after GROS-SMART-001's pull request), not in a pull request yet
+- **Status:** built and tested on fakes; in one pull request with GROS-SMART-002 to 011
 - **Task:** "What did we decide last week?", "you gave me an idea for candles", "what did I say at the start?" GROS was given only the newest 12 messages of the open chat. It now reads the rest.
 - **Owned paths:** `features/gros/earlier-chats.ts`
 
