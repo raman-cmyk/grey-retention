@@ -33,7 +33,6 @@ import { createServiceClient } from '@/lib/supabase/service'
 import { storedBreakdown, type Breakdown } from './breakdown'
 import { nicheEmails } from './niche-read'
 import { bestPicks } from './picks-read'
-import { exemplaryEmails } from './exemplary-read'
 
 /**
  * The emails listed at first, and how many more each "Show more" adds
@@ -54,7 +53,7 @@ export type InspirationSuggestion = CompetitorSuggestion & {
  * brands of its niche or GROS's best picks (GROS-INS-003), Email Design or
  * Email Text or both, one brand or all, and how many.
  */
-export type InspirationSource = 'exemplary' | 'competitors' | 'niche' | 'picks'
+export type InspirationSource = 'competitors' | 'niche' | 'picks'
 export type InspirationSelection = {
   source: InspirationSource
   show: ShowFilter
@@ -68,7 +67,7 @@ export type InspirationSelection = {
   type?: string
 }
 export const allEmails: InspirationSelection = {
-  source: 'exemplary',
+  source: 'competitors',
   show: 'all',
   brand: null
 }
@@ -102,10 +101,7 @@ export function selectionOf(params: {
     ? Number(one(params.shown))
     : 0
   return {
-    source:
-      source === 'competitors' || source === 'niche' || source === 'picks'
-        ? source
-        : 'exemplary',
+    source: source === 'niche' || source === 'picks' ? source : 'competitors',
     show: show === 'design' || show === 'text' ? show : 'all',
     brand:
       brand.length <= 200 &&
@@ -203,7 +199,7 @@ export type InspirationView = {
   followed: string[]
   /** Your competitors only: one section per followed brand (INS-BRK-001). */
   sections: BrandSection[]
-  unread: ('library' | 'suggestions' | 'niche' | 'picks' | 'exemplary')[]
+  unread: ('library' | 'suggestions' | 'niche' | 'picks')[]
 }
 
 /** What is stored for one followed brand, by its website. */
@@ -221,7 +217,6 @@ export type InspirationInput = {
   industry?: Industry
   /** GROS's best picks, in their order; null when they could not be read. */
   picks?: LibraryItem[] | null
-  exemplary?: LibraryItem[] | null
   selection?: InspirationSelection
   /** Real brands can be followed (the Observer source is on). */
   observer?: boolean
@@ -239,18 +234,14 @@ export function inspirationView(input: InspirationInput): InspirationView {
   if (!input.suggestions) unread.push('suggestions')
   if (selection.source === 'niche' && input.niche === null) unread.push('niche')
   if (selection.source === 'picks' && input.picks === null) unread.push('picks')
-  if (selection.source === 'exemplary' && input.exemplary === null)
-    unread.push('exemplary')
   const tracked = library?.tracked ?? []
   const followed = new Set(tracked.map((t) => t.domain))
   const source =
-    selection.source === 'exemplary'
-      ? (input.exemplary ?? [])
-      : selection.source === 'niche'
-        ? (input.niche ?? [])
-        : selection.source === 'picks'
-          ? (input.picks ?? [])
-          : (library?.items ?? []).filter((i) => i.source !== 'template')
+    selection.source === 'niche'
+      ? (input.niche ?? [])
+      : selection.source === 'picks'
+        ? (input.picks ?? [])
+        : (library?.items ?? []).filter((i) => i.source !== 'template')
   const shown = source.filter(
     (i) => selection.show === 'all' || i.format === selection.show
   )
@@ -518,14 +509,6 @@ export async function prepareInspiration(
           })
           .catch(() => null)
       : Promise.resolve([])
-  const exemplaryRead =
-    selection.source === 'exemplary'
-      ? db && service
-        ? exemplaryEmails(db, service, context.tenantId, originalOptions).catch(
-            () => null
-          )
-        : Promise.resolve(null)
-      : Promise.resolve([])
   // INS-BRK-001: the followed brands' breakdowns, for Your competitors.
   const brandsRead =
     selection.source === 'competitors'
@@ -545,7 +528,6 @@ export async function prepareInspiration(
     suggestions,
     readNiche,
     readPicks,
-    readExemplary,
     brands,
     catalog,
     workspace
@@ -554,7 +536,6 @@ export async function prepareInspiration(
     suggestionsRead,
     nicheRead,
     picksRead,
-    exemplaryRead,
     brandsRead,
     catalogRead,
     workspaceNiche
@@ -563,8 +544,7 @@ export async function prepareInspiration(
     niche = catalog?.items.length
       ? [...(readNiche ?? []), ...catalog.items]
       : readNiche,
-    picks = readPicks,
-    exemplary = readExemplary
+    picks = readPicks
   // Design/Text needs the original format for correct matching and counts.
   // Only that selected collection is measured; other collections stay light.
   if (selection.show !== 'all') {
@@ -574,8 +554,6 @@ export async function prepareInspiration(
       niche = await previews.hydrate(niche)
     else if (selection.source === 'picks' && picks)
       picks = await previews.hydrate(picks)
-    else if (selection.source === 'exemplary' && exemplary)
-      exemplary = await previews.hydrate(exemplary)
   }
   const view = inspirationView({
     context,
@@ -584,7 +562,6 @@ export async function prepareInspiration(
     niche,
     industry: workspace?.industry === 'other' ? undefined : workspace?.industry,
     picks,
-    exemplary,
     selection,
     observer: observerEnabled(),
     brands

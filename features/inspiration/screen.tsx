@@ -18,7 +18,11 @@ import {
 import { FollowForm } from './follow-form'
 import { BrowseFilters } from './browse-filters'
 import { BrandLogo } from './brand-logo'
-import { BrandManager, BrandManagerTrigger } from './brand-manager'
+import {
+  AddCompetitorButton,
+  BrandManager,
+  BrandManagerTrigger
+} from './brand-manager'
 import { EmailGallery, type GalleryEmail } from './email-gallery'
 import { ReportPanel, type OfferReads } from './report-panel'
 import { UseReferenceDesign } from '@/features/email-replica/use-reference'
@@ -53,8 +57,7 @@ export function InspirationScreen({
 }) {
   return (
     <AppPage current="inspiration" title="Competitors" hideHeading>
-      {view.selection.source !== 'exemplary' &&
-      view.unread.includes('library') &&
+      {view.unread.includes('library') &&
       view.unread.includes('suggestions') ? (
         <ErrorState
           title="Competitors did not open"
@@ -250,7 +253,7 @@ function arrived(iso: string, timezone: string) {
 /** A shareable selection. Changing a filter starts at the first page. */
 export function selectionHref(selection: InspirationSelection): Route {
   const params = new URLSearchParams()
-  if (selection.source !== 'exemplary') params.set('source', selection.source)
+  if (selection.source !== 'competitors') params.set('source', selection.source)
   if (selection.show !== 'all') params.set('show', selection.show)
   if (selection.brand) params.set('brand', selection.brand)
   if (selection.q) params.set('q', selection.q)
@@ -289,11 +292,8 @@ function EmailsCard({
         (view.unread.includes('niche') || view.unread.includes('suggestions'))
       : selection.source === 'picks'
         ? view.unread.includes('picks')
-        : selection.source === 'exemplary'
-          ? view.unread.includes('exemplary')
-          : view.unread.includes('library')
+        : view.unread.includes('library')
   const sources = {
-    exemplary: 'All Exemplary brands',
     competitors: 'Your competitors',
     niche: 'Your niche',
     picks: 'GROS best picks'
@@ -303,24 +303,20 @@ function EmailsCard({
       <div className="flex flex-col gap-5 rounded-[var(--radius-md)] bg-[var(--white)] p-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <nav aria-label="Whose emails" className="flex flex-wrap gap-2">
-            {(['exemplary', 'competitors', 'niche', 'picks'] as const).map(
-              (source) => (
-                <Link
-                  key={source}
-                  scroll={false}
-                  href={choose(selection, { source, brand: null })}
-                  aria-current={
-                    source === selection.source ? 'true' : undefined
-                  }
-                  className={buttonClasses(
-                    source === selection.source ? 'lime' : 'quiet',
-                    'row'
-                  )}
-                >
-                  {sources[source]}
-                </Link>
-              )
-            )}
+            {(['competitors', 'niche', 'picks'] as const).map((source) => (
+              <Link
+                key={source}
+                scroll={false}
+                href={choose(selection, { source, brand: null })}
+                aria-current={source === selection.source ? 'true' : undefined}
+                className={buttonClasses(
+                  source === selection.source ? 'lime' : 'quiet',
+                  'row'
+                )}
+              >
+                {sources[source]}
+              </Link>
+            ))}
           </nav>
           <BrandManagerTrigger />
         </div>
@@ -660,9 +656,7 @@ function EmptyResults({
               ? 'Your niche collection is growing'
               : selection.source === 'picks'
                 ? 'Best picks are on their way'
-                : selection.source === 'exemplary'
-                  ? 'No Exemplary emails yet'
-                  : 'Start with a brand you love'}
+                : 'Add your first competitor'}
       </h3>
       <p className="type-body max-w-xl text-[var(--stone)]">
         {filtered
@@ -671,13 +665,11 @@ function EmptyResults({
             ? `No emails from brands like yours yet. New references${view.niche ? ` in ${view.niche}` : ' for your industry'} appear here as the collection grows.`
             : selection.source === 'picks'
               ? 'No best picks yet. Our team picks the best emails by hand, and they appear here.'
-              : selection.source === 'exemplary'
-                ? 'Emails from Observer-approved Exemplary brands appear here as they arrive.'
-                : pending
-                  ? 'We are collecting emails from your requested brands. They appear here after our team reviews them. You can browse your niche while you wait.'
-                  : view.owner
-                    ? 'No emails yet. Follow a brand and its emails arrive here.'
-                    : 'No emails yet.'}
+              : pending
+                ? 'We are collecting emails from your requested brands. They appear here after our team reviews them. You can browse your niche while you wait.'
+                : view.owner
+                  ? 'No emails yet. Add a competitor and its emails arrive here.'
+                  : 'No emails yet.'}
       </p>
       {filtered ? (
         <ButtonLink
@@ -692,12 +684,17 @@ function EmptyResults({
           size="row"
         />
       ) : selection.source !== 'niche' ? (
-        <ButtonLink
-          href={choose(selection, { source: 'niche', brand: null })}
-          label="Explore your niche"
-          kind="outline"
-          size="row"
-        />
+        <div className="flex flex-wrap gap-3">
+          {selection.source === 'competitors' && view.owner ? (
+            <AddCompetitorButton />
+          ) : null}
+          <ButtonLink
+            href={choose(selection, { source: 'niche', brand: null })}
+            label="Explore your niche"
+            kind="outline"
+            size="row"
+          />
+        </div>
       ) : (
         <ButtonLink
           href={choose(selection, { source: 'picks', brand: null })}
