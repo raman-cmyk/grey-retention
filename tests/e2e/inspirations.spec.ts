@@ -3,6 +3,7 @@ import { test, expect, type Page } from '@playwright/test'
 import { login } from './accounts'
 import { runWorkspaceJobs } from './jobs'
 import { newOwner } from './new-owner'
+import { createClient } from '@supabase/supabase-js'
 
 /** A sample brand's website, unique to the run (letters only). */
 const sampleDomain = (name: string) =>
@@ -255,10 +256,28 @@ test('UI-INSa Competitors fits 375px: empty, then a followed brand and its email
 test('GROS-INS-ALL defaults to shared Exemplary emails and keeps browsing separate from follows', async ({
   page
 }) => {
-  await newOwner(page, {
+  const owner = await newOwner(page, {
     prefix: 'exemplary',
     name: 'Exemplary collection studio'
   })
+  const tenant = (await owner.from('tenants').select('id').single()).data!
+  const service = createClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.SUPABASE_SERVICE_ROLE_KEY!,
+    { auth: { persistSession: false } }
+  )
+  // Shared references require a known real/sample profile; this fixture is a sample.
+  expect(
+    (
+      await service
+        .from('brand_profiles')
+        .insert({
+          tenant_id: tenant.id,
+          brand_name: 'Exemplary fixture',
+          synthetic: true
+        })
+    ).error
+  ).toBeNull()
   await page.goto('/inspiration')
   await expect(
     page.getByRole('link', { name: 'All Exemplary brands', exact: true })
