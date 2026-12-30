@@ -67,7 +67,7 @@ import {
   type FlowPlan,
   type Look
 } from './recipes'
-import { planFor, templateKeySchema } from './template-library'
+import { originalKey, planFor, templateKeySchema } from './template-library'
 import { readTemplateLibrary } from './template-library-read'
 
 const ownerOnly = 'Only the workspace owner can do this.'
@@ -169,6 +169,12 @@ export async function buildFlow(
         return { error: templateChanged }
       plan = planFor(one.card)
       if (texts !== plan.some((m) => m.channel === 'text'))
+        return { error: templateChanged }
+    } else {
+      // GROS's own recipe also stands without the library, but not hidden.
+      const own = originalKey(kind, texts)
+      const library = await readTemplateLibrary(db).catch(() => [])
+      if (library.find((t) => t.key === own)?.card.hidden)
         return { error: templateChanged }
     }
     const messages = messagesOf(kind, texts, plan)

@@ -185,7 +185,8 @@ begin
     values(t,actor,gen_random_uuid(),(step->>'reference')::uuid,tz,'generating','Waiting for your Claude design task','infinity',
       jsonb_build_object('referenceEngine','client_claude','autopilotHold',true,
         'journeyFlow',jsonb_build_object('flow',f,'kind',flow_kind,'position',n,'of',total,'waitHours',wait,'pack',pack)
-          ||case when texts then jsonb_build_object('texts',true,'waitMinutes',minutes) else '{}'::jsonb end
+          ||case when texts then jsonb_build_object('texts',true) else '{}'::jsonb end
+          ||case when texts or minutes>0 then jsonb_build_object('waitMinutes',minutes) else '{}'::jsonb end
           ||case when plan is not null then jsonb_build_object('plan',plan) else '{}'::jsonb end))
     returning id into campaign;
     insert into public.client_design_jobs(id,tenant_id,campaign_id,type,build_by) values(campaign,t,campaign,'sequence_step',now());

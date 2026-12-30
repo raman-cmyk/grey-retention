@@ -158,6 +158,7 @@ beforeEach(() => {
   vi.stubEnv('AUTH_MODE', 'supabase')
   mocks.context.mockResolvedValue(owner)
   mocks.service.mockReturnValue({})
+  mocks.library.mockResolvedValue(templateLibrary())
   mocks.open.mockResolvedValue(true)
   mocks.pack.mockResolvedValue({ pack: null, designs: null, failed: false })
   mocks.looks.mockResolvedValue([
@@ -507,6 +508,20 @@ describe('the Build click', () => {
         'begin_journey_flow',
         expect.anything()
       )
+    })
+    it('builds no original that was hidden meanwhile', async () => {
+      const store = db()
+      mocks.db.mockResolvedValue(store)
+      mocks.journey.mockResolvedValue(await ready())
+      mocks.library.mockResolvedValue(
+        templateLibrary([
+          { key: 'cart', revision: 1, card: { ...card, hidden: true } }
+        ])
+      )
+      expect((await click()).error).toMatch(/was just changed/)
+      // Without the library GROS's own recipe still works.
+      mocks.library.mockRejectedValue(new Error('down'))
+      await expect(click()).rejects.toThrow('redirect:')
     })
     it('names its messages as the admin did', async () => {
       const [flow] = await builtFlows(

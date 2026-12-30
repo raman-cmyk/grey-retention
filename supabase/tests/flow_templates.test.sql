@@ -77,9 +77,20 @@ select lives_ok($$select public.admin_reset_flow_template('cart',1)$$,'an origin
 select is(public.admin_save_flow_template('cart',pg_temp.card('cart','Again',array[1]),2),3,'and can be changed again');
 select lives_ok($$select public.admin_reset_flow_template('own-1',1)$$,'a new one is deleted');
 select throws_ok($$select public.admin_save_flow_template('own-1',pg_temp.card('browse','Back',array[2]),2)$$,'PT409','Flow template changed','and does not come back from an old window');
+select is(public.admin_save_flow_template('browse',jsonb_set(pg_temp.card('browse','Soon',array[0]),'{messages,0,waitMinutes}','30'),0),1,'emails can go out after minutes');
+select pg_temp.as_user('00000000-0000-4000-8000-000000000001');
+-- Two flows a minute at most: the first ones were a while ago.
+reset role;
+update public.journey_flows set created_at=created_at-interval '1 hour' where id in (select v from ft);
+set local role authenticated;
+insert into ft values('soon',public.begin_journey_flow('00000000-0000-4000-8000-000000000101','00000000-0000-4000-8000-000000009003','browse',
+  '[{"reference":"00000000-0000-4000-8000-000000002101","waitHours":0,"waitMinutes":30,"channel":"email"}]','browse',1));
+reset role;
+select is((select c.checkpoint#>'{journeyFlow,waitMinutes}' from public.journey_flow_messages m join public.reference_campaigns c on c.id=m.campaign_id where m.flow_id=(select v from ft where k='soon')),'30'::jsonb,'and Claude is told those minutes');
+set local role authenticated;
 select pg_temp.as_user('00000000-0000-4000-8000-000000000001');
 select is((select f->'titles'->>0 from jsonb_array_elements(public.journey_flows_built('00000000-0000-4000-8000-000000000101',(select v from ft where k='flow'))) f),'About 2','a flow that was built keeps its messages');
 reset role;
-select is((select count(*) from public.admin_audit_events where action like 'flow_template%'),8::bigint,'every change is logged');
+select is((select count(*) from public.admin_audit_events where action like 'flow_template%'),9::bigint,'every change is logged');
 select * from finish();
 rollback;

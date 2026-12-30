@@ -786,16 +786,22 @@ const plannedMessage = (step: FlowStep) =>
   step.added
     ? { channel: step.added.channel, step: addedStep(step.added) }
     : (planOf(step)[step.position - 1] ?? null)
+const goesOutAt = (step: FlowStep, plan?: PlannedMessage) =>
+  plan?.waitHours === step.waitHours &&
+  plan.waitMinutes === (step.waitMinutes ?? 0)
 /** The owner chose the time, and not the plan (FLOW-118, FLOW-121). */
 export const timeChanged = (step: FlowStep) => {
   if (step.added) return true
   const plan = planOf(step)[step.position - 1]
-  return (
-    !!plan &&
-    (plan.waitHours !== step.waitHours ||
-      plan.waitMinutes !== (step.waitMinutes ?? 0))
-  )
+  return !!plan && !goesOutAt(step, plan)
 }
+/**
+ * FLOW-TEMPLATES-001: an admin's template sends this message at another time
+ * than GROS's own recipe, whose words about the reader can name that time.
+ */
+export const timeOfTemplate = (step: FlowStep) =>
+  !!step.plan &&
+  !goesOutAt(step, messagesOf(step.kind, step.texts)[step.position - 1])
 export const recipeStep = (step: FlowStep) => plannedMessage(step)?.step ?? null
 /**
  * FLOW-121: what an added message has to say more, in get_job. What the

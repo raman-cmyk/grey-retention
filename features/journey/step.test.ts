@@ -55,6 +55,24 @@ describe('an email of an admin’s template (FLOW-TEMPLATES-001)', () => {
     expect(flowStepDirection(step, [lead])).not.toMatchObject({
       goal: 'My goal.'
     })
+    expect(flowStepBrief(own, lead)).not.toHaveProperty('sent_note')
+    // Another time than the recipe's: `sent` wins from the reader's words,
+    // also for a message the recipe does not have.
+    plan[0] = { ...plan[0]!, waitHours: 5 }
+    const later = { ...own, waitHours: 5, plan }
+    const note = /own times.*sent is right/
+    expect(flowStepBrief(later, lead).sent_note).toMatch(note)
+    const three = [...plan, { ...plan[1]!, waitHours: 90 }]
+    expect(
+      flowStepBrief(
+        { ...own, plan: three, position: 3, of: 3, waitHours: 90 },
+        lead
+      ).sent_note
+    ).toMatch(note)
+    // The owner's own change is still told as theirs.
+    expect(flowStepBrief({ ...later, waitHours: 7 }, lead).sent_note).toMatch(
+      /owner chose this time/
+    )
     // What is true for the reader stays with what started the flow.
     expect(flowStepBrief(own, lead).reader).toEqual(
       flowStepBrief(step, lead).reader
