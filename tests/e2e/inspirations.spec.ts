@@ -51,6 +51,9 @@ test('UI-INSa owner follows a brand, sees its emails, builds from one and stops'
   // The old address still opens it.
   await page.goto('/library/inspirations')
   await expect(page).toHaveURL(/\/inspiration$/)
+  await expect(
+    page.getByRole('link', { name: 'All Exemplary brands', exact: true })
+  ).toHaveAttribute('aria-current', 'true')
   await expect(page).toHaveTitle(/Competitors/)
   await expect(
     page.getByRole('heading', { name: 'Competitors', level: 1 })
@@ -65,11 +68,13 @@ test('UI-INSa owner follows a brand, sees its emails, builds from one and stops'
   ).toHaveCount(0)
   const followed = page.getByRole('region', { name: 'Brands you follow' })
   await expect(followed.getByText('No brands followed yet.')).toBeVisible()
-  await expect(
-    page
-      .getByRole('region', { name: 'Latest emails' })
-      .getByText(/No emails yet/)
-  ).toBeVisible()
+
+  // Follow-specific behavior remains in its own collection.
+  await page.getByRole('button', { name: 'Close brand manager' }).click()
+  await page
+    .getByRole('link', { name: 'Your competitors', exact: true })
+    .click()
+  await page.getByRole('button', { name: /^Manage brands,/ }).click()
 
   // A real website is refused in this sample workspace; the text stays.
   const field = page.getByLabel('Brand website', { exact: true })
@@ -93,7 +98,7 @@ test('UI-INSa owner follows a brand, sees its emails, builds from one and stops'
   // The sample capture brings 10 sample emails (the scheduled worker does
   // this in the app; here the local fixture dispatch runs it now).
   await runWorkspaceJobs(page)
-  await page.goto('/inspiration')
+  await page.goto('/inspiration?source=competitors')
   const report = page.getByRole('region', { name: domain, exact: true })
   await expect(
     report.getByRole('button', { name: /(?:Write|Update) report/ })
@@ -146,7 +151,7 @@ test('UI-INSa owner follows a brand, sees its emails, builds from one and stops'
   await page
     .getByRole('combobox', { name: 'Brand', exact: true })
     .selectOption('')
-  await expect(page).toHaveURL(/\/inspiration$/)
+  await expect(page).toHaveURL(/\/inspiration\?source=competitors$/)
   await emails
     .first()
     .getByRole('button', { name: /^View full email:/ })
@@ -191,7 +196,7 @@ test('UI-INSa staff see Competitors but cannot follow, stop, hide or build', asy
     'Role check; one layout is enough'
   )
   await login(page, 'staff')
-  await page.goto('/inspiration')
+  await page.goto('/inspiration?source=competitors')
   await page.getByRole('button', { name: /^Manage brands,/ }).click()
   await expect(
     page.getByRole('heading', { name: 'Competitors', level: 1 })
@@ -214,7 +219,7 @@ test('UI-INSa Competitors fits 375px: empty, then a followed brand and its email
     prefix: 'inspire-phone',
     name: 'Competitors phone studio'
   })
-  await page.goto('/inspiration')
+  await page.goto('/inspiration?source=competitors')
   await page.getByRole('button', { name: /^Manage brands,/ }).click()
   const followed = page.getByRole('region', { name: 'Brands you follow' })
   const latest = page.getByRole('region', { name: 'Latest emails' })
@@ -235,7 +240,7 @@ test('UI-INSa Competitors fits 375px: empty, then a followed brand and its email
   await follow.click()
   await expect(page.getByText(`Following ${domain}.`)).toBeVisible()
   await runWorkspaceJobs(page)
-  await page.goto('/inspiration')
+  await page.goto('/inspiration?source=competitors')
   await page.getByRole('button', { name: /^Manage brands,/ }).click()
   await expect(followed.getByText(domain, { exact: true })).toBeVisible()
   const emails = latest.getByRole('listitem')
@@ -245,4 +250,43 @@ test('UI-INSa Competitors fits 375px: empty, then a followed brand and its email
   const last = emails.last().getByRole('link', { name: 'Use this design' })
   await last.scrollIntoViewIfNeeded()
   await expect(last).toBeInViewport()
+})
+
+test('GROS-INS-ALL defaults to shared Exemplary emails and keeps browsing separate from follows', async ({
+  page
+}) => {
+  await newOwner(page, {
+    prefix: 'exemplary',
+    name: 'Exemplary collection studio'
+  })
+  await page.goto('/inspiration')
+  await expect(
+    page.getByRole('link', { name: 'All Exemplary brands', exact: true })
+  ).toHaveAttribute('aria-current', 'true')
+  await page
+    .getByRole('combobox', { name: 'Brand', exact: true })
+    .selectOption('northwind.example')
+  await expect(page).toHaveURL(/inspiration\?brand=northwind\.example$/)
+  await expect(
+    page
+      .getByRole('region', { name: 'Latest emails' })
+      .getByRole('listitem')
+      .first()
+  ).toBeVisible()
+  await page
+    .getByRole('link', { name: 'Your competitors', exact: true })
+    .click()
+  await expect(page).toHaveURL(/source=competitors/)
+  await expect(
+    page
+      .getByRole('region', { name: 'Latest emails' })
+      .getByText('No emails yet. Follow a brand and its emails arrive here.')
+  ).toBeVisible()
+  await expect(
+    page.getByRole('link', { name: 'Your competitors', exact: true })
+  ).toHaveAttribute('aria-current', 'true')
+  await page
+    .getByRole('link', { name: 'All Exemplary brands', exact: true })
+    .click()
+  await expect(page).toHaveURL(/\/inspiration$/)
 })

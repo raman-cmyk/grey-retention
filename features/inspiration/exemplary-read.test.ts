@@ -74,7 +74,7 @@ const email = (id: string, capture_id = 'approved', synthetic = false) => ({
   labels_state: 'unlabelled',
   email_type: null
 })
-const originals = vi.fn(async (rows: unknown[]) => {
+const originals = vi.fn(async (rows: readonly unknown[]) => {
   void rows
   return new Map()
 })
