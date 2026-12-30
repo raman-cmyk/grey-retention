@@ -2,6 +2,7 @@
 import { createContext, useContext, useState } from 'react'
 import { ArrowRight, FileText, Image, Mail, MessageSquare } from 'lucide-react'
 import type { z } from 'zod'
+import { PlanApprove } from './plan-approve'
 import {
   campaignUiSchema,
   formatLabel,
@@ -24,11 +25,16 @@ export const cardIcon = (
 export function CampaignChatUi({
   ui,
   reply,
-  disabled = false
+  disabled = false,
+  chat,
+  approved = false
 }: {
   ui: z.infer<typeof campaignUiSchema>
   reply: (text: string) => void
   disabled?: boolean
+  /** The chat of this plan, when the owner can approve it. */
+  chat?: string
+  approved?: boolean
 }) {
   const [values, setValues] = useState<Record<string, string>>({})
   const review = useContext(CampaignPlanReviewContext)
@@ -120,9 +126,17 @@ export function CampaignChatUi({
           )
         })}
       </ol>
+      {chat || approved ? (
+        <PlanApprove
+          chat={chat ?? ''}
+          plan={{ title: ui.title, campaigns: ui.campaigns }}
+          approved={approved}
+          disabled={disabled}
+        />
+      ) : null}
       <button
         type="button"
-        className="campaign-button"
+        className="campaign-text-button"
         disabled={disabled}
         onClick={() =>
           reply(

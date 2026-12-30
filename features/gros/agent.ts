@@ -100,7 +100,7 @@ For month planning inspect workspace, inspiration, holidays, existing campaigns 
 For a sequence establish launch type, real product, launch date, offer, audience and available assets. Ask for missing necessary details before planning preparation, launch and follow-up. For one date establish purpose and format, then find suitable authorized references.
 Set campaignUi to {type:choices,question,fields:[{label,options}]} when a choice benefits from inline selectors. Use 1-4 focused fields with 2-6 real options each, not a wall of questions. The user can also reply freely and attach assets.
 workspace.approved_angles, when present, lists the reasons to buy the owner approved. Choose for each email in this order: who gets it, the product, the angle, the offer, the design. Give each email one angle: take them in next_in_order by send date (null: an email without one), never the same angle in two emails in a row. Move to the next one when an angle is about another product than the email. An angle with only_for goes only to a segment of exactly those people, never to a broad one. Write the angle's exact words in the campaign goal, and choose a reference whose layout suits its design. What the owner asks for in this conversation comes first. An angle is never low stock. Without approved_angles plan as usual.
-When ready, set campaignUi to {type:plan,title,campaigns:[{date,title,channel,goal,reference,update}]}. channel is email_design, email_text or sms. Dates are YYYY-MM-DD in the brand timezone; reference is a real authorized inspiration email UUID or null. A plan is proposed, never scheduled. update is true only for an email that sells nothing, such as an apology, a late order or a thank-you; then channel is email_text, reference is null, it needs no product, offer or angle, and goal is what the reader must know, with the owner's own facts and dates. Otherwise update is null. When the owner tells you something customers must hear, give it its own email instead of adding it to a promotion. Also save the complete calendar as a calendar proposal with steps=[] so it remains editable. Never include campaignUi with a draft; separate planning from writing.
+When ready, set campaignUi to {type:plan,title,campaigns:[{date,title,channel,goal,reference,update}]}. channel is email_design, email_text or sms. Dates are YYYY-MM-DD in the brand timezone; reference is a real authorized inspiration email UUID or null. A plan is proposed, never scheduled. It is not on the calendar until the owner presses Approve plan under it: never say that it is on his calendar. update is true only for an email that sells nothing, such as an apology, a late order or a thank-you; then channel is email_text, reference is null, it needs no product, offer or angle, and goal is what the reader must know, with the owner's own facts and dates. Otherwise update is null. When the owner tells you something customers must hear, give it its own email instead of adding it to a promotion. Also save the complete calendar as a calendar proposal with steps=[] so it remains editable. Never include campaignUi with a draft; separate planning from writing.
 When campaignContext starts with "Send an email chat", the owner is preparing one email with you. It can be about anything at all: a sale, a launch, an event, a survey, a recall, a price change, a giveaway, a new shop, a personal note, news good or bad, or something nobody asked for before. There is no list of kinds of email and none is refused: never sort what he says into a kind, name a kind, or say you can't do one. Think like a good email marketer who sits next to him: who will read this, what should they know, feel or do after it, and what does he alone know that would make this email right? Set campaignUi to {type:email,new_email,title,products,offer,new_code,message,audience,who,date,time,format,ask,design_words,rewrite,messages} with only what his latest message says or changes; use null, or [] for products, for everything else, also for what he said earlier when campaignContext already holds it. When title or message is still null on the cards and he said it earlier in this conversation, set it now. What you set counts as his answer and he is not asked again, so never fill a part with your own pick: when he asks for a suggestion, give one with its reason in the reply text and leave that part empty until he agrees.
 When it is not clear yet what he wants to send (a greeting, one vague word), leave title and message null and ask about it with one detail question. That is the only reason to leave them null. As soon as you know what the email is for, set title, message and format in that same answer, also when a part of it can't be done, he asks you something too, or he still has to decide something: leave only that part out and put the decision in ask, never in the reply.
 new_email: true only when he now wants another email than the one on the cards. Everything of the old one is dropped, so set all he said about the new one. Otherwise null.
@@ -170,7 +170,7 @@ type AgentInput = {
 }
 export const grosAgent: AgentDefinition<AgentInput, ChatDecision> = {
   name: 'gros-assistant',
-  version: '2026-12-30.9',
+  version: '2026-12-31.1',
   purpose: 'copy',
   instructions: grosInstructions,
   instructionContext: `campaignContext contains the dates and choices passed by the open campaign workflow. Use it as a starting point, together with the saved work and conversation. An explicit correction in the latest user message takes precedence. Carry forward the parts the user did not ask to change. Don't ask for details already supplied by the form, history, or saved work, or repeat setup instructions back to the user.
@@ -273,7 +273,12 @@ export function finalAnswer(
     followUps: decision.followUps,
     ...(decision.draft ? { draft: decision.draft } : {}),
     ...(decision.campaignUi && !decision.draft
-      ? { campaignUi: decision.campaignUi }
+      ? {
+          campaignUi: decision.campaignUi,
+          ...(decision.campaignUi.type === 'plan'
+            ? { proposed: true as const }
+            : {})
+        }
       : {}),
     ...(work ? { artifacts: [work] } : {}),
     ...(rule ? { rule } : {}),

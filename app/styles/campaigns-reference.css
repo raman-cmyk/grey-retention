@@ -451,6 +451,15 @@
   color: var(--ink-soft);
   font-size: 14px;
 }
+.campaign-waiting-plan {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 8px 8px 8px 20px;
+  border-radius: 14px;
+  background: var(--white);
+}
 .campaign-delete-dialog {
   box-sizing: border-box;
   width: min(460px, calc(100% - 28px));

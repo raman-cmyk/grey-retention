@@ -23,7 +23,6 @@ import { localDateTime } from '@/lib/local-time'
 import { mostClickedSection, numbers } from '@/features/results/read-model'
 import type { StoredClick, StoredResult } from '@/features/results/sync'
 import { workPreview } from './work-preview'
-import { readAnswer } from '@/features/gros/answer'
 import { readKlaviyoHistory } from '@/features/onboarding/history/read'
 import { observerAllowed } from '@/features/inbox/observer-access'
 import { maxAgeDays } from '@/features/studio/reference'
@@ -36,6 +35,7 @@ import { monthValue, type CampaignCard } from './contracts'
 import { moveTable } from './move-store'
 import { applyMoves } from './move-cards'
 import { deletedInKlaviyo, removalDb } from './removal-store'
+import { calendarPlans, type WaitingPlan } from './plan-approval'
 import {
   readMirrorCampaigns,
   readMirrorSync
@@ -78,6 +78,7 @@ export async function campaignPageData(
       closed: null as ClosedDays[] | null,
       klaviyoSync: null as KlaviyoSyncView | null,
       deletedInKlaviyo: [] as DeletedInKlaviyo[],
+      waitingPlans: [] as WaitingPlan[],
       audiences: [] as { id: string; label: string }[],
       references: [],
       error: 'Sign in to read your saved campaigns.'
@@ -122,6 +123,7 @@ export async function campaignCalendar(
     brand,
     subscriptions,
     savedPlans,
+    owners,
     history,
     setups,
     submittedSms,
@@ -189,13 +191,22 @@ export async function campaignCalendar(
       ? null
       : db
           .from('chat_messages')
-          .select('id,conversation_id,body')
+          .select('id,conversation_id,actor_id,body,evidence')
           .eq('tenant_id', t)
           .eq('role', 'assistant')
           .eq('synthetic', false)
           .like('body', '%"campaignUi"%')
           .order('created_at', { ascending: false })
           .limit(100),
+    // PLAN-APPROVE-001: a member's message is never an approval.
+    worker
+      ? null
+      : db
+          .from('tenant_memberships')
+          .select('profile_id')
+          .eq('tenant_id', t)
+          .eq('role', 'owner')
+          .eq('status', 'active'),
     readKlaviyoHistory(db, t).catch(() => null),
     privateWork
       ? setupTable(db)
@@ -600,24 +611,23 @@ export async function campaignCalendar(
       /* Older unsupported setups cannot produce campaign rows. */
     }
   }
-  const plannedChats = new Set<string>()
-  for (const message of savedPlans?.data ?? []) {
-    const ui = readAnswer(message.body)?.campaignUi
-    if (ui?.type !== 'plan' || plannedChats.has(message.conversation_id))
-      continue
-    plannedChats.add(message.conversation_id)
-    for (const [index, planned] of ui.campaigns.entries()) {
+  const { plans: approvedPlans, waiting } = calendarPlans(
+    savedPlans?.data ?? [],
+    new Set(owners?.data?.map((o) => o.profile_id))
+  )
+  for (const { message, chat, campaigns: ideas } of approvedPlans)
+    for (const { campaign: planned, index } of ideas) {
       if (
         cards.some(
           (c) =>
-            c.chat === message.conversation_id &&
+            c.chat === chat &&
             c.title === planned.title &&
             c.date === planned.date
         )
       )
         continue
       cards.push({
-        id: `${message.id}-${index}`,
+        id: `${message}-${index}`,
         title: planned.title,
         channel: planned.channel,
         state: 'draft',
@@ -626,13 +636,12 @@ export async function campaignCalendar(
         subject: null,
         html: null,
         text: null,
-        href: `/gros?chat=${message.conversation_id}`,
-        chat: message.conversation_id,
+        href: `/gros?chat=${chat}`,
+        chat,
         planned: planned.date,
         move: { kind: 'plan', live: false }
       })
     }
-  }
   if (history?.live) {
     const mapped = new Map(
       cards.flatMap((c) =>
@@ -801,6 +810,7 @@ export async function campaignCalendar(
   const gone: DeletedInKlaviyo[] = []
   const view = {
     deletedInKlaviyo: gone,
+    waitingPlans: waiting,
     cards: cards.filter((card) => {
       if (card.state === 'sent') return true
       const removal = removals.data?.find(
