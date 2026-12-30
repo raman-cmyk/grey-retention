@@ -10,7 +10,7 @@ import { createServiceClient } from '@/lib/supabase/service'
 import { logger } from '@/lib/logger'
 import type { FlowDefinition } from '@/lib/providers/klaviyo/flow-definitions'
 import type { TalkTurn } from '../talk'
-import { lasting } from '../words'
+import { filterWords, lasting, splitQuestion, wayWords } from '../words'
 import {
   labelOf,
   placesOf,
@@ -26,6 +26,7 @@ import {
   type EmailEdit,
   type EmailPieces
 } from './email-edit'
+import { metricNames, resultsData, whoGetsIt, type FlowFacts } from './facts'
 
 /**
  * FLOW-EDIT-001: the owner talks to GROS about a flow that is in their
@@ -34,7 +35,7 @@ import {
  * them and clicks Push.
  */
 export const liveFlowEditPromptKey = 'live-flow-edit'
-export const liveFlowEditPromptVersion = '2026-12-29.1'
+export const liveFlowEditPromptVersion = '2026-12-29.2'
 export const liveFlowEditInstructions = `You are GROS, editing an automated email and text flow together with the store owner. The flow is already in their Klaviyo. You make changes in a draft; the owner checks them and pushes them live. Return typed JSON with reply, steps, email_label and email_edits.
 Work out what the owner wants from the latest message, the conversation and the flow. Owners write quickly, often in a second language. When they ask for a change, make it now. When they ask a question or want an opinion, answer it and return no changes. Only ask back when you truly cannot tell which message or which part they mean.
 
@@ -50,6 +51,10 @@ email_edits changes the design of the open email only (open_email). Use the refs
 - "link": at is an l ref, value is a full https address the owner gave.
 - "color": at is an l ref for the colour behind that one button, or a colour from open_email.colors to change it everywhere; value is the new colour as #rrggbb.
 email_label names all email_edits together in at most 8 plain words, for a list of changes, such as "Headline: Your order is still waiting" or "No Christmas decoration". It is null without email_edits.
+
+results is what the live flow did in the period it names: messages sent, the share of them clicked, and the sales Klaviyo credits to it, for the whole flow and per message by step id. Use it when the owner asks how the flow is doing, which message is weakest or best, or what to improve. Start with the number that answers, name the message by its goes_out, and offer one change you can make here. Compare messages by clicked and sales_per_message_sent, never by sales alone: later messages reach fewer people. When too_few_to_judge is set, say it is too early to tell. The numbers say what happened, not why: call a reason a guess. They are about what was already sent, so never about a change in the draft or how it will do. null or "not known" is unknown, never zero. When results has none, say that reason in plain words and give no number. You have no opens, number of orders or other periods here: say so when asked, and that the flow's page also shows 7 and 90 days.
+When a change depends on the numbers ("turn off the worst one"), choose with them, say the number, and make the change; without numbers, or when it is too early to tell, make none and say why.
+For "who gets this?" or "why did someone not get it?" use flow.starts_when, enters_only_if and profile_filters (checked again before every message), a message's only_if, and a split's question. "A rule set in Klaviyo" is one you cannot read here: say that it exists and is seen in Klaviyo. Someone can also be left out by Klaviyo's own limits, such as Smart Sending or no consent, which you cannot see here. A question is never a reason to change something.
 
 reply is 1 to 3 short, plain sentences. After a change, say what you did, without repeating every new word. Say honestly when only part could be done. Never say that anything is live, sent or saved in Klaviyo.
 What you cannot do here: add or remove a step, change who enters the flow or its filters, add a picture or a new block, change a font or the layout, or edit the design of an email that is not open. Say so in one sentence and name the closest thing you can do. For another email's design, tell the owner to open it on the left. You see words, addresses and colours but not the pictures themselves: judge a picture by its alt text and file name, and say when you are not sure.
@@ -140,15 +145,18 @@ export function editContext(
   flow: FlowDefinition,
   changes: LiveChange[],
   openId: string | null,
-  open: OpenEmail | null
+  open: OpenEmail | null,
+  facts: FlowFacts = { metrics: [], results: null }
 ) {
   const now = withChanges(flow, changes)
+  const metricName = metricNames(facts.metrics)
   const places = placesOf(now)
   const it = open ? currentPieces(open) : null
   return {
     flow: {
       name: flow.name,
       status: flow.status,
+      ...whoGetsIt(flow, facts.metrics),
       steps: [...now.actions.values()].flatMap(
         (a): Record<string, unknown>[] => {
           const place = places.get(a.id)
@@ -165,7 +173,8 @@ export function editContext(
                     next: a.next
                   }
                 ]
-          if (a.kind === 'message')
+          if (a.kind === 'message') {
+            const only = filterWords(a.filters, metricName)
             return [
               {
                 id: a.id,
@@ -180,16 +189,22 @@ export function editContext(
                 ...(a.channel === 'email'
                   ? { subject: a.subject, preview: a.preview }
                   : { words: a.body?.slice(0, 1000) ?? null }),
+                ...(only.length ? { only_if: only } : {}),
                 open: a.id === openId,
                 next: a.next
               }
             ]
+          }
           if (a.kind === 'split')
             return [
               {
                 id: a.id,
                 kind: 'split',
-                paths: a.ways.map((w) => ({ name: w.name, next: w.next }))
+                question: splitQuestion(a, metricName),
+                paths: a.ways.map((w, i) => ({
+                  name: wayWords(w, i + 1, metricName),
+                  next: w.next
+                }))
               }
             ]
           return [{ id: a.id, kind: 'other step', next: a.next }]
@@ -220,7 +235,8 @@ export function editContext(
             })),
           colors: it.pieces.colors
         }
-      : null
+      : null,
+    results: resultsData(flow, facts.results)
   }
 }
 
@@ -412,6 +428,8 @@ export async function askAboutLiveFlow(input: {
   turns: TalkTurn[]
   /** BRAND-RULES-001: the owner's hard rules, and those he turned down. */
   own?: { rules: readonly OwnerRule[]; turnedDown: readonly string[] }
+  /** GROS-SMART-004: the event names and what the flow did. */
+  facts?: FlowFacts
 }): Promise<EditAnswer | null> {
   const service = createServiceClient()
   if (!service) return null
@@ -432,7 +450,13 @@ export async function askAboutLiveFlow(input: {
             latest: input.words,
             part: input.part,
             conversation: input.turns,
-            ...editContext(input.flow, input.changes, input.openId, input.open),
+            ...editContext(
+              input.flow,
+              input.changes,
+              input.openId,
+              input.open,
+              input.facts
+            ),
             owner_rules: rulesAsData(input.own?.rules ?? []),
             rules_turned_down: input.own?.turnedDown ?? []
           }),

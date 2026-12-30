@@ -4,8 +4,9 @@ import { Card } from '@/components/gros/card'
 import { NavigationLink as Link } from '@/components/gros/navigation-link'
 import { money, percent } from '@/features/results/results-screen'
 import type { FlowDefinition } from '@/lib/providers/klaviyo/flow-definitions'
-import type { FlowRange, FlowTotal } from '@/lib/providers/klaviyo/flow-totals'
+import type { FlowRange } from '@/lib/providers/klaviyo/flow-totals'
 import type { BuiltEmail } from './built'
+import { countsMore, messageDid } from './did'
 import { RangeLinks } from './flows-browser'
 import styles from './journey.module.css'
 import { clickRate } from './live'
@@ -127,51 +128,21 @@ async function Remark({
   )
 }
 
-type Ready = Extract<FlowResults, { state: 'ready' }>
-/** How many were sent by the messages that are in the flow now. */
-function sentNow(flow: Pick<FlowDefinition, 'actions'>, results: Ready) {
-  if (!results.messages) return null
-  let sent = 0
-  for (const a of flow.actions.values()) {
-    if (a.kind !== 'message') continue
-    // Without its id, nobody can say what is missing.
-    if (!a.messageId) return null
-    sent += results.messages.get(a.messageId)?.sent ?? 0
-  }
-  return sent
-}
-
-/** Some of the total is of a removed message, or another version in a test. */
-export function countsMore(
-  flow: Pick<FlowDefinition, 'actions'>,
-  results: Ready
-): boolean {
-  const now = sentNow(flow, results)
-  return now !== null && now < results.total.sent
-}
-
 /** "264 sent · 12% clicked · $2,266"; null when it is not known. */
 export function messageLine(
   flow: Pick<FlowDefinition, 'actions'>,
   message: Pick<Message, 'messageId' | 'versions' | 'testing'>,
   results: FlowResults
 ): string | null {
-  if (results.state === 'none' || !results.messages || !message.messageId)
-    return null
-  // The other versions of a test have numbers of their own.
-  const tested = message.versions || message.testing
-  const did: FlowTotal | undefined = results.messages.get(message.messageId)
-  if (!did?.sent)
-    // Another version may have been sent, and when Klaviyo counted messages
-    // but none that is here, nobody knows: never call that zero.
-    return tested || (results.total.sent > 0 && !sentNow(flow, results))
-      ? null
-      : 'Nothing sent'
+  if (results.state === 'none') return null
+  const did = messageDid(flow, message, results)
+  if (!did) return null
+  if (!did.sent) return 'Nothing sent'
   const line = [
     `${count(did.sent)} sent`,
     `${percent(clickRate(did)) ?? 'none'} clicked`
   ]
-  return tested
+  return did.mainOnly
     ? `Main version: ${line.join(' · ')}`
     : [...line, money(Math.round(did.sales), results.currency)].join(' · ')
 }

@@ -699,3 +699,19 @@ export function journeyMap(input: {
     signals: states.filter((s) => subscribes || !subscription(s.key))
   }
 }
+
+const otherStarts: Record<string, string> = {
+  list: 'Joins a list',
+  segment: 'Enters a segment',
+  date: 'A date comes up',
+  'price-drop': 'A price drops',
+  'low-inventory': 'Stock runs low'
+}
+/** What starts a flow, in the owner's words. */
+export function startWords(flow: FlowDefinition, metrics: NamedMetric[]) {
+  const trigger = flow.triggers[0]
+  const metric = metrics.find((m) => m.id === trigger?.id)
+  const key = metric ? signalOf(metric) : null
+  if (key) return signals[key].name
+  return metric?.name ?? otherStarts[trigger?.type ?? ''] ?? 'Starts in Klaviyo'
+}

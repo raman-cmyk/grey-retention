@@ -76,12 +76,15 @@ export const promptGuides: Record<string, PromptGuide> = {
     [
       'The owner’s latest message, up to eight earlier turns, and the part of the email they clicked',
       'The flow with the draft’s changes in it: each step with its id, time, wait, status, subject, preview text or words',
+      'Who the flow is for: what starts it, its filters, a message’s own filter and the question of each split',
+      'What the live flow and each message did in the last 30 days: sent, clicked and sales, the same numbers as on the flow’s page; or why there are none',
       'The open email: its texts, pictures (alt text and file name), links and colors, each with a number',
       'The owner’s hard rules (Brand, Do’s and don’ts) and the rules he turned down'
     ],
     'A short answer, and when the owner wants a change: typed changes to steps and numbered edits to the open email. Very rarely also a hard rule to offer, shown under the answer.',
-    'Code checks every change before it is kept: the step or piece exists, the tags Klaviyo fills in stay the same, the unsubscribe link stays, a link is https, a wait is between 1 minute and 1 year. Changes wait in live_flow_drafts. Nothing reaches Klaviyo before the owner checks them and clicks Push. Without an answer (no AI, no credits, more than 40 seconds) nothing changes and the owner is told.',
+    'Code checks every change before it is kept: the step or piece exists, the tags Klaviyo fills in stay the same, the unsubscribe link stays, a link is https, a wait is between 1 minute and 1 year. Changes wait in live_flow_drafts. Nothing reaches Klaviyo before the owner checks them and clicks Push. Without an answer (no AI, no credits, more than 40 seconds) nothing changes and the owner is told. The numbers are kept for an hour and the chat waits at most 5 seconds for them; without them GROS says so and gives none. Under 100 sent it says it is too early to tell.',
     'features/journey/live-edit/talk.ts',
+    'features/journey/live-edit/facts.ts',
     'features/journey/live-edit/draft.ts',
     'features/journey/live-edit/email-edit.ts',
     'features/journey/live-edit/actions.ts'

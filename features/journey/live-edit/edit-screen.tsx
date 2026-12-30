@@ -12,7 +12,7 @@ import type {
 } from '@/lib/providers/klaviyo/flow-definitions'
 import { fromGros, fromOwner } from '../bubbles'
 import { EmailFrame } from '../email-frame'
-import { startWords } from '../flow-screen'
+import { startWords } from '../map'
 import { FlowSteps, offWord, titleOf } from '../flow-steps'
 import styles from '../journey.module.css'
 import { channelNames, flowHref, FlowStatus } from '../parts'

@@ -12,7 +12,7 @@ import type {
 } from '@/lib/providers/klaviyo/flow-definitions'
 import { BackLink } from './back-to-list'
 import { FlowSteps } from './flow-steps'
-import { signalOf, signals } from './map'
+import { startWords } from './map'
 import styles from './journey.module.css'
 import { channelNames, FlowStatus, journeyHref } from './parts'
 import { emailDesign } from './email-design'
@@ -28,21 +28,6 @@ import {
   type Message
 } from './sequence'
 import { filterWords } from './words'
-
-const others: Record<string, string> = {
-  list: 'Joins a list',
-  segment: 'Enters a segment',
-  date: 'A date comes up',
-  'price-drop': 'A price drops',
-  'low-inventory': 'Stock runs low'
-}
-export function startWords(flow: FlowDefinition, metrics: NamedMetric[]) {
-  const trigger = flow.triggers[0]
-  const metric = metrics.find((m) => m.id === trigger?.id)
-  const key = metric ? signalOf(metric) : null
-  if (key) return signals[key].name
-  return metric?.name ?? others[trigger?.type ?? ''] ?? 'Starts in Klaviyo'
-}
 
 /** The address of one path and one message of a flow. */
 export function flowStateHref(
