@@ -269,13 +269,11 @@ test('GROS-INS-ALL defaults to shared Exemplary emails and keeps browsing separa
   // Shared references require a known real/sample profile; this fixture is a sample.
   expect(
     (
-      await service
-        .from('brand_profiles')
-        .insert({
-          tenant_id: tenant.id,
-          brand_name: 'Exemplary fixture',
-          synthetic: true
-        })
+      await service.from('brand_profiles').insert({
+        tenant_id: tenant.id,
+        brand_name: 'Exemplary fixture',
+        synthetic: true
+      })
     ).error
   ).toBeNull()
   await page.goto('/inspiration')
