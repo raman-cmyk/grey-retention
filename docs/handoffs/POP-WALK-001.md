@@ -10,4 +10,4 @@
 - Changed: the editor's small "Play it" moved into this window. `libraryPicture` returns a style's code beside its document; `libraryPreview` still returns the document alone.
 - Not in it: the small teaser button on the store. The editor's Button tab shows that.
 - Migrations: none. Dependencies: none. Runtime: unchanged.
-- Tests: `walk-steps.test.tsx`, and cases in `library`, `editor` and `gallery`. Walked in Chrome at 1440×900 and 390×760 with a throwaway page.
+- Tests: `walk-steps.test.tsx`, the walk in `popups.spec.ts`, and cases in `library`, `editor` and `gallery`. Walked in Chrome at 1440×900 and 390×760 with a throwaway page.
