@@ -13,6 +13,8 @@
 - The flow itself is read fresh. When Klaviyo does not answer, a copy of at most 7 days is used and its time is given.
 - The whole read ends within about 32 seconds, because the worker starts a tool only with 40 seconds left.
 - `flow_results` now also gives each flow's id and page.
+- Steps GROS cannot read (some tests, webhooks, list changes) are named with their number, so it does not call an incomplete flow complete.
+- A result that is too long loses words first, then paths, then messages, and says how many.
 
 ## Who can read what
 
@@ -23,8 +25,9 @@
 
 - `features/journey/read.ts` exports `ordersOf`, `totalsName`, `flowOf`, `storeOf` and `JourneyParts`, split out of the page's own read without changing it.
 - `resultsData` takes the number of days.
+- When Klaviyo does not answer and no copy is kept, the answer is "unknown now": the older way would wait for the same Klaviyo again.
 - Without a live Klaviyo key here (for example only the Klaviyo sign-in for tools), the older way still answers.
-- Prompt library: `gros-assistant` 2026-12-30.1, guide updated. No migration.
+- Prompt library: `gros-assistant` 2026-12-30.2, guide updated. No migration.
 
 ## Checks
 

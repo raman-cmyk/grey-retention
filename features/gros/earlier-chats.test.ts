@@ -251,6 +251,30 @@ describe('earlier chats (GROS-SMART-003)', () => {
     expect(start.chats[0]!.messages[0]!.text).toBe('Message 1.')
   })
 
+  it('asks for a word when the search has none, and cuts no emoji in two', async () => {
+    expect(await read({ search: '€5' })).toEqual({
+      error: expect.stringContaining('at least one word')
+    })
+    const party = [
+      said(
+        2,
+        'user',
+        `${'😀'.repeat(200)} candle ${'😀'.repeat(300)}`,
+        '2026-12-25T10:00:00Z'
+      )
+    ]
+    for (let shift = 0; shift < 2; shift++) {
+      party[0]!.body = 'x'.repeat(shift) + party[0]!.body
+      const found = await read(
+        { search: 'candle' },
+        { db: database({ conversations: chats, chat_messages: party }) }
+      )
+      const text = found.chats[0]!.messages[0]!.text
+      expect(text).toContain('candle')
+      expect(text.isWellFormed()).toBe(true)
+    }
+  })
+
   it('stays inside the size limit and counts what it left out', async () => {
     const big = Array.from({ length: 80 }, (_, i) =>
       said(

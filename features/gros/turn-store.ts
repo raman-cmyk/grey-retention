@@ -96,11 +96,23 @@ export const turnStatusSchema = z.object({
   body: z.string().nullable(),
   canResume: z.boolean()
 })
+
+/** Text cut inside an emoji is refused by the database: the whole save would
+ * fail. Half a character becomes a replacement mark. */
+const wellFormed = <T>(value: T): T =>
+  JSON.parse(
+    JSON.stringify(value, (_, v) =>
+      typeof v === 'string' ? v.toWellFormed() : v
+    )
+  )
+
 /**
  * GROS-SMART-001: reads that hold private work of the person who asked, from
  * outside this chat. Everyone who can see a chat can read its saved turns, and
  * a private chat can be shared later, so these results are never saved. A turn
- * that continues in another run, and a follow-up, read them again.
+ * that continues in another run reads them again first, before it asks the
+ * model: a slow model would else ask for them in every run and never answer.
+ * A follow-up reads them again too.
  */
 const neverSaved = new Set<ToolObservation['tool']['name']>([
   'calendar',
@@ -113,15 +125,25 @@ export async function saveTurn(
   progress: string,
   options: { answer?: string; failed?: boolean; release?: boolean } = {}
 ) {
+  const left = checkpoint.observations.filter((o) =>
+    neverSaved.has(o.tool.name)
+  )
+  const done = options.answer !== undefined || options.failed
   const r = await turnRpc(db)('save_gros_turn', {
     turn: turn.id,
     lease: turn.lease,
-    checkpoint: {
+    checkpoint: wellFormed({
       ...checkpoint,
-      observations: checkpoint.observations.filter(
-        (o) => !neverSaved.has(o.tool.name)
-      )
-    } as unknown as Json,
+      observations: checkpoint.observations.filter((o) => !left.includes(o)),
+      ...(done || !left.length
+        ? {}
+        : {
+            pendingTools: [
+              ...left.map((o) => o.tool),
+              ...checkpoint.pendingTools
+            ].slice(0, 3)
+          })
+    }) as unknown as Json,
     progress,
     answer: options.answer,
     failed: options.failed ?? false,

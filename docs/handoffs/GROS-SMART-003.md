@@ -15,6 +15,7 @@
 - Same rule as the chat list (`private.chat_visible`): his own chats and the shared ones. The worker has no row rules, so the read repeats the rule and always names the workspace.
 - Asked in a shared chat, only shared chats are read, his own private ones not, because everyone in that chat reads the reply. A chat that cannot be checked counts as shared.
 - The result is never saved with the turn (`neverSaved`), like the calendar.
+- When a slow turn continues in another run, that run reads it again before it asks the model. Before, a slow model could ask for it in every run and never answer (review, 30 December; the calendar had this too).
 
 ## Contract changes
 

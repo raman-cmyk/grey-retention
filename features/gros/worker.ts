@@ -26,6 +26,7 @@ import {
   saveTurn,
   priorGrosEvidence
 } from './turn-store'
+import { hisMessages } from './owner-words'
 import { persistWorkProposal } from './work-store'
 import { loadGrosFiles } from './file-store'
 import { runReplica } from '@/features/email-replica/run'
@@ -394,7 +395,8 @@ export async function runGrosTurn(
               proposal: null,
               replica: null,
               actions: [],
-              open: []
+              open: [],
+              code: null
             }
           : result.output
         if (decision.replica) {
@@ -471,12 +473,7 @@ export async function runGrosTurn(
                 }),
                 // GROS-SMART-002: only a code and a percent he wrote himself.
                 codeOffer(decision.code, {
-                  messages: [
-                    ...history
-                      .filter((m) => m.role === 'user')
-                      .map((m) => unpackQuestion(m.body).message),
-                    question
-                  ],
+                  messages: decision.code ? await hisMessages(db, turn) : [],
                   today: localDateTime(
                     new Date(now()).toISOString(),
                     timezone

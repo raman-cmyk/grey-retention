@@ -247,13 +247,21 @@ describe('one flow for Ask GROS (GROS-SMART-005)', () => {
       klaviyo(() => down)
     )
     expect(r).toMatchObject({ id: 'FlwChk', read_at: expect.any(String) })
-    // Too old to show: the older way answers instead.
+    // Too old to show. The older way would only wait for Klaviyo once more.
     await keepFlows(['FlwChk'], 8 * 24 * hour)
     expect(
       await read(
         null,
         'FlwChk',
         klaviyo(() => down)
+      )
+    ).toEqual({ error: expect.stringContaining('unknown') })
+    // A key that may not read flows: the older way has its own sign-in.
+    expect(
+      await read(
+        null,
+        'FlwChk',
+        klaviyo(() => ({ ...down, status: 403 }))
       )
     ).toBeNull()
   })
@@ -294,7 +302,108 @@ describe('one flow for Ask GROS (GROS-SMART-005)', () => {
 
   it('never uses what another Klaviyo account left behind', async () => {
     world.connection = { ...world.connection, updated_at: 'two' }
-    expect(await read({ flow: 'checkout' })).toBeNull()
+    expect(await read({ flow: 'checkout' })).toEqual({
+      error: expect.stringContaining('Read flow_results first')
+    })
+  })
+
+  const keptFlow = () => {
+    const parts = [...world.kept.values()][0]!.value as JourneyParts
+    const flow = parts.flows[0]!
+    return {
+      flow,
+      put: (over: Partial<typeof flow>) => {
+        parts.flows = [{ ...flow, ...over }]
+      },
+      parts
+    }
+  }
+  const offline = () =>
+    read(
+      null,
+      'FlwChk',
+      klaviyo(() => down)
+    )
+
+  it('names the steps it cannot read', async () => {
+    const { flow, put } = keptFlow()
+    const actions = new Map(flow.actions)
+    for (const [id, type] of [
+      ['T1', 'ab-test'],
+      ['T2', 'send-webhook'],
+      ['T3', 'ab-test']
+    ] as const)
+      actions.set(id, { kind: 'other', id, type, next: null })
+    put({ actions })
+    expect((await offline()) as unknown).toMatchObject({
+      steps_not_read: [
+        { type: 'ab-test', count: 2 },
+        { type: 'send-webhook', count: 1 }
+      ]
+    })
+  })
+
+  it('does not say that a store has no orders when the events are not all read', async () => {
+    const { parts } = keptFlow()
+    parts.metrics = []
+    parts.metricsComplete = false
+    const note = JSON.stringify((await offline()).results)
+    expect(note).toContain('did not list all your events')
+  })
+
+  it('asks again soon when the kept numbers miss this flow', async () => {
+    await read(null, 'FlwChk')
+    const reports = () => asked.filter((p) => p.includes('report')).length
+    const [, totals] = [...world.kept.entries()].find(([key]) =>
+      key.includes('|totals:')
+    )!
+    ;(totals.value as { unknown: Set<string> }).unknown = new Set(['FlwChk'])
+    totals.at = Date.now() - 5 * 60_000
+    await read(null, 'FlwChk')
+    expect(reports()).toBe(1)
+    totals.at = Date.now() - hour
+    expect(await read(null, 'FlwChk')).toMatchObject({
+      results: { whole_flow: { sent: 675 } }
+    })
+    expect(reports()).toBe(2)
+  })
+
+  it('never cuts an emoji in two', async () => {
+    const { put } = keptFlow()
+    put({ name: `${'x'.repeat(89)}😀` })
+    const { name } = (await offline()) as unknown as { name: string }
+    expect(name).toBe('x'.repeat(89))
+  })
+
+  it('shortens many paths before it leaves out messages', async () => {
+    const { flow, put } = keptFlow()
+    const actions = new Map(flow.actions)
+    const last = [...actions.values()].at(-1)!
+    const way = (i: number) => ({
+      name: `Path with a long name ${i}`,
+      when: [],
+      next: null
+    })
+    let before = last
+    for (let i = 0; i < 20; i++) {
+      const id = `S${i}`
+      const split = {
+        kind: 'split',
+        id,
+        name: null,
+        rule: null,
+        ways: Array.from({ length: 12 }, (_, n) => way(n))
+      }
+      if (before.kind === 'split') before.ways[0]!.next = id
+      else actions.set(before.id, { ...before, next: id } as typeof last)
+      actions.set(id, split as unknown as typeof last)
+      before = split as unknown as typeof last
+    }
+    put({ actions })
+    const r = (await offline()) as unknown as Record<string, unknown[]>
+    expect(JSON.stringify(r).length).toBeLessThanOrEqual(9_000)
+    expect(r.messages).toHaveLength(3)
+    expect(r.splits!.length + Number(r.splits_left_out)).toBe(20)
   })
 
   it('stays inside what one tool result may hold', async () => {

@@ -15,7 +15,7 @@
 ## Contract changes
 
 - `startWords` moved from `flow-screen.tsx` to `map.ts`; `countsMore` from `flow-results.tsx` to `did.ts`. No change on screen.
-- Prompt library: `live-flow-edit` 2026-12-29.2, guide updated.
+- Prompt library: `live-flow-edit` 2026-12-30.1, guide updated.
 - No migration, no new route.
 
 ## Limits

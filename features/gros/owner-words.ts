@@ -4,6 +4,7 @@ import { addDays } from '@/features/campaign-workspace/playbooks'
 import { statedTimes } from '@/features/copy-qa/check'
 import { localDateTime } from '@/lib/local-time'
 import type { Database } from '@/lib/supabase/database.types'
+import { readAnswer } from './answer'
 import { unpackQuestion } from './message-context'
 
 const days = 'sunday monday tuesday wednesday thursday friday saturday'.split(
@@ -108,4 +109,35 @@ export async function ownerDeliveryWords(
     if (words) return words
   }
   return ''
+}
+
+/**
+ * GROS-SMART-002: what the person who asks typed in this chat, the latest
+ * last. A teammate's messages in a shared chat are not his, and neither is a
+ * follow-up GROS suggested and he only clicked. Empty when it can't be read.
+ */
+export async function hisMessages(
+  db: SupabaseClient<Database>,
+  turn: { tenant: string; chat: string; actor: string }
+) {
+  const said = await db
+    .from('chat_messages')
+    .select('role,actor_id,body')
+    .eq('tenant_id', turn.tenant)
+    .eq('conversation_id', turn.chat)
+    .order('message_index', { ascending: false })
+    .limit(16)
+  const rows = said.data ?? []
+  const suggested = new Set(
+    rows.flatMap((m) =>
+      m.role === 'user'
+        ? []
+        : (readAnswer(m.body)?.followUps ?? []).map((text) => text.trim())
+    )
+  )
+  return rows
+    .filter((m) => m.role === 'user' && m.actor_id === turn.actor)
+    .map((m) => unpackQuestion(m.body).message)
+    .filter((text) => !suggested.has(text.trim()))
+    .reverse()
 }

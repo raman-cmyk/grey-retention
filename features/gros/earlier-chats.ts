@@ -61,7 +61,9 @@ function around(text: string, words: readonly string[], max: number) {
     ...words.map((w) => lower.indexOf(w)).filter((i) => i >= 0)
   )
   const from = Number.isFinite(at) ? Math.max(0, at - max / 3) : 0
-  return `${from > 0 ? '…' : ''}${clip(text.slice(from), max)}`
+  // Never from the middle of an emoji.
+  const rest = text.slice(from).replace(/^[\uDC00-\uDFFF]/, '')
+  return `${from > 0 ? '…' : ''}${clip(rest, max)}`
 }
 
 const before = (date: string) =>
@@ -82,6 +84,10 @@ export async function readEarlierChats(
     }
   const { search, from, to, start } = query.data
   const words = searchWords(search)
+  if (search?.trim() && !words.length)
+    return {
+      error: 'Search with at least one word of two letters or digits.'
+    }
   const here = tool.id === 'this_chat' || tool.id === reader.chat
   if (tool.id && !here && !uuid.safeParse(tool.id).success)
     return { error: 'Use a chat id this tool returned, or this_chat.' }

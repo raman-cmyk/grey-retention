@@ -14,6 +14,7 @@ import { placesOf } from '@/features/journey/live-edit/draft'
 import { startWords } from '@/features/journey/map'
 import {
   flowOf,
+  memoryMs,
   ordersOf,
   storeOf,
   totalsName,
@@ -118,9 +119,13 @@ const listOf = (parts: JourneyParts): Listed[] =>
     ...parts.unread
   ].sort((a, b) => Number(a.status === 'draft') - Number(b.status === 'draft'))
 
+/** Never half of an emoji. */
+const cut = (text: string, max: number) =>
+  text.slice(0, max).replace(/[\uD800-\uDBFF]$/, '')
+
 const shown = (f: Listed) => ({
   ...f,
-  name: f.name.slice(0, 90),
+  name: cut(f.name, 90),
   open: `/journey/${f.id}`
 })
 
@@ -152,7 +157,9 @@ async function numbersOf(
     kept && kept.value.complete && kept.value.messages && age < oldestMs
       ? flowOf(kept.value, flow.id, currency, { updating: false, at: kept.at })
       : null
-  if (old && age < day) return old
+  // A copy without this flow's number is asked again sooner, as on its page.
+  const freshMs = kept?.value.unknown.has(flow.id) ? memoryMs : day
+  if (old && age < freshMs) return old
   if (client) {
     const begun = Date.now()
     // Refused, late or no answer: an older read says more than nothing.
@@ -182,7 +189,8 @@ async function wordsIn(
   most: number,
   until: number
 ) {
-  if (message.channel !== 'email') return message.body?.slice(0, most) ?? null
+  if (message.channel !== 'email')
+    return (message.body && cut(message.body, most)) ?? null
   if (!client) return unread
   const body = await within(
     until - Date.now(),
@@ -192,7 +200,7 @@ async function wordsIn(
   const said = htmlToText(body.html).trim()
   const pictures = body.html.match(/<img\b/gi)?.length ?? 0
   return [
-    said.slice(0, most),
+    cut(said, most),
     said.length > most || body.truncated ? '… (more follows)' : '',
     // Many emails are mostly one picture: its words are not in the text.
     pictures && said.length < littleText
@@ -236,7 +244,12 @@ export async function readOneFlow(
 
   let id = asked.id
   if (!id) {
-    if (!parts) return null
+    // Without the kept list a name says nothing; the results have every id.
+    if (!parts)
+      return {
+        error:
+          'The list of flows is not read yet. Read flow_results first, then ask again with the id it gives.'
+      }
     const flows = listOf(parts)
     const found = query.data.flow ? namedFlow(flows, query.data.flow) : flows
     if (Array.isArray(found))
@@ -254,6 +267,7 @@ export async function readOneFlow(
 
   let read_at: number | null = null
   let flow: FlowDefinition | null = null
+  let silent = false
   if (client)
     try {
       flow = await readFlowDefinition(client, id)
@@ -263,15 +277,24 @@ export async function readOneFlow(
         return {
           error: 'Klaviyo has no flow with this id. Read the list again.'
         }
+      // A key that may not read flows: the older way has its own sign-in.
+      silent = status !== 401 && status !== 403
     }
   if (!flow && kept && parts) {
     flow = parts.flows.find((f) => f.id === id) ?? null
     read_at = kept.at
   }
-  if (!flow) return null
+  if (!flow)
+    // The older way would wait for the same Klaviyo once more.
+    return silent
+      ? { error: 'Klaviyo did not answer now, so this flow is unknown.' }
+      : null
   const names =
     parts?.metricsComplete || !client
-      ? { metrics: parts?.metrics ?? [], metricsComplete: !!parts }
+      ? {
+          metrics: parts?.metrics ?? [],
+          metricsComplete: !!parts?.metricsComplete
+        }
       : await within(
           namesMs,
           readMetricNames(client, () => Date.now() < until - 2 * namesMs).catch(
@@ -299,7 +322,7 @@ export async function readOneFlow(
   })
   const head = {
     id: flow.id,
-    name: flow.name.slice(0, 90),
+    name: cut(flow.name, 90),
     status: flow.status,
     open: `/journey/${flow.id}`,
     ...(read_at === null ? {} : { read_at: new Date(read_at).toISOString() })
@@ -352,14 +375,18 @@ export async function readOneFlow(
     if (a?.kind !== 'split') return []
     return [
       {
-        question: splitQuestion(a, metricName),
-        paths: a.ways.map((w, i) => ({
-          name: wayWords(w, i + 1, metricName),
+        question: cut(splitQuestion(a, metricName), 200),
+        paths: a.ways.slice(0, 8).map((w, i) => ({
+          name: cut(wayWords(w, i + 1, metricName), 80),
           first_message: messagesFrom(flow, w.next)[0]?.id ?? 'none'
         }))
       }
     ]
   })
+  // A test GROS cannot open, a webhook, a list change: named, never hidden.
+  const others = [...flow.actions.values()].flatMap((a) =>
+    a.kind === 'other' ? [a.type] : []
+  )
   const report = {
     ...head,
     ...whoGetsIt(flow, names.metrics),
@@ -371,10 +398,18 @@ export async function readOneFlow(
         ...one(m),
         ...(only.length ? { only_if: only } : {}),
         ...numbers.get(m.id),
-        ...(text ? { words: text.slice(0, 1300) } : {})
+        ...(text ? { words: cut(text, 1300) } : {})
       }
     }),
     ...(splits.length ? { splits } : {}),
+    ...(others.length
+      ? {
+          steps_not_read: [...new Set(others)].slice(0, 10).map((type) => ({
+            type: cut(type, 40),
+            count: others.filter((o) => o === type).length
+          }))
+        }
+      : {}),
     note: `Sales are what Klaviyo credits to a message. Unknown is never zero.${words && reading.length > mostEmails ? ` Only the first ${mostEmails} emails were opened.` : ''}`
   }
   // Fewer words first, then fewer messages: never a cut result.
@@ -382,14 +417,23 @@ export async function readOneFlow(
     if (JSON.stringify(report).length > maxChars)
       for (const m of report.messages)
         if (m.words && m.words.length > most)
-          m.words = `${m.words.slice(0, most)}… (more follows)`
+          m.words = `${cut(m.words, most)}… (more follows)`
+  let paths = 0
+  while (splits.length && JSON.stringify(report).length > maxChars - 80) {
+    splits.pop()
+    paths++
+  }
   let left = 0
   while (
     report.messages.length > 1 &&
-    JSON.stringify(report).length > maxChars - 40
+    JSON.stringify(report).length > maxChars - 80
   ) {
     report.messages.pop()
     left++
   }
-  return left ? { ...report, messages_left_out: left } : report
+  return {
+    ...report,
+    ...(paths ? { splits_left_out: paths } : {}),
+    ...(left ? { messages_left_out: left } : {})
+  }
 }

@@ -29,6 +29,55 @@ describe('a discount code named in the chat (GROS-SMART-002)', () => {
     for (const said of ['SPRING15 -15%', 'SPRING15 = 15 % off', '15% SPRING15'])
       expect(offer(spring, said)).toEqual(spring)
   })
+  it('takes a number for a percent only when he wrote it as one', () => {
+    const open = { ...spring, expires: null }
+    for (const said of [
+      ['I made code SPRING15, it works until 15 January'],
+      ['new code SPRING15, $15 off'],
+      ['SPRING15 gives 15 euro off'],
+      ['SPRING15, 15 percentile'],
+      ['show me my last 15 emails', 'Use SPRING15'],
+      ['fifteen percent off with SPRING15']
+    ])
+      expect(offer(open, ...said)).toBeNull()
+    expect(
+      offer({ code: 'VIP', percent: 20, expires: null }, 'I have 20 VIP people')
+    ).toBeNull()
+    for (const said of [
+      'SPRING15 15pct',
+      'SPRING15: %15 off',
+      'SPRING15 mit 15 Prozent',
+      'SPRING15 15 por ciento',
+      'SPRING15 скидка 15 процентов',
+      'SPRING15 gives 15%.'
+    ])
+      expect(offer(open, said)).toEqual(open)
+  })
+  it('joins a code and a percent only when he said them together', () => {
+    const open = { ...spring, expires: null }
+    expect(
+      offer(
+        open,
+        'My open rate is 15%',
+        'Is that good?',
+        'Use SPRING15 in the next email'
+      )
+    ).toBeNull()
+    expect(offer(open, 'a 15% code', 'SPRING15')).toEqual(open)
+  })
+  it('keeps the spelling he gave the code, not a word like it', () => {
+    const summer = { code: 'SUMMER', percent: 20, expires: null }
+    const made = 'I made code SUMMER, 20% off'
+    for (const heard of [summer, { ...summer, code: 'summer' }])
+      expect(offer(heard, made, 'put it in the summer email please')).toEqual(
+        summer
+      )
+    expect(offer(summer, 'SUMMER for the summer sale, 20%')).toEqual(summer)
+    // Two spellings and the model names neither: ask, never guess.
+    expect(
+      offer({ ...summer, code: 'Summer' }, 'SUMMER for the summer sale, 20%')
+    ).toBeNull()
+  })
   it('never offers a code or a percent he did not write', () => {
     expect(offer({ ...spring, code: 'VIP-15' }, 'Use VIP-15')).toBeNull()
     expect(offer(spring, 'Make me a spring code with 15% off')).toBeNull()

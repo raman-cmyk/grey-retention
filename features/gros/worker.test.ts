@@ -31,7 +31,11 @@ const decision = (
   ok: true,
   output: { message, tools, followUps: [], draft: null, actions: [] }
 })
-function database(claim: unknown = turn, prior: unknown[] = []) {
+function database(
+  claim: unknown = turn,
+  prior: unknown[] = [],
+  messages: unknown[] = []
+) {
   const rpc = vi.fn(async (name: string) => ({
     data: name === 'claim_gros_turn' ? claim : null,
     error: null
@@ -43,23 +47,36 @@ function database(claim: unknown = turn, prior: unknown[] = []) {
     order: vi.fn(() => evidenceQuery),
     limit: vi.fn(async () => ({ data: prior, error: null }))
   }
+  const messagesQuery = {
+    select: () => messagesQuery,
+    eq: vi.fn(() => messagesQuery),
+    order: () => messagesQuery,
+    limit: async () => ({ data: messages.toReversed(), error: null })
+  }
   const db = {
     rpc,
     from: (table: string) =>
       table === 'gros_turns'
         ? evidenceQuery
-        : {
-            select: () => ({
-              eq: () => ({
-                single: async () => ({
-                  data: { timezone: 'Asia/Kathmandu' },
-                  error: null
+        : table === 'chat_messages'
+          ? messagesQuery
+          : {
+              select: () => ({
+                eq: () => ({
+                  single: async () => ({
+                    data: { timezone: 'Asia/Kathmandu' },
+                    error: null
+                  })
                 })
               })
-            })
-          }
+            }
   }
-  return { db: db as unknown as SupabaseClient<Database>, rpc, evidenceQuery }
+  return {
+    db: db as unknown as SupabaseClient<Database>,
+    rpc,
+    evidenceQuery,
+    messagesQuery
+  }
 }
 beforeEach(() => vi.clearAllMocks())
 describe('durable GROS investigation', () => {
@@ -705,8 +722,16 @@ describe('durable GROS investigation', () => {
     )
   })
   it('offers a discount code only when he wrote it himself (GROS-SMART-002)', async () => {
-    const stored = async (question: string) => {
-      const { db, rpc } = database({ ...turn, question, history: [] })
+    const teammate = '00000000-0000-4000-8000-000000000999'
+    const stored = async (
+      question: string,
+      earlier: { role: string; actor_id: string | null; body: string }[] = []
+    ) => {
+      const { db, rpc, messagesQuery } = database(
+        { ...turn, question, history: [] },
+        [],
+        [...earlier, { role: 'user', actor_id: id, body: question }]
+      )
       m.agent.mockResolvedValueOnce({
         ok: true,
         output: {
@@ -725,12 +750,122 @@ describe('durable GROS investigation', () => {
         return answer ? [JSON.parse(answer)] : []
       })
       expect(saved).toHaveLength(1)
+      for (const own of [
+        ['tenant_id', id],
+        ['conversation_id', id]
+      ])
+        expect(messagesQuery.eq).toHaveBeenCalledWith(...own)
       return saved[0].code
     }
     expect(
       await stored('I made code SPRING15, 15% off until January 10')
     ).toEqual({ code: 'SPRING15', percent: 15, expires: '2027-01-10' })
     expect(await stored('Can you think of a spring code?')).toBeUndefined()
+    const code = 'I made code SPRING15'
+    expect(
+      await stored('It gives 15%', [{ role: 'user', actor_id: id, body: code }])
+    ).toMatchObject({ code: 'SPRING15' })
+    // A teammate wrote it, or GROS suggested it and he only clicked.
+    expect(
+      await stored('Save it, 15%', [
+        { role: 'user', actor_id: teammate, body: code }
+      ])
+    ).toBeUndefined()
+    expect(
+      await stored('Save SPRING15 with 15% off', [
+        {
+          role: 'assistant',
+          actor_id: null,
+          body: JSON.stringify({
+            format: 'gros-answer-v1',
+            blocks: [{ type: 'text', text: 'What next?' }],
+            followUps: ['Save SPRING15 with 15% off '],
+            source: ''
+          })
+        }
+      ])
+    ).toBeUndefined()
+  })
+  it('offers no code inside a chat that prepares one email', async () => {
+    const said = packQuestion('Use SPRING15, 15% off', 'Send an email chat.')
+    const { db, rpc } = database(
+      { ...turn, question: said },
+      [],
+      [{ role: 'user', actor_id: id, body: said }]
+    )
+    m.agent.mockResolvedValueOnce({
+      ok: true,
+      output: {
+        ...decision().output,
+        code: { code: 'SPRING15', percent: 15, expires: null }
+      }
+    })
+    await runGrosTurn(db, id, { ai: vi.fn(), tools: { execute: vi.fn() } })
+    const saved = JSON.stringify(rpc.mock.calls)
+    expect(saved).toContain('Here is the comparison.')
+    expect(saved).not.toContain('SPRING15')
+  })
+  it('answers with a private read although each model step is slow', async () => {
+    // 36 seconds a step: one run has time for one step only.
+    let clock = Date.parse('2026-12-29T12:00:00Z')
+    let checkpoint: unknown = emptyCheckpoint()
+    const answers: string[] = []
+    const look = { name: 'earlier_chats' as const, question: null, id: null }
+    const execute = vi.fn(async (tool) => ({
+      tool,
+      label: 'Earlier chats',
+      data: { chats: 'private words 😀'.slice(0, -1) }
+    }))
+    m.agent.mockImplementation(async (_, input) => {
+      clock += 36_000
+      return JSON.stringify(input).includes('private words')
+        ? decision([], 'You asked for it in May.')
+        : decision([look])
+    })
+    let runs = 0
+    while (!answers.length && runs < 4) {
+      runs++
+      const { db, rpc } = database({ ...turn, checkpoint })
+      await runGrosTurn(db, id, {
+        ai: vi.fn(),
+        tools: { execute },
+        now: () => clock
+      })
+      for (const [name, args] of rpc.mock.calls as unknown as [
+        string,
+        { checkpoint: unknown; answer?: string }
+      ][])
+        if (name === 'save_gros_turn') {
+          expect(JSON.stringify(args)).not.toContain('private words')
+          checkpoint = args.checkpoint
+          if (args.answer) answers.push(args.answer)
+        }
+    }
+    m.agent.mockReset()
+    expect(runs).toBe(2)
+    expect(answers[0]).toContain('You asked for it in May.')
+    expect(checkpoint).toMatchObject({ pendingTools: [] })
+  })
+  it('never saves half of an emoji, which the database refuses', async () => {
+    const { db, rpc } = database()
+    m.agent
+      .mockResolvedValueOnce(
+        decision([{ name: 'flow_detail', question: null, id: 'F1' }])
+      )
+      .mockResolvedValueOnce(decision())
+    await runGrosTurn(db, id, {
+      ai: vi.fn(),
+      tools: {
+        execute: async (tool) => ({
+          tool,
+          label: 'Flow',
+          data: { subject: 'Big sale 😀'.slice(0, -1) }
+        })
+      }
+    })
+    const saved = JSON.stringify(rpc.mock.calls)
+    expect(saved).toContain('Big sale �')
+    expect(saved).not.toMatch(/\\ud[89a-f][0-9a-f]{2}/i)
   })
   it('does not dispatch any provider work when another worker owns the turn', async () => {
     const { db } = database(null)

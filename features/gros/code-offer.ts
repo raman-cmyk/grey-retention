@@ -4,8 +4,9 @@ import { parseCode, parseExpiry } from '@/features/offers/fields'
 /**
  * GROS-SMART-002: a discount code the owner names in the chat, offered as
  * one button under the reply. The model only says what it heard. Code
- * checks that the owner wrote the code and the percent himself, so nothing
- * invented is ever offered. His click runs the same command as
+ * checks that the owner wrote the code and the percent himself, as a percent
+ * and in the same message or the one next to it, so nothing invented is ever
+ * offered. His click runs the same command as
  * Settings, Campaign rules, which checks his role, the code and the date again.
  */
 export const codeHeard = z
@@ -25,6 +26,10 @@ export const codeOfferSchema = z.object({
 })
 export type CodeOffer = z.infer<typeof codeOfferSchema>
 
+/** "Percent" as store owners write it, also in a few other languages. */
+const percentWords =
+  'percent|per cent|percentage|pct|prozent|procent|procenten|pour ?cent|por ?ciento|por ?cento|per ?cento|yüzde|процент\\p{L}*|प्रतिशत'
+
 /** What the model heard as a button to show; null when it does not hold. */
 export function codeOffer(
   heard: CodeHeard | undefined,
@@ -41,17 +46,30 @@ export function codeOffer(
   if (!Number.isInteger(percent) || percent < 1 || percent > 100) return null
   if (expires !== null && (!parseExpiry(expires) || expires < said.today))
     return null
-  const his = said.messages.toReversed()
-  // His own spelling: a store can tell SPRING15 from spring15.
-  const written = his
-    .map((m) => m.match(new RegExp(`(?<![\\w-])${code}(?![\\w-])`, 'i'))?.[0])
-    .find(Boolean)
-  // 15%, -15%, 15 percent; not the 15 inside SPRING15, VIP-15 or 2015.
+  // 15%, -15 %, %15 or 15 percent; not SPRING15, $15, 1.15% or "15 emails".
+  const number = `(?<![\\w.,])(?<!\\w-)0*${percent}`
   const named = new RegExp(
-    `(?<![\\w.,])(?<!\\w-)0*${percent}(?![\\w-]|[.,]\\d)`
+    `${number}\\s*-?(?:%|(?:${percentWords})(?!\\p{L}))|%\\s?0*${percent}(?![\\w%]|[.,]\\d)`,
+    'iu'
   )
-  if (!written || !his.some((m) => named.test(m))) return null
-  return { code: written, percent, expires }
+  const his = said.messages.map((m) => ({
+    spelled: m.match(new RegExp(`(?<![\\w-])${code}(?![\\w-])`, 'gi')) ?? [],
+    percent: named.test(m)
+  }))
+  // Together in one message (the newest one), else said right after each other.
+  const together = his.findLast((m) => m.percent && m.spelled.length)
+  const spelled = together
+    ? together.spelled
+    : his.flatMap((m, i) =>
+        his[i - 1]?.percent || his[i + 1]?.percent ? m.spelled : []
+      )
+  // His own spelling: a store can tell SPRING15 from spring15.
+  const written = [...new Set(spelled)]
+  const own =
+    written.length === 1
+      ? written[0]
+      : written.find((w) => w === heard.code.trim())
+  return own ? { code: own, percent, expires } : null
 }
 
 /** The button's words say all that is saved. */

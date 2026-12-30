@@ -21,6 +21,14 @@
 
 - Browser test with a real click on the local database: offered is not saved, one click saves it once, a second click does not save it twice, and it shows in Campaign rules. The answer in that test is written by the test.
 
+## After review (30 December)
+
+- A number counts as a percent only with % or the word (15%, 15 percent, 15 Prozent), and only in the same message as the code or the one next to it. Before, "$15 off" or "until 15 January" could give a button for 15% off.
+- Only what the person who asks typed in this chat counts: not a teammate's message, not a follow-up GROS suggested.
+- His spelling comes from the message where he named the code, not from a word like it later ("the summer email").
+- Code, not only the prompt, keeps the button out of "Send an email" and "Launch a sequence".
+- The reply no longer promises a button, because the model cannot see if the checks passed.
+
 ## Limits
 
 - Not tried with the live AI: how well it hears a code in real messages is not measured.
