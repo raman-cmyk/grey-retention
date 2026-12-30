@@ -6,6 +6,7 @@ import {
   screen,
   within
 } from '@testing-library/react'
+import { addDays } from './playbooks'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { CampaignReplyContext } from './reply-context'
 const mocks = vi.hoisted(() => ({
@@ -1258,6 +1259,57 @@ describe('Campaigns workspace', () => {
       fireEvent.click(within(dialog).getByRole('button', { name: 'Next' }))
     return within(dialog)
   }
+  it('says in the chat that a day is too soon, and changes it or removes messages', async () => {
+    const info = toInfo('Product drop')
+    const press = async (label: string) =>
+      fireEvent.click(await info.findByRole('button', { name: label }))
+    const soonDay = addDays(data.today, 1)
+    const useSoon = async () => {
+      fireEvent.change(await info.findByLabelText('Date'), {
+        target: { value: soonDay }
+      })
+      await press('Use this date')
+    }
+    await press('Tallow Balm')
+    await press('Use this product')
+    await press('Nothing special')
+    await press('Engaged 90 days')
+    expect(info.queryByText(/is too soon/)).toBeNull()
+    await useSoon()
+    const chat = info.getByRole('region', { name: 'Chat with GROS' })
+    expect(within(chat).getByText(/is too soon for/)).toBeVisible()
+    expect(info.queryByText(/I have everything I need/)).toBeNull()
+    // Said once, in the chat, and he decides before going on.
+    expect(info.queryByText(/would land before today/)).toBeNull()
+    expect(info.getByRole('button', { name: 'Next' })).toBeDisabled()
+    fireEvent.click(info.getByRole('button', { name: /^Remove these / }))
+    expect(info.getByText(/I removed them/)).toBeVisible()
+    expect(info.getByText(/I have everything I need/)).toBeVisible()
+    expect(info.getByRole('button', { name: 'Next' })).toBeEnabled()
+    // Start over forgets that he removed them.
+    fireEvent.click(info.getByRole('button', { name: 'Start over' }))
+    await press('Tallow Balm')
+    await press('Use this product')
+    await press('Nothing special')
+    await press('Engaged 90 days')
+    await useSoon()
+    fireEvent.click(info.getByRole('button', { name: /^Change to / }))
+    expect(info.getByText(/Every message can go out/)).toBeVisible()
+    // What GROS asked stays in the chat, with his new day as the answer.
+    expect(info.getByText(/is too soon/)).toBeVisible()
+    expect(info.queryByRole('button', { name: /^Remove these / })).toBeNull()
+    expect(info.getByRole('button', { name: 'Next' })).toBeEnabled()
+    // The same early day again is asked again, and he can type his answer.
+    fireEvent.click(info.getByRole('button', { name: /^Change: .*too soon/ }))
+    await useSoon()
+    expect(info.queryByText(/\d+ removed/)).toBeNull()
+    fireEvent.change(info.getByLabelText('Message to GROS'), {
+      target: { value: 'remove them' }
+    })
+    fireEvent.click(info.getByRole('button', { name: 'Send' }))
+    expect(info.getByText(/I removed them/)).toBeVisible()
+    expect(info.getByText(/\d+ removed/)).toBeVisible()
+  })
   it('picks up to three real products in Info, best sellers first', async () => {
     mocks.setupCall.mockResolvedValue({
       options: {

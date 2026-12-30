@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { addDays, findPlaybook, playbooks, touchpointsFor } from './playbooks'
+import {
+  addDays,
+  datePlan,
+  findPlaybook,
+  playbooks,
+  touchpointsFor
+} from './playbooks'
 import {
   applyHeard,
   messageQuestion,
@@ -11,7 +17,10 @@ import {
   firstDay,
   holidayDay,
   sequenceAsk,
-  setupBrief
+  setupBrief,
+  saysRemove,
+  sendableFrom,
+  tooSoon
 } from './sequence-questions'
 
 const ask = (id: string) => {
@@ -131,5 +140,90 @@ describe('what GROS asks for a sequence', () => {
     const codes = [{ expiresAt: '2027-01-12' }, { expiresAt: '2027-01-13' }, {}]
     expect(offersFor(codes, { date: '2027-01-10', sequence })).toHaveLength(2)
     expect(offersFor(codes, { date: '2027-01-10' })).toHaveLength(3)
+  })
+})
+
+describe('CAMP-SEQ-CHAT-002: a day that is too soon', () => {
+  const drop = findPlaybook('product-drop')!
+  const all = touchpointsFor(drop, 'aggressive')
+  const soon = (
+    anchor: string,
+    from: string,
+    closed?: { from: string; to: string }[]
+  ) => tooSoon(drop, datePlan(all, anchor, from), anchor, from, closed)
+
+  it('asks to change the date or to remove the messages, by name', () => {
+    const told = soon('2027-01-01', '2026-12-30')!
+    expect(told.text).toBe(
+      'Friday, January 1 is too soon for 3 of the 11 messages. The time to send “First tease”, “Behind the product” and “Build anticipation” has already passed. Do you want to change the date, or remove them? With drop day on Wednesday, January 6, all of them can go out.'
+    )
+    expect(told.later?.date).toBe('2027-01-06')
+    expect(told.keep?.done).toBe(
+      'Done, I removed them. The rest goes out, with drop day on Friday, January 1.'
+    )
+    expect(soon(told.later!.date, '2026-12-30')).toBeNull()
+  })
+  it('stays away from closed days and never moves a holiday', () => {
+    expect(
+      soon('2027-01-01', '2026-12-30', [
+        { from: '2026-12-30', to: '2026-12-31' }
+      ])?.later?.date
+    ).toBe('2027-01-08')
+    const friday = playbooks.find((p) => p.anchor === 'Black Friday')!
+    const day = holidayDay(friday, '2026-11-26')!
+    const told = tooSoon(
+      friday,
+      datePlan(touchpointsFor(friday, 'aggressive'), day, '2026-11-26'),
+      day,
+      '2026-11-26'
+    )!
+    expect(told.later).toBeNull()
+    expect(told.keep).not.toBeNull()
+    // The wrong day by mistake: GROS offers the holiday itself.
+    const valentine = playbooks.find((p) => p.anchor === 'Valentine’s Day')!
+    const plan = (at: string) =>
+      datePlan(touchpointsFor(valentine, 'aggressive'), at, '2026-12-30')
+    expect(
+      tooSoon(valentine, plan('2026-12-31'), '2026-12-31', '2026-12-30')?.later
+        ?.date
+    ).toBe('2027-02-14')
+    const birthday = playbooks.find((p) => p.anchor === 'Birthday')!
+    expect(
+      tooSoon(
+        birthday,
+        datePlan(
+          touchpointsFor(birthday, 'aggressive'),
+          '2026-12-30',
+          '2026-12-31'
+        ),
+        '2026-12-30',
+        '2026-12-31'
+      )?.later
+    ).toBeNull()
+  })
+  it('reads a typed "remove them", and nothing that means more', () => {
+    for (const words of ['remove them', 'Yes, remove these 3 emails.', 'skip'])
+      expect(saysRemove(words)).toBe(true)
+    for (const words of [
+      'remove the last chance email',
+      'don’t remove them',
+      'remove them?',
+      'move it to January 6'
+    ])
+      expect(saysRemove(words)).toBe(false)
+  })
+  it('offers no way to keep a day when nothing can go out', () => {
+    const told = soon('2026-12-20', '2026-12-30')!
+    expect(told.keep).toBeNull()
+    expect(told.text).toContain('too soon for every message')
+  })
+  it('counts today as gone once its send time has passed in the store', () => {
+    const at = (iso: string) =>
+      sendableFrom('2026-12-30', '10:00', 'Asia/Kathmandu', Date.parse(iso))
+    expect(at('2026-12-30T03:00:00Z')).toBe('2026-12-30')
+    expect(at('2026-12-30T04:05:00Z')).toBe('2026-12-31')
+    expect(at('2026-12-30T12:26:00Z')).toBe('2026-12-31')
+    // The page is from another day: nothing to compare with.
+    expect(at('2026-12-31T12:26:00Z')).toBe('2026-12-30')
   })
 })

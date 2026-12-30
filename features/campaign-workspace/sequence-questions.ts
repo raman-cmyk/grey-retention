@@ -1,4 +1,11 @@
-import { addDays, leadDays, type Playbook } from './playbooks'
+import {
+  addDays,
+  leadDays,
+  type DatedTouchpoint,
+  type Playbook,
+  type Touchpoint
+} from './playbooks'
+import { localDateTime } from '@/lib/local-time'
 import type { SendQuestion } from './send-brief'
 
 /**
@@ -179,15 +186,122 @@ export function firstDay(
   const holiday = holidayDay(playbook, today)
   if (holiday) return holiday
   const ready = addDays(today, leadDays(playbook))
-  const first = opened > ready ? opened : ready
+  return openDay(opened > ready ? opened : ready, playbook.touchpoints, closed)
+}
+/** The first day from here on with no message on a day he is closed. */
+function openDay(
+  first: string,
+  touchpoints: Touchpoint[],
+  closed?: readonly { from: string; to: string }[] | null
+) {
   const shut = (anchor: string) =>
-    playbook.touchpoints.some((tp) => {
+    touchpoints.some((tp) => {
       const date = addDays(anchor, tp.day)
       return closed?.some((c) => c.from <= date && date <= c.to)
     })
   for (let i = 0; i < 200; i++)
     if (!shut(addDays(first, i))) return addDays(first, i)
   return first
+}
+/**
+ * The first day a message can still go out: tomorrow once the send time has
+ * passed today. A draft needs 15 minutes, as in the setup.
+ */
+export function sendableFrom(
+  today: string,
+  time: string,
+  timezone: string | undefined,
+  now = Date.now()
+) {
+  if (!timezone) return today
+  const at = (ms: number) => localDateTime(new Date(ms).toISOString(), timezone)
+  return at(now).slice(0, 10) === today &&
+    at(now + 15 * 60_000) >= `${today}T${time}`
+    ? addDays(today, 1)
+    : today
+}
+
+const longDay = (date: string) =>
+  new Date(`${date}T12:00:00Z`).toLocaleDateString('en-US', {
+    weekday: 'long',
+    month: 'long',
+    day: 'numeric',
+    timeZone: 'UTC'
+  })
+/** These days are what they are: GROS never suggests another one. */
+const fixedDay = new Set(['Birthday', 'Last shipping day', 'Event starts'])
+/** The first day that fits every message, or the holiday if he missed it. */
+function laterDay(
+  playbook: Playbook,
+  all: DatedTouchpoint[],
+  anchor: string,
+  from: string,
+  closed?: readonly { from: string; to: string }[] | null
+) {
+  if (fixedDay.has(playbook.anchor)) return null
+  const first = addDays(from, leadDays({ touchpoints: all }))
+  const holiday = holidayDay(playbook, from)
+  if (!holiday) return openDay(first, all, closed)
+  return holiday !== anchor && holiday >= first ? holiday : null
+}
+/** Said in plain words, "remove them" needs no AI. */
+export const saysRemove = (words: string) =>
+  /^((yes|ok|okay|please|just)[,\s]+)*(remove|skip|delete)(\s+(it|them|these|those|this|the|all|late|too|that|are|\d+|one|ones|messages?|emails?|please))*[.!\s]*$/i.test(
+    words.trim()
+  )
+
+/**
+ * CAMP-SEQ-CHAT-002: his day comes too soon for some messages. GROS says so in
+ * the chat, names them, and asks: change the date, or remove them.
+ */
+export function tooSoon(
+  playbook: Playbook,
+  plan: DatedTouchpoint[],
+  anchor: string,
+  from: string,
+  closed?: readonly { from: string; to: string }[] | null
+) {
+  // A resend to non-openers is made in Klaviyo later: never skipped here.
+  const all = plan.filter((tp) => !tp.needsNonOpeners)
+  const late = all.filter((tp) => tp.past)
+  if (!late.length) return null
+  const names = late.map((tp) => `“${tp.title}”`)
+  const listed =
+    names.length > 1
+      ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`
+      : names[0]!
+  const left = all.length - late.length
+  const later = laterDay(playbook, all, anchor, from, closed)
+  const main = small(playbook.anchor)
+  return {
+    key: [playbook.id, anchor, ...late.map((tp) => plan.indexOf(tp))].join(':'),
+    text: [
+      `${longDay(anchor)} is too soon for ${
+        left ? `${late.length} of the ${all.length} messages` : 'every message'
+      }. The time to send ${listed} has already passed.`,
+      // He decides: another day, or without them (owner, 30 December 2026).
+      later && left
+        ? `Do you want to change the date, or remove ${late.length === 1 ? 'it' : 'them'}? With ${main} on ${longDay(later)}, ${all.length === 1 ? 'it' : 'all of them'} can go out.`
+        : later
+          ? `Do you want to change the date to ${longDay(later)}?`
+          : left
+            ? `Shall I remove ${late.length === 1 ? 'it' : 'them'}?`
+            : 'Press Change to choose another day.'
+    ].join(' '),
+    later: later
+      ? {
+          date: later,
+          label: `Change to ${longDay(later)}`,
+          done: `Done, ${main} is now ${longDay(later)}. Every message can go out.`
+        }
+      : null,
+    keep: left
+      ? {
+          label: `Remove ${late.length === 1 ? 'this message' : `these ${late.length} messages`}`,
+          done: `Done, I removed ${late.length === 1 ? 'it' : 'them'}. The rest goes out, with ${main} on ${longDay(anchor)}.`
+        }
+      : null
+  }
 }
 
 /** What the writer reads: his words, with what they answer. */

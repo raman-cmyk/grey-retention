@@ -1102,7 +1102,7 @@ export function touchpointsFor(playbook: Playbook, intensity: Intensity) {
 }
 
 /** Days before the anchor date that the most intense version starts. */
-export function leadDays(playbook: Playbook) {
+export function leadDays(playbook: Pick<Playbook, 'touchpoints'>) {
   return Math.max(0, -Math.min(...playbook.touchpoints.map((tp) => tp.day)))
 }
 
@@ -1138,6 +1138,7 @@ export type DatedTouchpoint = Touchpoint & { date: string; past: boolean }
 export function datePlan(
   touchpoints: Touchpoint[],
   anchorDate: string,
+  /** The first day a message can still go out. */
   today: string
 ): DatedTouchpoint[] {
   return touchpoints.map((tp) => {
