@@ -16,7 +16,9 @@ import type { DeliveryDb, DeliveryJob } from './delivery-store'
 export async function buildDeliveryPreflight(
   db: DeliveryDb,
   job: DeliveryJob,
-  client: KlaviyoClient
+  client: KlaviyoClient,
+  /** CAMP-MOVE-001: still scheduled in Klaviyo, and only its day changes. */
+  moving = false
 ) {
   const email = builtEmail.parse(job.snapshot_email)
   if (email.sample) throw new Error('Sample emails cannot be scheduled.')
@@ -108,12 +110,13 @@ export async function buildDeliveryPreflight(
           'The draft no longer passes the current brand and content checks.'
         )
     }
-  await assertUnchangedDraft(
-    client,
-    job.campaign_id,
-    job.message_id,
-    job.snapshot_push
-  )
+  if (!moving)
+    await assertUnchangedDraft(
+      client,
+      job.campaign_id,
+      job.message_id,
+      job.snapshot_push
+    )
   const checks = job.snapshot_push.checks
   if (
     !Array.isArray(checks) ||

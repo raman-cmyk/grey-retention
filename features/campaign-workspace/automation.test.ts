@@ -6,7 +6,8 @@ const m = vi.hoisted(() => ({
   modes: vi.fn(),
   refs: vi.fn(),
   mode: vi.fn(),
-  preflight: vi.fn()
+  preflight: vi.fn(),
+  placed: vi.fn()
 }))
 vi.mock('./delivery-store', () => ({
   deliveryDb: () => ({ from: () => m.modes() }),
@@ -19,6 +20,7 @@ vi.mock('@/features/email-replica/campaign-store', () => ({
 vi.mock('@/features/email-replica/campaign-checks', () => ({
   schedulePreflight: m.preflight
 }))
+vi.mock('./move-store', () => ({ placedAt: m.placed }))
 import { runCampaignAutomation } from './automation'
 import type { DeliveryDb } from './delivery-store'
 const id = '00000000-0000-4000-8000-000000000001',
@@ -88,6 +90,7 @@ beforeEach(() => {
   m.refs.mockImplementation(() => query(refs))
   m.mode.mockResolvedValue({ mode: 'autopilot', revision: 3 })
   m.preflight.mockResolvedValue({})
+  m.placed.mockResolvedValue(null)
   m.rpc.mockImplementation(async (name: string) => ({
     data:
       name === 'auto_build_candidates'

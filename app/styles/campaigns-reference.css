@@ -2501,3 +2501,112 @@
     grid-template-columns: 1fr;
   }
 }
+/* CAMP-MOVE-001: choose a campaign and move it to another day. */
+.campaign-suggest-pill[aria-expanded='true'] {
+  background: var(--lime);
+}
+#campaign-suggestions .campaign-shelf {
+  margin: 0;
+}
+.campaign-mode {
+  position: relative;
+}
+.campaign-mode-stopped {
+  position: absolute;
+  z-index: 2;
+  top: calc(100% + 8px);
+  right: 0;
+  width: max-content;
+  max-width: 300px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: var(--white);
+  color: var(--signal-ink);
+  font-size: 14px;
+  box-shadow: 0 8px 28px rgb(15 20 16 / 16%);
+}
+.campaign-calendar-item {
+  position: relative;
+  width: 100%;
+  cursor: grab;
+}
+.campaign-page .campaign-calendar-item .campaign-calendar-event {
+  padding-right: 34px;
+  cursor: inherit;
+}
+.campaign-move {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  border-radius: 999px;
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+.campaign-calendar-item .campaign-move {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+}
+.campaign-calendar-item.state-scheduled .campaign-move {
+  color: var(--white);
+}
+.campaign-list-entry .campaign-move {
+  position: absolute;
+  top: 50%;
+  right: 50px;
+  transform: translateY(-50%);
+}
+.campaign-move:hover {
+  background: var(--lime);
+  color: var(--forest);
+}
+.campaign-calendar-item.state-scheduled .campaign-move:hover {
+  color: var(--forest);
+}
+.campaign-move:focus-visible,
+.campaign-day-target:focus-visible {
+  outline: 2px solid var(--forest);
+  outline-offset: 2px;
+}
+.campaign-page .campaign-day {
+  position: relative;
+}
+.campaign-day-target {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: 18px;
+  box-shadow: inset 0 0 0 1.5px var(--line);
+  cursor: pointer;
+}
+.campaign-day-target:hover,
+.campaign-page .campaign-day.is-drop {
+  box-shadow: inset 0 0 0 2px var(--forest);
+}
+.campaign-move-bar {
+  position: fixed;
+  z-index: 30;
+  bottom: 24px;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  width: max-content;
+  max-width: min(760px, calc(100vw - 40px));
+  padding: 12px 20px;
+  border-radius: 24px;
+  background: var(--white);
+  color: var(--ink);
+  font-size: 15px;
+  line-height: 1.4;
+  box-shadow: 0 8px 28px rgb(15 20 16 / 22%);
+  transform: translateX(-50%);
+}
+.campaign-move-bar[data-problem='true'] {
+  color: #7a2310;
+}
+.campaign-move-bar button {
+  flex: none;
+}

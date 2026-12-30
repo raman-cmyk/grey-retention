@@ -90,6 +90,7 @@ export const campaignUiSchema = z.discriminatedUnion('type', [
   campaignChoicesSchema.extend({ type: z.literal('choices') })
 ])
 export type CampaignFormat = (typeof campaignFormats)[number]
+export type MoveKind = 'plan' | 'build' | 'sms' | 'reference' | 'provider'
 export type CampaignCard = {
   id: string
   title: string
@@ -119,6 +120,15 @@ export type CampaignCard = {
     message?: string
   }
   removalPending?: boolean
+  /**
+   * CAMP-MOVE-001: how this campaign gets another day; missing when it can
+   * not. `live`: Klaviyo has it scheduled, so its date changes there too.
+   */
+  move?: { kind: MoveKind; live: boolean }
+  /** The day an idea of a chat had there, before he moved it. */
+  planned?: string
+  /** Its move to another day is being done in Klaviyo right now. */
+  moving?: boolean
   audienceLabel?: string
   previewText?: string
   /** The name the owner gave it in its setup, when the subject is another. */

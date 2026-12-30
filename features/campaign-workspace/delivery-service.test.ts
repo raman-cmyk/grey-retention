@@ -63,6 +63,7 @@ describe('campaign delivery authorization', () => {
   it('rejects tenant/provider overrides and missing confirmations', async () => {
     for (const x of [
       { op: 'setMode', mode: 'autopilot', revision: 0 },
+      { op: 'setMode', mode: 'paused', revision: 0, confirmed: true },
       { op: 'mode', tenant: other },
       {
         op: 'schedule',
@@ -78,7 +79,7 @@ describe('campaign delivery authorization', () => {
   })
   it('sets the mode through authenticated compare-and-swap only', async () => {
     await deliveryRequestService(
-      { op: 'setMode', mode: 'paused', revision: 3, confirmed: true },
+      { op: 'setMode', mode: 'manual', revision: 3, confirmed: true },
       ctx,
       db,
       deps
@@ -86,7 +87,7 @@ describe('campaign delivery authorization', () => {
     expect(m.rpc).toHaveBeenCalledWith('set_campaign_mode', {
       t: id,
       expected: 3,
-      choice: 'paused',
+      choice: 'manual',
       confirmed: true
     })
     expect(deps.service).not.toHaveBeenCalled()

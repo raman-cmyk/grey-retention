@@ -20,7 +20,9 @@ const mocks = vi.hoisted(() => ({
   refresh: vi.fn(),
   search: vi.fn(),
   topic: vi.fn(),
-  holiday: vi.fn()
+  holiday: vi.fn(),
+  move: vi.fn(),
+  moveStatus: vi.fn()
 }))
 vi.mock('./design-search', () => ({
   searchCampaignDesigns: mocks.search,
@@ -38,6 +40,10 @@ vi.mock('@/features/holidays/actions', () => ({
   addClosedDays: vi.fn()
 }))
 vi.mock('./setup-client', () => ({ setupCall: mocks.setupCall }))
+vi.mock('./move-actions', () => ({
+  moveCampaignAction: mocks.move,
+  campaignMoveStatus: mocks.moveStatus
+}))
 vi.mock('./removal-actions', () => ({ campaignRemovalAction: mocks.remove }))
 vi.mock('@/features/klaviyo-mirror/actions', () => ({
   syncKlaviyoCampaigns: async () => ({
@@ -1958,6 +1964,13 @@ describe('Campaigns workspace', () => {
       }
     })
     render(<CampaignScreen data={data} chat={chat} initial={null} />)
+    // Closed until he asks for it, above the calendar (CAMP-MOVE-001).
+    expect(
+      screen.queryByRole('region', { name: 'What to send next' })
+    ).not.toBeInTheDocument()
+    const pill = screen.getByRole('button', { name: 'GROS suggests' })
+    fireEvent.click(pill)
+    expect(pill).toHaveAttribute('aria-expanded', 'true')
     const next = await screen.findByRole('region', {
       name: 'What to send next'
     })
@@ -1987,5 +2000,85 @@ describe('Campaigns workspace', () => {
       })
     )
     vi.unstubAllGlobals()
+  })
+})
+
+describe('moving a campaign on the calendar', () => {
+  const movable: CampaignPageData = {
+    ...data,
+    cards: data.cards.map((c) =>
+      c.id === 'scheduled'
+        ? { ...c, move: { kind: 'provider', live: true } }
+        : c.id === 'draft'
+          ? { ...c, move: { kind: 'build', live: false } }
+          : c
+    )
+  }
+  const open = () =>
+    render(<CampaignScreen data={movable} chat={chat} initial={null} />)
+  const choose = (title: string) =>
+    fireEvent.click(
+      screen.getByRole('button', { name: `Move ${title} to another day` })
+    )
+  const day = (name: RegExp) => screen.getByRole('button', { name })
+
+  it('moves a draft with two clicks, and puts it back', async () => {
+    mocks.move.mockResolvedValue({ state: 'placed' })
+    open()
+    choose('Founder note')
+    expect(screen.getByText(/Click the new day/)).toBeVisible()
+    // Days that passed, and its own day, are not offered.
+    expect(
+      screen.queryByRole('button', { name: /^Move to .*December 7/ })
+    ).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: /^Move to .*December 16/ })
+    ).not.toBeInTheDocument()
+    fireEvent.click(day(/^Move to .*December 18/))
+    fireEvent.click(await screen.findByRole('button', { name: 'Undo' }))
+    await vi.waitFor(() => expect(mocks.move).toHaveBeenCalledTimes(2))
+    expect(mocks.move.mock.calls.map(([x]) => [x.from, x.date])).toEqual([
+      ['2026-12-16', '2026-12-18'],
+      ['2026-12-18', '2026-12-16']
+    ])
+  })
+  it('asks before it moves a campaign that is scheduled in Klaviyo', async () => {
+    mocks.move.mockResolvedValue({ error: 'Klaviyo did not answer.' })
+    open()
+    choose('Collection launch')
+    fireEvent.click(day(/^Move to .*December 18/))
+    const bar = screen.getByRole('group', { name: 'Move campaign' })
+    expect(bar).toHaveTextContent('It moves in Klaviyo too.')
+    expect(mocks.move).not.toHaveBeenCalled()
+    fireEvent.click(within(bar).getByRole('button', { name: 'Move' }))
+    expect(await screen.findByText('Klaviyo did not answer.')).toBeVisible()
+    expect(mocks.move).toHaveBeenCalledWith({
+      id: 'scheduled',
+      from: '2026-12-15',
+      date: '2026-12-18',
+      confirmed: true
+    })
+  })
+  it('asks when a draft was scheduled since the page was read', async () => {
+    mocks.move.mockResolvedValue({ state: 'confirm' })
+    open()
+    choose('Founder note')
+    fireEvent.click(day(/^Move to .*December 18/))
+    expect(
+      await screen.findByRole('group', { name: 'Move campaign' })
+    ).toHaveTextContent('It moves in Klaviyo too.')
+    expect(mocks.move.mock.calls[0]![0].confirmed).toBe(false)
+  })
+  it('stops choosing with Escape', () => {
+    open()
+    choose('Founder note')
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(screen.queryByText(/Click the new day/)).not.toBeInTheDocument()
+  })
+  it('offers no move to staff or for a campaign that cannot move', () => {
+    render(<CampaignScreen data={data} chat={chat} initial={null} />)
+    expect(
+      screen.queryByRole('button', { name: /to another day/ })
+    ).not.toBeInTheDocument()
   })
 })

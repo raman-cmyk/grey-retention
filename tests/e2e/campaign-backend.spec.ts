@@ -94,15 +94,22 @@ test('campaign setup survives reload and owner modes use revision checks', async
     revision: 0
   })
   await page.getByRole('button', { name: 'Keep current mode' }).click()
+  // Paused is no longer a choice (CAMP-MOVE-001).
   const pause = await call('/api/v1/campaign-delivery', {
     op: 'setMode',
     mode: 'paused',
     revision: 0,
     confirmed: true
   })
-  expect(pause.ok()).toBe(true)
-  expect((await pause.json()).mode).toMatchObject({
-    mode: 'paused',
+  expect(pause.status()).toBe(400)
+  const chosen = await call('/api/v1/campaign-delivery', {
+    op: 'setMode',
+    mode: 'manual',
+    revision: 0,
+    confirmed: true
+  })
+  expect((await chosen.json()).mode).toMatchObject({
+    mode: 'manual',
     revision: 1
   })
   const staleMode = await call('/api/v1/campaign-delivery', {
@@ -113,9 +120,9 @@ test('campaign setup survives reload and owner modes use revision checks', async
   })
   expect(staleMode.status()).toBe(400)
   await page.reload()
+  const modes = page.getByRole('group', { name: 'Mode', exact: true })
   await expect(
-    page
-      .getByRole('group', { name: 'Mode' })
-      .getByRole('button', { name: 'Paused', exact: true })
+    modes.getByRole('button', { name: 'Manual', exact: true })
   ).toHaveAttribute('aria-pressed', 'true')
+  await expect(modes.getByRole('button')).toHaveCount(2)
 })

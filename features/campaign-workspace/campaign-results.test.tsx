@@ -17,6 +17,10 @@ vi.mock('@/features/klaviyo-detail/detail', () => ({
 vi.mock('@/features/klaviyo-detail/detail-screen', () => ({
   CampaignScreen: () => <h1>Klaviyo campaign</h1>
 }))
+vi.mock('./move-actions', () => ({
+  moveCampaignAction: vi.fn(),
+  campaignMoveStatus: vi.fn()
+}))
 vi.mock('./data', () => ({ campaignPageData: mocks.campaignPageData }))
 vi.mock('@/components/gros/nav', () => ({
   AppPage: ({
