@@ -1,9 +1,7 @@
 import 'server-only'
 import { runAgent } from '@/features/agents/runtime'
-import {
-  readAutopilotPrompts,
-  type AutopilotPrompts
-} from '@/features/autopilot-prompts/read'
+import type { AutopilotPrompts } from '@/features/autopilot-prompts/library'
+import { readAutopilotPrompts } from '@/features/autopilot-prompts/read'
 import { readKlaviyoHistory } from '@/features/onboarding/history/read'
 import { strategyAgentsFor } from '@/features/strategy/agents'
 import type { Json } from '@/lib/supabase/database.types'
@@ -39,7 +37,10 @@ type Patch = {
   wait: number
 }
 
-const noPrompts = (key: string, name: string): AutopilotPrompts => ({
+const noPrompts = (
+  key: string,
+  name: string
+): AutopilotPrompts & { version: string } => ({
   text: '',
   version: 'unread',
   industry: { key, name },
@@ -51,7 +52,7 @@ async function planned(
   db: AutopilotDb,
   run: ClaimedRun,
   input: PlanInput,
-  prompts: AutopilotPrompts
+  prompts: AutopilotPrompts & { version: string }
 ) {
   const agents = strategyAgentsFor(db, process.env, plannerMs)
   if (agents) {
@@ -121,7 +122,7 @@ async function work(
       await readItems(db, run.tenant_id),
       facts.success ? facts.data : null
     )
-    let prompts: AutopilotPrompts
+    let prompts: AutopilotPrompts & { version: string }
     try {
       prompts = await readAutopilotPrompts(db, {
         industry: industry.key,

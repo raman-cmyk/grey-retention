@@ -50,6 +50,7 @@ export const promptGuides: Record<string, PromptGuide> = {
     [
       'GROS campaign direction, the owner’s approved angle with its proof, owner brief, selected products, current approved offer and supporting campaign evidence',
       'GREY campaign and copy standards, verified brand proof, prior owner edits, customer language and competitor patterns',
+      'The writing style the owner chose for the store, with what it does and never does (features/copy-styles)',
       'One full-height mobile reference, approved facts and an openable library of catalog, site, customer, founder and uploaded brand artwork'
     ],
     'Reviewed campaign brief and copy, email HTML, registered assets and the versioned design skill review bound to the full reference and render.',
@@ -72,6 +73,7 @@ export const promptGuides: Record<string, PromptGuide> = {
       'For an email the owner added by chat: what they said it is about, and what the other messages are about',
       'The stand-in catalog product and the data-gros-cart markers for the parts that change per reader. None for flows that know no product, such as Welcome, Visited and left, Next order, Win back and every subscription flow: those are about the brand',
       'The store’s own colours (flow_step.brand_look), its font, GROS’s list of creative fonts and the ones this flow already uses',
+      'The writing style the owner chose for the store, with what it does and never does (features/copy-styles)',
       'Brand facts, voice, photos, products and the image tool policy, as for a reference design'
     ],
     'Reviewed copy, email HTML and a flow_review of the full preview, with the reader’s product marked, or about the brand for a flow that knows no product.',
@@ -141,6 +143,7 @@ export const promptGuides: Record<string, PromptGuide> = {
       'The other texts of the same flow, so no sentence comes twice',
       'The changes the owner asked for in their own words, open and earlier ones',
       'For a text the owner added by chat: what they said it is about, and what the other messages are about',
+      'The writing style the owner chose for the store, with what it does and never does (features/copy-styles)',
       'The brand voice, the approved facts and the approved claims'
     ],
     'The words of one text, up to 160 characters, without the store’s name, the link or the opt out words.',
@@ -805,6 +808,7 @@ export const promptGuides: Record<string, PromptGuide> = {
       'Confirmed offer',
       'Email kind and founder voice when available',
       'What the owner told GROS this email must say, whatever it is about (news, an event, a survey, a sale, an apology): its days, dates, prices and numbers are checked, his own web address becomes a link, and no plain letter replaces it',
+      'The writing style the owner chose (Plain, Warm, Funny …) or his own words for it; it wins over the founder voice',
       'How the owner wants text emails: a note, an update or a story, and with a P.S. or not',
       'When the owner reads the email in “Send an email” and asks for a change: the letter he read and his words'
     ],

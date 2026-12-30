@@ -1,0 +1,132 @@
+.window {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  font-size: 1rem;
+  line-height: 1.45;
+}
+
+.moments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.moments label {
+  position: relative;
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  border-radius: 999px;
+  background: var(--mist);
+  padding: 8px 18px;
+  cursor: pointer;
+  font-weight: 500;
+}
+
+.moments input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: inherit;
+  opacity: 0;
+}
+
+.moments label:has(input:checked) {
+  background: var(--lime);
+  color: var(--forest);
+}
+
+.moments label:has(input:focus-visible) {
+  outline: 2px solid var(--forest);
+  outline-offset: 2px;
+}
+
+.columns {
+  display: grid;
+  align-items: start;
+  gap: 28px;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+}
+
+.email {
+  display: flex;
+  min-height: 21rem;
+  flex-direction: column;
+  align-items: flex-start;
+  border-radius: 18px;
+  background: var(--mist);
+  gap: 14px;
+  padding: 24px;
+}
+
+.email h3 {
+  font-size: 1.6rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.15;
+  text-wrap: balance;
+}
+
+.subject {
+  width: 100%;
+  font-weight: 600;
+}
+
+.subject span {
+  display: block;
+  color: var(--stone);
+  font-weight: 400;
+}
+
+.button {
+  margin-top: auto;
+  background: var(--forest);
+  color: var(--white);
+  font-weight: 600;
+  padding: 12px 20px;
+}
+
+.note {
+  margin-top: 10px;
+  color: var(--stone);
+}
+
+.facts {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.facts dl {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.facts dt {
+  color: var(--stone);
+}
+
+.facts dd,
+.facts h3 {
+  font-weight: 600;
+}
+
+.facts ul {
+  padding-left: 1.1rem;
+  list-style: disc;
+}
+
+@media (width <= 700px) {
+  .columns {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (forced-colors: active) {
+  .moments label:has(input:checked) {
+    outline: 2px solid Highlight;
+  }
+}

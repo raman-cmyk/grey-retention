@@ -37,7 +37,7 @@ import {
 } from './flow-model'
 import { startReviewsReading } from './reviews/start'
 import { startSiteReading } from './site/start'
-import { voiceLines } from './voice-lines'
+import { copyStyle, copyStyleKeys } from '@/features/copy-styles/styles'
 
 /**
  * The onboarding steps' commands (UI-ONBb). Each checks the owner again on
@@ -407,7 +407,7 @@ export async function saveWords(
   form: FormData
 ): Promise<SetupAnswer> {
   const on = (name: string) => form.get(name) === '1'
-  const picked = z.enum(['funny', 'plain', 'warm', 'own'])
+  const picked = z.enum([...copyStyleKeys, 'own'])
   const pick = picked.safeParse(form.get('pick'))
   const own = brandWords.safeParse(form.get('voice') ?? '')
   const rules = brandWords.safeParse(form.get('prohibitions') ?? '')
@@ -419,7 +419,7 @@ export async function saveWords(
     photo: on('photo'),
     ps: on('ps')
   })
-  if (!pick.success) return { error: 'Pick the line that sounds like you.' }
+  if (!pick.success) return { error: 'Pick a writing style first.' }
   if (!own.success || !rules.success)
     return { error: `Keep it under ${maxBrandWords} characters.` }
   if (pick.data === 'own' && !own.data)
@@ -427,10 +427,7 @@ export async function saveWords(
   if (!letter.success) return { error: 'Open setup again.' }
   const session = await ownerSession()
   if ('error' in session) return { error: session.error }
-  const voice =
-    pick.data === 'own'
-      ? own.data
-      : voiceLines.find((v) => v.key === pick.data)!.voice
+  const voice = pick.data === 'own' ? own.data : copyStyle(pick.data)!.voice
   const saved = await saveVoice(
     session.db,
     session.context.tenantId,

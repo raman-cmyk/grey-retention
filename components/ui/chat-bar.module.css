@@ -1,0 +1,86 @@
+/* CHAT-ROOM-001: one line high, 52px with its edge. */
+.bar {
+  flex: none;
+  width: 100%;
+  min-width: 0;
+  padding: 5px;
+  border: 1px solid var(--line, #d9ded6);
+  border-radius: 26px;
+  background: var(--white, #fff);
+  text-align: left;
+}
+.bar:focus-within {
+  border-color: var(--forest);
+}
+.above {
+  padding: 5px 7px 8px;
+}
+.line {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+}
+.line > textarea {
+  flex: 1;
+  min-width: 0;
+  min-height: 40px;
+  max-height: 160px;
+  padding: 8px 8px 8px 14px;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 16px;
+  line-height: 24px;
+  resize: none;
+  field-sizing: content;
+}
+.line > button + textarea {
+  padding-left: 4px;
+}
+.line > textarea::placeholder {
+  color: var(--stone);
+  opacity: 1;
+}
+/* A long hint never makes the empty box two lines high. */
+.line > textarea:placeholder-shown {
+  height: 40px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tool,
+.send {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+.tool {
+  color: var(--forest);
+}
+.tool:hover:not(:disabled) {
+  background: var(--mist);
+}
+.send {
+  background: var(--forest);
+  color: var(--white, #fff);
+}
+.send:disabled {
+  background: var(--stone);
+}
+.tool:disabled,
+.send:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+.tool:focus-visible,
+.send:focus-visible {
+  outline: 2px solid var(--forest);
+  outline-offset: 2px;
+}
