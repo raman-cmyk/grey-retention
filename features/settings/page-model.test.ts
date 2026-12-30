@@ -78,6 +78,7 @@ const read = {
     canManage: true,
     roster: [],
     invites: [],
+    emailsInvites: false,
     now: 0
   },
   account: { name: 'Sam', email: 'owner@cedarlane.example' },

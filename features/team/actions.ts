@@ -3,8 +3,11 @@ import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 import { requireRequestContext } from '@/features/auth/application/request-context'
 import type { FormResult } from '@/components/ui/action-form'
+import { clientEnvironment } from '@/lib/env/client'
 import { getServerEnvironment } from '@/lib/env/server'
+import { inviteMailer } from '@/lib/providers/invite-email'
 import { createClient } from '@/lib/supabase/server'
+import { inviteLink } from './invite-link'
 import {
   canManageTeam,
   inviteSchema,
@@ -86,7 +89,65 @@ const aboutTheAddress = [
   'Already invited'
 ]
 
-/** "Send invite". Email delivery is simulated: nothing is sent. */
+/** Invites and resends one workspace may email in 24 hours. */
+const dailyInviteEmails = 20
+
+type Session = Exclude<
+  Awaited<ReturnType<typeof managerSession>>,
+  { error: string }
+>
+
+/**
+ * Emails a saved invite (TEAM-INVITE-001). The address, role and expiry come
+ * from the saved row, and the workspace log (which already holds this
+ * invite) counts the day's emails. Never throws: the invite stays saved.
+ */
+async function emailInvite(
+  { context, db }: Session,
+  invite: string
+): Promise<'off' | 'sent' | 'limit' | 'failed'> {
+  const mailer = inviteMailer()
+  if (!mailer) return 'off'
+  try {
+    const [row, day] = await Promise.all([
+      db
+        .from('tenant_invites')
+        .select('email,role,expires_at')
+        .eq('tenant_id', context.tenantId)
+        .eq('id', invite)
+        .maybeSingle(),
+      db
+        .from('workspace_events')
+        .select('id', { count: 'exact', head: true })
+        .eq('tenant_id', context.tenantId)
+        .in('kind', ['invitation_simulated', 'invitation_resent'])
+        .gte('created_at', new Date(Date.now() - 86_400_000).toISOString())
+    ])
+    if (row.error || !row.data || day.error || day.count === null)
+      return 'failed'
+    if (day.count > dailyInviteEmails) return 'limit'
+    const sent = await mailer.send({
+      to: row.data.email,
+      workspace: context.tenantName,
+      role: roleLabel[row.data.role],
+      link: inviteLink(clientEnvironment.NEXT_PUBLIC_APP_URL, row.data.email),
+      // A resend moves the expiry, so it is a new email; a retry is not.
+      idempotencyKey: `invite-${invite}-${Date.parse(row.data.expires_at)}`
+    })
+    return sent ? 'sent' : 'failed'
+  } catch {
+    return 'failed'
+  }
+}
+
+const notEmailed = {
+  off: 'No email was sent: email sending is not switched on yet. Press Copy link and send it to them.',
+  limit:
+    'No email was sent: today’s limit is reached. Press Copy link and send it to them.',
+  failed: 'The email did not go out. Press Copy link and send it to them.'
+}
+
+/** "Invite as Staff / Manager": saves the invite, then emails it. */
 export async function inviteTeammate(
   _state: FormResult,
   form: FormData
@@ -117,15 +178,20 @@ export async function inviteTeammate(
       ? { ...answer, field: 'email' }
       : answer
   }
+  const emailed = saved.data ? await emailInvite(session, saved.data) : 'failed'
   refresh()
+  const as = `${parsed.data.email} as ${roleLabel[parsed.data.role]}.`
   return {
-    message: `Invite saved for ${parsed.data.email} as ${roleLabel[parsed.data.role]}. Email sending is not switched on yet, so no email was sent.`
+    message:
+      emailed === 'sent'
+        ? `Invite emailed to ${as}`
+        : `Invite saved for ${as} ${notEmailed[emailed]}`
   }
 }
 
 const inviteTarget = z.object({ id: z.uuid() })
 
-/** "Resend": a new link and 7 more days (no email is sent yet). */
+/** "Resend": 7 more days, and the email again. */
 export async function resendInvite(
   _state: FormResult,
   form: FormData
@@ -140,9 +206,13 @@ export async function resendInvite(
     invite: picked.data.id
   })
   if (saved.error) return failed(saved.error)
+  const emailed = await emailInvite(session, picked.data.id)
   refresh()
   return {
-    message: 'Invite renewed for 7 more days. No email was sent.'
+    message:
+      emailed === 'sent'
+        ? 'Invite emailed again. It is open for 7 more days.'
+        : `Invite renewed for 7 more days. ${notEmailed[emailed]}`
   }
 }
 

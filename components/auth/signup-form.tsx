@@ -8,8 +8,9 @@ import { signUp } from '@/features/auth/presentation/actions'
 import { SentNotice } from '@/components/site/sent-notice'
 import { AuthFeedback } from './auth-feedback'
 
-/** Create an account (UI-AUTH): name, work email, password, one button. */
-export function SignupForm() {
+/** Create an account (UI-AUTH): name, work email, password, one button.
+ * An invite link fills in the address (TEAM-INVITE-001). */
+export function SignupForm({ email }: { email?: string }) {
   const [state, action, pending] = useActionState(
     signUp,
     initialAuthActionState
@@ -36,6 +37,7 @@ export function SignupForm() {
           name="email"
           type="email"
           autoComplete="email"
+          defaultValue={email}
           required
           error={state.fieldErrors?.email?.[0]}
         />

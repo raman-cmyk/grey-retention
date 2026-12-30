@@ -77,6 +77,7 @@ describe('teamPage', () => {
     const page = await teamPage({ tenantId: tenant, tenantRole: 'admin' }, 1)
     expect(page).toEqual({
       canManage: true,
+      emailsInvites: false,
       now: 1,
       state: 'ready',
       events: [],

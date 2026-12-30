@@ -80,6 +80,9 @@ const notReached: AuthActionState = {
   message: 'We could not reach the sign-in service. Try again in a few minutes.'
 }
 
+/** Where a sign-up email's link comes back to, so it also signs them in. */
+const confirmedUrl = `${clientEnvironment.NEXT_PUBLIC_APP_URL}/auth/callback`
+
 function unavailable(): AuthActionState {
   return {
     status: 'error',
@@ -180,7 +183,10 @@ export async function signUp(
   const { error } = await supabase.auth.signUp({
     email: parsed.data.email,
     password: parsed.data.password,
-    options: { data: { full_name: parsed.data.name } }
+    options: {
+      data: { full_name: parsed.data.name },
+      emailRedirectTo: confirmedUrl
+    }
   })
   if (tooMany(error)) return tooManyAttempts
   if (unreachable(error)) return notReached
@@ -211,7 +217,8 @@ export async function resendConfirmation(
   if (!supabase) return unavailable()
   const { error } = await supabase.auth.resend({
     type: 'signup',
-    email: parsed.data.email
+    email: parsed.data.email,
+    options: { emailRedirectTo: confirmedUrl }
   })
   if (tooMany(error))
     return {

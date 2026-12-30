@@ -77,6 +77,8 @@ export type SettingsReadModel = {
     roster: TeamMember[]
     /** Open and expired invites: null for staff, or when they could not be read. */
     invites: PendingInvite[] | null
+    /** Invites go out by email; false until email sending is set up. */
+    emailsInvites: boolean
     /** When the team was read, for "Expires in 6 days". */
     now: number
   } | null
@@ -217,6 +219,7 @@ export async function settingsReadModel(
           canManage: teamReady.canManage,
           roster: teamReady.members,
           invites: teamReady.canManage ? teamReady.invites : null,
+          emailsInvites: teamReady.emailsInvites,
           now: teamReady.now
         }
       : null,
