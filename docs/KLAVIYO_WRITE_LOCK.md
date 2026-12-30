@@ -13,12 +13,13 @@ While locked, the app sends Klaviyo only two kinds of requests:
 1. A `GET` (a read) to `https://a.klaviyo.com`, including the next page of a list Klaviyo itself links to.
 2. A `POST` of one of these read-only report questions, at exactly this address:
 
-| Address                        | What it reads                       | Used by                                                                                         |
-| ------------------------------ | ----------------------------------- | ----------------------------------------------------------------------------------------------- |
-| `/api/campaign-values-reports` | A campaign's opens, clicks, orders  | `lib/providers/klaviyo/history.ts` (ONB-103), `lib/providers/klaviyo/results.ts` (LRN-001)      |
-| `/api/flow-values-reports`     | A flow's numbers                    | `lib/providers/klaviyo/history.ts` (ONB-103), `lib/providers/klaviyo/flow-totals.ts` (FLOW-106) |
-| `/api/metric-aggregates`       | A metric's counts (link clicks)     | `lib/providers/klaviyo/results.ts` (LRN-001)                                                    |
-| `/api/form-values-reports`     | A sign-up form's views and sign-ups | `features/popups/form-stats.ts` (POP-001)                                                       |
+| Address                        | What it reads                            | Used by                                                                                         |
+| ------------------------------ | ---------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `/api/campaign-values-reports` | A campaign's opens, clicks, orders       | `lib/providers/klaviyo/history.ts` (ONB-103), `lib/providers/klaviyo/results.ts` (LRN-001)      |
+| `/api/flow-values-reports`     | A flow's numbers                         | `lib/providers/klaviyo/history.ts` (ONB-103), `lib/providers/klaviyo/flow-totals.ts` (FLOW-106) |
+| `/api/metric-aggregates`       | A metric's counts (link clicks)          | `lib/providers/klaviyo/results.ts` (LRN-001)                                                    |
+| `/api/form-values-reports`     | A sign-up form's views and sign-ups      | `features/popups/form-stats.ts` (POP-001)                                                       |
+| `/api/ksql-ask`                | A question about the store's own numbers | `lib/providers/klaviyo/analytics.ts`                                                            |
 
 Klaviyo's API (revision 2026-10-15, the one the client speaks) documents each of these as a report query that only reads. The list is exact names, never a prefix or a pattern: a name such as `segment-…` could also cover a change.
 
@@ -27,20 +28,27 @@ Everything else is refused with the error `write_locked`, **before any network c
 - every `PATCH`, `PUT` and `DELETE`;
 - every other `POST` (templates, campaigns, campaign messages, images, segments, lists, profiles, send jobs, …);
 - every other method (`HEAD`, `OPTIONS`, a lowercase `post`, …);
-- any other address: another host or port, `http://`, a user name in the address, a query on a report (`?x=1`), a trailing slash, other letters' case, percent-encoding (`%2f`, `%2d`, `%63`), `.`, `..` or `//` in the path. A report's address must be exactly `https://a.klaviyo.com` followed by one of the three paths above.
+- any other address: another host or port, `http://`, a user name in the address, a query on a report (`?x=1`), a trailing slash, other letters' case, percent-encoding (`%2f`, `%2d`, `%63`), `.`, `..` or `//` in the path. A report's address must be exactly `https://a.klaviyo.com` followed by one of the paths above.
 
 A push of a draft ("Create email" with `KLAVIYO_DRAFT_PUSH=live`) stops before it even reads the workspace's key, and the email's build fails as refused (it is not tried again).
 
 ## How it is enforced (twice)
 
-1. **In the client** (`lib/providers/klaviyo/client.ts`): every request goes through `send()`, which checks the method and the address it is about to send before calling the transport. `write()` checks it first too, so a write of any kind says `write_locked`.
-2. **In the transport** (`fetchTransport`, the only code that reaches the network): it checks the method and address again by itself, so code that holds the transport cannot go round the client. It also never sends anything to a host other than `https://a.klaviyo.com`, locked or not (the key goes in the request's header).
+1. **In the client** (`lib/providers/klaviyo/client.ts`): every request goes through `send()`, which checks the method, the address and the key it is about to send before calling the transport. `write()` checks it first too, so a write of any kind says `write_locked`.
+2. **In the transport** (`fetchTransport`, the only code that reaches the network): it checks the method, the address and the key in the header again by itself, so code that holds the transport cannot go round the client. It also never sends anything to a host other than `https://a.klaviyo.com`, locked or not (the key goes in the request's header).
 
 The lock is read from the server's environment at every request. Nothing a caller passes (an option, an argument, a setting) can release it.
 
 ## What releases it
 
-Only the server environment variable `KLAVIYO_WRITE_LOCK` set to exactly `unlocked`. Missing, empty, spaces around it, `Unlocked`, `true`, `false`, `off`, `0`, `no` or anything else: locked. It is a server-only value (never `NEXT_PUBLIC_…`), listed in `lib/env/server.ts`.
+Only the server environment variable `KLAVIYO_WRITE_LOCK`, with one of two values:
+
+- exactly `unlocked`: open for **every** connected store;
+- `only:` and one key as Settings shows it: open for **that key only, and only for flows** (FLOW-125, the owner's "Build one-account limit" of 29 Dec 2026). For example `only:pk_ABCDE••••••••WXYZ`, or shorter `only:pk_ABCDE:WXYZ`. Never the whole key.
+
+Missing, empty, spaces around it, `Unlocked`, `true`, `false`, `off`, `0`, `no`, a whole key, two keys or anything else: locked for all. It is a server-only value (never `NEXT_PUBLIC_…`), listed in `lib/env/server.ts`.
+
+**Open for one key.** The client and `fetchTransport` compare the key each request carries, so a change for any other store is refused before any network call. For the open key only these go through (`oneKeyWrites` in the client): making a flow and turning it on or off, one step of a flow, making or deleting a template, a picture, and one test email. Everything else stays locked, for the open store too: campaigns, popups with their list, sign-ups and welcome email, segments and suppression, and the Klaviyo connector (MCP). Save, Turn on and Turn off, Push to live and Send to my phone ask the store's own client (`mayWrite`); all other code asks `klaviyoWritesUnlocked()`, which stays false. Admin → Operations → Go-live switches shows "Klaviyo writing": locked, open for one key, or open for every store. That this value exists is not leave to set it: the rule above still holds.
 
 The lock wins over the other switches: `KLAVIYO_MODE=live` (reads from a real account) and `KLAVIYO_DRAFT_PUSH=live` (drafts into Klaviyo) write nothing while it is on. `KLAVIYO_DRAFT_PUSH` stays off.
 

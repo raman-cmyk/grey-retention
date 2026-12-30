@@ -365,7 +365,8 @@ export function KlaviyoScreen({
               look
             </h2>
             <p className="type-body text-[var(--stone)]">
-              These switches are set in Vercel and apply to every store.
+              These switches are set in Vercel. They apply to every store,
+              unless a switch says otherwise.
             </p>
           </div>
           <AdminTable

@@ -11,7 +11,7 @@ import { readPushes, readDraft } from '@/features/journey/live-edit/store'
 import { flowHref, Problem } from '@/features/journey/parts'
 import { flowView } from '@/features/journey/read'
 import { parseChoices } from '@/features/journey/sequence'
-import { klaviyoWritesUnlocked } from '@/lib/env/server'
+import { mayWrite } from '@/lib/providers/klaviyo/client'
 import { createClient } from '@/lib/supabase/server'
 
 export const metadata: Metadata = { title: 'Edit flow' }
@@ -71,7 +71,7 @@ export default async function EditLiveFlowPage({
               stop={
                 view.sample
                   ? 'This is sample data. Connect your own Klaviyo to push.'
-                  : klaviyoWritesUnlocked()
+                  : mayWrite(view.client)
                     ? null
                     : lockedWords
               }

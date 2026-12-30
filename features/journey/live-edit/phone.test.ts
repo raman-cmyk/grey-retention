@@ -84,6 +84,18 @@ describe('Send to my phone', () => {
     ])
   })
 
+  it('sends only for the store whose key the lock is released for', async () => {
+    vi.stubEnv('KLAVIYO_WRITE_LOCK', 'only:pk_00000:aaaa')
+    const other = account()
+    const no = await sendToPhone(other.client, '<p>Hi</p>', 'me@shop.example')
+    expect(no.error).toContain('switched off')
+    expect(other.sent).toEqual([])
+    vi.stubEnv('KLAVIYO_WRITE_LOCK', 'only:pk_aaaaa:aaaa')
+    const own = account()
+    const yes = await sendToPhone(own.client, '<p>Hi</p>', 'me@shop.example')
+    expect(yes.error).toBeUndefined()
+  })
+
   it('asks Klaviyo nothing while the write lock is on', async () => {
     vi.stubEnv('KLAVIYO_WRITE_LOCK', undefined)
     const { client, sent } = account()

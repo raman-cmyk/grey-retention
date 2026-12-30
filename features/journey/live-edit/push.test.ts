@@ -325,6 +325,17 @@ describe('pushing changes to a live flow', () => {
     expect(records).toMatchObject([{ state: 'refused' }])
   })
 
+  it('pushes only for the store whose key the lock is released for', async () => {
+    vi.stubEnv('KLAVIYO_WRITE_LOCK', 'only:pk_00000:aaaa')
+    const other = account()
+    const no = await run(other, [change('A1', subject('New'))])
+    expect(no.result).toEqual({ state: 'refused', note: lockedWords })
+    expect(other.sent).toEqual([])
+    vi.stubEnv('KLAVIYO_WRITE_LOCK', 'only:pk_aaaaa:aaaa')
+    const yes = await run(account(), [change('A1', subject('New'))])
+    expect(yes.result.state).toBe('done')
+  })
+
   it('changes nothing at all when one step is no longer what the owner saw', async () => {
     const it = account()
     const flow = await readFlowDefinition(it.client, 'Flw1')

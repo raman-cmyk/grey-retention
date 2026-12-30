@@ -1,9 +1,9 @@
 import 'server-only'
 import { z } from 'zod'
-import { klaviyoWritesUnlocked } from '@/lib/env/server'
 import { logger } from '@/lib/logger'
 import {
   KlaviyoError,
+  mayWrite,
   type KlaviyoClient
 } from '@/lib/providers/klaviyo/client'
 import { createTemplate, templateParts } from '@/lib/providers/klaviyo/drafts'
@@ -328,7 +328,7 @@ export async function pushLiveFlow(input: {
   const change = client.changeFlowStep?.bind(client)
   const endTest = client.endFlowTest?.bind(client)
   // Locked: nothing is read for a change that cannot be made.
-  if (!klaviyoWritesUnlocked()) return refused(lockedWords)
+  if (!mayWrite(client)) return refused(lockedWords)
   if (!change || !endTest) return refused('Klaviyo is not connected live.')
   if (!jobs.length) return refused('There is nothing to push.')
   const room = (calls = 1) => {

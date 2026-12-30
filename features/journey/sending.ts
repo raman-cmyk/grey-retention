@@ -3,11 +3,11 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { z } from 'zod'
 import { untyped } from '@/features/popups/data'
 import { liveKlaviyoClient } from '@/features/popups/lists'
-import { klaviyoWritesUnlocked } from '@/lib/env/server'
 import { logger } from '@/lib/logger'
 import { readPages } from '@/lib/providers/klaviyo/catalog'
 import {
   KlaviyoError,
+  mayWrite,
   type KlaviyoClient
 } from '@/lib/providers/klaviyo/client'
 import {
@@ -197,7 +197,7 @@ export async function setFlowSending(input: {
   const set = client.setJourneyFlowStatus?.bind(client)
   if (!set) return refused('Klaviyo is not connected live.')
   // Locked: nothing of the store is read for a change that cannot be made.
-  if (!klaviyoWritesUnlocked())
+  if (!mayWrite(client))
     return refused(
       sendingFailureWords(
         new KlaviyoError('write_locked', { endpoint: '/api/flows' })

@@ -1,10 +1,10 @@
 import 'server-only'
 import { z } from 'zod'
 import type { ActionResult } from '@/components/gros/action'
-import { klaviyoWritesUnlocked } from '@/lib/env/server'
 import { logger } from '@/lib/logger'
 import {
   KlaviyoError,
+  mayWrite,
   type KlaviyoClient
 } from '@/lib/providers/klaviyo/client'
 import { createTemplate, deleteTemplate } from '@/lib/providers/klaviyo/drafts'
@@ -43,7 +43,7 @@ export async function sendToPhone(
   html: string,
   to: string
 ): Promise<ActionResult> {
-  if (!klaviyoWritesUnlocked())
+  if (!mayWrite(client))
     return {
       error:
         'Changing Klaviyo from GROS is switched off, so GROS cannot send this yet.'
