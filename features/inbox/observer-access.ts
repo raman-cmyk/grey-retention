@@ -3,6 +3,7 @@ import { cache } from 'react'
 import { createServiceClient } from '@/lib/supabase/service'
 import { messageKey } from './addresses'
 import { manualBrandForSender } from './manual-subscriptions'
+import { discoverySubscriptions } from './discovery-subscriptions'
 import {
   observerEnabled,
   observerSelection,
@@ -62,10 +63,10 @@ export async function observerAllowed<T extends Row>(
         .in('id', list.slice(i, i + 100))
       if (result.error) throw Error('Observer provenance unavailable')
       const manualRows = (result.data ?? []).filter((r) =>
-        /^observer:manual-[a-f0-9]{1,16}$/.test(r.transport_id ?? '')
+        /^observer:(manual|history)-[a-f0-9]{1,16}$/.test(r.transport_id ?? '')
       )
       const domains = new Map<string, string>()
-      if (manualRows.length && catalog?.manual?.length) {
+      if (manualRows.length && catalog?.brands?.length) {
         const captures = await service
           .from('competitor_captures')
           .select('id,domain')
@@ -83,10 +84,14 @@ export async function observerAllowed<T extends Row>(
       for (const row of result.data ?? []) {
         if (
           ids.has(row.transport_id ?? '') ||
-          (/^observer:manual-[a-f0-9]{1,16}$/.test(row.transport_id ?? '') &&
+          (/^observer:(manual|history)-[a-f0-9]{1,16}$/.test(
+            row.transport_id ?? ''
+          ) &&
             !!row.capture_id &&
-            manualBrandForSender(catalog?.manual ?? [], row.from_address ?? '')
-              ?.domain === domains.get(row.capture_id) &&
+            manualBrandForSender(
+              discoverySubscriptions(catalog),
+              row.from_address ?? ''
+            )?.domain === domains.get(row.capture_id) &&
             domains.has(row.capture_id))
         )
           permitted.add(row.id)

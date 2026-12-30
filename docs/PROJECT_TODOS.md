@@ -1,5 +1,7 @@
 # Project to-dos and owner decisions
 
+- 30 Dec 2026 (INB-HISTORY-ALL, approved, in progress). Sync all historical emails of every currently Exemplary brand from both configured collector mailboxes, including mail predating review, and keep new arrivals automatic. Verify full-history completion separately from the number already displayed; retain current human rating and workspace visibility rules.
+
 - 30 Dec 2026 (OFFER-CODES-001, **approved, in review**). Owner: "yes i think gros should be able to create discount codes on its own." Changes D2. Implemented: GROS makes a percent-off code in the connected Shopify store when the owner presses "Make this code", never above the max discount, in Send an email, Launch a sequence and Ask GROS. Not verified against a real store. To do, owner: an app version in Shopify with `write_discounts`, and `SHOPIFY_MODE=live`.
 
 - 29 Dec 2026 (UI-BRAND-9, in review). Owner: remove “Claims you can prove” from everywhere. Implemented: gone from Home, Brand and the daily check. GROS still leaves out claims it has no evidence for.
