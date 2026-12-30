@@ -9,7 +9,12 @@ vi.mock('@/features/auth/application/request-context', () => auth)
 vi.mock('@/lib/supabase/server', () => supabase)
 vi.mock('@/lib/env/server', () => ({ getServerEnvironment: () => env.values }))
 
-import { deleteHoliday, saveHoliday, setHolidayCountry } from './actions'
+import {
+  addHolidayOnce,
+  deleteHoliday,
+  saveHoliday,
+  setHolidayCountry
+} from './actions'
 
 const tenant = '00000000-0000-4000-8000-000000000101'
 const entry = '00000000-0000-4000-8000-000000000777'
@@ -107,6 +112,75 @@ describe('saveHoliday', () => {
       rpc.mockResolvedValueOnce({ data: null, error })
       expect((await saveHoliday({}, form(good))).error).toMatch(text)
     }
+  })
+})
+
+describe('addHolidayOnce, the button under a GROS reply (GROS-SMART-008)', () => {
+  const asked = { ...good, kind: 'event' }
+  let limit: ReturnType<typeof vi.fn>
+  let eq: ReturnType<typeof vi.fn>
+  const had = (rows: unknown[] | null) => {
+    limit = vi.fn(async () =>
+      rows
+        ? { data: rows, error: null }
+        : { data: null, error: { code: 'XX000' } }
+    )
+    eq = vi.fn(() => ({ limit }))
+    supabase.createClient.mockResolvedValue({
+      rpc,
+      from: () => ({ select: () => ({ eq }) })
+    })
+  }
+  const row = {
+    name: 'Brand  Anniversary',
+    event_date: '2020-03-14',
+    repeats_annually: true
+  }
+
+  it('adds the day once', async () => {
+    had([])
+    expect(await addHolidayOnce({}, form(asked))).toEqual({
+      message: 'Added “Brand anniversary”.'
+    })
+    expect(eq).toHaveBeenCalledWith('tenant_id', tenant)
+    expect(rpc).toHaveBeenCalledWith(
+      'save_holiday',
+      expect.objectContaining({ t: tenant, holiday_id: null, kind: 'event' })
+    )
+  })
+
+  it('adds nothing when it is already there', async () => {
+    had([row])
+    expect(await addHolidayOnce({}, form(asked))).toEqual({
+      message: '“Brand anniversary” is already in your Holidays.'
+    })
+    expect(rpc).not.toHaveBeenCalled()
+    // The same name on another day, or another year's one-off, is another entry.
+    had([
+      { ...row, event_date: '2020-04-14' },
+      { ...row, repeats_annually: false }
+    ])
+    expect((await addHolidayOnce({}, form(asked))).message).toMatch(/^Added/)
+  })
+
+  it('saves nothing when the list cannot be read, for staff, or with an id', async () => {
+    had(null)
+    expect((await addHolidayOnce({}, form(asked))).error).toMatch(
+      /Nothing was changed/
+    )
+    had([])
+    expect(
+      (await addHolidayOnce({}, form({ ...asked, id: entry, revision: '1' })))
+        .error
+    ).toMatch(/Settings, Holidays/)
+    auth.requireRequestContext.mockResolvedValue({
+      tenantId: tenant,
+      tenantRole: 'staff'
+    })
+    expect((await addHolidayOnce({}, form(asked))).error).toMatch(
+      /Only the workspace owner/
+    )
+    expect(rpc).not.toHaveBeenCalled()
   })
 })
 

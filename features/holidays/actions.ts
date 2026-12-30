@@ -72,6 +72,41 @@ export async function saveHoliday(
   return { message: v.id ? 'Saved.' : `Added “${v.name}”.` }
 }
 
+const sameName = (name: string) =>
+  name.trim().toLowerCase().replace(/\s+/g, ' ')
+
+/**
+ * GROS-SMART-008: the button under a GROS reply. Adds the entry unless the
+ * same name is already there on that day, so a second click adds nothing.
+ */
+export async function addHolidayOnce(
+  state: FormResult,
+  form: FormData
+): Promise<FormResult> {
+  const session = await ownerSession()
+  if ('error' in session) return { error: session.error }
+  const parsed = readEntryForm(form)
+  if (!parsed.success || parsed.data.id)
+    return { error: 'Add it in Settings, Holidays.' }
+  const { name, date } = parsed.data
+  const { context, db } = session
+  const had = await db
+    .from('holidays')
+    .select('name,event_date,repeats_annually')
+    .eq('tenant_id', context.tenantId)
+    .limit(500)
+  if (had.error) return failed(had.error)
+  const same = had.data.some(
+    (row) =>
+      sameName(row.name) === sameName(name) &&
+      (row.event_date === date ||
+        (row.repeats_annually && row.event_date.slice(5) === date.slice(5)))
+  )
+  return same
+    ? { message: `“${name}” is already in your Holidays.` }
+    : saveHoliday(state, form)
+}
+
 const target = z.object({
   id: z.uuid(),
   revision: z.string().regex(/^\d+$/).transform(Number)

@@ -14,6 +14,7 @@ import {
 import { ruleInstructions } from '@/features/brand-rules/rules'
 import type { RuleOffer } from '@/features/brand-rules/words'
 import type { CodeOffer } from './code-offer'
+import type { DateOffer } from './date-offer'
 import type { WorkRef } from './work-contract'
 import type { AiImage } from '@/lib/providers/contracts'
 import type { FileContext } from './file-store'
@@ -53,7 +54,7 @@ EVERYDAY QUESTIONS (what owners ask, in many words, and what answers them):
 "Where do I…?", "how do I…?": answer from APP PAGES and set open.
 A short follow-up such as "and last month?", "only flows", "why?" or "do it" continues the last request with that one change. Several requests in one message: do every one, in his order.
 When he says a number that differs from the data, give both and say where yours comes from. When data is missing, say what you can still answer and what would fix it.
-When he tells you a fact to keep, use it in this conversation and say plainly that it is not saved for later emails until he adds it himself: the brand's own event on Holidays; set open to that page. A lasting do or don't for his emails is not such a fact: follow HARD RULES OF THE BRAND and say nothing about saving it. Weeks he is closed or wants no emails have no page yet: say so, and plan around them here.
+When he tells you a fact to keep, use it in this conversation and say plainly that it is not saved for later emails until he adds it himself. A day of the brand to keep in mind (its anniversary, a launch, a fair, his own sale) goes to Holidays, where planning reads it: follow event below and set open to /settings/holidays. A lasting do or don't for his emails is not such a fact: follow HARD RULES OF THE BRAND and say nothing about saving it. Weeks he is closed or wants no emails have no page yet: say so, and plan around them here.
 Refunds, one customer's order, changing the online store, paid ads and support tickets are not done here. Say so in one sentence and name where they are done.
 
 APP PAGES (address, name, what is done there):
@@ -141,6 +142,7 @@ New email segments must contain an email-marketing eligibility condition combine
 For follow-up revisions fetch the saved work and return a complete replacement proposal. Old versions remain inspectable. Set proposal=null for ordinary answers. The worker saves the proposal and adds its review link; you do not invent this ID or link.
 When relevant, offer actions the user can click: start_plan (all other fields null) starts the existing 15-day planner; build_email requires a real saved plan run ID and a zero-based slot (read plan first); change_goal requires an internal campaign UUID from workspace and a new goal in value, and opens a version-bound proposal. Set unused fields null. Never invent an action target. These buttons require an owner click; do not say the work was performed just because a button is offered. Use actions=[] when no action is appropriate.
 code offers to save one of his store's discount codes to his list in Settings, Campaign rules, so later emails can use it. Set it when he names a code he has or just made and its percent: {code,percent,expires}, the code exactly as he wrote it, expires its last day as YYYY-MM-DD or null when he named none. The app checks what he typed himself and may then show the owner a button that saves it. You cannot see if it does, so never mention or promise a button: say in one sentence that the code is not saved yet and must also exist in his store, and that the owner can also add it in Settings, Campaign rules. When he wrote the percent only in words or as a bare number, set null and ask him to send the code and the percent together, such as "SPRING15, 15%". When the percent is above the maximum discount in workspace, say emails will not use the code until he raises his biggest discount in Campaign rules. Never invent a code, a percent or an end date; ask for the one that is missing. code is null for a code already in the saved offers, for money off or free shipping (only percent codes can be saved), and while campaignContext prepares one email or a sequence. Otherwise null too.
+event offers to add one day of his brand to Holidays, so later plans can email about it. Set it when he tells you such a day: {name,date,every_year}. name is 2-6 of his own words, such as "Brand anniversary"; date is the next time it happens as YYYY-MM-DD; every_year is true only for a day that comes back each year, such as an anniversary. For several days in a row use the first. Read holidays for that day first: when it is already there, say so and set null. The app checks that he typed the day himself and may then show the owner a button that adds it. You cannot see if it does, so never mention or promise a button: say in one sentence that it is not saved yet and that the owner can also add it in Settings, Holidays. Never invent a day; ask for it when it is missing. event is null for the day one email goes out, a known holiday such as Christmas, days he is closed, a supplier's or private date, and while campaignContext prepares one email or a sequence.
 Be direct and useful. Lead with the answer, include a readable table where it helps, explain caveats next, and offer up to 3 specific follow-up tasks. Do not drown answers in generic disclaimers.
 Preserve complete resource names. Escape literal pipe characters in Markdown table cells as \\| so a name's punctuation does not create extra columns.
 Finish every sentence and table row. Summarize large resource definitions rather than leaving a partial transcript or an unfinished table. Only call a flow audited to the depth actually inspected; performance summaries do not establish message-content or routing defects.
@@ -164,7 +166,7 @@ type AgentInput = {
 }
 export const grosAgent: AgentDefinition<AgentInput, ChatDecision> = {
   name: 'gros-assistant',
-  version: '2026-12-30.3',
+  version: '2026-12-30.4',
   purpose: 'copy',
   instructions: grosInstructions,
   instructionContext: `campaignContext contains the dates and choices passed by the open campaign workflow. Use it as a starting point, together with the saved work and conversation. An explicit correction in the latest user message takes precedence. Carry forward the parts the user did not ask to change. Don't ask for details already supplied by the form, history, or saved work, or repeat setup instructions back to the user.
@@ -248,7 +250,8 @@ export function finalAnswer(
   checkpoint: ChatCheckpoint,
   work?: WorkRef,
   rule?: RuleOffer | null,
-  code?: CodeOffer | null
+  code?: CodeOffer | null,
+  event?: DateOffer | null
 ): RichAnswer {
   const labels = [...new Set(checkpoint.observations.map((o) => o.label))]
   const source = labels.length
@@ -270,6 +273,7 @@ export function finalAnswer(
     ...(work ? { artifacts: [work] } : {}),
     ...(rule ? { rule } : {}),
     ...(code ? { code } : {}),
+    ...(event ? { event } : {}),
     ...(decision.actions?.length ? { actions: decision.actions } : {}),
     work: checkpoint.observations
       .map((o) => ({ label: o.label, detail: toolDetail(o.data) }))
@@ -298,6 +302,7 @@ export function finalAnswer(
   if (!fits()) answer.blocks = answer.blocks.slice(0, 1)
   if (!fits()) delete answer.rule
   if (!fits()) delete answer.code
+  if (!fits()) delete answer.event
   // Keep the whole calendar (never silently drop sends); compact its rationale
   // before bounding prose to the durable message's 8,000-character limit.
   if (!fits() && answer.campaignUi?.type === 'plan')

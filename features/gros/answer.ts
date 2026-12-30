@@ -3,6 +3,7 @@ import { draftSchema, workflowSchema } from './agent-contract'
 import { workRefSchema } from './work-contract'
 import { ruleOfferSchema } from '@/features/brand-rules/words'
 import { codeOfferSchema } from './code-offer'
+import { dateOfferSchema } from './date-offer'
 import { campaignUiSchema } from '@/features/campaign-workspace/contracts'
 
 const short = z.string().max(500)
@@ -71,7 +72,9 @@ export const answerSchema = z.object({
   /** BRAND-RULES-001: a hard rule GROS offers under this answer. */
   rule: ruleOfferSchema.optional().catch(undefined),
   /** GROS-SMART-002: a discount code to save, under this answer. */
-  code: codeOfferSchema.optional().catch(undefined)
+  code: codeOfferSchema.optional().catch(undefined),
+  /** GROS-SMART-008: a day to add to Holidays, under this answer. */
+  event: dateOfferSchema.optional().catch(undefined)
 })
 export type RichAnswer = z.infer<typeof answerSchema>
 

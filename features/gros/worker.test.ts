@@ -786,8 +786,75 @@ describe('durable GROS investigation', () => {
       ])
     ).toBeUndefined()
   })
-  it('offers no code inside a chat that prepares one email', async () => {
-    const said = packQuestion('Use SPRING15, 15% off', 'Send an email chat.')
+  it('offers a day only when he wrote it himself (GROS-SMART-008)', async () => {
+    const stored = async (
+      question: string,
+      event: unknown,
+      earlier: { role: string; actor_id: string | null; body: string }[] = []
+    ) => {
+      const { db, rpc } = database(
+        { ...turn, question, history: [] },
+        [],
+        [...earlier, { role: 'user', actor_id: id, body: question }]
+      )
+      m.agent.mockResolvedValueOnce({
+        ok: true,
+        output: { ...decision().output, event }
+      })
+      await runGrosTurn(db, id, {
+        ai: vi.fn(),
+        tools: { execute: vi.fn() },
+        // A Tuesday.
+        now: () => Date.parse('2026-12-29T12:00:00Z')
+      })
+      const saved = rpc.mock.calls.flatMap((call) => {
+        const answer = (call as unknown as [string, { answer?: string }])[1]
+          ?.answer
+        return answer ? [JSON.parse(answer)] : []
+      })
+      expect(saved).toHaveLength(1)
+      return saved[0].event
+    }
+    const yearly = {
+      name: 'Brand anniversary',
+      date: '2027-03-14',
+      every_year: true
+    }
+    expect(await stored('Our anniversary is 14 March', yearly)).toEqual({
+      name: 'Brand anniversary',
+      date: '2027-03-14',
+      everyYear: true
+    })
+    expect(await stored('When is our anniversary?', yearly)).toBeUndefined()
+    const launch = {
+      name: 'Candle launch',
+      date: '2027-01-08',
+      every_year: false
+    }
+    const said = 'The candle launch is next Friday'
+    expect(await stored(said, launch)).toMatchObject({ date: '2027-01-08' })
+    // "Next Friday" in an older message was another Friday.
+    expect(
+      await stored('thanks', launch, [
+        { role: 'user', actor_id: id, body: said }
+      ])
+    ).toBeUndefined()
+    // A teammate said it.
+    expect(
+      await stored('Remember that day', yearly, [
+        {
+          role: 'user',
+          actor_id: '00000000-0000-4000-8000-000000000999',
+          body: 'Our anniversary is 14 March'
+        }
+      ])
+    ).toBeUndefined()
+  })
+  it('offers no code or day inside a chat that prepares one email', async () => {
+    const said = packQuestion(
+      'Spring sale 14 March, use SPRING15, 15% off',
+      'Send an email chat.'
+    )
     const { db, rpc } = database(
       { ...turn, question: said },
       [],
@@ -797,13 +864,15 @@ describe('durable GROS investigation', () => {
       ok: true,
       output: {
         ...decision().output,
-        code: { code: 'SPRING15', percent: 15, expires: null }
+        code: { code: 'SPRING15', percent: 15, expires: null },
+        event: { name: 'Spring sale', date: '2027-03-14', every_year: true }
       }
     })
     await runGrosTurn(db, id, { ai: vi.fn(), tools: { execute: vi.fn() } })
     const saved = JSON.stringify(rpc.mock.calls)
     expect(saved).toContain('Here is the comparison.')
     expect(saved).not.toContain('SPRING15')
+    expect(saved).not.toContain('Spring sale')
   })
   it('answers with a private read although each model step is slow', async () => {
     // 36 seconds a step: one run has time for one step only.

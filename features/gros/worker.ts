@@ -1,6 +1,7 @@
 import 'server-only'
 import { ruleOffer } from '@/features/brand-rules/rules'
 import { codeOffer } from './code-offer'
+import { dateOffer } from './date-offer'
 import { rulesForChat } from '@/features/brand-rules/store'
 import { readAnswer } from './answer'
 import { figmaBackendEnabled } from '@/features/figma-design/runtime'
@@ -26,7 +27,7 @@ import {
   saveTurn,
   priorGrosEvidence
 } from './turn-store'
-import { hisMessages } from './owner-words'
+import { hisMessages, relativeDays } from './owner-words'
 import { persistWorkProposal } from './work-store'
 import { loadGrosFiles } from './file-store'
 import { runReplica } from '@/features/email-replica/run'
@@ -396,7 +397,8 @@ export async function runGrosTurn(
               replica: null,
               actions: [],
               open: [],
-              code: null
+              code: null,
+              event: null
             }
           : result.output
         if (decision.replica) {
@@ -445,6 +447,13 @@ export async function runGrosTurn(
           const work = proposal
             ? await persistWorkProposal(db, turn, proposal)
             : undefined
+          // GROS-SMART-002 and 008: only what he typed himself is offered.
+          const his =
+            decision.code || decision.event ? await hisMessages(db, turn) : []
+          const today = localDateTime(
+            new Date(now()).toISOString(),
+            timezone
+          ).slice(0, 10)
           await saveTurn(db, turn, checkpoint, 'Reply ready', {
             answer: JSON.stringify(
               finalAnswer(
@@ -471,13 +480,13 @@ export async function runGrosTurn(
                     ...offered
                   ]
                 }),
-                // GROS-SMART-002: only a code and a percent he wrote himself.
-                codeOffer(decision.code, {
-                  messages: decision.code ? await hisMessages(db, turn) : [],
-                  today: localDateTime(
-                    new Date(now()).toISOString(),
-                    timezone
-                  ).slice(0, 10)
+                codeOffer(decision.code, { messages: his, today }),
+                dateOffer(decision.event, {
+                  messages: his,
+                  today,
+                  // "Next Friday" counts from the message he sent now.
+                  relative:
+                    his.at(-1) === question ? relativeDays(question, today) : []
                 })
               )
             )

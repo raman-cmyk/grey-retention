@@ -5,6 +5,7 @@ import type { ReactNode } from 'react'
 import { readAnswer } from './answer'
 import { WorkflowActions } from './workflow-actions'
 import { SaveCode } from './save-code'
+import { SaveDate } from './save-date'
 import { RuleOfferCard } from '@/features/brand-rules/offer-card'
 import type { RuleAnswer } from '@/features/brand-rules/words'
 import { CampaignChatUi } from '@/features/campaign-workspace/chat-ui'
@@ -365,6 +366,7 @@ export function AnswerBody({
         <WorkflowActions actions={answer.actions} chat={chat} owner={owner} />
       ) : null}
       {owner && answer.code ? <SaveCode offer={answer.code} /> : null}
+      {owner && answer.event ? <SaveDate offer={answer.event} /> : null}
       {owner && answer.rule ? (
         <div className="my-5">
           <RuleOfferCard

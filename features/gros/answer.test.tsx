@@ -11,6 +11,8 @@ vi.mock('./workflow-actions', () => ({ WorkflowActions: () => null }))
 vi.mock('@/features/brand-rules/actions', () => ({ answerRuleOffer: vi.fn() }))
 const offers = vi.hoisted(() => ({ addDiscountCode: vi.fn() }))
 vi.mock('@/features/offers/actions', () => offers)
+const holidays = vi.hoisted(() => ({ addHolidayOnce: vi.fn() }))
+vi.mock('@/features/holidays/actions', () => holidays)
 import { AnswerBody } from './answer-body'
 import { answerPlainText, readAnswer } from './answer'
 import { workspaceAnswer, type AnswerContext } from './workspace-answer'
@@ -71,6 +73,43 @@ it('saves a discount code he named with one click, for the owner only (GROS-SMAR
   expect(
     readAnswer(JSON.stringify({ ...answer, code: bad }))?.code
   ).toBeUndefined()
+})
+it('adds a day he named to Holidays with one click, for the owner only (GROS-SMART-008)', async () => {
+  holidays.addHolidayOnce.mockResolvedValue({ message: 'Added.' })
+  const answer = {
+    format: 'gros-answer-v1',
+    blocks: [{ type: 'text', text: 'Not saved yet.' }],
+    source: ''
+  }
+  const body = (event: unknown) => JSON.stringify({ ...answer, event })
+  const yearly = {
+    name: 'Brand anniversary',
+    date: '2027-03-14',
+    everyYear: true
+  }
+  const { rerender } = render(<AnswerBody body={body(yearly)} />)
+  expect(screen.queryByRole('button', { name: /anniversary/ })).toBeNull()
+  rerender(<AnswerBody body={body(yearly)} owner />)
+  expect(holidays.addHolidayOnce).not.toHaveBeenCalled()
+  fireEvent.click(
+    screen.getByRole('button', {
+      name: 'Add to Holidays: Brand anniversary, 14 March, every year'
+    })
+  )
+  await waitFor(() => expect(holidays.addHolidayOnce).toHaveBeenCalledOnce())
+  const sent = holidays.addHolidayOnce.mock.calls[0]![1] as FormData
+  expect(Object.fromEntries(sent)).toEqual({
+    revision: '0',
+    kind: 'event',
+    name: 'Brand anniversary',
+    date: '2027-03-14',
+    repeats: 'on'
+  })
+  expect(await screen.findByText('Added.')).toBeVisible()
+  // A stored day that is not whole is left out; the reply still shows.
+  const bad = readAnswer(body({ ...yearly, date: 'soon' }))
+  expect(bad?.event).toBeUndefined()
+  expect(bad?.blocks).toHaveLength(1)
 })
 const context: AnswerContext = {
   campaigns: [

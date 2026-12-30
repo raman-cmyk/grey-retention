@@ -22,7 +22,11 @@ const written = (date: string) =>
  * The dates behind "tomorrow", "this Friday" and "next Friday" (the Friday of
  * next week, as GROS reads it), counted from the day he wrote it.
  */
-export function relativeDates(text: string, today: string) {
+export const relativeDates = (text: string, today: string) =>
+  relativeDays(text, today).map(written)
+
+/** The same days as YYYY-MM-DD. */
+export function relativeDays(text: string, today: string) {
   const now = new Date(`${today}T12:00:00Z`).getUTCDay()
   const found = [
     ...text.matchAll(
@@ -37,7 +41,7 @@ export function relativeDates(text: string, today: string) {
   })
   if (/\btomorrow\b/i.test(text)) found.push(addDays(today, 1))
   if (/\b(today|tonight)\b/i.test(text)) found.push(today)
-  return [...new Set(found)].map(written)
+  return [...new Set(found)]
 }
 
 const arrival =

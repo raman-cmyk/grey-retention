@@ -39,7 +39,7 @@ Six new reads for Ask GROS. They use what the app already saved: no Klaviyo call
 
 ## Still open (one per run, most useful first)
 
-1. **Remember a date he says.** "We are closed 3 to 10 January". GROS says honestly it is not saved. A date can use `saveHoliday`; a closed period has no kind yet, and saving it as an event would make GROS plan an email for it. (Lasting do's and don'ts such as "never write cheap" are done by BRAND-RULES-001: GROS offers a rule, his click saves it.)
+1. **Days he is closed.** "We are closed 3 to 10 January", "no emails that week". GROS says honestly it is not saved. Needs its own kind of entry (migration) and a planner that keeps those days empty; an event would make GROS plan an email for it. (A day to email about is done by GROS-SMART-008; lasting do's and don'ts by BRAND-RULES-001.)
 2. Done, GROS-SMART-002. **Add a discount code from chat**, with a button that uses `addDiscountCode` (owner or admin, within the maximum discount).
 3. Done, GROS-SMART-007, without a migration. **Popups in the main chat.** Still missing there: what visitors answered (its command is for members only).
 4. **Credits in chat.** "How many credits do I have?" `credit_summary` is for the member only: needs a worker read (migration).

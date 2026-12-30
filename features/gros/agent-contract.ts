@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { workProposalSchema } from './work-contract'
 import { ruleHeard } from '@/features/brand-rules/heard'
 import { codeHeard } from './code-offer'
+import { dateHeard } from './date-offer'
 import { campaignUiSchema } from '@/features/campaign-workspace/contracts'
 import {
   replicaRequestSchema,
@@ -80,7 +81,9 @@ export const decisionSchema = z.object({
   /** BRAND-RULES-001: a hard rule to offer; almost always null. */
   rule: ruleHeard.default(null),
   /** GROS-SMART-002: a discount code he named, to save with one click. */
-  code: codeHeard.default(null)
+  code: codeHeard.default(null),
+  /** GROS-SMART-008: a day of the brand he named, to keep with one click. */
+  event: dateHeard.default(null)
 })
 export type ChatDecision = z.infer<typeof decisionSchema>
 export type ToolObservation = {
