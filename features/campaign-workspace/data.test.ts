@@ -95,6 +95,8 @@ describe('real campaign workspace reads', () => {
       {
         id: 'message',
         conversation_id: 'chat',
+        // From before Approve plan: still on the calendar.
+        created_at: '2026-12-30T10:00:00Z',
         body: JSON.stringify({
           format: 'gros-answer-v1',
           source: 'Brand',
