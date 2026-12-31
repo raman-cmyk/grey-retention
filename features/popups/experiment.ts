@@ -168,6 +168,10 @@ export const areaWords: Record<TestArea, string> = {
   teaser: 'Teaser'
 }
 
+/** An area by name; the owner's own tests of two offers are one too. */
+export const areaLabel = (key: string): string =>
+  key === 'offer' ? 'Offer' : (areaWords[key as TestArea] ?? 'A change')
+
 /** The areas to try next, in order, after the last one tested. */
 export function nextAreas(last: TestArea | null): TestArea[] {
   const from = last ? (testOrder.indexOf(last) + 1) % testOrder.length : 0
@@ -198,7 +202,7 @@ export function testingWords(
       days / minDays
     )
   )
-  const area = areaWords[running.area as TestArea] ?? 'A change'
+  const area = areaLabel(running.area)
   return `Testing now: ${area}, ${Math.floor(done * 100)}% done`
 }
 

@@ -37,6 +37,7 @@ import { GrosButton } from './gros-button'
 import { InlineCampaignWork } from '@/features/campaign-workspace/inline-work'
 import { CampaignReplyContext } from '@/features/campaign-workspace/reply-context'
 import { questionLimit } from './message-context'
+import { newestPlans } from '@/features/campaign-workspace/plan-approval'
 
 type Ready = Extract<AskView, { kind: 'ready' }>
 const starters = [
@@ -222,6 +223,19 @@ export function Conversation({
     : latestAnswer?.turn === turnId && turnState?.body
       ? turnState.body
       : latestAnswer?.body
+  const approvable = newestPlans(
+    (chat?.messages ?? []).flatMap((m) =>
+      m.fromGros
+        ? [
+            {
+              id: m.id,
+              body:
+                m.turn === turnId && turnState?.body ? turnState.body : m.body
+            }
+          ]
+        : []
+    )
+  )
   const lastReply = lastReplyBody ? readAnswer(lastReplyBody) : null
   const suggestions =
     !working && !chat?.paged && lastReply?.campaignUi?.type !== 'choices'
@@ -798,6 +812,9 @@ export function Conversation({
                             ) : (
                               <>
                                 <AnswerBody
+                                  canApprove={
+                                    !chat.paged && approvable.has(m.id)
+                                  }
                                   renderArtifact={
                                     embedded
                                       ? (id) => <InlineCampaignWork id={id} />
@@ -871,6 +888,7 @@ export function Conversation({
                           {optimistic.body ? (
                             <>
                               <AnswerBody
+                                canApprove
                                 renderArtifact={
                                   embedded
                                     ? (id) => <InlineCampaignWork id={id} />

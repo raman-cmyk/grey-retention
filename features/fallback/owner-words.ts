@@ -18,6 +18,7 @@ export const teamNames = {
   'ab-test-ideas': 'The A/B test finder',
   'photo-check': 'The photo check',
   'popup-challenger': 'The popup test writer',
+  'popup-from-picture': 'The popup from a picture',
   'popup-photo-ranker': 'The popup photo chooser',
   'reference-email-replicator': 'The reference email builder',
   'reference-v9-map': 'The reference mapper',

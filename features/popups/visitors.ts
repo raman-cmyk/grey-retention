@@ -1,5 +1,6 @@
 import { shopperGroups, type ShopperGroup } from '@/features/offers/plan'
 import { groupContent, groupOf } from './groups'
+import { openingSlot } from './look'
 import { giving, offerInline, offerLabel, type PopupContent } from './content'
 
 /**
@@ -53,7 +54,14 @@ export function visitorContent(
     own ?? (group || visitor === 'big_cart' ? null : greeting(visitor, content))
   return heading === null
     ? shown
-    : { ...shown, values: { ...shown.values, heading } }
+    : {
+        ...shown,
+        values: {
+          ...shown.values,
+          // POP-FROM-001: the page they meet first greets them.
+          [openingSlot(shown)]: heading
+        }
+      }
 }
 
 /** Who gets a popup that differs from a new visitor's, as it is saved. */
@@ -85,18 +93,19 @@ export function inView(
 ): PopupContent {
   if (!visitor) return content
   const { visitors: settings, ...rest } = content
+  const slot = openingSlot(content)
   return {
     ...rest,
     values: {
       ...content.values,
       // The field stays empty while he types; the preview never is.
-      heading:
+      [slot]:
         settings?.headings?.[visitor] ??
-        visitorContent(content, visitor).values.heading
+        visitorContent(content, visitor).values[slot]
     },
     sources: {
       ...content.sources,
-      heading: settings?.headings?.[visitor] ? 'owner' : 'brand_voice'
+      [slot]: settings?.headings?.[visitor] ? 'owner' : 'brand_voice'
     }
   }
 }
@@ -108,22 +117,23 @@ export function fromView(
   next: PopupContent
 ): PopupContent {
   if (!visitor) return next
-  const heading = next.values.heading
+  const slot = openingSlot(content)
+  const heading = next.values[slot]
   const sources = { ...next.sources }
-  if (content.sources.heading) sources.heading = content.sources.heading
-  else delete sources.heading
+  if (content.sources[slot]) sources[slot] = content.sources[slot]
+  else delete sources[slot]
   let settings = content.visitors
-  if (heading !== inView(content, visitor).values.heading) {
+  if (heading !== inView(content, visitor).values[slot]) {
     const headings = { ...settings?.headings, [visitor]: heading }
     // Back to GROS's words (Undo): they follow the offer again.
     const written = visitorContent({ ...content, visitors: undefined }, visitor)
-      .values.heading
+      .values[slot]
     if (heading === written) delete headings[visitor]
     settings = { ...settings, headings }
   }
   return {
     ...next,
-    values: { ...next.values, heading: content.values.heading },
+    values: { ...next.values, [slot]: content.values[slot] },
     sources,
     ...(settings ? { visitors: settings } : {})
   }

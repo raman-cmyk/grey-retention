@@ -2,10 +2,12 @@
 
 import type { Route } from 'next'
 import { useState } from 'react'
+import { Sparkles } from 'lucide-react'
 import { NavigationLink as Link } from '@/components/gros/navigation-link'
 import { bareDocument } from './bare-document'
 import { Answer } from './controls'
 import { forWords, kindOf } from './first-request'
+import from from './from.module.css'
 import type { GalleryItem } from './gallery'
 import { useNewPopup } from './new-popup'
 import { PreviewThumb } from './preview-frame'
@@ -125,6 +127,21 @@ export function PickScreen({
             </button>
           </li>
         ))}
+        {canEdit ? (
+          <li>
+            <Link
+              href={'/popups/new/from' as Route}
+              scroll={false}
+              className={from.tile}
+            >
+              <span className={from.icon} aria-hidden="true">
+                <Sparkles size={22} />
+              </span>
+              <strong>Seen one you like?</strong>
+              Paste a link or a picture. GROS makes it yours.
+            </Link>
+          </li>
+        ) : null}
       </ul>
     </StudioDialog>
   )

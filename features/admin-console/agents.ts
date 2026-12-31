@@ -86,6 +86,7 @@ import { popupChallengerAgent } from '@/features/popups/challenger'
 import { popupDisplayAgent } from '@/features/popups/display-agent'
 import { popupEditorAgent } from '@/features/popups/edit-agent'
 import { photoCheckAgent } from '@/features/popups/photo-check'
+import { popupFromAgent } from '@/features/popups/from-agent'
 import { popupPhotoRankAgent } from '@/features/popups/photo-rank'
 import type { AiPurpose } from '@/lib/providers/gemini-pricing'
 import type { AgentDefinition } from '@/features/agents/runtime'
@@ -395,6 +396,12 @@ const entries: AgentEntry[] = [
     'Popup editor',
     'Edits the selected popup step using brand memory; returns an undoable draft, never publishes.',
     'Ask GROS chat'
+  ),
+  from(
+    d(popupFromAgent),
+    'Popup from a picture',
+    'Looks at a popup the owner likes (his screenshot, or the pictures a link shows), names the nearest style and its arrangement, and writes new words for the brand. Code builds the popup and adds the offer.',
+    'Popups'
   ),
   from(
     d(popupPhotoRankAgent),

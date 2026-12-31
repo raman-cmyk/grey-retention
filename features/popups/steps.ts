@@ -22,7 +22,7 @@ export const isPopupStep = (step: string): step is PopupStep =>
  */
 export function popupSteps(
   template: Pick<CompiledTemplate, 'interaction' | 'layout'>,
-  content: Pick<PopupContent, 'questions' | 'sms'>
+  content: Pick<PopupContent, 'questions' | 'sms' | 'look'>
 ): PopupStep[] {
   const split = template.layout === 'split'
   const game = template.interaction.kind === 'reveal'
@@ -30,7 +30,7 @@ export function popupSteps(
   return popupStepNames.filter((step) => {
     switch (step) {
       case 'hook':
-        return split && !game && !asks
+        return split && !game && !asks && !content.look?.opensOnEmail
       case 'game':
         return game
       case 'won':
