@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('server-only', () => ({}))
 const m = vi.hoisted(() => ({
   rpc: vi.fn(),
+  ready: vi.fn(),
   modes: vi.fn(),
   refs: vi.fn(),
   mode: vi.fn(),
@@ -20,6 +21,7 @@ vi.mock('@/features/email-replica/campaign-store', () => ({
 vi.mock('@/features/email-replica/campaign-checks', () => ({
   schedulePreflight: m.preflight
 }))
+vi.mock('@/features/autopilot/store', () => ({ autopilotRpc: () => m.ready }))
 vi.mock('./move-store', () => ({ placedAt: m.placed }))
 import { runCampaignAutomation } from './automation'
 import type { DeliveryDb } from './delivery-store'
@@ -88,6 +90,7 @@ beforeEach(() => {
   refs = []
   m.modes.mockImplementation(() => query(modes))
   m.refs.mockImplementation(() => query(refs))
+  m.ready.mockResolvedValue({ data: [id], error: null })
   m.mode.mockResolvedValue({ mode: 'autopilot', revision: 3 })
   m.preflight.mockResolvedValue({})
   m.placed.mockResolvedValue(null)
@@ -120,6 +123,18 @@ describe('bounded campaign autopilot sweep', () => {
     expect(m.rpc.mock.calls.some(([n]) => n === 'queue_build_delivery')).toBe(
       false
     )
+  })
+  it('queues nothing when what the owner allowed cannot be read', async () => {
+    refs = [reference]
+    m.ready.mockResolvedValue({ data: null, error: { code: '42501' } })
+    expect(await runCampaignAutomation(db)).toEqual({ queued: 0, blocked: 1 })
+    expect(m.refs).not.toHaveBeenCalled()
+  })
+  it('reads only the designs the owner called final or Autopilot planned', async () => {
+    const reads = query([reference])
+    m.refs.mockImplementation(() => reads)
+    await runCampaignAutomation(db)
+    expect(reads.in).toHaveBeenCalledWith('id', [id])
   })
   it('only reconciles pause while paused', async () => {
     modes = [{ tenant_id: id, actor_id: actor, mode: 'paused', revision: 4 }]

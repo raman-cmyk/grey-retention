@@ -9,10 +9,11 @@ import { readBounded, BodyTooLarge } from '@/lib/providers/bounded-read'
 import { deliveryRequestService } from '@/features/campaign-workspace/delivery-service'
 import { runBuildDelivery } from '@/features/campaign-workspace/delivery-worker'
 import { runCampaignAutomation } from '@/features/campaign-workspace/automation'
+import { runAutopilot } from '@/features/autopilot/runner'
 import { campaignTable } from '@/features/email-replica/campaign-store'
 import { runReferenceCampaign } from '@/features/email-replica/campaign-worker'
 export const runtime = 'nodejs'
-export const maxDuration = 180
+export const maxDuration = 300
 export async function POST(request: NextRequest) {
   const reply = (body: unknown, status = 200) =>
     NextResponse.json(body, {
@@ -50,6 +51,7 @@ export async function POST(request: NextRequest) {
         after(async () => {
           const s = createServiceClient()
           if (!s) return
+          const started = Date.now()
           await runCampaignAutomation(s, ctx.tenantId)
           const deadline = Date.now() + 100000
           const pulls = await campaignTable(s)
@@ -62,6 +64,11 @@ export async function POST(request: NextRequest) {
             if (Date.now() > deadline) break
             await runReferenceCampaign(s, p.id)
           }
+          // Autopilot starts with the past campaigns while he reads its window.
+          await runAutopilot(s, {
+            tenant: ctx.tenantId,
+            deadline: started + 280000
+          }).catch(() => undefined)
         })
     })
     return reply(result)
