@@ -1,10 +1,10 @@
 'use client'
 import { useState } from 'react'
-import { X, RotateCcw } from 'lucide-react'
 import type { PopupContent } from './content'
+import { PreviewStage, type PreviewDevice } from './preview-frame'
 import { popupFontStyles } from './render'
 import { brandFontFamily } from './slots'
-import styles from './editor.module.css'
+import styles from './preview.module.css'
 
 /**
  * The teaser preview draws on the app page itself, not in a frame, so the
@@ -13,96 +13,65 @@ import styles from './editor.module.css'
  */
 export const teaserFontPrefix = 'gros-teaser-'
 
+/** The small button on the store page, in its corner and at its real size. */
 export function TeaserPreview({
   content,
+  device = 'desktop',
+  store,
   onOpen
 }: {
   content: PopupContent
+  device?: PreviewDevice
+  store?: string
   onOpen: () => void
 }) {
-  const [device, setDevice] = useState('desktop')
   const [dismissed, setDismissed] = useState(false)
   // The brand's font files, the same faces the popup frame loads.
   const faces = popupFontStyles(content.fontFaces, teaserFontPrefix)
+  const { display, values } = content
   return (
-    <div>
+    <PreviewStage device={device} store={store}>
       {faces ? <style>{faces}</style> : null}
-      <div
-        className={styles.teaserToolbar}
-        role="group"
-        aria-label="Preview size"
-      >
-        {['desktop', 'mobile'].map((d) => (
-          <button
-            key={d}
-            type="button"
-            aria-pressed={d === device}
-            onClick={() => setDevice(d)}
-          >
-            {d === 'desktop' ? 'Desktop' : 'Mobile'}
-          </button>
-        ))}
-        {dismissed ? (
+      {dismissed ? (
+        <div className={styles.closed}>
           <button type="button" onClick={() => setDismissed(false)}>
-            <RotateCcw size={13} />
-            Replay teaser
+            Show it again
           </button>
-        ) : null}
-      </div>
-      <div
-        className={styles.teaserCanvas}
-        style={{
-          width: device === 'mobile' ? 375 : '100%',
-          maxWidth: '100%',
-          margin: '0 auto'
-        }}
-      >
-        <div className={styles.siteSkeleton} aria-hidden="true">
-          <span />
-          <div />
-          <span />
-          <span />
         </div>
-        {content.display.teaser && !dismissed ? (
-          <div
-            className={styles.teaser}
+      ) : display.teaser ? (
+        <div
+          className={styles.teaser}
+          style={{
+            [display.teaserPosition === 'bottom_right' ? 'right' : 'left']: 16,
+            fontFamily:
+              (values.bodyFont &&
+                brandFontFamily(`${teaserFontPrefix}${values.bodyFont}`)) ||
+              'system-ui, sans-serif'
+          }}
+        >
+          <button
+            type="button"
             style={{
-              [content.display.teaserPosition === 'bottom_right'
-                ? 'right'
-                : 'left']: 24,
-              background: content.values.primary,
-              color: content.values.onPrimary,
-              borderRadius:
-                content.display.teaserShape === 'rectangle' ? 4 : 999,
-              fontFamily:
-                (content.values.bodyFont &&
-                  brandFontFamily(
-                    `${teaserFontPrefix}${content.values.bodyFont}`
-                  )) ||
-                'inherit'
+              background: values.primary,
+              color: values.onPrimary,
+              borderRadius: display.teaserShape === 'rectangle' ? 4 : 999
             }}
+            onClick={onOpen}
           >
-            <button type="button" onClick={onOpen}>
-              {content.values.teaserLabel}
+            {values.teaserLabel}
+          </button>
+          {display.teaserClose ? (
+            <button
+              type="button"
+              data-dismiss
+              aria-label="Dismiss teaser preview"
+              onClick={() => setDismissed(true)}
+            >
+              ×
             </button>
-            {content.display.teaserClose ? (
-              <button
-                type="button"
-                aria-label="Dismiss teaser preview"
-                onClick={() => setDismissed(true)}
-              >
-                <X size={15} />
-              </button>
-            ) : null}
-          </div>
-        ) : (
-          <div className={styles.teaserOff}>
-            {dismissed
-              ? 'Teaser dismissed'
-              : 'Teaser is off. Enable it in Settings.'}
-          </div>
-        )}
-      </div>
-    </div>
+          ) : null}
+        </div>
+      ) : null}
+    </PreviewStage>
   )
 }

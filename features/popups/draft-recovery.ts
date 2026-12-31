@@ -1,5 +1,6 @@
 import { z } from 'zod'
-import { parseContent, type PopupContent } from './content'
+import { parseContent, questionLimits, type PopupContent } from './content'
+import { slotDefaults } from './slots'
 
 /** This tab's unsaved work is useful briefly, never as an alternate saved revision. */
 export const popupDraftTtlMs = 24 * 60 * 60 * 1_000
@@ -50,12 +51,61 @@ export const popupDraftKey = (scope: PopupDraftScope) =>
 const browserStorage = () =>
   typeof window === 'undefined' ? null : window.sessionStorage
 
+const looseQuestions = z
+  .array(z.object({ text: z.string(), options: z.array(z.string()) }))
+  .max(questionLimits.questions)
+const looseHeadings = z.record(z.string(), z.string().max(2_000))
+
+/**
+ * The checked content, with the owner's own words back where a check stopped
+ * them: a half-typed question or link is still his work. Saving checks again.
+ */
+function asTyped(input: unknown): PopupContent {
+  const { content, problems } = parseContent(input)
+  if (!problems.length) return content
+  const raw = input as Record<string, unknown>
+  const stopped = new Set(problems.map((p) => p.field))
+  const values: Record<string, string> = { ...content.values }
+  for (const [slot, value] of Object.entries(
+    raw.values as Record<string, string>
+  ))
+    if (slot in slotDefaults && stopped.has(slot)) values[slot] = value
+  const questions = looseQuestions.safeParse(raw.questions)
+  const headings = looseHeadings.safeParse(
+    (raw.visitors as { headings?: unknown } | undefined)?.headings
+  )
+  // The rules are checked as one: keep each that has the right shape.
+  const display: Record<string, unknown> = { ...content.display }
+  for (const [key, value] of Object.entries(
+    raw.display as Record<string, unknown>
+  )) {
+    const kind = typeof display[key]
+    if (key === 'include' || key === 'exclude' || key === 'hideFrom') {
+      if (z.array(z.string()).safeParse(value).success) display[key] = value
+    } else if (
+      kind === 'undefined'
+        ? typeof value === 'string' || typeof value === 'boolean'
+        : typeof value === kind
+    )
+      display[key] = value
+  }
+  return {
+    ...content,
+    values: values as PopupContent['values'],
+    display: display as PopupContent['display'],
+    ...(stopped.has('questions') && questions.success
+      ? { questions: questions.data }
+      : {}),
+    ...(stopped.has('heading') && headings.success
+      ? { visitors: { ...content.visitors, headings: headings.data } }
+      : {})
+  }
+}
+
 function checkedDraft(input: unknown): PopupDraft | null {
   const checked = draftSchema.safeParse(input)
   if (!checked.success) return null
-  const parsed = parseContent(checked.data.content)
-  if (parsed.problems.length) return null
-  return { ...checked.data, content: parsed.content }
+  return { ...checked.data, content: asTyped(checked.data.content) }
 }
 
 /** True only after the exact recovery copy can be read back from this tab. */
@@ -135,3 +185,9 @@ export function stalePopupAction(error: unknown): boolean {
     )
   )
 }
+
+/** Next.js moves to another page by throwing: a sign-in, a new copy. */
+export const isRedirect = (error: unknown) =>
+  String((error as { digest?: unknown } | null)?.digest).startsWith(
+    'NEXT_REDIRECT'
+  )

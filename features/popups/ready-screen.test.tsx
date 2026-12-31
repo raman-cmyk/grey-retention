@@ -5,8 +5,7 @@ import {
   fireEvent,
   render,
   screen,
-  waitFor,
-  within
+  waitFor
 } from '@testing-library/react'
 vi.mock('server-only', () => ({}))
 const mocks = vi.hoisted(() => ({
@@ -15,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   install: vi.fn(),
   turnOn: vi.fn(),
   audience: vi.fn(),
+  status: vi.fn(),
   make: vi.fn(),
   pages: vi.fn(),
   forms: vi.fn(),
@@ -28,14 +28,16 @@ vi.mock('./actions', () => ({
   checkInstall: mocks.install,
   turnOnWelcomeEmail: mocks.turnOn,
   makeWelcomeEmail: mocks.make,
-  setPopupAudience: mocks.audience
+  setPopupAudience: mocks.audience,
+  setBrandPopupStatus: mocks.status
 }))
 vi.mock('./store-check-actions', () => ({
   checkStorePages: mocks.pages,
   checkKlaviyoPopups: mocks.forms,
   readyLine: mocks.line
 }))
-import { FitCheck } from './fit-check'
+import { editorLink } from './editor-link'
+import { FitCheck, fitWaitMs } from './fit-check'
 import { ReadyScreen } from './ready-screen'
 import type { ReadyView } from './ready-model'
 
@@ -153,9 +155,10 @@ describe('Check before going live (POP-UX-201)', () => {
     let answer!: (v: unknown) => void
     mocks.pages.mockReturnValue(new Promise((r) => (answer = r)))
     render(<ReadyScreen view={view()} />)
+    expect(goLive()).toBeDisabled()
     expect(
-      screen.getByRole('button', { name: 'GROS is checking' })
-    ).toBeDisabled()
+      screen.getByRole('heading', { name: 'Checking your store' })
+    ).toBeVisible()
     expect(checks()).toHaveTextContent('Looking for it in your store')
     await passFit()
     await act(async () => answer({ line: 'found', pages: 3, tools: [] }))
@@ -163,7 +166,7 @@ describe('Check before going live (POP-UX-201)', () => {
       screen.getByRole('heading', { name: 'Ready to go live' })
     ).toBeVisible()
     expect(checks()).toHaveTextContent('It is in your store')
-    expect(checks()).toHaveTextContent('Only your new one')
+    expect(checks()).toHaveTextContent('Only this one')
     expect(checks()).toHaveTextContent('20% off (WELCOME20)')
     expect(goLive()).toBeEnabled()
   })
@@ -191,7 +194,7 @@ describe('Check before going live (POP-UX-201)', () => {
     await passFit()
     expect(
       await screen.findByRole('button', { name: 'Fix 1 to go live' })
-    ).toBeDisabled()
+    ).toBeEnabled()
     fireEvent.click(
       screen.getByRole('button', { name: 'Turn off Old 10% popup' })
     )
@@ -201,7 +204,7 @@ describe('Check before going live (POP-UX-201)', () => {
     )
     expect(
       screen.getByRole('button', { name: 'Fix 1 to go live' })
-    ).toBeDisabled()
+    ).toBeEnabled()
     fireEvent.click(
       screen.getByRole('button', { name: 'Turn off Old 10% popup' })
     )
@@ -323,7 +326,7 @@ describe('Check before going live (POP-UX-201)', () => {
     expect(screen.getByRole('checkbox', { name: /Came back/ })).toBeChecked()
   })
 
-  it('shows one clear fix beside anything not ready, and waits for it', async () => {
+  it('“Fix 1” opens the fix itself, and never goes live', async () => {
     render(
       <ReadyScreen
         view={view({
@@ -333,7 +336,10 @@ describe('Check before going live (POP-UX-201)', () => {
               label: 'Offer',
               value: 'This popup shows a discount.',
               state: 'fix',
-              fix: { label: 'Add a discount code', href: '/settings' }
+              fix: {
+                label: 'Choose the offer',
+                href: editorLink('p1', { part: 'offer', field: 'offer' })
+              }
             },
             ...view().items.slice(1)
           ]
@@ -341,12 +347,15 @@ describe('Check before going live (POP-UX-201)', () => {
       />
     )
     await passFit()
-    expect(
-      screen.getByRole('link', { name: 'Add a discount code' })
-    ).toHaveAttribute('href', '/settings')
-    expect(
+    const link = screen.getByRole('link', { name: 'Choose the offer' })
+    expect(link).toHaveAttribute('href', '/popups/p1?part=offer&field=offer')
+    const opened = vi.fn((event: Event) => event.preventDefault())
+    link.addEventListener('click', opened)
+    fireEvent.click(
       await screen.findByRole('button', { name: 'Fix 1 to go live' })
-    ).toBeDisabled()
+    )
+    expect(opened).toHaveBeenCalledOnce()
+    expect(mocks.goLive).not.toHaveBeenCalled()
   })
 
   it('asks to swap the live popup first, then goes live with exactly that one', async () => {
@@ -358,11 +367,11 @@ describe('Check before going live (POP-UX-201)', () => {
     )
     expect(
       screen.getByRole('heading', {
-        name: 'Go live with Sample Store · Card game · Dec 2026?'
+        name: 'Swap your live popup?'
       })
     ).toBeVisible()
     expect(screen.getByText('Turns off')).toBeVisible()
-    fireEvent.click(screen.getByRole('button', { name: 'Check and go live' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Use the new one' }))
     await passFit()
     fireEvent.click(await screen.findByRole('button', { name: 'Go live' }))
     await waitFor(() =>
@@ -381,7 +390,7 @@ describe('Check before going live (POP-UX-201)', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Go live' }))
     expect(await screen.findByText('Someone else’s')).toBeVisible()
     expect(
-      screen.getByRole('button', { name: 'Check and go live' })
+      screen.getByRole('button', { name: 'Use the new one' })
     ).toBeEnabled()
   })
 
@@ -401,6 +410,71 @@ describe('Check before going live (POP-UX-201)', () => {
       expect(mocks.goLive).toHaveBeenLastCalledWith(
         expect.objectContaining({ listId: 'L9' })
       )
+    )
+  })
+
+  it('names the page whose words do not fit, and opens it', async () => {
+    render(<ReadyScreen view={view()} />)
+    vi.useFakeTimers()
+    for (const frame of screen.getAllByTitle(
+      /^Fit check \(/
+    ) as HTMLIFrameElement[])
+      for (const data of [
+        { type: 'ready' },
+        { type: 'fit', step: 'signup', ok: !/phone/.test(frame.title) }
+      ])
+        act(() => {
+          window.dispatchEvent(
+            new MessageEvent('message', {
+              data: { gros: 'popup', v: 1, ...data },
+              source: frame.contentWindow
+            })
+          )
+        })
+    act(() => {
+      vi.advanceTimersByTime(1600)
+    })
+    vi.useRealTimers()
+    expect(
+      screen.getByText('The Email page does not fit on a phone')
+    ).toBeVisible()
+    expect(
+      screen.getByRole('link', { name: 'Shorten the words' })
+    ).toHaveAttribute(
+      'href',
+      `/popups/${view().popup.id}?part=words&page=signup`
+    )
+  })
+
+  it('reads the page again when Go live is refused, and says why', async () => {
+    mocks.goLive.mockResolvedValue({ error: 'This popup changed.' })
+    render(<ReadyScreen view={view()} />)
+    await passFit()
+    fireEvent.click(await pressable('Go live'))
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'This popup changed.'
+    )
+    expect(mocks.refresh).toHaveBeenCalled()
+  })
+
+  it('says what going live does to a running offer test', () => {
+    render(
+      <ReadyScreen view={view({ offerTest: 'This ends your offer test' })} />
+    )
+    expect(screen.getByText('This ends your offer test')).toBeVisible()
+  })
+
+  it('an archived popup is restored from here, never sent live', async () => {
+    mocks.status.mockResolvedValue({ message: 'Restored.' })
+    render(
+      <ReadyScreen
+        view={view({ popup: { ...view().popup, status: 'archived' } })}
+      />
+    )
+    expect(screen.queryByRole('button', { name: 'Go live' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Restore' }))
+    await waitFor(() =>
+      expect(mocks.status).toHaveBeenCalledWith(view().popup.id, 'restore')
     )
   })
 
@@ -432,13 +506,6 @@ describe('One line in your store (POP-UX-201)', () => {
     render(<ReadyScreen view={view()} />)
     await passFit()
     fireEvent.click(await screen.findByRole('button', { name: 'Add it' }))
-    expect(checks()).not.toHaveTextContent('Popups can’t show without it')
-    expect(
-      screen.getByRole('button', { name: 'Fix 1 to go live' })
-    ).toBeDisabled()
-    fireEvent.click(
-      await screen.findByRole('button', { name: 'Show me the line' })
-    )
     expect(
       screen.getByRole('heading', { name: 'One line in your store' })
     ).toBeVisible()
@@ -461,11 +528,11 @@ describe('One line in your store (POP-UX-201)', () => {
       />
     )
     const ask = await screen.findByRole('button', {
-      name: 'Ask your Claude to do it'
+      name: 'Copy the request'
     })
     await waitFor(() => expect(ask).toBeEnabled())
     fireEvent.click(ask)
-    await screen.findByText('Copied. Paste it to your Claude')
+    await screen.findByText('Copied')
     expect(write).toHaveBeenCalledWith(
       'Please add one line to my Shopify store'
     )
@@ -494,7 +561,7 @@ describe('What is missing, in the registry’s words (ONB-203)', () => {
   const live = { others: [{ id: 'old', name: 'Holiday gift' }] }
   const install = { ...view().install, seenAt: old, lastSeenAt: old }
 
-  it('opens the way to connect Klaviyo, and still waits for it', async () => {
+  it('leads to connecting Klaviyo, and still waits for it', async () => {
     render(
       <ReadyScreen
         view={view({
@@ -513,23 +580,19 @@ describe('What is missing, in the registry’s words (ONB-203)', () => {
       />
     )
     await passFit()
-    fireEvent.click(await screen.findByRole('button', { name: 'Connect' }))
-    const dialog = screen.getByRole('dialog', {
-      name: 'Sign-ups need your Klaviyo'
-    })
+    expect(screen.getByRole('link', { name: 'Connect' })).toHaveAttribute(
+      'href',
+      '/settings?section=connections'
+    )
     expect(
-      within(dialog).getByRole('link', { name: 'Connect' })
-    ).toHaveAttribute('href', '/settings?section=connections')
-    expect(dialog).toHaveTextContent('Your popup is saved')
-    expect(
-      screen.getByRole('button', { name: 'Fix 1 to go live' })
-    ).toBeDisabled()
+      await screen.findByRole('button', { name: 'Fix 1 to go live' })
+    ).toBeEnabled()
   })
 
   it('says a quiet line, and lets the owner go live as before', async () => {
     mocks.pages.mockResolvedValue({ line: 'missing', pages: 1, tools: [] })
     render(<ReadyScreen view={view({ ...live, install })} />)
-    fireEvent.click(screen.getByRole('button', { name: 'Check and go live' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Use the new one' }))
     await passFit()
     expect(
       await screen.findByRole('button', { name: 'Check it' })
@@ -540,7 +603,7 @@ describe('What is missing, in the registry’s words (ONB-203)', () => {
 
   it('says nothing of a quiet line GROS just saw, or with no popup live', async () => {
     const first = render(<ReadyScreen view={view({ ...live, install })} />)
-    fireEvent.click(screen.getByRole('button', { name: 'Check and go live' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Use the new one' }))
     await passFit()
     expect(checks()).toHaveTextContent('It is in your store')
     first.unmount()
@@ -581,7 +644,7 @@ describe('the welcome email', () => {
     ).toBeVisible()
     first.unmount()
     render(<ReadyScreen view={withWelcome('turn_on_welcome', false)} />)
-    expect(screen.getByText('The workspace owner turns it on.')).toBeVisible()
+    expect(screen.getByText('The workspace owner turns it on')).toBeVisible()
     expect(
       screen.queryByRole('button', { name: 'Turn on the welcome email' })
     ).toBeNull()
@@ -629,12 +692,15 @@ describe('Fits desktop and phone', () => {
     act(() => {
       vi.advanceTimersByTime(1600)
     })
-    expect(results.at(-1)).toEqual({ failed: ['phone'] })
+    expect(results.at(-1)).toEqual({
+      failed: ['phone'],
+      steps: ['signup']
+    })
     frameEvent(phone!, { type: 'fit', step: 'signup', ok: true })
     expect(results.at(-1)).toBe('ok')
   })
 
-  it('stays "checking" (never blocking) when a size never reports', () => {
+  it('says so when a size never reports, instead of checking for ever', () => {
     vi.useFakeTimers()
     const results: unknown[] = []
     render(<FitCheck view={view()} onResult={(r) => results.push(r)} />)
@@ -647,5 +713,9 @@ describe('Fits desktop and phone', () => {
       vi.advanceTimersByTime(5000)
     })
     expect(results).toEqual([])
+    act(() => {
+      vi.advanceTimersByTime(fitWaitMs)
+    })
+    expect(results).toEqual(['unknown'])
   })
 })

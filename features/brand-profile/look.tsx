@@ -4,8 +4,30 @@ import {
   FontsEditor,
   LogoEditor
 } from '@/features/brand-look/editors'
+import { FreshAfterUndo, UndoButton } from '@/features/brand-undo/button'
+import { undoOf, type Undoable } from '@/features/brand-undo/undoable'
 import type { Known } from './known'
 import { LogoBox, Row, Rows, Section } from './parts'
+
+/** One row of the card with its Undo at the right edge. */
+function WithUndo({
+  change,
+  of,
+  children
+}: {
+  change: Undoable | null
+  of: string
+  children: ReactNode
+}) {
+  return (
+    <div className="flex items-start justify-between gap-[var(--space-4)]">
+      <div className="min-w-0 flex-1">
+        <FreshAfterUndo change={change}>{children}</FreshAfterUndo>
+      </div>
+      <UndoButton change={change} of={of} />
+    </div>
+  )
+}
 
 /**
  * Look (UI-BRAND-6): the logo, colors and fonts every email and popup uses.
@@ -15,10 +37,13 @@ import { LogoBox, Row, Rows, Section } from './parts'
 export function Look({
   known,
   owner,
+  undo = [],
   children
 }: {
   known: Known
   owner: boolean
+  /** What he can undo. */
+  undo?: readonly Undoable[]
   /** The email footer and the social profiles. */
   children?: ReactNode
 }) {
@@ -51,10 +76,18 @@ export function Look({
                     {url ? (own ? ' · Yours' : ' · From your website') : ''}
                   </p>
                   {can('logo') ? (
-                    <LogoEditor
-                      appearance={appearance}
-                      has={!!url}
-                      own={!!own}
+                    <FreshAfterUndo change={undoOf(undo, 'logo', appearance)}>
+                      <LogoEditor
+                        appearance={appearance}
+                        has={!!url}
+                        own={!!own}
+                      />
+                    </FreshAfterUndo>
+                  ) : null}
+                  {can('logo') ? (
+                    <UndoButton
+                      change={undoOf(undo, 'logo', appearance)}
+                      of={`logo for ${appearance} backgrounds`}
                     />
                   ) : null}
                 </div>
@@ -62,18 +95,30 @@ export function Look({
             </div>
           </Row>
           <Row label="Colors" id="colors">
-            <ColorsEditor
-              colors={known.colors}
-              revision={known.colorsRevision ?? 0}
-              editable={can('colors')}
-            />
+            <WithUndo
+              change={can('colors') ? undoOf(undo, 'colors') : null}
+              of="colors"
+            >
+              <ColorsEditor
+                colors={known.colors}
+                found={known.siteColors ?? []}
+                main={known.mainColor}
+                revision={known.colorsRevision ?? 0}
+                editable={can('colors')}
+              />
+            </WithUndo>
           </Row>
           <Row label="Fonts">
-            <FontsEditor
-              fonts={known.fonts}
-              choice={known.fontChoice ?? null}
-              editable={can('fonts')}
-            />
+            <WithUndo
+              change={can('fonts') ? undoOf(undo, 'fonts') : null}
+              of="fonts"
+            >
+              <FontsEditor
+                fonts={known.fonts}
+                choice={known.fontChoice ?? null}
+                editable={can('fonts')}
+              />
+            </WithUndo>
           </Row>
         </Rows>
       </Section>

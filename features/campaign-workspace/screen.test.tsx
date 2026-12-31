@@ -30,6 +30,10 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@/features/campaign-workspace/plan-approval-actions', () => ({
   approvePlan: vi.fn()
 }))
+vi.mock('./month-board-actions', () => ({
+  saveMonthPlan: vi.fn(),
+  planDesigns: vi.fn(async () => ({ designs: {} }))
+}))
 vi.mock('./sequence-designs', () => ({ sequenceDesigns: mocks.designs }))
 vi.mock('./design-search', () => ({
   searchCampaignDesigns: mocks.search,
@@ -63,7 +67,8 @@ vi.mock('@/features/klaviyo-mirror/actions', () => ({
   })
 }))
 vi.mock('next/navigation', () => ({
-  useRouter: () => ({ replace: mocks.replace, refresh: mocks.refresh })
+  useRouter: () => ({ replace: mocks.replace, refresh: mocks.refresh }),
+  usePathname: () => '/plan'
 }))
 vi.mock('@/components/gros/nav', () => ({
   AppPage: ({
@@ -188,6 +193,8 @@ beforeEach(() => {
   mocks.designs.mockResolvedValue({ found: [], pack: null })
   mocks.search.mockResolvedValue({ items: [], error: null })
   mocks.setupCall.mockResolvedValue({
+    winners: [],
+    connected: true,
     options: {
       timezone: 'UTC',
       products: [{ id: 'balm', title: 'Tallow Balm' }],
@@ -730,13 +737,14 @@ describe('Campaigns workspace', () => {
     )
     const dialog = screen.getByRole('dialog', { name: 'Send an email' })
     await tellGros(dialog, 'something nice, can you make a code?')
-    expect(
-      await within(dialog).findByRole('button', { name: 'Choose it myself' })
-    ).toBeVisible()
+    // The answer first: while GROS still reads, another button has this name.
     expect(
       await within(dialog).findByText('I can’t make the code.', {
         exact: false
       })
+    ).toBeVisible()
+    expect(
+      within(dialog).getByRole('button', { name: 'Choose it myself' })
     ).toBeVisible()
     // GROS's own words are the question now.
     expect(dialog).not.toHaveTextContent('What do you want to send?')
@@ -1875,7 +1883,7 @@ describe('Campaigns workspace', () => {
     expect(
       within(dialog).getByRole('heading', { name: 'Plan January 2027' })
     ).toBeVisible()
-    fireEvent.change(within(dialog).getByLabelText('Add an offer'), {
+    fireEvent.change(within(dialog).getByLabelText(/^Add an offer/), {
       target: { value: 'Free shipping' }
     })
     fireEvent.click(
@@ -1888,8 +1896,10 @@ describe('Campaigns workspace', () => {
       within(dialog).getByRole('button', { name: 'Plan my month' })
     )
     expect(mocks.reply).toHaveBeenCalledWith(
-      expect.stringContaining('2027-01-01 to 2027-01-31'),
-      expect.stringContaining('Offers to promote: WINTER10; Free shipping')
+      'Plan January: 13 emails, 6 sales, 4 education, 3 brand stories.',
+      expect.stringMatching(
+        /2027-01-01 to 2027-01-31[^]*Mix: 13 emails[^]*Offers to promote: 10% off, code WINTER10; Free shipping, not checked yet/
+      )
     )
     expect(mocks.reply).toHaveBeenCalledWith(
       expect.not.stringContaining('Use any selected past campaigns'),
@@ -1932,7 +1942,7 @@ describe('Campaigns workspace', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Plan January' }))
       const dialog = screen.getByRole('dialog', { name: 'Plan January 2027' })
       expect(within(dialog).queryByText(/Opening/)).toBeNull()
-      fireEvent.change(within(dialog).getByLabelText('Add an offer'), {
+      fireEvent.change(within(dialog).getByLabelText(/^Add an offer/), {
         target: { value: 'Free shipping' }
       })
       rerender(
@@ -1942,7 +1952,7 @@ describe('Campaigns workspace', () => {
           initial={{ mode: 'month', date: '2027-01-01' }}
         />
       )
-      expect(within(dialog).getByLabelText('Add an offer')).toHaveValue(
+      expect(within(dialog).getByLabelText(/^Add an offer/)).toHaveValue(
         'Free shipping'
       )
       expect(

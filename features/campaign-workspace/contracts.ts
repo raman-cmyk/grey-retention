@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { mixKinds } from './month-mix'
 
 export const campaignFormats = ['email_design', 'email_text', 'sms'] as const
 export const campaignPlanSchema = z.object({
@@ -12,7 +13,17 @@ export const campaignPlanSchema = z.object({
         goal: z.string().min(1).max(180),
         reference: z.uuid().nullable(),
         /** GROS-ASK-002: only news for customers (a late order): it sells nothing. */
-        update: z.boolean().nullish()
+        update: z.boolean().nullish(),
+        /** CAMP-MONTH-001: what it is for, so the mix he set can be counted. */
+        kind: z.enum(mixKinds).nullish(),
+        /** Names as the store writes them; the app matches them itself. */
+        products: z.array(z.string().max(120)).max(3).nullish(),
+        /** A saved discount code. */
+        offer: z.string().max(60).nullish(),
+        /** A Klaviyo segment. */
+        audience: z.string().max(120).nullish(),
+        /** Subject words that find designs for this email. */
+        design_words: z.array(z.string().max(40)).max(6).nullish()
       })
     )
     .min(1)

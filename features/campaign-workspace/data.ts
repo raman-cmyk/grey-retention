@@ -97,6 +97,9 @@ export async function campaignPageData(
   return { ...base, ...view, closed }
 }
 
+/** Newest plan messages read at once. */
+const planMessages = 100
+
 /**
  * GROS-SMART-001: the calendar's cards for some months, for the Campaigns
  * page (the member's own client) and for Ask GROS (the worker's client), so
@@ -203,7 +206,7 @@ export async function campaignCalendar(
           .eq('synthetic', false)
           .like('body', '%"campaignUi"%')
           .order('created_at', { ascending: false })
-          .limit(100),
+          .limit(planMessages),
     // PLAN-APPROVE-001: a member's message is never an approval.
     worker
       ? null
@@ -617,6 +620,29 @@ export async function campaignCalendar(
       /* Older unsupported setups cannot produce campaign rows. */
     }
   }
+  // CAMP-MONTH-001: an email of a plan that was made is its own card now.
+  const madeOf = new Set(
+    (setups?.data ?? []).flatMap((row) => {
+      const input = setupInputSchema.safeParse(row.input).data
+      return input?.mode === 'single' ? [`${input.date}|${input.title}`] : []
+    })
+  )
+  // Every change of a plan is a new message: a busy month must not push the
+  // plans of other chats off the calendar.
+  if (savedPlans?.data?.length === planMessages) {
+    const known = [...new Set(savedPlans.data.map((m) => m.conversation_id))]
+    const rest = await db
+      .from('chat_messages')
+      .select('id,conversation_id,actor_id,created_at,body,evidence')
+      .eq('tenant_id', t)
+      .eq('role', 'assistant')
+      .eq('synthetic', false)
+      .like('body', '%"campaignUi"%')
+      .not('conversation_id', 'in', `(${known.join(',')})`)
+      .order('created_at', { ascending: false })
+      .limit(planMessages)
+    savedPlans.data.push(...(rest.data ?? []))
+  }
   const planChats = [
     ...new Set(savedPlans?.data?.map((m) => m.conversation_id))
   ]
@@ -800,6 +826,12 @@ export async function campaignCalendar(
     timezone: context.timezone,
     syncedAt
   })
+  // On the day he moved it to: that is the day its email was made for.
+  for (let i = cards.length - 1; i >= 0; i--) {
+    const card = cards[i]!
+    if (card.move?.kind === 'plan' && madeOf.has(`${card.date}|${card.title}`))
+      cards.splice(i, 1)
+  }
   let referencesUnavailable = false
   const allowedReferences = await observerAllowed(refs?.data ?? []).catch(
     () => {

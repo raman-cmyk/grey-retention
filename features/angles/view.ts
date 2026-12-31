@@ -15,6 +15,8 @@ export type AngleRow = {
   ad_purchase_value: number | null
   ad_roas: number | null
   ad_currency: string | null
+  /** `owner`: he wrote it himself (UI-BRAND-12). */
+  found_in?: 'emails' | 'ads' | 'owner'
 }
 
 /** What the brand's sent emails with this angle did. */
@@ -113,7 +115,9 @@ export function angleProof(
         ? emailLine(emails, currency)
         : a.ad_source
           ? adsLine(a)
-          : 'No proof yet.'
+          : a.found_in === 'owner'
+            ? 'Added by the owner.'
+            : 'No proof yet.'
   return { proof, bySales, weight }
 }
 

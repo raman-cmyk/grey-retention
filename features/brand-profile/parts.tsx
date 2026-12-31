@@ -150,6 +150,8 @@ export function Gallery({
 }
 
 export const number = (n: number) => new Intl.NumberFormat('en-US').format(n)
+export const imageCount = (n: number) =>
+  `${number(n)} ${n === 1 ? 'image' : 'images'}`
 
 /** The quiet way to change a card, named for screen readers. */
 export function EditLink({

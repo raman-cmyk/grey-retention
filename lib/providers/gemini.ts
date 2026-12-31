@@ -169,8 +169,17 @@ export function geminiRequestBody(request: AiProviderRequest) {
     })
   const budget = geminiThinkingBudget(request)
   const level = geminiThinkingLevel(request)
+  const inPrompt = request.responseKind === 'json' && request.schemaInPrompt
   return JSON.stringify({
-    systemInstruction: { parts: [{ text: request.system }] },
+    systemInstruction: {
+      parts: [
+        {
+          text: inPrompt
+            ? `${request.system}\n\nReturn one JSON value matching this schema with no surrounding text:\n${JSON.stringify(request.schema!.definition)}`
+            : request.system
+        }
+      ]
+    },
     contents: [
       {
         role: 'user',
@@ -190,7 +199,9 @@ export function geminiRequestBody(request: AiProviderRequest) {
       ...(request.responseKind === 'json'
         ? {
             responseMimeType: 'application/json',
-            responseJsonSchema: request.schema!.definition
+            ...(inPrompt
+              ? {}
+              : { responseJsonSchema: request.schema!.definition })
           }
         : {}),
       // 2.5 models take a thinking budget, 3.x models a thinking level.

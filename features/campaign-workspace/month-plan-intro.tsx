@@ -1,70 +1,31 @@
 'use client'
 
 import { useContext, useEffect, useState } from 'react'
-import { Check } from 'lucide-react'
+import { Minus, Plus } from 'lucide-react'
 import { NavigationLink as Link } from '@/components/gros/navigation-link'
 import { CampaignReplyContext } from './reply-context'
-import { monthDays, type CampaignCard } from './contracts'
-import { addDays } from './playbooks'
+import { monthDays } from './contracts'
+import { PlanChoice } from './month-choice'
+import { dateLabel, MonthDates, type KeyDate } from './month-dates'
+import {
+  mixCounts,
+  mixKindDetail,
+  mixKindLabel,
+  mixKinds,
+  mixPresets,
+  mixStep,
+  mixWords,
+  type Mix
+} from './month-mix'
+import { offerLine } from './month-offer'
+import { MonthOffers, type AddedOffer, type SavedOffer } from './month-offers'
+import { MonthProducts } from './month-products'
+import type { PastWinner } from './month-service'
 import { setupCall } from './setup-client'
 import { setupProducts, type SetupProduct } from './setup-defaults'
 
-type Options = {
-  products: SetupProduct[]
-  offers: { code: string; percent: number; expiresAt: string | null }[]
-}
-
-const fields = {
-  offers: 'Offers to promote',
-  dates: 'Key dates',
-  products: 'Focus products',
-  winners: 'Past campaigns to revisit',
-  notes: 'Other notes'
-}
-
-const shortDate = new Intl.DateTimeFormat('en-US', {
-  weekday: 'short',
-  month: 'short',
-  day: 'numeric',
-  timeZone: 'UTC'
-})
-
-function dateLabel(date: string) {
-  return shortDate.format(new Date(date + 'T12:00:00Z'))
-}
-
-function PlanChoice({
-  name,
-  value,
-  label,
-  detail,
-  selected = false
-}: {
-  name: string
-  value: string
-  label: string
-  detail?: string
-  selected?: boolean
-}) {
-  return (
-    <label className="campaign-month-choice">
-      <input
-        type="checkbox"
-        aria-label={detail ? label + ', ' + detail : label}
-        name={name}
-        value={value}
-        defaultChecked={selected}
-      />
-      <span className="campaign-month-check" aria-hidden="true">
-        <Check size={14} strokeWidth={3} />
-      </span>
-      <span>
-        {label}
-        {detail ? <small>{detail}</small> : null}
-      </span>
-    </label>
-  )
-}
+type Options = { products: SetupProduct[]; offers: SavedOffer[] }
+type Winners = { connected: boolean; winners: PastWinner[] }
 
 export function MonthPlanSteps({ current }: { current: 1 | 2 | 3 }) {
   return (
@@ -83,263 +44,354 @@ export function MonthPlanSteps({ current }: { current: 1 | 2 | 3 }) {
   )
 }
 
+function winnerDetail(w: PastWinner) {
+  const money =
+    w.revenue && w.currency
+      ? new Intl.NumberFormat('en-US', {
+          style: 'currency',
+          currency: w.currency,
+          maximumFractionDigits: 0
+        }).format(w.revenue)
+      : ''
+  return [
+    dateLabel(w.date),
+    w.orders
+      ? w.orders.toLocaleString('en-US') +
+        (w.orders === 1 ? ' order' : ' orders')
+      : w.clickRate
+        ? Math.round(w.clickRate * 1000) / 10 + '% clicked'
+        : '',
+    money
+  ]
+    .filter(Boolean)
+    .join(' · ')
+}
+
+const toggled = (list: string[], value: string, on: boolean) =>
+  on
+    ? [...list.filter((v) => v !== value), value]
+    : list.filter((v) => v !== value)
+
+/** CAMP-MONTH-001: everything a month starts from, on one full page. */
 export function MonthPlanIntro({
   month,
   today,
   holidays,
-  cards,
   owner
 }: {
   month: string
   today: string
   holidays: readonly { date: string; name: string }[]
-  cards: readonly CampaignCard[]
   owner: boolean
 }) {
   const reply = useContext(CampaignReplyContext)
+  const start = month + '-01'
+  const days = monthDays(month).filter((day) => day.current)
+  const end = days.at(-1)?.date ?? start
+  const from = start < today ? today : start
+
   const [cadence, setCadence] = useState(3)
+  const [mix, setMix] = useState<Mix>(mixPresets[0]!.mix)
   const [options, setOptions] = useState<Options | null>(null)
   const [optionsFailed, setOptionsFailed] = useState(false)
+  const [past, setPast] = useState<Winners | 'failed' | null>(null)
+  const [codes, setCodes] = useState<string[]>([])
+  const [offers, setOffers] = useState<AddedOffer[]>([])
+  const [offerWords, setOfferWords] = useState('')
+  const [products, setProducts] = useState<string[]>([])
+  const [again, setAgain] = useState<string[]>([])
+  const [notes, setNotes] = useState('')
+  const [dates, setDates] = useState<KeyDate[]>(() =>
+    holidays
+      .filter(({ date }) => date >= from && date <= end)
+      .map(({ date, name }) => ({ date, name, on: true, own: false }))
+  )
+  const [day, setDay] = useState<string | null>(null)
+  const [dayName, setDayName] = useState('')
   useEffect(() => {
     if (!owner) return
     let current = true
-    void setupCall<{ options: Options }>({ op: 'options' })
-      .then(({ options }) => {
-        if (current) setOptions(options)
-      })
-      .catch(() => {
-        if (current) setOptionsFailed(true)
-      })
+    void setupCall<{ options: Options }>({ op: 'options' }).then(
+      ({ options }) => current && setOptions(options),
+      () => current && setOptionsFailed(true)
+    )
+    void setupCall<Winners>({ op: 'winners' }).then(
+      (read) => current && setPast(read),
+      () => current && setPast('failed')
+    )
     return () => {
       current = false
     }
   }, [owner])
 
-  const start = month + '-01'
-  const days = monthDays(month).filter((day) => day.current)
-  const end = days.at(-1)?.date ?? start
-  const firstSendDay = start < today ? today : start
   const monthName = new Intl.DateTimeFormat('en-US', {
     month: 'long',
     timeZone: 'UTC'
   }).format(new Date(start + 'T12:00:00Z'))
-  const products = setupProducts(options?.products ?? [])
-    .sort((a, b) => (b.unitsSold90d ?? 0) - (a.unitsSold90d ?? 0))
-    .slice(0, 4)
-  const offers = (options?.offers ?? [])
-    .filter(
-      (offer) =>
-        !offer.expiresAt || offer.expiresAt.slice(0, 10) >= firstSendDay
-    )
+  const eligibleDays = days.filter(({ date }) => date >= from).length
+  const sends = eligibleDays
+    ? Math.max(1, Math.min(16, Math.round((cadence * eligibleDays) / 7)))
+    : 0
+  const counts = mixCounts(mix, sends)
+  const savedOffers = (options?.offers ?? [])
+    .filter((o) => !o.expiresAt || o.expiresAt.slice(0, 10) >= from)
     .slice(0, 6)
-  const dates = holidays.filter(
-    ({ date }) => date >= firstSendDay && date <= end
-  )
-  const since = addDays(today, -60)
-  const winners = cards
-    .flatMap(({ state, id, date, title, results }) => {
-      const orders = results?.orders ?? 0
-      return state === 'sent' &&
-        date &&
-        date >= since &&
-        date <= today &&
-        orders > 0
-        ? [{ id, date, title, orders }]
-        : []
-    })
-    .sort((a, b) => b.orders - a.orders)
-    .slice(0, 3)
-  const eligibleDays = days.filter(({ date }) => date >= firstSendDay).length
-  const sends = Math.min(16, Math.round((cadence * eligibleDays) / 7))
+  const winners = past && past !== 'failed' ? past.winners : []
+
+  function plan() {
+    const line = (name: string, values: string[]) =>
+      values.length ? [name + ': ' + values.join('; ')] : []
+    // Typed but not added yet: it still counts.
+    const leftOffer = offerWords.trim()
+    const leftDay = day && dayName.trim() ? `${day} ${dayName.trim()}` : ''
+    reply?.(
+      `Plan ${monthName}: ${sends} ${sends === 1 ? 'email' : 'emails'}, ${mixWords(counts, ', ')}.`,
+      [
+        `Planning dates: ${from} to ${end}. Plan ${sends} emails, about ${cadence} a week.`,
+        `Mix: ${sends} emails: ${mixKinds.map((kind) => `${counts[kind]} ${kind}`).join(', ')}.`,
+        ...line('Offers to promote', [
+          ...savedOffers
+            .filter((o) => codes.includes(o.code))
+            .map((o) => `${o.percent}% off, code ${o.code}`),
+          ...offers.filter((o) => o.on).map(offerLine),
+          ...(leftOffer ? [`${leftOffer}, not checked yet`] : [])
+        ]),
+        ...line('Key dates', [
+          ...dates.filter((d) => d.on).map((d) => `${d.date} ${d.name}`),
+          ...(leftDay ? [leftDay] : [])
+        ]),
+        ...line(
+          'Focus products',
+          setupProducts(options?.products ?? [])
+            .filter((p) => products.includes(p.id))
+            .map((p) => p.title)
+        ),
+        ...line(
+          'Past campaigns to revisit',
+          winners
+            .filter((w) => again.includes(w.id))
+            .map((w) => `${w.date} ${w.title}`)
+        ),
+        ...line('Other notes', notes.trim() ? [notes.trim()] : []),
+        'This is everything I set up. Read the rest from my store and make the complete plan now.'
+      ].join('\n')
+    )
+  }
 
   return (
-    <form
-      className="campaign-month-setup"
-      onSubmit={(event) => {
-        event.preventDefault()
-        const form = new FormData(event.currentTarget)
-        const notes = Object.values(fields).flatMap((name) => {
-          const values = form
-            .getAll(name)
-            .map((value) => String(value).trim())
-            .filter(Boolean)
-          return values.length ? [name + ': ' + values.join('; ')] : []
-        })
-        reply?.(
-          `Plan my campaigns from ${firstSendDay} to ${end} in my store’s timezone, with about ${cadence} sends per week.`,
-          [
-            `Planning dates: ${firstSendDay} to ${end}. Aim for ${cadence} sends a week and keep at most 16 proposals. Check existing sends and approved offers. Explain timing and audience in each campaign goal.`,
-            ...notes,
-            'Use any selected past campaigns as inspiration and adapt them to this month. Check each selected offer against the applicable discount and expiration rules. Show the full dated plan in a campaign plan card. Leave every campaign as a proposal for review.'
-          ].join('\n')
-        )
-      }}
-    >
-      <p className="campaign-month-description">
-        Choose what to prioritize in your campaign calendar.
-      </p>
-      <fieldset aria-labelledby="campaign-month-cadence">
-        <div className="campaign-month-label">
-          <span id="campaign-month-cadence">Sends per week</span>
-          <small>
-            {cadence} a week · about {sends} emails
-          </small>
-        </div>
-        <div className="campaign-month-cadence">
-          <span>Recommended · 3 sends</span>
-          <div
-            role="group"
-            aria-label="Choose a weekly cadence"
-            className="campaign-month-cadence-control"
-          >
-            {[1, 2, 3, 4, 5].map((count) => (
-              <button
-                key={count}
-                type="button"
-                aria-pressed={cadence === count}
-                onClick={() => setCadence(count)}
+    // No form: Enter in a field adds that thing and never starts the plan.
+    <div className="month-plan">
+      <div className="month-columns">
+        <div>
+          <section aria-labelledby="month-cadence">
+            <h3 id="month-cadence">Emails per week</h3>
+            <div className="month-line">
+              <div
+                role="group"
+                aria-label="Emails per week"
+                className="month-numbers"
               >
-                {count}
-              </button>
-            ))}
-          </div>
-        </div>
-      </fieldset>
-      <fieldset aria-labelledby="campaign-month-offers">
-        <div className="campaign-month-label">
-          <span id="campaign-month-offers">Offers to promote</span>
-          <small>Choose offers for GROS to consider</small>
-        </div>
-        <div className="campaign-month-options">
-          {offers.map((offer) => (
-            <PlanChoice
-              key={offer.code}
-              name={fields.offers}
-              value={offer.code}
-              label={offer.percent + '% off'}
-              detail={offer.code}
+                {[1, 2, 3, 4, 5].map((count) => (
+                  <button
+                    key={count}
+                    type="button"
+                    aria-pressed={cadence === count}
+                    onClick={() => setCadence(count)}
+                  >
+                    {count}
+                  </button>
+                ))}
+              </div>
+              <p>
+                {sends} {sends === 1 ? 'email' : 'emails'} in {monthName}
+              </p>
+            </div>
+          </section>
+          <section aria-labelledby="month-mix">
+            <div className="month-line">
+              <h3 id="month-mix">Mix</h3>
+              <div
+                role="group"
+                aria-label="Mix of emails"
+                className="month-presets"
+              >
+                {mixPresets.map((preset) => (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    aria-pressed={mixKinds.every(
+                      (k) => counts[k] === mixCounts(preset.mix, sends)[k]
+                    )}
+                    onClick={() => setMix(preset.mix)}
+                  >
+                    {preset.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="month-bar" aria-hidden="true">
+              {mixKinds.map((kind) =>
+                counts[kind] ? (
+                  <span
+                    key={kind}
+                    data-kind={kind}
+                    style={{ flexGrow: counts[kind] }}
+                  />
+                ) : null
+              )}
+            </div>
+            <ul className="month-kinds">
+              {mixKinds.map((kind) => {
+                const less = mixStep(mix, sends, kind, -1)
+                const more = mixStep(mix, sends, kind, 1)
+                const label = mixKindLabel[kind]
+                return (
+                  <li key={kind} data-kind={kind}>
+                    <span>
+                      <strong>{label}</strong>
+                      <small>{mixKindDetail[kind]}</small>
+                    </span>
+                    <span className="month-step">
+                      <button
+                        type="button"
+                        aria-label={'One ' + label + ' email less'}
+                        disabled={!less}
+                        onClick={() => less && setMix(less)}
+                      >
+                        <Minus size={16} aria-hidden="true" />
+                      </button>
+                      <output aria-label={label + ' emails'}>
+                        {counts[kind]}
+                      </output>
+                      <button
+                        type="button"
+                        aria-label={'One ' + label + ' email more'}
+                        disabled={!more}
+                        onClick={() => more && setMix(more)}
+                      >
+                        <Plus size={16} aria-hidden="true" />
+                      </button>
+                    </span>
+                  </li>
+                )
+              })}
+            </ul>
+          </section>
+          <section aria-labelledby="month-offers">
+            <h3 id="month-offers">Offers</h3>
+            <MonthOffers
+              saved={savedOffers}
+              picked={codes}
+              pick={(code, on) => setCodes((now) => toggled(now, code, on))}
+              added={offers}
+              change={setOffers}
+              words={offerWords}
+              setWords={setOfferWords}
+              from={from}
+              to={end}
+              ai={owner}
             />
-          ))}
-          <input
-            aria-label="Add an offer"
-            className="campaign-input"
-            name={fields.offers}
-            maxLength={250}
-            placeholder="Add an offer"
-          />
-          {owner && !options ? (
-            <p role="status" className="campaign-month-notice">
-              {optionsFailed
-                ? 'Saved offers and products are unavailable. Enter them below.'
-                : 'Loading saved offers and products…'}
-            </p>
+          </section>
+          {owner ? (
+            <section aria-labelledby="month-products">
+              <h3 id="month-products">Products to feature</h3>
+              {options?.products.length ? (
+                <MonthProducts
+                  products={options.products}
+                  picked={products}
+                  pick={(id, on) => setProducts((now) => toggled(now, id, on))}
+                />
+              ) : (
+                <p role="status" className="month-hint">
+                  {optionsFailed
+                    ? 'Your products and codes could not be read. You can still plan: name them under “Anything else”.'
+                    : options
+                      ? 'No products yet.'
+                      : 'Reading your products…'}
+                </p>
+              )}
+            </section>
           ) : null}
         </div>
-      </fieldset>
-      <fieldset aria-labelledby="campaign-month-dates">
-        <div className="campaign-month-label">
-          <span id="campaign-month-dates">Key dates</span>
-          <small>Holidays and events for {monthName}</small>
-        </div>
-        <div className="campaign-month-options">
-          {dates.map((date) => (
-            <PlanChoice
-              key={date.date + date.name}
-              name={fields.dates}
-              value={date.date + ' ' + date.name}
-              label={date.name}
-              detail={dateLabel(date.date)}
-              selected
+        <div>
+          <section aria-labelledby="month-dates">
+            <h3 id="month-dates">Key dates</h3>
+            <MonthDates
+              month={month}
+              from={from}
+              dates={dates}
+              change={setDates}
+              day={day}
+              setDay={setDay}
+              name={dayName}
+              setName={setDayName}
             />
-          ))}
-          <input
-            aria-label="Add a key date"
-            className="campaign-input"
-            name={fields.dates}
-            maxLength={250}
-            placeholder="Add your own"
-          />
-        </div>
-      </fieldset>
-      <fieldset aria-labelledby="campaign-month-products">
-        <div className="campaign-month-label">
-          <span id="campaign-month-products">Focus products</span>
-          <small>Choose products to feature this month</small>
-        </div>
-        <div className="campaign-month-options">
-          {products.map((product) => (
-            <PlanChoice
-              key={product.id}
-              name={fields.products}
-              value={product.title}
-              label={product.title}
+          </section>
+          {owner ? (
+            <section aria-labelledby="month-winners">
+              <h3 id="month-winners">Send your winners again</h3>
+              {winners.length ? (
+                <div className="month-choices month-winners">
+                  {winners.map((w) => (
+                    <PlanChoice
+                      key={w.id}
+                      label={w.title}
+                      detail={winnerDetail(w)}
+                      on={again.includes(w.id)}
+                      change={(on) => setAgain((now) => toggled(now, w.id, on))}
+                    />
+                  ))}
+                </div>
+              ) : (
+                <p role="status" className="month-hint">
+                  {past === null ? (
+                    'Reading your past emails…'
+                  ) : past === 'failed' ? (
+                    'Your past emails could not be read just now.'
+                  ) : past.connected ? (
+                    'No email of the last year has orders or clicks yet.'
+                  ) : (
+                    <>
+                      Your best past emails show here once Klaviyo is read.{' '}
+                      <Link href="/settings?section=connections">
+                        Open connections
+                      </Link>
+                    </>
+                  )}
+                </p>
+              )}
+            </section>
+          ) : null}
+          <section>
+            <h3>
+              <label htmlFor="month-notes">Anything else</label>
+            </h3>
+            <textarea
+              id="month-notes"
+              placeholder="e.g. We’re low on gift sets until the 10th"
+              rows={2}
+              maxLength={500}
+              value={notes}
+              onChange={(event) => setNotes(event.target.value)}
             />
-          ))}
-          <input
-            aria-label="Add a focus product"
-            className="campaign-input"
-            name={fields.products}
-            maxLength={250}
-            placeholder="Pick your own"
-          />
+          </section>
         </div>
-      </fieldset>
-      <fieldset aria-labelledby="campaign-month-winners">
-        <div className="campaign-month-label">
-          <span id="campaign-month-winners">Re-send your winners</span>
-          <small>Past campaigns to adapt for this month</small>
-        </div>
-        <div className="campaign-month-options campaign-month-winners">
-          {winners.length ? (
-            winners.map((card) => (
-              <PlanChoice
-                key={card.id}
-                name={fields.winners}
-                value={card.date + ' ' + card.title}
-                label={card.title}
-                detail={
-                  dateLabel(card.date) +
-                  ' · ' +
-                  card.orders +
-                  (card.orders === 1 ? ' order' : ' orders')
-                }
-              />
-            ))
-          ) : (
-            <p className="campaign-month-notice">
-              No recent campaigns with recorded orders.
-            </p>
-          )}
-        </div>
-      </fieldset>
-      <div className="campaign-month-row">
-        <label className="campaign-month-label" htmlFor="campaign-month-notes">
-          Anything GROS should know
-        </label>
-        <textarea
-          id="campaign-month-notes"
-          className="campaign-input"
-          name={fields.notes}
-          placeholder="e.g. We’re low on gift sets until the 10th"
-          rows={3}
-          maxLength={500}
-        />
       </div>
       <footer className="campaign-modal-footer">
-        <span>
-          Nothing sends until you approve.{' '}
+        <div>
           <Link href="/plan/strategy" className="campaign-text-button">
             Open existing strategy
           </Link>
-        </span>
-        <button
-          className="campaign-button"
-          disabled={!reply || !eligibleDays}
-          type="submit"
-        >
-          Plan my month
-        </button>
+          <button
+            className="campaign-button"
+            disabled={!reply || !eligibleDays}
+            type="button"
+            onClick={plan}
+          >
+            Plan my month
+          </button>
+        </div>
       </footer>
-    </form>
+    </div>
   )
 }

@@ -108,23 +108,36 @@ test('PLAN-APPROVE-001 a month plan reaches the calendar only when the owner app
   await shot('waiting')
   await page.getByRole('button', { name: 'Open plan', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: /^Plan February/ })
-  const approve = dialog.getByRole('button', {
+  // CAMP-MONTH-001: the plan is a list beside the chat.
+  const plan = dialog.getByRole('region', { name: 'Your plan', exact: true })
+  await expect(plan.getByText('How to wash linen')).toBeVisible()
+  const approve = plan.getByRole('button', {
     name: 'Approve plan',
     exact: true
   })
   // The button is in view as soon as the plan opens.
   await expect(approve).toBeInViewport({ ratio: 1 })
-  await expect(dialog.getByText(/Not on your calendar yet/)).toBeVisible()
+  await expect(plan.getByText(/Not on your calendar yet/)).toBeVisible()
   await shot('approve')
-  await approve.click()
-  await expect(approve).toHaveCount(0)
+  // His own change is saved, and still waits.
+  await plan
+    .getByRole('button', { name: 'Change Fold it like a hotel' })
+    .click()
+  await plan.getByLabel('Email', { exact: true }).fill('Fold it in a minute')
+  await shot('change')
+  await plan.getByRole('button', { name: 'Save', exact: true }).click()
   await expect(
-    dialog.getByText('Approved', { exact: true }).first()
+    plan.getByRole('button', { name: 'Change Fold it in a minute' })
   ).toBeVisible()
-  await shot('approved')
+  await approve.click()
+  await expect(
+    plan.getByRole('heading', { name: 'A design for each email' })
+  ).toBeVisible()
+  await shot('designs')
 
   await page.goto(`/plan?month=${month}`)
   await expect(page.getByText('How to wash linen').first()).toBeVisible()
+  await expect(page.getByText('Fold it in a minute').first()).toBeVisible()
   await expect(page.getByText('Old linen idea')).toHaveCount(0)
   await expect(page.getByText(/waits for your approval/)).toHaveCount(0)
   await shot('calendar')

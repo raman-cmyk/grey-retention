@@ -111,6 +111,28 @@ describe('readBrandSite keeps the fonts (FONT-b)', () => {
     expect(JSON.stringify(warn.mock.calls)).not.toContain('Site fonts not kept')
   })
 
+  it('keeps the colors its stylesheets use, with the fonts (UI-BRAND-12)', async () => {
+    quiet()
+    const { db, calls } = database({ data: true, error: null })
+    const run = await readBrandSite(db, job, {
+      fetcher: () => ({
+        ...liveSite(),
+        stylesheet: async (url) =>
+          url === theme
+            ? { url, css: '.button{background:#1d3b2f}h1{color:#c45b3c}' }
+            : null
+      }),
+      askFor: () => sampleAsk
+    })
+    expect(calls.find((c) => c.name === 'record_site_colors')?.args).toEqual({
+      job: 'job-1',
+      lease: 'lease-1',
+      colors: ['#1d3b2f', '#c45b3c']
+    })
+    expect(run.colors).toBe(2)
+    expect(calls.at(-1)!.name).toBe('record_site_findings')
+  })
+
   /** A read of the live site with the clock moved as each page or sheet arrives. */
   const readAt = async (
     times: { page?: number; sheet?: number; callMs?: number },

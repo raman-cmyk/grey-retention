@@ -5,8 +5,9 @@ import { requireRequestContext } from '@/features/auth/application/request-conte
 import { createClient } from '@/lib/supabase/server'
 import { createServiceClient } from '@/lib/supabase/service'
 import { SupabaseBudgetLedger } from '@/features/ai/budget-ledger'
-import { runAi } from '@/features/ai/run'
-import { aiSetup, cappedAiEnv } from '@/features/ai/setup'
+import { chatAi, claudeChatEnv } from '@/features/ai/chat'
+import { fits } from '@/features/ai/chat-rules'
+import { aiSetup } from '@/features/ai/setup'
 import { runAgent } from '@/features/agents/runtime'
 import {
   SupabaseMemoryStore,
@@ -16,7 +17,7 @@ import { brandFonts } from '@/features/onboarding/brand-fonts'
 import { readBrandPopup, readBrandInputs } from './data'
 import { cleanPhotos } from './photo-check'
 import { parseContent, type PopupContent } from './content'
-import { applyPopupEdit, popupEditorAgent } from './edit-agent'
+import { applyPopupEdit, popupEditorAgent, popupEditOutput } from './edit-agent'
 import { popupFacts } from './chat-facts'
 import { popupDisplayAgent, displayOnlyPatch } from './display-agent'
 import { popupStepNames } from './steps'
@@ -83,10 +84,10 @@ export async function editPopup(input: {
   const draft = parseContent(valid.data.content)
   if (draft.problems.length) return { error: draft.problems[0]!.message }
   const setup = aiSetup('copy')
-  if (!setup.ready || setup.provider === 'fake')
+  if (!claudeChatEnv() && (!setup.ready || setup.provider === 'fake'))
     return {
       error:
-        'AI editing is not connected. Use the text, photo and setup tools in chat.'
+        'AI editing is not connected. Use the tabs above to change it yourself.'
     }
   const [brand, fonts, facts] = await Promise.all([
     readBrandInputs(db, context.tenantId, context),
@@ -127,7 +128,7 @@ export async function editPopup(input: {
     if (!service)
       return {
         error:
-          'AI editing is temporarily unavailable. Use the tools in chat to keep editing.'
+          'AI editing is temporarily unavailable. Use the tabs above to keep editing.'
       }
     const result = await runAgent(
       valid.data.intent === 'display'
@@ -157,9 +158,10 @@ export async function editPopup(input: {
         memory: new SupabaseMemoryStore(service),
         log: new SupabaseRunLog(service),
         ai: (call) =>
-          runAi(call, {
+          chatAi(call, {
             ledger: new SupabaseBudgetLedger(service),
-            env: cappedAiEnv(call.purpose, process.env, 25000)
+            timeoutMs: 60_000,
+            check: fits(popupEditOutput)
           })
       }
     )
@@ -167,7 +169,7 @@ export async function editPopup(input: {
       return {
         error:
           !result.ok && result.code === 'cap_reached'
-            ? 'There are not enough GROS credits for this right now. The owner can check Credits in Settings. You can keep editing with the tools in chat.'
+            ? 'There are not enough GROS credits for this right now. The owner can check Credits in Settings. You can keep editing in the tabs above.'
             : 'The AI could not finish this edit. Your popup has not changed. Try again.'
       }
     if (valid.data.intent === 'display' && !displayOnlyPatch(result.output))

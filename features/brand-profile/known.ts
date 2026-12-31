@@ -57,6 +57,10 @@ export type Known = {
     ownDark?: boolean
   }
   colors: string[]
+  /** UI-BRAND-12: the color he picked as the main one; null: none yet. */
+  mainColor?: string | null
+  /** UI-BRAND-12: colors GROS found on his current website, best guess first. */
+  siteColors?: string[]
   /** The version of the colors shown, for a safe save; 0: none saved yet. */
   colorsRevision?: number
   fonts: { family: string; use: string }[]

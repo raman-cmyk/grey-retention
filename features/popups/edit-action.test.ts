@@ -127,7 +127,8 @@ describe('popup AI authorization', () => {
       content: { values: { heading: 'Welcome' } }
     })
     const context = m.run.mock.calls[0]![2]
-    await context.ai({ purpose: 'copy' })
+    m.ai.mockResolvedValue({ ok: false, code: 'cap_reached' })
+    await context.ai({ purpose: 'copy', callerKey: 'popup', request: {} })
     const ledger = m.ai.mock.calls[0]![1].ledger
     await ledger.reserve({
       tenantId: id,

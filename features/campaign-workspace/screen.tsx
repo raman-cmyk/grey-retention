@@ -31,8 +31,10 @@ import { ReuseDialog } from './reuse-dialog'
 import { CampaignWindow } from './campaign-window'
 import { LoadingSignal } from '@/components/gros/loading-signal'
 import { MonthPlanIntro, MonthPlanSteps } from './month-plan-intro'
+import { MonthBoard } from './month-board-panel'
+import { movedPlan, planContext } from './month-board'
 import { readAnswer } from '@/features/gros/answer'
-import { cardIcon, CampaignPlanReviewContext } from './chat-ui'
+import { cardIcon, CampaignPlanReviewContext, PlanBesideChat } from './chat-ui'
 import { openDay } from '@/features/holidays/closed-days'
 import { addDays } from './playbooks'
 import {
@@ -53,6 +55,7 @@ import { StealHandoff, StealSteps } from './steal-flow'
 import { KlaviyoAutoSync } from '@/features/klaviyo-mirror/auto-sync'
 import { CampaignRemovalDialog } from './removal-dialog'
 import { DeletedInKlaviyoNotes } from './deleted-notes'
+import { planMonth } from './plan-approval'
 import { KeepNewestPlan, OlderIdeasContext } from './plan-approve'
 import type { CampaignDesign } from './design-model'
 import { findPlaybook } from './playbooks'
@@ -347,6 +350,9 @@ export function CampaignScreen({
   }
   const [chosenDesign, setChosenDesign] = useState<CampaignDesign | null>(null)
   const [sequenceDesigns, setSequenceDesigns] = useState<SequenceDesign[]>([])
+  /** Plan my month: the designs are open, not the list. */
+  const [holding, setHolding] = useState(false)
+  const [designing, setDesigning] = useState(false)
   const [galleryQuery, setGalleryQuery] = useState('')
   const pickReference = Boolean(opening?.gallery)
   const [holidayOffer, setHolidayOffer] = useState<OfferChoice | null>(null)
@@ -577,6 +583,7 @@ export function CampaignScreen({
     })
   }
   function close() {
+    setDesigning(false)
     setOpeningClaude(null)
     setDirect(false)
     setSeed(undefined)
@@ -678,10 +685,35 @@ export function CampaignScreen({
     .map((h) => `${h.date}: ${h.name}`)
   const monthChat =
     opening?.mode === 'month' && chat?.kind === 'ready' ? chat.open : null
-  const hasMonthPlan = monthChat?.messages.some(
-    (message) =>
-      message.fromGros && readAnswer(message.body)?.campaignUi?.type === 'plan'
-  )
+  const monthPlan = monthChat?.messages
+    .map((message) => {
+      const answer = message.fromGros ? readAnswer(message.body) : null
+      const ui = answer?.campaignUi
+      return ui?.type === 'plan'
+        ? {
+            version: message.id,
+            // A plan from before there was an approval is on the calendar.
+            approval:
+              answer?.approved ?? (answer?.proposed ? null : { month: null }),
+            plan: {
+              title: ui.title,
+              campaigns: movedPlan(ui.campaigns, data.cards, monthChat.id)
+            }
+          }
+        : null
+    })
+    .findLast((found) => found !== null)
+  /** Months with ideas of other plans, which approving this one replaces. */
+  const olderIdeas =
+    opening?.mode === 'month'
+      ? new Set(
+          data.cards.flatMap((c) =>
+            c.move?.kind === 'plan' && c.chat !== monthChat?.id && c.date
+              ? [c.date.slice(0, 7)]
+              : []
+          )
+        )
+      : null
   const sequence =
     opening?.mode === 'sequence' ? (
       <SequencePlanner
@@ -1354,6 +1386,17 @@ export function CampaignScreen({
                             )
                           : titles[opening.mode]}
                   </h2>
+                  {opening.mode === 'month' ? (
+                    <MonthPlanSteps
+                      current={
+                        monthPlan && designing
+                          ? 3
+                          : opening.chat || monthChat
+                            ? 2
+                            : 1
+                      }
+                    />
+                  ) : null}
                   <button
                     type="button"
                     className="campaign-icon-button"
@@ -1364,11 +1407,6 @@ export function CampaignScreen({
                   </button>
                 </header>
               )}
-              {opening.mode === 'month' ? (
-                <MonthPlanSteps
-                  current={hasMonthPlan ? 3 : opening.chat || monthChat ? 2 : 1}
-                />
-              ) : null}
               {pickReference ? <StealSteps stage={1} /> : null}
               {pickReference && holiday && data.owner ? (
                 <HolidayOffer
@@ -1535,21 +1573,7 @@ export function CampaignScreen({
                   {chat.reason}
                 </p>
               ) : chat?.kind === 'ready' ? (
-                <OlderIdeasContext.Provider
-                  value={
-                    opening.mode === 'month'
-                      ? new Set(
-                          data.cards.flatMap((c) =>
-                            c.move?.kind === 'plan' &&
-                            c.chat !== opening.chat &&
-                            c.date
-                              ? [c.date.slice(0, 7)]
-                              : []
-                          )
-                        )
-                      : null
-                  }
-                >
+                <OlderIdeasContext.Provider value={olderIdeas}>
                   <CampaignPlanReviewContext.Provider
                     value={
                       data.owner
@@ -1591,48 +1615,88 @@ export function CampaignScreen({
                         : null
                     }
                   >
-                    <Conversation
-                      key={chat.open?.id ?? openingQuery(opening)}
-                      view={chat}
-                      assistant="GROS"
-                      embedded={{
-                        base: modalBase,
-                        context: openingContext(opening),
-                        compact:
-                          opening.mode === 'single' && !opening.reference,
-                        introStartsConversation: opening.mode === 'month',
-                        title:
+                    <PlanBesideChat.Provider value={!!monthPlan}>
+                      <Conversation
+                        key={chat.open?.id ?? openingQuery(opening)}
+                        view={chat}
+                        assistant="GROS"
+                        embedded={{
+                          base: modalBase,
+                          context: monthPlan
+                            ? `${openingContext(opening)}\n${planContext(monthPlan.plan.campaigns)}`
+                            : openingContext(opening),
+                          compact:
+                            !!monthPlan ||
+                            (opening.mode === 'single' && !opening.reference),
+                          revision: !!monthPlan,
+                          introStartsConversation: opening.mode === 'month',
+                          title:
+                            opening.mode === 'month'
+                              ? 'What should the plan include?'
+                              : opening.mode === 'sequence'
+                                ? `Let’s plan your ${findPlaybook(opening.purpose)?.name.toLowerCase() ?? 'launch'}.`
+                                : 'What should we send?'
+                        }}
+                        intro={
+                          !chat.open && opening.mode === 'month' ? (
+                            <MonthPlanIntro
+                              month={opening.date.slice(0, 7)}
+                              today={data.today}
+                              holidays={data.holidays?.dates ?? []}
+                              owner={data.owner}
+                            />
+                          ) : !chat.open && sequence ? (
+                            sequence
+                          ) : !chat.open && opening.reference ? (
+                            <PlanningIntro
+                              opening={opening}
+                              references={setupReferences}
+                              holidays={upcomingHolidays}
+                            />
+                          ) : undefined
+                        }
+                        proposals={
+                          chat.open?.proposals.length ? (
+                            <ProposalsCard proposals={chat.open.proposals} />
+                          ) : null
+                        }
+                        panelLabel="Your plan"
+                        hold={holding}
+                        panel={
                           opening.mode === 'month'
-                            ? 'What should the plan include?'
-                            : opening.mode === 'sequence'
-                              ? `Let’s plan your ${findPlaybook(opening.purpose)?.name.toLowerCase() ?? 'launch'}.`
-                              : 'What should we send?'
-                      }}
-                      intro={
-                        !chat.open && opening.mode === 'month' ? (
-                          <MonthPlanIntro
-                            month={opening.date.slice(0, 7)}
-                            today={data.today}
-                            holidays={data.holidays?.dates ?? []}
-                            cards={data.cards}
-                            owner={data.owner}
-                          />
-                        ) : !chat.open && sequence ? (
-                          sequence
-                        ) : !chat.open && opening.reference ? (
-                          <PlanningIntro
-                            opening={opening}
-                            references={setupReferences}
-                            holidays={upcomingHolidays}
-                          />
-                        ) : undefined
-                      }
-                      proposals={
-                        chat.open?.proposals.length ? (
-                          <ProposalsCard proposals={chat.open.proposals} />
-                        ) : null
-                      }
-                    />
+                            ? (working) =>
+                                monthPlan && monthChat ? (
+                                  <MonthBoard
+                                    {...monthPlan}
+                                    replaces={
+                                      !!olderIdeas?.has(
+                                        planMonth(monthPlan.plan.campaigns)
+                                      )
+                                    }
+                                    chat={monthChat.id}
+                                    today={data.today}
+                                    days={{
+                                      from: opening.date,
+                                      to:
+                                        monthDays(opening.date.slice(0, 7))
+                                          .filter((d) => d.current)
+                                          .at(-1)?.date ?? opening.date
+                                    }}
+                                    cards={data.cards}
+                                    working={working}
+                                    // An older page of the chat holds an older plan.
+                                    owner={data.owner && !monthChat.paged}
+                                    hold={setHolding}
+                                    designing={designing}
+                                    setDesigning={setDesigning}
+                                    refresh={refreshCampaigns}
+                                    onDone={close}
+                                  />
+                                ) : null
+                            : undefined
+                        }
+                      />
+                    </PlanBesideChat.Provider>
                   </CampaignPlanReviewContext.Provider>
                 </OlderIdeasContext.Provider>
               ) : (

@@ -1,129 +1,101 @@
 import type { Route } from 'next'
-import { ChevronDown } from 'lucide-react'
 import { NavigationLink as Link } from '@/components/gros/navigation-link'
-import styles from './editor.module.css'
 import type { PopupEditorView } from './page-model'
-import studio from './studio.module.css'
+import styles from './results.module.css'
 
-const number = (n: number) => n.toLocaleString('en-GB')
+const number = (n: number) => n.toLocaleString('en-US')
 
 /**
- * POP-UX-201: a live popup's results, folded to one line while the owner
- * chats: who saw it, new emails, how many sign up, and what they answered.
+ * POP-UX-201: a live popup's results: what needs him first, then who saw it,
+ * new emails, how many sign up, and what they answered.
  */
 export function PopupResults({
-  view,
-  open,
-  setOpen
+  view
 }: {
   view: Pick<
     PopupEditorView,
     'popup' | 'stats' | 'answers' | 'alerts' | 'lift' | 'testing' | 'tested'
   >
-  open: boolean
-  setOpen: (open: boolean) => void
 }) {
   const views = view.stats?.views ?? 0
   const emails = view.stats?.submissions ?? 0
-  const rate = views
-    ? `${Math.round((emails / views) * 1000) / 10}%`
-    : 'Not yet'
+  const rate = views ? `${Math.round((emails / views) * 1000) / 10}%` : '–'
   const answers = view.answers.filter((q) => q.answers.some((a) => a.count > 0))
   const tested = !!view.lift || !!view.testing || view.tested > 0
   return (
-    <div className={styles.details}>
+    <div className={styles.results}>
       {view.alerts.map((a) => (
-        <div
+        <section
           key={a.kind}
-          className={studio.card}
-          data-tone="bad"
-          role="region"
+          className={styles.alert}
           aria-label="Needs your attention"
         >
-          <div>
-            <strong>{alertTitle(a.kind)}</strong>
-            <p>{a.message}</p>
-          </div>
+          <h3>{alertTitle(a.kind)}</h3>
+          <p>{a.message}</p>
           {a.kind === 'signups_waiting' ? (
-            <Link href={'/connections' as Route} className={studio.pillDark}>
-              Connect Klaviyo
-            </Link>
+            <Link href={'/connections' as Route}>Connect Klaviyo</Link>
           ) : a.kind === 'not_showing' ? (
-            <Link
-              href={`/popups/${view.popup.id}/ready?line=1` as Route}
-              className={studio.pillDark}
-            >
+            <Link href={`/popups/${view.popup.id}/ready?line=1` as Route}>
               Show me the line
             </Link>
           ) : null}
-        </div>
+        </section>
       ))}
-      <button
-        type="button"
-        className={styles.detailsBar}
-        aria-expanded={open}
-        aria-controls="popup-results"
-        onClick={() => setOpen(!open)}
-      >
-        <span>Results</span>
-        <span className={styles.summary}>
-          {open
-            ? ''
-            : `${number(views)} saw it · ${number(emails)} new emails${views ? ` · ${rate} sign up` : ''}`}
-        </span>
-        <ChevronDown size={18} aria-hidden="true" />
-      </button>
-      <div id="popup-results" className={styles.results} hidden={!open}>
-        <dl className={styles.stats}>
-          <div>
-            <dt>Saw it</dt>
-            <dd>{number(views)}</dd>
-          </div>
-          <div>
-            <dt>New emails</dt>
-            <dd>{number(emails)}</dd>
-          </div>
-          <div>
-            <dt>Sign up</dt>
-            <dd>{rate}</dd>
-            {view.lift ? <dd className={styles.lift}>{view.lift}</dd> : null}
-          </div>
-        </dl>
-        {tested ? (
-          <Link
-            href={`/popups/${view.popup.id}/tests` as Route}
-            className={styles.testsLink}
-          >
+      <dl className={styles.numbers}>
+        <div>
+          <dt>Saw it</dt>
+          <dd>{number(views)}</dd>
+        </div>
+        <div>
+          <dt>New emails</dt>
+          <dd>{number(emails)}</dd>
+        </div>
+        <div>
+          <dt>Sign up</dt>
+          <dd>{rate}</dd>
+        </div>
+      </dl>
+      {tested ? (
+        <div className={styles.tests}>
+          {view.lift ? <p>{view.lift}</p> : null}
+          {view.testing ? <p>{view.testing}</p> : null}
+          <Link href={`/popups/${view.popup.id}/tests` as Route}>
             See what GROS tested
           </Link>
-        ) : null}
-        {answers.map((q) => {
-          const total = q.answers.reduce((n, a) => n + a.count, 0)
+        </div>
+      ) : null}
+      {answers.length ? (
+        <section className={styles.told}>
+          <h3>What they told you</h3>
+          {answers.map((q) => (
+            <Answers key={q.question} {...q} />
+          ))}
+        </section>
+      ) : null}
+    </div>
+  )
+}
+
+function Answers({ question, answers }: PopupEditorView['answers'][number]) {
+  const total = answers.reduce((n, a) => n + a.count, 0)
+  return (
+    <div>
+      <p>{question}</p>
+      <ul>
+        {answers.map((a) => {
+          const share = Math.round((a.count / total) * 100)
           return (
-            <section key={q.question} className={styles.told}>
-              <h2>What they told you</h2>
-              <p>{q.question}</p>
-              <ul>
-                {q.answers.map((a) => {
-                  const share = Math.round((a.count / total) * 100)
-                  return (
-                    <li key={a.answer}>
-                      <strong>{a.answer}</strong>
-                      <span aria-hidden="true">
-                        <i style={{ width: `${share}%` }} />
-                      </span>
-                      <b>{share}%</b>
-                      <small>
-                        {number(a.count)} {a.count === 1 ? 'person' : 'people'}
-                      </small>
-                    </li>
-                  )
-                })}
-              </ul>
-            </section>
+            <li key={a.answer}>
+              <span>{a.answer}</span>
+              <small>{number(a.count)}</small>
+              <b>{share}%</b>
+              <i aria-hidden="true">
+                <i style={{ width: `${share}%` }} />
+              </i>
+            </li>
           )
         })}
-      </div>
+      </ul>
     </div>
   )
 }

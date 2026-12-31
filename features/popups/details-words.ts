@@ -18,19 +18,24 @@ export function whereWords({ display }: Display): string {
     : 'Every page but checkout'
 }
 
-/** "After 8 seconds". */
-export function whenWords({ display }: Display): string {
-  if (display.teaser && display.teaserTiming === 'before')
-    return 'When they tap the small button'
-  return display.delaySeconds === 0
+const after = (seconds: number) =>
+  seconds === 0
     ? 'Right away'
-    : `After ${display.delaySeconds} ${display.delaySeconds === 1 ? 'second' : 'seconds'}`
-}
+    : `After ${seconds} ${seconds === 1 ? 'second' : 'seconds'}`
 
-/** "once every 14 days", for people who close it. */
-export function againWords({ display }: Display): string {
-  if (display.dismissDays === 0) return 'every visit'
-  return display.dismissDays === 1
-    ? 'once a day'
-    : `once every ${display.dismissDays} days`
+/** Automatic never opens sooner than this (`./loader`), whatever is saved. */
+export const automaticFrom = { computer: 10, phone: 8 } as const
+
+/**
+ * "After 8 seconds". The small button never holds the popup back: it opens
+ * by itself then, tapped or not.
+ */
+export function whenWords({ display }: Display): string {
+  if (display.mode === 'manual') return after(display.delaySeconds)
+  const computer = Math.max(display.delaySeconds, automaticFrom.computer)
+  const phone = Math.max(display.delaySeconds, automaticFrom.phone)
+  if (display.devices === 'mobile') return after(phone)
+  return display.devices === 'desktop' || phone === computer
+    ? after(computer)
+    : `${after(computer)}, ${phone} on phones`
 }

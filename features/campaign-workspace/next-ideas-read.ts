@@ -16,6 +16,7 @@ import { campaignPageData } from './data'
 import { horizon, nextIdeas, type NextIdea } from './next-ideas'
 import { setupNeedOf } from './setup-contract'
 import { defaultAudience } from './setup-defaults'
+import { withMoments } from './product-moments'
 import { setupOptions } from './setup-prepare'
 
 export type NextIdeas = {
@@ -48,9 +49,8 @@ export async function readNextIdeas(
   if (!db || process.env.AUTH_MODE === 'demo')
     return { ...none, state: 'connect' }
   const t = context.tenantId
-  const since = new Date(now - 60 * dayMs).toISOString()
   try {
-    const [page, options, saved, customers, angles, dated, empty, drafts] =
+    const [page, options, saved, customers, angles, moments, drafts] =
       await Promise.all([
         campaignPageData(context, undefined),
         // A store still being read has no products yet: that is not a failure.
@@ -59,27 +59,7 @@ export async function readNextIdeas(
         // Sizes and pairs only: without them the ideas say no number.
         audiencesReadModel(context).catch(() => null),
         anglesNext(db, t),
-        db
-          .from('products')
-          // The generated types do not know the newest column yet.
-          .select('id,launched_at,restocked_at' as 'id,launched_at')
-          .eq('tenant_id', t)
-          .eq('source', 'klaviyo')
-          .is('retired_at', null)
-          .or(`launched_at.gte.${since},restocked_at.gte.${since}`)
-          .order('launched_at', { ascending: false, nullsFirst: false })
-          .limit(1000),
-        db
-          .from('products')
-          .select('id')
-          .eq('tenant_id', t)
-          .eq('source', 'klaviyo')
-          .is('retired_at', null)
-          .eq('featurable', true)
-          .eq('stock_known', true)
-          .lte('stock', 0)
-          .order('bestseller_rank', { ascending: true, nullsFirst: false })
-          .limit(1000),
+        withMoments(db, t, now),
         readMirrorCampaigns(db, t, ['draft', 'sending'])
       ])
     if ('error' in options && setupNeedOf(options.error)) throw options.error
@@ -90,9 +70,6 @@ export async function readNextIdeas(
     // Unread, an idea could land on a day he is closed.
     const { closed } = page
     if (!closed) throw new Error('closed_days_unreadable')
-    // Unknown stock could be none: nothing is suggested on a guess.
-    if (empty.error) throw empty.error
-    const soldOut = new Set(empty.data.map((p) => p.id))
     // The page only has this month's Klaviyo drafts.
     const nextMonth = addDays(`${page.today.slice(0, 7)}-28`, 4).slice(0, 7)
     const later = klaviyoOnlyCards(drafts, {
@@ -107,15 +84,6 @@ export async function readNextIdeas(
     const insights = real && !('empty' in real.insights) ? real.insights : null
     const engagedId = defaultAudience(options.audiences)
     const engaged = options.audiences.find((a) => a.id === engagedId)
-    const dates = new Map(
-      (
-        (dated.data ?? []) as unknown as {
-          id: string
-          launched_at: string | null
-          restocked_at: string | null
-        }[]
-      ).map((p) => [p.id, p])
-    )
     return {
       ...none,
       state: 'ready',
@@ -138,13 +106,7 @@ export async function readNextIdeas(
         scheduled: history.scheduled,
         dates: page.holidays?.dates ?? [],
         closed,
-        products: options.products
-          .filter((p) => !soldOut.has(p.id))
-          .map((p) => ({
-            ...p,
-            launchedAt: dates.get(p.id)?.launched_at,
-            restockedAt: dates.get(p.id)?.restocked_at
-          })),
+        products: moments(options.products),
         angles,
         offers: options.offers,
         engaged: engaged

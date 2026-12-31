@@ -11,7 +11,16 @@ export const devices = {
 } as const
 type Device = keyof typeof devices
 
-export type FitResult = 'checking' | 'ok' | { failed: Device[] }
+export type FitResult =
+  | 'checking'
+  | 'ok'
+  /** A size never answered: nothing can be said about it. */
+  | 'unknown'
+  /** The sizes, and the popup's pages, whose words do not fit. */
+  | { failed: Device[]; steps: string[] }
+
+/** How long both sizes get to answer. */
+export const fitWaitMs = 15_000
 
 const isFrameMessage = (
   data: unknown
@@ -29,7 +38,8 @@ const post = (frame: HTMLIFrameElement | null, message: object) =>
  * "Fits desktop and phone": the popup at 1440×900 and 375×667 in two
  * frames nobody sees, taken through every step; each step reports whether
  * it fits its box (the runtime's own fit). Ok once both sizes have
- * reported and every step fits.
+ * reported and every step fits; `unknown` when one never does, so the
+ * screen can offer to look again instead of waiting for ever.
  */
 export function FitCheck({
   view,
@@ -64,15 +74,28 @@ export function FitCheck({
   }, [onResult])
   useEffect(() => {
     const timers: number[] = []
+    const late = window.setTimeout(
+      () => onResultRef.current('unknown'),
+      fitWaitMs
+    )
+    timers.push(late)
     const report = () => {
       if (!settled.current.desktop || !settled.current.phone) return
-      // A size that never reported stays "checking" (it never blocks).
+      // A size that has not reported yet: `late` speaks for it.
       if (fits.current.desktop.size === 0 || fits.current.phone.size === 0)
         return
+      window.clearTimeout(late)
       const failed = (['desktop', 'phone'] as const).filter((d) =>
         [...fits.current[d].values()].some((ok) => !ok)
       )
-      onResultRef.current(failed.length ? { failed } : 'ok')
+      const steps = [
+        ...new Set(
+          failed.flatMap((d) =>
+            [...fits.current[d]].filter(([, ok]) => !ok).map(([step]) => step)
+          )
+        )
+      ]
+      onResultRef.current(failed.length ? { failed, steps } : 'ok')
     }
     const walk = (device: Device) => {
       if (walked.current[device]) return

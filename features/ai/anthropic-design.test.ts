@@ -219,3 +219,64 @@ it('reserves for a cache miss and settles Claude cache writes at the measured ra
     accounting: { cachedInputTokens: 20, cacheWriteInputTokens: 800 }
   })
 })
+
+describe('GROS chats (GROS-SMART-012)', () => {
+  const chat = (text: string) => {
+    const budget = ledger()
+    const fetch = vi.fn<typeof globalThis.fetch>(async () =>
+      Response.json({
+        ...(await response().json()),
+        model: 'claude-sonnet-5-6',
+        content: [{ type: 'thinking' }, { type: 'text', text }],
+        usage: {
+          input_tokens: 100,
+          output_tokens: 10,
+          cache_creation_input_tokens: 1000,
+          cache_read_input_tokens: 0
+        }
+      })
+    )
+    const result = runAi(
+      {
+        ...input,
+        request: {
+          ...input.request,
+          images: undefined,
+          cacheSystem: true,
+          reasoningEffort: 'medium'
+        }
+      },
+      { ledger: budget, env, fetch, claudeChat: true }
+    )
+    return { result, fetch }
+  }
+  it('thinks, keeps the instructions for the next message and pays for keeping them', async () => {
+    const { result, fetch } = chat('{"a":1}')
+    // 100 at $2, 1,000 kept at $2.50 and 10 out at $10 per million.
+    expect(await result).toMatchObject({
+      ok: true,
+      model: 'claude-sonnet-5-6',
+      costMicro: 2800
+    })
+    const sent = JSON.parse(String(fetch.mock.calls[0]![1]?.body))
+    expect(sent.thinking).toEqual({ type: 'adaptive', display: 'omitted' })
+    expect(sent.output_config).toEqual({ effort: 'medium' })
+    expect(sent.system).toEqual([
+      {
+        type: 'text',
+        text: expect.stringContaining('matching this schema'),
+        cache_control: { type: 'ephemeral', ttl: '5m' }
+      }
+    ])
+  })
+  it('reads an answer with words around it, and says when there is none', async () => {
+    expect(
+      await chat('Here it is:\n```json\n{"a":1}\n```\nDone.').result
+    ).toMatchObject({ ok: true, content: { a: 1 } })
+    expect(await chat('Which day suits you?').result).toMatchObject({
+      ok: false,
+      code: 'invalid_output',
+      diagnostic: 'malformed_json'
+    })
+  })
+})

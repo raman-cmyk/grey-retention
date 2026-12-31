@@ -13,6 +13,7 @@ import {
   deliveryRpc,
   type DeliveryDb
 } from './delivery-store'
+import { autopilotRpc } from '@/features/autopilot/store'
 import { placedAt } from './move-store'
 /** One bounded sweep; no generation, recipient expansion or paid AI calls. */
 export async function runCampaignAutomation(db: DeliveryDb, tenant?: string) {
@@ -47,9 +48,20 @@ export async function runCampaignAutomation(db: DeliveryDb, tenant?: string) {
       else queued += typeof r.data === 'number' ? r.data : 0
       continue
     }
+    // AUTOPILOT-001: only what the owner called final, or Autopilot planned.
+    const allowed = await autopilotRpc(db)('autopilot_ready_cards', {
+      t: mode.tenant_id,
+      actor: mode.actor_id
+    })
+    const ready = z.array(z.uuid()).safeParse(allowed.data)
+    if (allowed.error || !ready.success) {
+      blocked++
+      continue
+    }
     const [refs, builds] = await Promise.all([
       campaignTable(db)
         .select('*')
+        .in('id', ready.data)
         .eq('tenant_id', mode.tenant_id)
         .eq('actor_id', mode.actor_id)
         .eq('state', 'ready')

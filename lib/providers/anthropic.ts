@@ -13,6 +13,12 @@ import {
 export const claudeDesignModel = 'claude-opus-5-5'
 export const claudePreparationModel = 'claude-sonnet-5-5'
 /**
+ * GROS-SMART-012: every GROS chat. It thinks before it answers; the
+ * preparation model above answers without thinking, for the design steps
+ * that were measured with it.
+ */
+export const claudeChatModel = 'claude-sonnet-5-6'
+/**
  * ADM-EMAIL-CATALOG-002: labelling (every inbox email, the admin email
  * library and the other `label` agents) runs on Haiku when an Anthropic key
  * is set, because it reads whole email screenshots for less than the Gemini
@@ -22,6 +28,7 @@ export const claudeLabelModel = 'claude-haiku-5-5'
 export const claudeModels = [
   claudeDesignModel,
   claudePreparationModel,
+  claudeChatModel,
   claudeLabelModel
 ] as const
 export type ClaudeModel = (typeof claudeModels)[number]
@@ -29,6 +36,7 @@ type Rates = { input: number; output: number; cacheRead: number }
 const prices: Record<ClaudeModel, Rates> = {
   [claudeDesignModel]: { input: 4, output: 20, cacheRead: 0.2 },
   [claudePreparationModel]: { input: 2, output: 10, cacheRead: 0.1 },
+  [claudeChatModel]: { input: 2, output: 10, cacheRead: 0.1 },
   [claudeLabelModel]: { input: 0.1, output: 0.5, cacheRead: 0.01 }
 }
 /** Haiku 5.5 is priced by prompt length: a longer prompt pays five times. */
@@ -67,6 +75,14 @@ export function anthropicCostMicro(
   )
 }
 
+/** The instructions as they are sent, with the answer shape at the end. */
+const systemText = (request: AiProviderRequest) =>
+  // The reference schemas exceed the provider's strict grammar limits. Give
+  // Claude the full contract, and validate its parsed answer in the existing agent.
+  request.schema && request.responseKind === 'json'
+    ? `${request.system}\n\nReturn one JSON value matching this schema with no surrounding text:\n${JSON.stringify(request.schema.definition)}`
+    : request.system
+
 export function anthropicRequestBody(request: AiProviderRequest) {
   const shared = request.claudeSharedContext
   if (
@@ -75,12 +91,16 @@ export function anthropicRequestBody(request: AiProviderRequest) {
   )
     throw new AiProviderError('rejected_request', 'none')
 
-  // The reference schemas exceed the provider's strict grammar limits. Give
-  // Claude the full contract, and validate its parsed answer in the existing agent.
-  const system =
-    request.schema && request.responseKind === 'json'
-      ? `${request.system}\n\nReturn one JSON value matching this schema with no surrounding text:\n${JSON.stringify(request.schema.definition)}`
-      : request.system
+  const text = systemText(request)
+  const system = request.cacheSystem
+    ? [
+        {
+          type: 'text',
+          text,
+          cache_control: { type: 'ephemeral', ttl: '5m' }
+        }
+      ]
+    : text
   // A PDF goes as a document block; every other file as a picture.
   const imageBlock = ({ mediaType, base64 }: AiImage) => ({
     type: mediaType === 'application/pdf' ? 'document' : 'image',
@@ -171,8 +191,33 @@ export function anthropicEstimateMicro(
   return anthropicCostMicro(model, {
     inputTokens,
     outputTokens: request.maxOutputTokens,
-    ...(shared ? { cacheWriteInputTokens: inputTokens } : {})
+    ...(shared
+      ? { cacheWriteInputTokens: inputTokens }
+      : request.cacheSystem
+        ? { cacheWriteInputTokens: Buffer.byteLength(systemText(request)) }
+        : {})
   })
+}
+
+/**
+ * The JSON value in an answer, or undefined when there is none. Claude may
+ * put it in a code fence or write a line before or after it.
+ */
+export function readJson(text: string): unknown {
+  const start = text.indexOf('{')
+  const end = text.lastIndexOf('}')
+  for (const candidate of [
+    text,
+    text.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i)?.[1],
+    start >= 0 && end > start ? text.slice(start, end + 1) : undefined
+  ])
+    if (candidate !== undefined)
+      try {
+        return JSON.parse(candidate)
+      } catch {
+        // The next reading may hold.
+      }
+  return undefined
 }
 
 const tokens = z.number().int().nonnegative().max(2_000_000)
@@ -261,7 +306,9 @@ export class AnthropicMessagesProvider implements AiProvider {
     const answer = parsed.data
     const cacheWriteInputTokens = answer.usage.cache_creation_input_tokens ?? 0
     if (
-      (cacheWriteInputTokens && !request.claudeSharedContext) ||
+      (cacheWriteInputTokens &&
+        !request.claudeSharedContext &&
+        !request.cacheSystem) ||
       answer.usage.cache_creation?.ephemeral_1h_input_tokens
     )
       throw new AiProviderError('unavailable', 'unknown', {
@@ -287,13 +334,12 @@ export class AnthropicMessagesProvider implements AiProvider {
     if (!text) throw new AiProviderError('invalid_output', 'usage', { usage })
     let content: unknown = text
     if (request.responseKind === 'json') {
-      try {
-        content = JSON.parse(
-          text.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i)?.[1] ?? text
-        )
-      } catch {
-        throw new AiProviderError('invalid_output', 'usage', { usage })
-      }
+      content = readJson(text)
+      if (content === undefined)
+        throw new AiProviderError('invalid_output', 'usage', {
+          usage,
+          diagnostic: 'malformed_json'
+        })
     }
     return {
       content,

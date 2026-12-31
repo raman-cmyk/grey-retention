@@ -1,3 +1,4 @@
+import { autopilotPlannerAgent } from '@/features/autopilot/plan'
 import {
   clientDesignInstructions,
   clientDesignPlaybookKey,
@@ -31,6 +32,12 @@ import {
   segmentDescribePromptKey,
   segmentDescribePromptVersion
 } from '@/features/segments/describe'
+import {
+  monthOfferInstructions,
+  monthOfferOutput,
+  monthOfferPromptKey,
+  monthOfferPromptVersion
+} from '@/features/campaign-workspace/month-offer'
 import 'server-only'
 import {
   v9MapAgent,
@@ -307,6 +314,18 @@ const entries: AgentEntry[] = [
     tierFixed: true
   },
   {
+    key: monthOfferPromptKey,
+    label: 'Read an offer for the month',
+    does: 'Reads the offer the owner explains in his own words on Plan my month.',
+    stage: 'Planning',
+    codeVersion: monthOfferPromptVersion,
+    purpose: 'copy',
+    instructions: monthOfferInstructions,
+    schema: monthOfferOutput,
+    locked: null,
+    tierFixed: true
+  },
+  {
     key: segmentDescribePromptKey,
     label: 'Describe a segment',
     does: 'Turns the owner’s own words about who an email is for into segment rules.',
@@ -496,6 +515,12 @@ const entries: AgentEntry[] = [
     d(calendarPlannerAgent),
     'Calendar planner',
     'Plans the next 15 days of emails.',
+    'Planning'
+  ),
+  from(
+    d(autopilotPlannerAgent),
+    'Autopilot planner',
+    'Plans the campaigns GROS sends by itself for a store on Autopilot.',
     'Planning'
   ),
   from(
