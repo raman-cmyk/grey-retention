@@ -15,6 +15,7 @@ export function ChatSplit({
   chat,
   panel,
   panelLabel,
+  wide = false,
   className
 }: {
   chat: ReactNode
@@ -22,11 +23,17 @@ export function ChatSplit({
   panel?: ReactNode
   /** Accessible name of the panel. */
   panelLabel: string
+  /** Without a panel the chat takes the whole width. */
+  wide?: boolean
   className?: string
 }) {
   return (
     <div className={cn(styles.room, className)}>
-      <div className={styles.split} data-panel={panel ? '' : undefined}>
+      <div
+        className={styles.split}
+        data-panel={panel ? '' : undefined}
+        data-wide={wide ? '' : undefined}
+      >
         {panel ? (
           <section
             key="panel"

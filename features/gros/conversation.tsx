@@ -34,6 +34,8 @@ import {
   type ChatAttachment
 } from './files'
 import { GrosButton } from './gros-button'
+import { besideItem } from './beside'
+import { BesidePanel } from './beside-panel'
 import { InlineCampaignWork } from '@/features/campaign-workspace/inline-work'
 import { CampaignReplyContext } from '@/features/campaign-workspace/reply-context'
 import { questionLimit } from './message-context'
@@ -157,8 +159,6 @@ export function Conversation({
   context?: string
 }) {
   const inRoom = panel !== undefined
-  /** The messages scroll inside and the text bar is always in view. */
-  const filled = inRoom || (!embedded && !home)
   const basePath = home ? '/home' : '/gros'
   const homePrompt = useHomePrompt()
   const router = useRouter()
@@ -245,19 +245,33 @@ export function Conversation({
     : latestAnswer?.turn === turnId && turnState?.body
       ? turnState.body
       : latestAnswer?.body
-  const approvable = newestPlans(
-    (chat?.messages ?? []).flatMap((m) =>
-      m.fromGros
-        ? [
-            {
-              id: m.id,
-              body:
-                m.turn === turnId && turnState?.body ? turnState.body : m.body
-            }
-          ]
-        : []
-    )
+  const answers = (chat?.messages ?? []).flatMap((m) =>
+    m.fromGros
+      ? [
+          {
+            id: m.id,
+            body: m.turn === turnId && turnState?.body ? turnState.body : m.body
+          }
+        ]
+      : []
   )
+  const approvable = newestPlans(answers)
+  // CHAT-ROOM-001: an email, a plan or saved work opens left of Ask GROS, the
+  // newest one by itself. Autopilot (`intro`) and the windows bring their own.
+  const roomy = !embedded && !panel && !intro
+  const big = roomy
+    ? answers.flatMap((a) => besideItem(a.id, a.body) ?? [])
+    : []
+  const newestBig = big.at(-1)?.message ?? null
+  const [picked, setPicked] = useState<{
+    newest: string | null
+    message: string | null
+  } | null>(null)
+  const shownBig =
+    picked?.newest === newestBig ? (picked?.message ?? null) : newestBig
+  const shown = big.find((b) => b.message === shownBig)
+  /** The messages scroll inside and the text bar is always in view. */
+  const filled = inRoom || (!embedded && !home) || !!shown
   const lastReply = lastReplyBody ? readAnswer(lastReplyBody) : null
   const suggestions =
     !working && !chat?.paged && lastReply?.campaignUi?.type !== 'choices'
@@ -497,6 +511,17 @@ export function Conversation({
     void send(text)
   }
 
+  function besideFor(message: string) {
+    const item = big.find((b) => b.message === message)
+    return item
+      ? {
+          item,
+          shown: item === shown,
+          onOpen: () => setPicked({ newest: newestBig, message })
+        }
+      : undefined
+  }
+
   function conversationHref(chatId: string, before?: number) {
     const base = embedded ? `${embedded.base}&` : `${basePath}?`
     return `${base}chat=${chatId}${before === undefined ? '' : `&before=${before}`}` as Route
@@ -504,7 +529,7 @@ export function Conversation({
 
   const room = (
     <div
-      className={`gros-chat relative flex overflow-clip bg-white text-[var(--ink)] ${inRoom ? 'gros-chat-room' : 'rounded-[20px]'} ${inRoom ? '' : embedded?.compact ? 'campaign-conversation' : home ? 'min-h-[430px]' : introIsStarting && !hasMessages ? '' : embedded ? 'min-h-[520px]' : 'h-[calc(100dvh-155px)] min-h-[420px]'}`}
+      className={`gros-chat relative flex overflow-clip bg-white text-[var(--ink)] ${inRoom ? 'gros-chat-room' : 'rounded-[20px]'} ${inRoom ? '' : embedded?.compact ? 'campaign-conversation' : home && !shown ? '!min-h-[430px]' : introIsStarting && !hasMessages ? '' : embedded ? 'min-h-[520px]' : 'h-[calc(100dvh-155px)] min-h-[420px]'}`}
     >
       <Modal
         open={pendingBrief !== null}
@@ -802,7 +827,7 @@ export function Conversation({
                     className={
                       embedded?.compact
                         ? 'campaign-conversation-history'
-                        : 'mx-auto w-full max-w-[840px] flex-1 px-6 pt-8 pb-6 sm:px-10'
+                        : `mx-auto w-full max-w-[840px] flex-1 pt-8 pb-6 ${shown ? 'px-5' : 'px-6 sm:px-10'}`
                     }
                   >
                     {chat?.earlier !== null && chat?.earlier !== undefined ? (
@@ -859,6 +884,7 @@ export function Conversation({
                               ) : (
                                 <>
                                   <AnswerBody
+                                    beside={besideFor(m.id)}
                                     canApprove={
                                       !chat.paged && approvable.has(m.id)
                                     }
@@ -996,7 +1022,7 @@ export function Conversation({
                   className={
                     embedded?.compact
                       ? 'campaign-conversation-input campaign-modal-footer'
-                      : `bg-white px-6 pt-3 pb-5 sm:px-10 ${filled ? 'shrink-0' : 'sticky bottom-0 z-10'}`
+                      : `bg-white pt-3 pb-5 ${shown ? 'px-4' : 'px-6 sm:px-10'} ${filled ? 'shrink-0' : 'sticky bottom-0 z-10'}`
                   }
                 >
                   <div className="mx-auto w-full max-w-[760px]">
@@ -1033,6 +1059,35 @@ export function Conversation({
       </section>
     </div>
   )
+  if (roomy)
+    return (
+      <div
+        className={
+          home && !shown ? undefined : 'h-[calc(100dvh-155px)] min-h-[420px]'
+        }
+      >
+        <ChatSplit
+          wide
+          chat={room}
+          panelLabel="Your work"
+          panel={
+            shown ? (
+              <BesidePanel
+                item={shown}
+                chat={
+                  view.owner && !chat?.paged && approvable.has(shown.message)
+                    ? chat?.id
+                    : undefined
+                }
+                working={working || !!chat?.paged}
+                onReply={replyFromAnswer}
+                onClose={() => setPicked({ newest: newestBig, message: null })}
+              />
+            ) : null
+          }
+        />
+      </div>
+    )
   if (!panel) return room
   const arriving = !!optimistic && chat?.messages.at(-1)?.id === optimistic.last
   return (
