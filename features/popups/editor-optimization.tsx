@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { Image, MousePointer2, Sparkles, Timer, Type } from 'lucide-react'
+import { Image, MousePointer2, Timer, Type } from 'lucide-react'
 import { editPopup } from './edit-action'
 import type { PopupContent } from './content'
 import {
@@ -10,7 +10,7 @@ import {
   optimizationLabels,
   type OptimizationArea
 } from './optimization-agent'
-import styles from './editor.module.css'
+import styles from './editor-optimization.module.css'
 
 export function PopupOptimization({
   id,
@@ -61,6 +61,7 @@ export function PopupOptimization({
     const base = JSON.stringify(content)
     setBusy(true)
     setError('')
+    setMessage('')
     try {
       const result = await editPopup({
         id,
@@ -107,23 +108,15 @@ export function PopupOptimization({
   }
   const hasAnotherImage = photos.some((url) => url !== content.values.image)
   return (
-    <div className={styles.settings}>
-      <div>
-        <h3>Let AI optimize</h3>
-        <p className={styles.hint}>
-          Compare a new version before changing your popup.
-        </p>
-      </div>
-      <fieldset
-        className={styles.optimizationAreas}
-        disabled={disabled || busy}
-      >
+    <div className={styles.optimize}>
+      <h3>What may GROS change?</h3>
+      <fieldset className={styles.areas} disabled={disabled || busy}>
         <legend className="sr-only">What AI can change</legend>
         {optimizationAreas.map((area) => {
           const Icon = icons[area]
           return (
             <label key={area}>
-              <Icon size={18} />
+              <Icon size={18} aria-hidden="true" />
               <span>
                 {optimizationLabels[area]}
                 {area === 'image' && !hasAnotherImage ? (
@@ -147,37 +140,36 @@ export function PopupOptimization({
       </fieldset>
       <button
         type="button"
-        className={styles.optimizeButton}
+        className={candidate && !stale ? styles.quiet : styles.main}
         disabled={disabled || busy || !areas.length}
         aria-busy={busy}
         onClick={() => void generate()}
       >
-        <Sparkles size={16} />
         {candidate ? 'Create another version' : 'Create alternative'}
       </button>
-      <p className={styles.hint}>
-        Uses your GROS credits. Live A/B testing isn’t connected.
-      </p>
       {error ? (
         <p role="alert" className={styles.error}>
           {error}
         </p>
-      ) : null}
-      {message ? (
-        <p role="status" className={styles.hint}>
-          {message}
+      ) : (
+        <p role="status" className={styles.note}>
+          {message || 'Uses your GROS credits.'}
         </p>
-      ) : null}
-      {candidate ? (
+      )}
+      {candidate && stale ? (
+        <p className={styles.note}>
+          Your draft changed. Create a fresh alternative before applying it.
+        </p>
+      ) : candidate ? (
         <div className={styles.candidate}>
           <div
-            className={styles.imageTabs}
+            className={styles.compare}
             role="group"
             aria-label="Compare popup versions"
           >
             <button
               type="button"
-              aria-pressed={!showAlternative || !!stale}
+              aria-pressed={!showAlternative}
               onClick={() => {
                 setShowAlternative(false)
                 onPreview(null)
@@ -187,8 +179,7 @@ export function PopupOptimization({
             </button>
             <button
               type="button"
-              disabled={!!stale}
-              aria-pressed={showAlternative && !stale}
+              aria-pressed={showAlternative}
               onClick={() => {
                 setShowAlternative(true)
                 onPreview(candidate)
@@ -197,58 +188,48 @@ export function PopupOptimization({
               Alternative
             </button>
           </div>
-          {stale ? (
-            <p className={styles.hint}>
-              Your draft changed. Create a fresh alternative before applying it.
-            </p>
-          ) : (
-            <>
-              <dl className={styles.changeList}>
-                {changes.map(([label, before, after]) => (
-                  <div key={label}>
-                    <dt>{label}</dt>
-                    <dd>
-                      {label === 'Picture' ? (
-                        <div className={styles.imageComparison}>
-                          {[before, after].filter(Boolean).map((url) => (
-                            // eslint-disable-next-line @next/next/no-img-element -- real brand photos
-                            <img
-                              key={url}
-                              src={url}
-                              alt={
-                                url === before
-                                  ? 'Current picture'
-                                  : 'Alternative picture'
-                              }
-                            />
-                          ))}
-                        </div>
-                      ) : (
-                        <>
-                          <span>{before}</span>
-                          <strong>{after}</strong>
-                        </>
-                      )}
-                    </dd>
-                  </div>
-                ))}
-              </dl>
-              <button
-                type="button"
-                className={styles.optimizeButton}
-                disabled={disabled || busy}
-                onClick={() => {
-                  onChange(candidate.content)
-                  onPreview(null)
-                  setCandidate(null)
-                  setMessage('Applied to your draft. Save when ready.')
-                  setShowAlternative(false)
-                }}
-              >
-                Use this version
-              </button>
-            </>
-          )}
+          <dl className={styles.changes}>
+            {changes.map(([label, before, after]) => (
+              <div key={label}>
+                <dt>{label}</dt>
+                {label === 'Picture' ? (
+                  <dd className={styles.pictures}>
+                    {[before, after].filter(Boolean).map((url) => (
+                      // eslint-disable-next-line @next/next/no-img-element -- real brand photos
+                      <img
+                        key={url}
+                        src={url}
+                        alt={
+                          url === before
+                            ? 'Current picture'
+                            : 'Alternative picture'
+                        }
+                      />
+                    ))}
+                  </dd>
+                ) : (
+                  <dd>
+                    <s>{before}</s>
+                    <strong>{after}</strong>
+                  </dd>
+                )}
+              </div>
+            ))}
+          </dl>
+          <button
+            type="button"
+            className={styles.main}
+            disabled={disabled || busy}
+            onClick={() => {
+              onChange(candidate.content)
+              onPreview(null)
+              setCandidate(null)
+              setMessage('This version is in your draft now.')
+              setShowAlternative(false)
+            }}
+          >
+            Use this version
+          </button>
         </div>
       ) : null}
     </div>

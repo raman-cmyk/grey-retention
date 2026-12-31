@@ -82,6 +82,9 @@ const input = (extra: Partial<ReadyInputs> = {}): ReadyInputs => ({
   ...extra
 })
 
+// Every fix opens the editor at the field itself.
+const editor = `/popups/${input().popupId}`
+
 const byId = (items: ReturnType<typeof readyChecklist>) =>
   Object.fromEntries(items.map((i) => [i.id, i]))
 
@@ -127,7 +130,10 @@ describe('Ready to go live: what GROS set up (POP-AUTO-101)', () => {
     expect(fixes).toHaveLength(1)
     expect(fixes[0]).toMatchObject({
       id: 'offer',
-      fix: { label: 'Choose the offer', href: '/brand/offers' }
+      fix: {
+        label: 'Choose the offer',
+        href: `${editor}?part=offer&field=offer`
+      }
     })
     expect(canGoLive(items)).toBe(false)
   })
@@ -327,7 +333,10 @@ describe('preflight and welcome email lines (POP-AUTO-102)', () => {
     })
     expect(items.logo).toMatchObject({
       state: 'fix',
-      fix: { label: 'Add your logo', href: '/brand/look' }
+      fix: {
+        label: 'Change the logo',
+        href: `${editor}?part=look&field=logo`
+      }
     })
     expect(items.privacy).toMatchObject({ state: 'fix' })
     expect(items.privacy!.value).toMatch(/does not open/)

@@ -18,29 +18,27 @@ const badHtml =
   '<div class="hello" onclick="x()">Hello</div><script>alert(1)</script>'
 const css = '.hello{color:#0b7a3b}'
 
-/** The live preview's frame: the one next to the Preview size toggle. */
-/** Display settings open from Details (POP-UX-201). */
-async function openDisplay(page: Page) {
-  const details = page.getByRole('button', { name: /^Details/ })
-  if ((await details.getAttribute('aria-expanded')) !== 'true')
-    await details.click()
-  await page.getByRole('button', { name: /^When: / }).click()
-}
+/** When and where it shows is the Rules part (POP-EDIT-001). */
+const openRules = (page: Page) =>
+  page.getByRole('tab', { name: /^Rules/ }).click()
 
 const popupPath = /\/popups\/[0-9a-f-]{36}$/
-/** "Save for later" keeps the draft and goes back to Popups. */
-async function saveForLater(page: Page) {
-  await page.getByRole('button', { name: 'Save for later' }).click()
-  await expect(page).toHaveURL(/\/popups$/, { timeout: 20_000 })
-}
 const saved = (page: Page) =>
   expect(page.getByText('Unsaved changes', { exact: true })).toHaveCount(0)
 
+/** Save keeps the draft and stays in the editor. */
+async function save(page: Page) {
+  const button = page.getByRole('button', { name: 'Save', exact: true })
+  await button.click()
+  await saved(page)
+  await expect(button).toBeDisabled()
+}
+
+/** The frame in view in the editor's stage (an edit loads in a second one). */
 const previewFrame = (page: Page) =>
   page
-    .getByRole('group', { name: 'Preview size' })
-    .locator('xpath=..')
-    .locator('iframe')
+    .getByRole('region', { name: 'Popup preview' })
+    .locator('iframe[title$=" preview"]')
 
 test('POP-001 admin checks, saves, publishes, archives and restores a template', async ({
   page
@@ -222,17 +220,19 @@ test('POP-002 admin adds an uploaded design directly to the library', async ({
   await expect(cameBack).not.toBeChecked()
   await cameBack.click()
   await expect(cameBack).toBeEnabled()
-  await page.getByRole('button', { name: 'Connect', exact: true }).click()
+  // Each thing to fix leads straight to its place; Go live never goes past it.
   await expect(
-    page
-      .getByRole('dialog', { name: 'Sign-ups need your Klaviyo' })
-      .getByRole('link', { name: 'Connect', exact: true })
+    page.getByRole('link', { name: /^(Connect|Check Klaviyo)$/ })
   ).toHaveAttribute('href', '/settings?section=connections')
-  await page.getByRole('button', { name: 'Not now', exact: true }).click()
-  await expect(page.getByRole('button', { name: /to go live$/ })).toBeDisabled({
-    timeout: 15_000
-  })
-  await page.getByRole('link', { name: 'Close', exact: true }).click()
+  await expect(
+    page.getByRole('button', { name: 'Go live', exact: true })
+  ).toHaveCount(0)
+  await page
+    .getByRole('button', { name: /^Fix \d+ to go live$/ })
+    .click({ timeout: 15_000 })
+  await expect(page).toHaveURL(/\/(settings|popups\/[0-9a-f-]{36})\?/)
+  await page.goto(`${made}/ready`)
+  await page.getByRole('link', { name: 'Back to editing' }).click()
   await expect(page).toHaveURL(popupPath)
   const frame = previewFrame(page)
   await expect(frame).toHaveAttribute(
@@ -310,7 +310,7 @@ test('POP-001 the owner previews a style, makes it theirs and edits it', async (
     timeout: 15_000
   })
   await page.goto(popupUrl)
-  await page.getByRole('button', { name: 'Edit text', exact: true }).click()
+  await page.getByRole('tab', { name: 'Words', exact: true }).click()
 
   // Rename it and change the headline; both survive a reload, and the
   // headline then says it was edited by the owner.
@@ -319,17 +319,17 @@ test('POP-001 the owner previews a style, makes it theirs and edits it', async (
   await page.getByLabel('Popup name').fill(popupName)
   const headlineField = page.getByLabel('Headline', { exact: true })
   await headlineField.fill(headline)
-  await openDisplay(page)
+  await openRules(page)
   await page.getByRole('radio', { name: 'Automatic', exact: true }).check()
   await expect(page.getByText('Unsaved changes', { exact: true })).toBeVisible()
-  await saveForLater(page)
+  await save(page)
   await page.goto(popupUrl)
   await expect(page.getByLabel('Popup name')).toHaveValue(popupName)
-  await page.getByRole('button', { name: 'Edit text', exact: true }).click()
+  await page.getByRole('tab', { name: 'Words', exact: true }).click()
   await expect(headlineField).toBeVisible()
   await expect(headlineField).toHaveValue(headline)
   await expect(headlineField).toHaveAccessibleDescription('Edited by you')
-  await openDisplay(page)
+  await openRules(page)
   await expect(
     page.getByRole('radio', { name: 'Automatic', exact: true })
   ).toBeChecked()
@@ -344,9 +344,9 @@ test('POP-001 the owner previews a style, makes it theirs and edits it', async (
     page.getByRole('tab', { name: 'Button', exact: true })
   ).toHaveCount(0)
   await expect(page.getByLabel('Teaser text')).toHaveCount(0)
-  await saveForLater(page)
+  await save(page)
   await page.goto(popupUrl)
-  await openDisplay(page)
+  await openRules(page)
   await expect(
     page.getByRole('combobox', { name: 'Teaser', exact: true })
   ).toHaveValue('none')
@@ -484,13 +484,12 @@ test('POP-001 staff see the popup but cannot make or change one', async ({
   await expect(page.getByLabel('Popup name')).toHaveValue(popupName)
   await expect(page.getByLabel('Popup name')).toBeDisabled()
   await expect(page.getByText('View only', { exact: true })).toBeVisible()
-  for (const name of ['Save for later', 'Go live', 'More actions', 'Restore'])
+  for (const name of ['Save', 'Undo', 'Go live', 'More actions', 'Restore'])
     await expect(page.getByRole('button', { name, exact: true })).toHaveCount(0)
   await expect(page.getByRole('switch', { name: 'Live' })).toHaveCount(0)
-  await page.getByRole('button', { name: 'Edit text', exact: true }).click()
+  await page.getByRole('tab', { name: 'Words', exact: true }).click()
   await expect(page.getByLabel('Headline', { exact: true })).toBeDisabled()
-  await openDisplay(page)
-  await page.getByRole('button', { name: 'Publishing setup' }).click()
+  await openRules(page)
   await expect(
     page.getByLabel('Websites allowed to show it (one per line)')
   ).toBeDisabled()

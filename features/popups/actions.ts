@@ -643,7 +643,10 @@ export async function setPopupAudience(input: {
     return { error: 'This popup could not be read. Reload the page.' }
   const { popup } = found
   if (popup.revision !== input.expected)
-    return { error: 'This popup changed since you opened it. Reload the page.' }
+    return {
+      error:
+        'This popup changed since you opened it. Look at it again, then try once more.'
+    }
   // Only this one rule changes: whatever else waits for the owner (an offer
   // that ended) is said by the check itself, never as a refused tick.
   const { data, error } = await untyped(db).rpc('save_brand_popup', {
@@ -738,7 +741,10 @@ export async function goLivePopup(input: {
   if (popup.status === 'archived')
     return { error: 'Restore this popup before it goes live.' }
   if (popup.revision !== opened)
-    return { error: 'This popup changed since you opened it. Reload the page.' }
+    return {
+      error:
+        'This popup changed since you opened it. Look at it again, then try once more.'
+    }
   const inputs = await readBrandInputs(db, context.tenantId, context, {
     listId: listId ?? popup.content.list?.id
   })
@@ -767,7 +773,7 @@ export async function goLivePopup(input: {
   if (lostNewVisitorOffer(content.offer, offers))
     return {
       error:
-        'The offer you chose for new visitors has ended, is above your limit, or does not work in your store. Choose again in Brand, under Offers.'
+        'The offer you chose for new visitors has ended, is above your limit, or does not work in your store. Choose another offer.'
     }
   let createList = fill.createList
   if (listId) {
@@ -982,7 +988,10 @@ export async function choosePopupPhoto(input: {
   if (popup.status === 'archived')
     return { error: 'Restore this popup before changing it.' }
   if (popup.revision !== expected)
-    return { error: 'This popup changed since you opened it. Reload the page.' }
+    return {
+      error:
+        'This popup changed since you opened it. Look at it again, then try once more.'
+    }
   const safe = safeImageUrl(url)
   if (!safe) return { error: 'Use a public https image link.' }
   const brand = await readBrandInputs(db, context.tenantId, context, {

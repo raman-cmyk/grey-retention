@@ -42,6 +42,7 @@ import {
 import { liftWords, testingWords } from './experiment'
 import type { GalleryItem, PopupRow, SeesStep } from './gallery'
 import { klaviyoGate } from './klaviyo-gate'
+import type { EditorOpen } from './editor-link'
 import { offerTestLine } from './offer-test/read'
 import { whereWords } from './details-words'
 import { stateWords } from './fact-words'
@@ -373,7 +374,9 @@ export async function popupNumbers(
 
 export async function popupEditorPage(
   context: ClientRequestContext,
-  id: string
+  id: string,
+  /** The part the owner came to change, from the link he followed. */
+  open: EditorOpen | null = null
 ) {
   const client = await db()
   const found = await readBrandPopup(client, context.tenantId, id)
@@ -421,6 +424,7 @@ export async function popupEditorPage(
   )
   return {
     popup,
+    ...(open ? { open } : {}),
     prefilledPrivacy,
     template: {
       title: found.template?.title ?? 'Style',

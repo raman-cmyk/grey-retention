@@ -10,6 +10,7 @@ import {
 } from './content'
 import {
   approvedCodes,
+  readPopupTests,
   readBrandInputs,
   readBrandPopup,
   readPopupAlerts,
@@ -33,7 +34,8 @@ import { popupSteps, type PopupStep } from './steps'
  * The automatic checks fetch the popup's photo, logo, fonts and privacy
  * link: the Ready screen remembers an answer for ten minutes (per popup
  * and exactly those addresses), so opening the page again fetches nothing.
- * Go live always runs them again.
+ * Go live always runs them again. Only an all clear is remembered: what the
+ * owner just repaired is looked at again at once.
  */
 const checkCache = new Map<string, { at: number; checks: Preflight }>()
 const checkCacheMs = 10 * 60_000
@@ -52,6 +54,10 @@ async function cachedPreflight(
   const hit = checkCache.get(key)
   if (hit && Date.now() - hit.at < checkCacheMs) return hit.checks
   const checks = await preflight(content)
+  if (Object.values(checks).some((c) => c === 'broken' || c === 'fallback')) {
+    checkCache.delete(key)
+    return checks
+  }
   if (checkCache.size > 500) checkCache.clear()
   checkCache.set(key, { at: Date.now(), checks })
   return checks
@@ -87,6 +93,8 @@ export type ReadyView = {
   /** The code a preview sign-up shows on screen (only when shown there). */
   code: string | null
   items: ReadyItem[]
+  /** What going live does to a running offer test, in one line. */
+  offerTest?: string | null
   /** Who it shows to (POP-VISIT-302). */
   audience: Pick<DisplayRules, 'hideFrom' | 'devices' | 'mode'>
   /** The other popups live on this store now. */
@@ -123,7 +131,9 @@ export async function readyPage(
   const found = await readBrandPopup(client, context.tenantId, id)
   if (!found?.version) return null
   const { popup, version } = found
-  const [brand, offers, others, used] = await Promise.all([
+  const changed =
+    popup.status === 'published' && popup.revision !== popup.publishedRevision
+  const [brand, offers, others, used, tests] = await Promise.all([
     readBrandInputs(client, context.tenantId, context, {
       listId: popup.content.list?.id
     }),
@@ -136,7 +146,9 @@ export async function readyPage(
       .neq('id', popup.id)
       .order('id')
       .limit(20),
-    storeImages(client, context.tenantId, popup.id)
+    storeImages(client, context.tenantId, popup.id),
+    // Going live with a change ends the test of two offers.
+    changed ? readPopupTests(client, context.tenantId) : null
   ])
   const canEdit =
     context.tenantRole === 'owner' || context.tenantRole === 'admin'
@@ -241,6 +253,9 @@ export async function readyPage(
     teaser,
     code: showsSuccessCode(delivered) ? offerCode(delivered.offer) : null,
     items: readyChecklist({ ...input, preflight: checks, welcome }, fill),
+    offerTest: tests?.get(popup.id)?.running?.offers
+      ? 'Going live with these changes ends your offer test.'
+      : null,
     audience: {
       hideFrom: content.display.hideFrom,
       devices: content.display.devices,

@@ -1,12 +1,13 @@
 import type { Route } from 'next'
 import { prefillPrivacy } from './brand-values'
+import { mainList, popupListName, type OfferCode } from './autosetup'
 import {
-  mainList,
-  offersHref,
-  popupListName,
-  type OfferCode
-} from './autosetup'
-import { lostNewVisitorOffer, withOffers, type NewVisitor } from './offer-pick'
+  approvedOfferIds,
+  lostNewVisitorOffer,
+  withOffers,
+  type NewVisitor
+} from './offer-pick'
+import { publishBlockers } from './build'
 import { shopperGroups, type ShopperOffer } from '@/features/offers/plan'
 import type { CompiledTemplate } from './compile'
 import {
@@ -29,6 +30,7 @@ import type { Preflight } from './preflight'
 import { klaviyoMissing } from '@/features/needs/missing'
 import type { NeedKey } from '@/features/needs/registry'
 import type { WelcomeState } from './welcome-email'
+import { editorLink } from './editor-link'
 
 /**
  * POP-AUTO-101: the "Ready to go live" screen's rules. `autoFill` fills
@@ -174,6 +176,10 @@ export type ReadyItem = {
     | 'logo'
     | 'fonts'
     | 'privacy'
+    /** The words a visitor agrees to. */
+    | 'consent'
+    /** Nobody would see it. */
+    | 'nobody'
   label: string
   value: string
   state: CheckState
@@ -214,7 +220,9 @@ export function readyChecklist(
   fill: AutoFill = autoFill(input)
 ): ReadyItem[] {
   const { content } = fill
-  const edit = `/popups/${input.popupId}` as Route
+  // Each fix opens the editor on exactly the thing to change.
+  const edit = (part: 'offer' | 'look' | 'rules', field: string) =>
+    editorLink(input.popupId, { part, field })
   const items: ReadyItem[] = []
 
   // Offer.
@@ -231,10 +239,10 @@ export function readyChecklist(
       id: 'offer',
       label: 'Offer',
       value: lostNewVisitorOffer(offer, input)
-        ? 'What you chose for new visitors has ended, is above your limit, or does not work in your store. Choose again.'
-        : 'This popup shows an offer. Choose what new visitors get.',
+        ? 'It has ended, is above your limit, or does not work in your store'
+        : 'Choose what new visitors get',
       state: 'fix',
-      fix: { label: 'Choose the offer', href: offersHref }
+      fix: { label: 'Choose the offer', href: edit('offer', 'offer') }
     })
   else
     items.push({
@@ -287,7 +295,7 @@ export function readyChecklist(
       label: 'Sign-ups go to',
       value: 'Choose the Klaviyo list that sign-ups join',
       state: 'fix',
-      fix: { label: 'Choose the list', href: edit }
+      fix: { label: 'Choose the list', href: edit('rules', 'list') }
     })
   else
     items.push({
@@ -308,10 +316,10 @@ export function readyChecklist(
         }
       : {
           id: 'shows',
-          label: 'Shows on',
-          value: 'Your website address is missing',
+          label: 'Website',
+          value: 'Your store’s address is missing',
           state: 'fix',
-          fix: { label: 'Add your website', href: '/brand' }
+          fix: { label: 'Add your website', href: edit('rules', 'origins') }
         }
   )
 
@@ -343,7 +351,7 @@ export function readyChecklist(
             label: 'Photo',
             value: 'This photo does not load',
             state: 'fix',
-            fix: { label: 'Choose another photo', href: edit }
+            fix: { label: 'Choose another photo', href: edit('look', 'image') }
           }
         : check && cleanPhoto(check)
           ? {
@@ -366,7 +374,10 @@ export function readyChecklist(
                   label: 'Photo',
                   value: 'This photo has words or badges on it',
                   state: 'fix',
-                  fix: { label: 'Choose another photo', href: edit }
+                  fix: {
+                    label: 'Choose another photo',
+                    href: edit('look', 'image')
+                  }
                 }
               : {
                   id: 'photo',
@@ -383,7 +394,7 @@ export function readyChecklist(
       label: 'Logo',
       value: 'Your logo does not load',
       state: 'fix',
-      fix: { label: 'Add your logo', href: '/brand/look' }
+      fix: { label: 'Change the logo', href: edit('look', 'logo') }
     })
   if (input.preflight?.fonts === 'fallback')
     items.push({
@@ -402,7 +413,10 @@ export function readyChecklist(
           label: 'Privacy link',
           value: `${privacy.replace(/^https?:\/\//, '')} does not open`,
           state: 'fix',
-          fix: { label: 'Check your privacy link', href: edit }
+          fix: {
+            label: 'Check your privacy link',
+            href: edit('rules', 'privacyUrl')
+          }
         }
       : privacy
         ? {
@@ -414,12 +428,81 @@ export function readyChecklist(
         : {
             id: 'privacy',
             label: 'Privacy link',
-            value: 'No privacy policy link was found on your website',
+            value: 'None found on your website',
             state: 'fix',
-            fix: { label: 'Add your privacy link', href: edit }
+            fix: {
+              label: 'Add your privacy link',
+              href: edit('rules', 'privacyUrl')
+            }
           }
   )
-  return items
+  return withBlockers(items, input, fill)
+}
+
+/** Which line, and which part of the editor, each stop belongs to. */
+const stops: Record<
+  string,
+  { id: ReadyItem['id']; label: string; fix: string; part: 'offer' | 'rules' }
+> = {
+  offer: {
+    id: 'offer',
+    label: 'Offer',
+    fix: 'Choose the offer',
+    part: 'offer'
+  },
+  consentText: {
+    id: 'consent',
+    label: 'Consent words',
+    fix: 'Add the words',
+    part: 'rules'
+  },
+  smsConsentText: {
+    id: 'consent',
+    label: 'Consent words',
+    fix: 'Add the words',
+    part: 'rules'
+  },
+  display: {
+    id: 'nobody',
+    label: 'Who sees it',
+    fix: 'Choose who',
+    part: 'rules'
+  }
+}
+
+/**
+ * What the editor's own checks would still refuse is said here too, with
+ * its fix, so the button does not end in a refusal nobody saw coming.
+ */
+function withBlockers(
+  items: ReadyItem[],
+  input: ReadyInputs,
+  fill: AutoFill
+): ReadyItem[] {
+  let out = items
+  const approved = approvedOfferIds({
+    codes: input.codes,
+    offers: input.offers
+  })
+  for (const b of publishBlockers(input.template, fill.content, approved)) {
+    const stop = stops[b.field]
+    if (!stop || out.some((i) => i.id === stop.id && i.state === 'fix'))
+      continue
+    out = [
+      ...out.filter((i) => i.id !== stop.id),
+      {
+        id: stop.id,
+        label: stop.label,
+        value: b.message,
+        state: 'fix',
+        fix: {
+          label: stop.fix,
+          href: editorLink(input.popupId, { part: stop.part, field: b.field })
+        }
+      }
+    ]
+  }
+  return out
 }
 
 /**
@@ -516,11 +599,11 @@ export function welcomeItem(
  */
 export function preflightStops(p: Preflight): string | null {
   if (p.image === 'broken')
-    return 'The popup’s photo does not load. Choose another photo (Change something).'
+    return 'The popup’s photo does not load. Choose another photo.'
   if (p.logo === 'broken')
-    return 'Your logo does not load. Add your logo again in Brand, under Look.'
+    return 'Your logo does not load. Choose another logo.'
   if (p.privacy === 'broken')
-    return 'Your privacy policy link does not open. Check the link (Change something).'
+    return 'Your privacy policy link does not open. Check the link.'
   return null
 }
 

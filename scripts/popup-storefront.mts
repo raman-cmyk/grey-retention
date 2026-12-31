@@ -2,7 +2,8 @@
 // using the real loader, handlers, compiler, brand generator and payload
 // builder with an in-memory stand-in for the database commands. Local
 // validation only; never a live store. Run:
-//   node --conditions=react-server --import ./scripts/ts-register.mjs scripts/popup-storefront.mts
+//   node --experimental-transform-types --conditions=react-server \
+//     --import ./scripts/ts-register.mjs scripts/popup-storefront.mts
 //   node scripts/test-popup-storefront.mjs   (in another shell)
 // Local test storefront + GROS popup API using the real loader, handlers,
 // compiler, brand generator and payload builder with an in-memory database
@@ -27,6 +28,9 @@ const { generateContent, suggestedQuestions } = await import(
 )
 const { publishPayload, publishBlockers } = await import(R + 'build.ts')
 const { nineCardHtml, nineCardCss } = await import(R + 'samples/nine-card.ts')
+const { splitStyles } = await import(R + 'samples/split.ts')
+const library = await import(R + 'samples/library.ts')
+const libraryStyles = [...splitStyles, ...library.libraryStyles]
 
 const schema = suggestSchema(
   compileTemplate({ html: nineCardHtml, css: nineCardCss }).compiled
@@ -65,7 +69,13 @@ const content = {
     privacyUrl: 'https://fieldco.example.com/privacy'
   },
   origins: ['http://localhost:4100'],
-  display: { ...made.content.display, delaySeconds: 1 }
+  // The owner's own delay: automatic display waits 8 to 10 seconds.
+  display: {
+    ...made.content.display,
+    mode: 'manual' as const,
+    delaySeconds: 1
+  },
+  success: { showCode: true }
 }
 const blockers = publishBlockers(
   template,
@@ -155,6 +165,39 @@ const popups = new Map<string, Row>([
     }
   ]
 ])
+// Every library style, once as GROS makes it (the code is emailed) and once
+// with the code on the screen: /style/<slug> and /style/<slug>/code.
+const styles = new Map<string, string>()
+for (const [i, style] of libraryStyles.entries()) {
+  const compiled = compileTemplate({
+    html: style.html,
+    css: style.css,
+    schema: style.schema
+  }).compiled
+  const own = generateContent(compiled, brand).content
+  for (const showCode of [false, true]) {
+    const id =
+      'gp_' + (showCode ? 'c0de' : '0000') + i.toString(16).padStart(28, '0')
+    popups.set(id, {
+      status: 'published',
+      payload: publishPayload(
+        compiled,
+        {
+          ...own,
+          values: { ...own.values, privacyUrl: content.values.privacyUrl },
+          origins: content.origins,
+          display: content.display,
+          success: { showCode }
+        },
+        brand.brandName
+      ),
+      tenant: 't1',
+      id: `style-${i}${showCode ? '-code' : ''}`,
+      revision: 1
+    })
+    styles.set(`/style/${style.slug}${showCode ? '/code' : ''}`, id)
+  }
+}
 const events = new Set<string>()
 type Signup = {
   id: string
@@ -241,6 +284,19 @@ const db = {
       signups.push(s)
       events.add(a.public_id + '|submit|signup:' + s.id)
       return { data: { id: s.id, new: true, state: 'received' }, error: null }
+    }
+    if (fn === 'add_popup_signup_phone') {
+      const s = signups.find(
+        (x) =>
+          x.popup === a.public_id &&
+          x.submission === a.submission &&
+          x.emailHash === a.email_hash
+      )
+      if (!s || s.phone)
+        return { data: { added: false, sent: false }, error: null }
+      s.phone = a.phone
+      s.sms = true
+      return { data: { added: true, sent: s.state === 'sent' }, error: null }
     }
     if (fn === 'finish_popup_signup') {
       const s = signups.find((x) => x.id === a.signup)
@@ -383,15 +439,22 @@ const page = (title: string, id: string) =>
 http
   .createServer((req, res) => {
     const path = new URL(req.url!, 'http://localhost:4100').pathname
-    const id = path.startsWith('/hostile')
-      ? 'gp_' + 'b'.repeat(32)
-      : path.startsWith('/paused')
-        ? 'gp_' + 'c'.repeat(32)
-        : path.startsWith('/sms')
-          ? 'gp_' + 'd'.repeat(32)
-          : path.startsWith('/ask')
-            ? 'gp_' + 'e'.repeat(32)
-            : 'gp_' + 'a'.repeat(32)
+    if (path === '/styles') {
+      res.writeHead(200, { 'content-type': 'application/json' })
+      return res.end(JSON.stringify(libraryStyles.map((s) => s.slug)))
+    }
+    const style = styles.get(path)
+    const id = style
+      ? style
+      : path.startsWith('/hostile')
+        ? 'gp_' + 'b'.repeat(32)
+        : path.startsWith('/paused')
+          ? 'gp_' + 'c'.repeat(32)
+          : path.startsWith('/sms')
+            ? 'gp_' + 'd'.repeat(32)
+            : path.startsWith('/ask')
+              ? 'gp_' + 'e'.repeat(32)
+              : 'gp_' + 'a'.repeat(32)
     const headers: Record<string, string> = {
       'content-type': 'text/html; charset=utf-8'
     }

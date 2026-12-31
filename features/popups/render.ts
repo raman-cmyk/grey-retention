@@ -27,7 +27,7 @@ import { colorSlots, textSlots, type SlotValues, type TextSlot } from './slots'
  */
 
 /** SHA-256 of `popupRuntime` (base64). `runtime.test.ts` keeps it equal. */
-export const runtimeHash = 'sha256-pgKxZWQy7R5Em2j8dQeL5hBgJprXc6frY0CKh1tDsik='
+export const runtimeHash = 'sha256-LqpZySYm+HTsWmUwqfVUyxCJpxjvmRtLJTZAIL7pW3Y='
 
 export type FontFace = {
   family: string

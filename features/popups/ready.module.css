@@ -1,0 +1,414 @@
+/* POP-EDIT-001: the last step before a popup is live, in the editor's own
+   window: the popup big on the left, one slim column on the right. */
+.workspace {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr) 400px;
+  gap: 12px;
+  min-height: 0;
+}
+
+/* ---- the popup on a laptop and a phone ---- */
+.stage {
+  container-type: size;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 24px;
+  min-width: 0;
+  min-height: 0;
+  padding: 20px 24px;
+  border-radius: 18px;
+  background: var(--mist);
+}
+.laptop {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-width: 0;
+  max-width: 1120px;
+}
+.bar {
+  overflow: hidden;
+  padding: 6px 14px;
+  border-radius: 12px 12px 0 0;
+  background: var(--white);
+  color: var(--stone);
+  font-size: 12px;
+  line-height: 16px;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.screen {
+  position: relative;
+  overflow: hidden;
+  width: 100%;
+  border-radius: 12px;
+}
+.screen[data-store='true'] {
+  background: #dde0d9;
+}
+.laptop .screen {
+  border-radius: 0 0 12px 12px;
+}
+.screen iframe {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border: 0;
+  transform-origin: top left;
+  pointer-events: none;
+}
+.phone {
+  flex: none;
+  /* As tall as the room allows, never more than a third of the width. */
+  width: min(33cqw, calc((100cqh - 52px) * 0.5622));
+  padding: 6px;
+  border-radius: 26px;
+  background: var(--ink);
+}
+.phone .screen {
+  border-radius: 20px;
+}
+/* Who sees it: one line of ticks under the laptop. */
+.under {
+  display: flex;
+  gap: 20px;
+  margin-top: 14px;
+  font-size: 14px;
+  line-height: 36px;
+}
+.under > span {
+  flex: none;
+  font-weight: 600;
+}
+.who {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 20px;
+  min-width: 0;
+}
+.who label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+.who input {
+  flex: none;
+  width: 17px;
+  height: 17px;
+  accent-color: var(--forest);
+  cursor: inherit;
+}
+.who:disabled label,
+.who label:has(:disabled) {
+  cursor: default;
+}
+
+/* ---- the column ---- */
+.side {
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 8px 20px 20px;
+  border-radius: 18px;
+  background: var(--mist);
+}
+.top {
+  position: sticky;
+  z-index: 1;
+  top: -8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 52px;
+  margin-top: -8px;
+  padding-top: 8px;
+  background: var(--mist);
+}
+.top h2 {
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
+}
+.top > span {
+  color: var(--stone);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.said {
+  padding-bottom: 10px;
+}
+.said:not(:has(> :not(:empty))) {
+  display: none;
+}
+.note {
+  padding-bottom: 12px;
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.4;
+}
+.rows {
+  display: flex;
+  flex-direction: column;
+}
+.rows + .rows {
+  border-top: 1px solid #dfe2dc;
+}
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 12px;
+  padding: 9px 0;
+}
+.row + .row {
+  border-top: 1px solid #dfe2dc;
+}
+.words {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.words strong {
+  display: block;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 20px;
+}
+.words p {
+  color: var(--stone);
+  font-size: 14px;
+  line-height: 19px;
+  overflow-wrap: anywhere;
+}
+.mark {
+  display: flex;
+  flex: none;
+  align-self: flex-start;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  color: var(--forest);
+  font-size: 13px;
+  font-weight: 700;
+}
+.row[data-state='bad'] .mark,
+.row[data-state='note'] .mark {
+  border-radius: 999px;
+}
+.row[data-state='bad'] .mark {
+  background: var(--signal);
+  color: var(--white);
+}
+.row[data-state='note'] .mark {
+  background: #ffe08a;
+  color: #5a4100;
+}
+.mark i {
+  width: 16px;
+  height: 16px;
+  border: 2px solid #cfd3cb;
+  border-top-color: var(--forest);
+  border-radius: 999px;
+  animation: ready-turn 0.9s linear infinite;
+}
+@keyframes ready-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mark i {
+    animation: none;
+  }
+}
+
+/* ---- the other popups on the store ---- */
+.others {
+  flex: 0 0 100%;
+  padding-left: 32px;
+}
+.others li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 40px;
+  font-size: 14px;
+}
+.others li > div {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.others small {
+  display: block;
+  color: var(--stone);
+  font-size: 13px;
+}
+
+/* ---- buttons ---- */
+.quiet,
+.go,
+.fix {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 18px;
+  border-radius: 999px;
+  background: var(--mist);
+  font-size: 15px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.go {
+  padding: 0 22px;
+  background: var(--forest);
+  color: var(--white);
+}
+.go[data-fix='true'] {
+  background: var(--signal-soft);
+  color: var(--signal-ink);
+}
+.go:disabled:not([aria-busy='true']) {
+  background: #e3e6de;
+  color: #535a52;
+  cursor: not-allowed;
+}
+.quiet:disabled,
+.fix:disabled:not([aria-busy='true']) {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.fix {
+  min-height: 38px;
+  padding: 0 14px;
+  background: var(--white);
+  font-size: 14px;
+}
+.text {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  min-height: 38px;
+  color: var(--forest);
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.text:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.viewOnly {
+  align-self: center;
+  padding: 0 12px;
+  font-size: 15px;
+}
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-bottom: 14px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.field select {
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 12px;
+  background: var(--white);
+  font-size: 15px;
+  font-weight: 500;
+}
+
+/* ---- the line for the store ---- */
+.code {
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: var(--white);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.code code {
+  overflow-wrap: anywhere;
+}
+.steps {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px 0;
+  counter-reset: step;
+}
+.steps li {
+  display: flex;
+  gap: 12px;
+  font-size: 15px;
+  line-height: 1.4;
+  counter-increment: step;
+}
+.steps li::before {
+  flex: none;
+  width: 14px;
+  color: var(--stone);
+  font-weight: 600;
+  content: counter(step);
+}
+
+/* ---- one popup at a time ---- */
+.swap {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  min-height: 0;
+}
+.swapOne {
+  container-type: size;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  height: 100%;
+  min-height: 0;
+  padding: 14px 24px 24px;
+  border-radius: 18px;
+  background: var(--mist);
+}
+.swapOne h2 {
+  display: flex;
+  align-self: stretch;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 40px;
+  font-size: 16px;
+  font-weight: 600;
+}
+.swapOne h2 span {
+  flex: none;
+  color: var(--stone);
+  font-size: 14px;
+}
+.swapOne .screen {
+  width: min(100%, calc((100cqh - 40px) * 1.366));
+  margin: auto;
+}
+.swapOne[data-off='true'] .screen {
+  opacity: 0.5;
+}
+@media (max-width: 1200px) {
+  .workspace {
+    grid-template-columns: minmax(0, 1fr) 360px;
+  }
+}
