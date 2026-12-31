@@ -152,7 +152,7 @@ const setupReadMs = 3_000
  * ANGLE-002: a reason to buy for each designed or text email the owner gave
  * no idea for himself. A Steal design gets its own when Claude claims it.
  */
-async function setupAngles(
+export async function setupAngles(
   db: SetupDb,
   tenantId: string,
   setup: { id: string; input: SetupInput },

@@ -9,6 +9,7 @@ import { KlaviyoSavings } from '@/features/home/klaviyo-savings'
 import { createServiceClient } from '@/lib/supabase/service'
 import { validMessageCursor } from '@/features/gros/params'
 import { askReadModel } from '@/features/gros/read-model'
+import { readAutopilot } from '@/features/autopilot/service'
 import { AskContent } from '@/features/gros/screen'
 import { homeDashboardRead } from '@/features/home/dashboard-read'
 import { HomePromptProvider } from '@/features/home/prompt-context'
@@ -19,6 +20,9 @@ import { mayFix } from '@/features/needs/registry'
 import { needsPage } from '@/features/needs/page-read'
 import { NeedsHomeCard } from '@/features/needs/screen'
 import { createClient } from '@/lib/supabase/server'
+import '@/app/styles/campaigns.css'
+import '@/app/styles/campaigns-reference.css'
+import '@/app/styles/campaign-modals.css'
 export const metadata: Metadata = { title: 'Home' }
 export const maxDuration = 120
 type Params = { chat?: string | string[]; before?: string | string[] }
@@ -96,11 +100,16 @@ async function HomeChat({ searchParams }: { searchParams: Promise<Params> }) {
     requireRequestContext('client'),
     searchParams
   ])
-  const view = await askReadModel(context, {
-    chat: params.chat,
-    before: validMessageCursor(params.before)
-  })
-  return <AskContent view={view} home />
+  const db = await createClient()
+  const [view, autopilot] = await Promise.all([
+    askReadModel(context, {
+      chat: params.chat,
+      before: validMessageCursor(params.before)
+    }),
+    // The chat opens as before when this cannot be read.
+    db ? readAutopilot(db, context).catch(() => null) : null
+  ])
+  return <AskContent view={view} home autopilot={autopilot} />
 }
 async function Overview({ savings }: { savings: ReactNode }) {
   const context = await requireRequestContext('client')

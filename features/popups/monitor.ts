@@ -448,7 +448,7 @@ async function checkOne(
   }
   const tests = await untyped(db)
     .from('popup_tests')
-    .select('id,status,base_revision')
+    .select('id,area,status,base_revision')
     .eq('popup_id', popup.id)
     .order('started_at', { ascending: false })
     .limit(20)
@@ -458,7 +458,10 @@ async function checkOne(
   const publishedRevision = Number(popup.published_revision)
   const promoted = rows.find(
     (t) =>
-      t.status === 'won' && Number(t.base_revision) === publishedRevision - 1
+      t.status === 'won' &&
+      // An offer test's answer changes nothing: what follows is the owner's.
+      t.area !== 'offer' &&
+      Number(t.base_revision) === publishedRevision - 1
   )
   // GROS's welcome email for the live popup's own list and code.
   const liveList = live.list?.id
@@ -499,14 +502,19 @@ async function checkOne(
     if (paused.data === true) done.add('pause')
   }
   if (plan.stopTest && running) {
-    const stopped = await untyped(db).rpc('finish_popup_test', {
-      test: running.id,
-      status: 'stopped',
-      probability: null,
-      lift: null,
-      reason:
-        'Visitors saw the popup but nobody signed up, so GROS stopped the test.'
-    })
+    const stopped = await untyped(db).rpc(
+      running.area === 'offer'
+        ? 'finish_popup_offer_test'
+        : 'finish_popup_test',
+      {
+        test: running.id,
+        status: 'stopped',
+        probability: null,
+        lift: null,
+        reason:
+          'Visitors saw the popup but nobody signed up, so GROS stopped the test.'
+      }
+    )
     if (stopped.data === true) done.add('stopTest')
   }
   if (plan.revert && promoted) {
