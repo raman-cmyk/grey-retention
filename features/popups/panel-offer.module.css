@@ -1,0 +1,24 @@
+.offer {
+  display: flex;
+  flex-direction: column;
+  padding-top: 4px;
+}
+.group {
+  display: grid;
+  grid-template-columns: 126px minmax(0, 1fr) auto;
+  align-items: center;
+  min-height: 44px;
+  padding: 6px 14px;
+}
+.group > span {
+  color: var(--stone);
+  font-weight: 500;
+}
+.group > b {
+  font-weight: 600;
+}
+.group > code {
+  color: var(--ink-soft);
+  font-family: ui-monospace, monospace;
+  font-size: 13px;
+}

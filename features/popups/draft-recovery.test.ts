@@ -85,13 +85,20 @@ describe('popup draft recovery', () => {
     expect(restorePopupDraft(scope, storage, now - 1)).toBeNull()
   })
 
-  it('validates restored content instead of trusting browser storage', () => {
+  it('checks the shape of restored content instead of trusting browser storage', () => {
     const storage = memory()
     keepPopupDraft(scope, draft(), storage, now)
     const poisoned = JSON.parse(storage.getItem(popupDraftKey(scope))!)
-    poisoned.draft.content.values.privacyUrl = 'javascript:alert(1)'
+    poisoned.draft.content.values.privacyUrl = { evil: true }
     storage.setItem(popupDraftKey(scope), JSON.stringify(poisoned))
     expect(restorePopupDraft(scope, storage, now + 1)).toBeNull()
+    poisoned.draft.content.values.privacyUrl = ''
+    poisoned.draft.content.questions = [{ text: 7 }, 'x']
+    poisoned.draft.content.display = { include: [3], delaySeconds: 'soon' }
+    storage.setItem(popupDraftKey(scope), JSON.stringify(poisoned))
+    const back = restorePopupDraft(scope, storage, now + 1)!.content
+    expect(back.questions).toEqual([])
+    expect(back.display).toEqual(parseContent({}).content.display)
     storage.setItem(popupDraftKey(scope), '{broken')
     expect(restorePopupDraft(scope, storage, now + 1)).toBeNull()
   })
@@ -109,21 +116,22 @@ describe('popup draft recovery', () => {
     expect(
       keepPopupDraft({ ...scope, revision: 0 }, draft(), storage, now)
     ).toBe(false)
-    const invalid = draft()
-    invalid.content.values.privacyUrl = 'javascript:alert(1)'
-    expect(keepPopupDraft(scope, invalid, storage, now)).toBe(false)
     expect(storage.getItem(popupDraftKey(scope))).toBeNull()
   })
 
-  it('retains the last valid recovery copy when current content fails validation', () => {
+  it('keeps work a check would stop, as it was typed', () => {
     const storage = memory()
-    const valid = draft()
-    keepPopupDraft(scope, valid, storage, now)
-    const invalid = draft()
-    invalid.name = 'Current unsaved name'
-    invalid.content.values.privacyUrl = 'javascript:alert(1)'
-    expect(keepPopupDraft(scope, invalid, storage, now + 1)).toBe(false)
-    expect(restorePopupDraft(scope, storage, now + 2)).toEqual(valid)
+    const typing = draft()
+    typing.name = 'Current unsaved name'
+    typing.content.values.privacyUrl = 'store.example/priv'
+    typing.content.questions = [{ text: 'Wh', options: ['Me', ''] }]
+    typing.content.display.delaySeconds = 999
+    expect(keepPopupDraft(scope, typing, storage, now)).toBe(true)
+    const back = restorePopupDraft(scope, storage, now + 1)!
+    expect(back.name).toBe('Current unsaved name')
+    expect(back.content.values.privacyUrl).toBe('store.example/priv')
+    expect(back.content.questions).toEqual(typing.content.questions)
+    expect(back.content.display.delaySeconds).toBe(999)
   })
 
   it('handles unavailable, full or nonpersistent storage without throwing', () => {

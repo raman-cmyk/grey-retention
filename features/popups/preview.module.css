@@ -1,0 +1,184 @@
+/* POP-EDIT-001: the stage of a popup preview: a store page with the popup on
+   it. Sizes inside `.page` are the store's own pixels; the whole page is
+   scaled to its room. */
+.room {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  overflow: hidden;
+}
+.screen {
+  position: relative;
+  flex: none;
+  overflow: hidden;
+  border-radius: 12px;
+}
+.screen[data-device='mobile'] {
+  border-radius: 22px;
+}
+.page {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: top left;
+}
+.frame {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+/* Still laid out, so an unseen popup can fit itself before it is shown. */
+.frame[data-hidden='true'] {
+  opacity: 0;
+  pointer-events: none;
+}
+.closed {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-content: center;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.closed button {
+  min-height: 48px;
+  padding: 0 22px;
+  border-radius: 999px;
+  background: var(--forest);
+  color: var(--white);
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.closed button + button {
+  background: var(--white);
+  color: var(--ink);
+}
+.teaser {
+  position: absolute;
+  bottom: 16px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  max-width: calc(100% - 32px);
+}
+.teaser button {
+  min-height: 44px;
+  padding: 12px 18px;
+  box-shadow: 0 4px 14px rgb(0 0 0 / 20%);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.2;
+  cursor: pointer;
+}
+.teaser button[data-dismiss] {
+  flex: none;
+  width: 32px;
+  min-height: 32px;
+  padding: 0;
+  border-radius: 999px;
+  background: #fff;
+  box-shadow: none;
+  color: #222;
+  font-size: 20px;
+  font-weight: 400;
+}
+.store {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5%;
+  overflow: hidden;
+  background: #fff;
+  container-type: size;
+}
+.store i {
+  display: block;
+  border-radius: 3px;
+  background: #e6e8e2;
+}
+.store header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 28px;
+  height: 64px;
+  padding: 0 40px;
+  border-bottom: 1px solid #e6e8e2;
+}
+.store b {
+  flex: 1;
+  overflow: hidden;
+  color: #1c211c;
+  font-size: 18px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.store header i {
+  width: 52px;
+  height: 8px;
+}
+.store > i {
+  flex: 0 0 38%;
+  margin: 0 40px;
+  border-radius: 6px;
+}
+.store > div {
+  display: grid;
+  flex: 1;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 24px;
+  min-height: 0;
+  padding: 0 40px 32px;
+}
+.store span {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.store span i {
+  width: 38%;
+  height: 8px;
+}
+.store span i:first-child {
+  flex: 1;
+  width: auto;
+  height: auto;
+  border-radius: 6px;
+}
+.store span i:nth-child(2) {
+  width: 70%;
+}
+@container (max-width: 600px) {
+  .store header {
+    height: 56px;
+    padding: 0 20px;
+  }
+  .store header i:not(:last-child),
+  .store span:nth-child(n + 3) {
+    display: none;
+  }
+  .store header i {
+    width: 24px;
+  }
+  .store > i {
+    margin: 0 20px;
+  }
+  .store > div {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 16px;
+    padding: 0 20px 24px;
+  }
+}

@@ -1,7 +1,7 @@
 'use client'
 
 import type { PopupContent } from './content'
-import styles from './editor.module.css'
+import styles from './panel-rows.module.css'
 
 /** Automatic starts from saved rules; choosing a mode never invokes a model. */
 export function DisplayMode({
@@ -15,7 +15,7 @@ export function DisplayMode({
 }) {
   const mode = content.display.mode ?? 'ai'
   return (
-    <fieldset className={styles.modeOptions} disabled={readOnly}>
+    <fieldset className={styles.mode} disabled={readOnly}>
       <legend className="sr-only">Display control</legend>
       {(
         [
@@ -23,11 +23,7 @@ export function DisplayMode({
           ['manual', 'Manual']
         ] as const
       ).map(([value, label]) => (
-        <label
-          key={value}
-          className={styles.modeOption}
-          data-selected={mode === value}
-        >
+        <label key={value}>
           <input
             type="radio"
             name="popup-display-mode"
@@ -40,7 +36,7 @@ export function DisplayMode({
               })
             }
           />
-          <span>{label}</span>
+          {label}
         </label>
       ))}
     </fieldset>

@@ -2,7 +2,7 @@
 // scripts/popup-storefront.mts (start it first). Screenshots go to
 // POPUP_SHOTS or /tmp/popup-storefront-shots.
 // Real-browser walkthrough of the storefront embed against the local harness.
-import { chromium, devices } from 'playwright'
+import { chromium, devices } from '@playwright/test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 
@@ -17,6 +17,39 @@ const frameOf = (page) => page.frameLocator('iframe[title="Sign-up popup"]')
 
 async function cards(f) {
   return f.locator('[data-gros-card]')
+}
+
+/** Plays whatever comes before the email, as a shopper would. */
+async function play(page, f, root, press) {
+  const before = Date.now()
+  while (Date.now() - before < 20_000) {
+    const step = await root.getAttribute('data-step')
+    if (step === 'signup') return
+    if (step === 'ask') await press(f.locator('.gros-option:visible').first())
+    else if (step !== 'game') await press(f.locator('.gros-go:visible').first())
+    else {
+      const kind = await root.getAttribute('data-play')
+      const left =
+        Number(await root.getAttribute('data-picks')) -
+        Number((await root.getAttribute('data-picked')) ?? 0)
+      const card = f.locator('[data-gros-card]:not(.gros-picked)').first()
+      if (left > 0 && kind) {
+        // Scratch or hold: the pointer itself, on the card.
+        const b = await card.boundingBox()
+        await page.mouse.move(b.x + 6, b.y + 12)
+        await page.mouse.down()
+        if (kind === 'hold') await page.waitForTimeout(1800)
+        else
+          for (let y = 12; y < b.height; y += 24)
+            for (const x of [6, b.width - 6])
+              await page.mouse.move(b.x + x, b.y + y, { steps: 6 })
+        await page.mouse.up()
+      } else if (left > 0) await press(card)
+      else await page.waitForTimeout(200)
+    }
+    await page.waitForTimeout(350)
+  }
+  throw new Error('the game never reached the email')
 }
 
 ;(async () => {
@@ -404,6 +437,106 @@ async function cards(f) {
     ok('with the box ticked, the number and its separate consent are stored')
     await ctx.close()
   }
+
+  // 9. The library's own styles, on a laptop and a phone: closed, opened again
+  // from the small button, played, signed up. The code is emailed as GROS sets
+  // it, or shown when the owner asks. POPUP_STYLES=all runs every style.
+  const few =
+    'spin-to-win,scratch-card,pick-a-card,press-and-hold,quick-quiz,welcome-offer'
+  const all = await fetch('http://localhost:4100/styles').then((r) => r.json())
+  const wanted = process.env.POPUP_STYLES ?? few
+  const problems = []
+  const visits = (wanted === 'all' ? all : wanted.split(',')).flatMap(
+    (slug) => [
+      [slug, 'laptop', { viewport: { width: 1280, height: 620 } }],
+      [slug, 'phone', devices['iPhone SE']]
+    ]
+  )
+  const walk = async ([slug, size, options]) => {
+    const onScreen = size === 'phone'
+    const ctx = await browser.newContext({
+      ...options,
+      defaultBrowserType: undefined
+    })
+    const page = await ctx.newPage()
+    page.setDefaultTimeout(6000)
+    const where = `${slug} on a ${size}`
+    const shot = (name) =>
+      page.screenshot({ path: `${out}/style-${slug}-${size}-${name}.png` })
+    try {
+      await page.goto(
+        `http://localhost:4100/style/${slug}${onScreen ? '/code' : ''}`
+      )
+      const frame = page.locator('iframe[title="Sign-up popup"]')
+      const f = frameOf(page)
+      const root = f.locator('.gros-root')
+      const close = f.locator('.gros-close')
+      const press = (b) => (size === 'phone' ? b.tap() : b.click())
+      await close.waitFor()
+      await page.waitForTimeout(500)
+      await shot('1-open')
+      await press(close)
+      await frame.waitFor({ state: 'hidden' })
+      await page.waitForTimeout(500)
+      await shot('2-small-button')
+      // The small button lives in a closed shadow root: press where it is.
+      const at = await page.evaluate(() => {
+        const host = [...document.body.children].find(
+          (e) => e.tagName === 'DIV' && getComputedStyle(e).position === 'fixed'
+        )
+        const b = host?.getBoundingClientRect()
+        return b && { x: b.x, y: b.y, w: b.width, h: b.height }
+      })
+      assert.ok(at && at.w > 20 && at.h > 20, 'no small button')
+      await page.mouse.click(at.x + at.w / 2, at.y + at.h / 2)
+      await frame.waitFor({ state: 'visible' })
+      await play(page, f, root, press)
+      await f.locator('#gros-email').waitFor()
+      await shot('3-email')
+      const submit = f.locator('.gros-submit')
+      const box = await submit.boundingBox()
+      const height = page.viewportSize().height
+      assert.ok(
+        box && box.y + box.height <= height + 1,
+        'the sign-up button is below the screen'
+      )
+      const email = `${slug}-${size}@example.com`
+      await f.locator('#gros-email').fill(email)
+      await press(submit)
+      // The phone number has its own page: given on a phone, skipped here.
+      const skip = f.locator('.gros-skip')
+      await skip.or(f.locator('.gros-success-heading')).first().waitFor()
+      const asked = await skip.isVisible()
+      if (asked)
+        if (onScreen) {
+          await f.locator('#gros-phone').fill('555 123 4567')
+          await press(f.locator('.gros-submit-phone'))
+        } else await press(skip)
+      await f.locator('[data-gros-section="success"]').waitFor()
+      await shot('4-done')
+      const code = f.locator('.gros-code-text')
+      if (onScreen) assert.equal((await code.textContent()).trim(), 'WELCOME10')
+      else assert.equal(await code.filter({ visible: true }).count(), 0)
+      const s = await state()
+      const mine = s.signups.filter((x) => x.email === email)
+      assert.equal(mine.length, 1)
+      if (onScreen && asked) assert.equal(mine[0].phone, '+15551234567')
+      ok(
+        `${where}: closed, reopened, played, signed up, code ${onScreen ? 'shown' : 'emailed'}`
+      )
+    } catch (error) {
+      await shot('failed').catch(() => {})
+      problems.push(`${where}: ${String(error.message).split('\n')[0]}`)
+    }
+    await ctx.close()
+  }
+  // Four visitors at a time.
+  await Promise.all(
+    Array.from({ length: 4 }, async () => {
+      while (visits.length) await walk(visits.shift())
+    })
+  )
+  assert.deepEqual(problems, [])
 
   await browser.close()
   console.log(results.join('\n'))
