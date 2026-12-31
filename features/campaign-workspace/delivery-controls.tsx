@@ -25,7 +25,7 @@ type Mode = { mode: 'manual' | 'autopilot' | 'paused'; revision: number }
 const COVERED = 430
 export function CampaignModeControl() {
   const router = useRouter()
-  const path = usePathname()
+  const home = usePathname() === '/home'
   const [asked, setAsked] = useState<{ mode: CampaignMode; from: Spot } | null>(
     null
   )
@@ -64,23 +64,24 @@ export function CampaignModeControl() {
     setAsked(null)
     setLeaving(null)
   }
+  /** Home reads the mode itself, so it never shows an older copy. */
+  function goHome() {
+    if (!home) router.push('/home')
+    router.refresh()
+  }
   /** Autopilot goes on in the GROS chat on Home. */
   function openAutopilot() {
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
       setAsked(null)
-      if (path === '/home') router.refresh()
-      else router.push('/home')
+      goHome()
       return
     }
     setLeaving(ringSpot())
     timers.current = [
-      setTimeout(
-        () => (path === '/home' ? router.refresh() : router.push('/home')),
-        COVERED
-      ),
+      setTimeout(goHome, COVERED),
       // On Home itself nothing replaces this window, so it leaves by itself.
       setTimeout(() => {
-        if (path === '/home') close()
+        if (home) close()
       }, COVERED + 500),
       // A page that does not come never leaves him behind a covered screen.
       setTimeout(close, 12_000)
@@ -89,7 +90,8 @@ export function CampaignModeControl() {
   async function confirm() {
     if (!mode || !asked || busy || leaving) return
     if (asked.mode === mode.mode) {
-      if (asked.mode === 'autopilot') openAutopilot()
+      // On Home the Autopilot chat is already in front of him.
+      if (asked.mode === 'autopilot' && !home) openAutopilot()
       else close()
       return
     }
@@ -154,6 +156,7 @@ export function CampaignModeControl() {
           mode={asked.mode}
           current={mode.mode}
           from={asked.from}
+          home={home}
           busy={busy}
           error={saveError}
           leaving={leaving}

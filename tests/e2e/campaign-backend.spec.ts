@@ -138,6 +138,7 @@ test('campaign setup survives reload and owner modes use revision checks', async
   await modes.getByRole('button', { name: 'Autopilot', exact: true }).click()
   await autopilot.getByRole('button', { name: 'Turn on Autopilot' }).click()
   await expect(page).toHaveURL(/\/home$/)
+  await expect(page.getByRole('region', { name: 'Autopilot' })).toBeVisible()
   await page.goto('/plan')
   await expect(
     modes.getByRole('button', { name: 'Autopilot', exact: true })

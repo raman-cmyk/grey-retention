@@ -117,6 +117,15 @@ describe('campaign delivery controls', () => {
     expect(router.push).toHaveBeenCalledWith('/home')
     expect(saved).toEqual([])
   })
+  it('on Home the window of Autopilot, already on, only closes', async () => {
+    path.now = '/home'
+    modeServer('autopilot')
+    render(<CampaignModeControl />)
+    await choose('Autopilot')
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(router.push).not.toHaveBeenCalled()
+  })
   it('on Home it reads the page again instead of going there', async () => {
     path.now = '/home'
     modeServer('manual')

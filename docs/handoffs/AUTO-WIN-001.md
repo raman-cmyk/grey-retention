@@ -4,7 +4,7 @@
 - Branch: `claude/project-thread-q33j15`
 - Owned paths: `features/campaign-workspace/mode-windows/`, `CampaignModeControl` in `features/campaign-workspace/delivery-controls.tsx`
 - Owner request (30 Dec 2026): turning on Autopilot opens one window, turning on Manual another, each saying what the mode is and what access it gives. The animation must be "top notch" and smooth, "especially the autopilot mode".
-- **Merge after the Autopilot chat.** The window says that GROS reads past campaigns, goes through the drafts and then plans and makes campaigns by itself. That is what the chat task builds; `main` before it only schedules finished drafts.
+- Merges after AUTOPILOT-001 (#1207), because the window promises that no old draft goes out before the owner answers. That task enforces it in the database (`autopilot_needs_yes`).
 
 ## What it does
 

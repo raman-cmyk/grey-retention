@@ -60,6 +60,7 @@ export function ModeWindow({
   mode,
   current: now,
   from,
+  home,
   busy,
   error,
   leaving,
@@ -70,6 +71,8 @@ export function ModeWindow({
   current: CampaignMode | 'paused'
   /** The clicked button; the window opens out of it. */
   from: Spot
+  /** The Autopilot chat is on the page behind this window. */
+  home: boolean
   busy: boolean
   error: string
   /** Autopilot is on: the ring opens over the screen. */
@@ -183,7 +186,7 @@ export function ModeWindow({
             aria-busy={busy}
             onClick={onConfirm}
           >
-            {on ? text.already : text.start}
+            {on ? (home ? 'Done' : text.already) : text.start}
           </button>
           {on ? null : (
             <button
