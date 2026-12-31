@@ -1,6 +1,6 @@
 # POP-OFFER-TEST-001: test one popup offer against another
 
-Status: built, 30 Dec 2026. Asked by the owner: "test one offer against another offer. In pop-up, do that."
+Status: merged, 31 Dec 2026 (PR 1205). Asked by the owner: "test one offer against another offer. In pop-up, do that."
 
 ## What it does
 
@@ -25,7 +25,7 @@ Status: built, 30 Dec 2026. Asked by the owner: "test one offer against another 
 
 ## Migration
 
-`*_popup_offer_tests.sql`: area `offer` in `popup_tests`; columns `offers`, `started_by`, `orders`, `orders_read_at`, `orders_tried_at`; `popup_signups.offer_test`, `offer_test_arm`; new commands `start_popup_offer_test`, `stop_popup_offer_test` (members), `finish_popup_offer_test`, `popup_offer_test_promise`, `claim_popup_offer_orders`, `save_popup_offer_orders` (server only). Types not regenerated: the popup code uses `untyped(db)`.
+`20261231235850_popup_offer_tests.sql`: area `offer` in `popup_tests`; columns `offers`, `started_by`, `orders`, `orders_read_at`, `orders_tried_at`; `popup_signups.offer_test`, `offer_test_arm`; new commands `start_popup_offer_test`, `stop_popup_offer_test` (members), `finish_popup_offer_test`, `popup_offer_test_promise`, `claim_popup_offer_orders`, `save_popup_offer_orders` (server only). Types not regenerated: the popup code uses `untyped(db)`.
 
 ## For the other tasks
 
