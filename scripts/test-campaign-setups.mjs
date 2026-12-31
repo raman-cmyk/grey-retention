@@ -658,6 +658,18 @@ await fail(
   '42501'
 )
 await as('service_role')
+// AUTOPILOT-001: no draft goes out by itself before the owner called it final.
+await fail(
+  'select public.queue_build_delivery($1,$2,$3,$4,2)',
+  [tenant, owner, existingBuild.id, freshBuild.updated_at],
+  '23514'
+)
+await as('authenticated')
+await q(
+  "select public.answer_autopilot_draft($1,$2,'final','Launch',null,public.autopilot_draft_versions($1)->>$2::text)",
+  [tenant, existingBuild.id]
+)
+await as('service_role')
 const [{ id: deliveryId }] = await q(
   'select public.queue_build_delivery($1,$2,$3,$4,2) as id',
   [tenant, owner, existingBuild.id, freshBuild.updated_at]

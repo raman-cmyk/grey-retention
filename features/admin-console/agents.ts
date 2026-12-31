@@ -1,3 +1,4 @@
+import { autopilotPlannerAgent } from '@/features/autopilot/plan'
 import {
   clientDesignInstructions,
   clientDesignPlaybookKey,
@@ -488,6 +489,12 @@ const entries: AgentEntry[] = [
     d(calendarPlannerAgent),
     'Calendar planner',
     'Plans the next 15 days of emails.',
+    'Planning'
+  ),
+  from(
+    d(autopilotPlannerAgent),
+    'Autopilot planner',
+    'Plans the campaigns GROS sends by itself for a store on Autopilot.',
     'Planning'
   ),
   from(
