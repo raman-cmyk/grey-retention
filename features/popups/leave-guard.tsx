@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/gros/button'
-import styles from './editor.module.css'
+import styles from './editor-shell.module.css'
 
 /**
  * Same-tab links inside the app with unsaved popup edits ask first.
@@ -72,7 +72,7 @@ export function LeaveDialog({
   return (
     <dialog
       ref={dialog}
-      className={styles.review}
+      className={styles.leave}
       aria-labelledby="popup-leave-title"
       onCancel={(e) => {
         e.preventDefault()
@@ -80,8 +80,7 @@ export function LeaveDialog({
       }}
     >
       <h2 id="popup-leave-title">Save your changes?</h2>
-      <p>This popup has changes that are not saved yet.</p>
-      <div className={styles.actions}>
+      <div className={styles.leaveButtons}>
         <Button
           size="row"
           label="Save"

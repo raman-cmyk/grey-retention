@@ -12,7 +12,9 @@
  *   doubleOptIn, message }` or `{ …, type: 'open' }`.
  * Editor previews also accept `preview_ready` (replies with `ready`) and
  * `preview_step`; live popups ignore both editor-only messages. Previews
- * also say `fit` (`step`, `ok`) each time a step is fitted to its box.
+ * also say `fit` (`step`, `ok`) each time a step is fitted to its box,
+ * `question` (`question`) for the question in view and, in the editor,
+ * `edit` (`slot`) when words or a picture are clicked.
  *
  * The frame has no origin of its own (sandbox without same-origin), so it
  * answers only messages from its own parent window, and the page answers
@@ -36,6 +38,7 @@ export const popupRuntime = `(function () {
   var split = root.getAttribute('data-layout') === 'split';
   var play = root.getAttribute('data-play') || '';
   var playMs = Number(root.getAttribute('data-play-ms')) || 1100;
+  var preview = root.getAttribute('data-mode') === 'preview';
   var cover = null;
   var picked = 0;
   var busy = false;
@@ -64,6 +67,8 @@ export const popupRuntime = `(function () {
     send('step', { step: name });
   }
   function focusFirst(sel) {
+    // A preview never takes the focus from the page it is edited on.
+    if (preview && !document.hasFocus()) return;
     var el = sel ? root.querySelector(sel) : null;
     (el && visible(el) ? el : dialog).focus();
   }
@@ -161,13 +166,14 @@ export const popupRuntime = `(function () {
     qi = i;
     qs.forEach(function (q, j) { q.hidden = j !== i; });
     root.setAttribute('data-question', String(i));
+    if (preview) send('question', { question: i });
     if (progress) progress.textContent = 'Question ' + (i + 1) + ' of ' + qs.length;
     if (bar) bar.style.width = Math.round(((i + 1) / qs.length) * 100) + '%';
     if (questionBar) { questionBar.setAttribute('aria-valuenow', String(i + 1)); questionBar.setAttribute('aria-valuetext', 'Question ' + (i + 1) + ' of ' + qs.length); }
     if (back) back.hidden = i === 0;
     focusFirst('[data-gros-question="' + i + '"] .gros-option');
   }
-  function startAsk() { show('ask'); showQuestion(0); }
+  function startAsk(at) { show('ask'); showQuestion(Math.min(qs.length - 1, Math.max(0, Math.floor(Number(at)) || 0))); }
   qs.forEach(function (q, i) {
     var text = q.getAttribute('data-gros-text') || '';
     var options = Array.prototype.slice.call(q.querySelectorAll('.gros-option'));
@@ -308,6 +314,17 @@ export const popupRuntime = `(function () {
     if (ev.shiftKey && (document.activeElement === first || document.activeElement === dialog)) { ev.preventDefault(); last.focus(); }
     else if (!ev.shiftKey && document.activeElement === last) { ev.preventDefault(); first.focus(); }
   });
+  // The editor's preview (POP-EDIT-001): a click on words or a picture asks
+  // to edit them. Buttons, cards, answers and inputs stay a shopper's.
+  if (preview && root.getAttribute('data-edit')) {
+    var edits = JSON.parse(root.getAttribute('data-edit'));
+    document.addEventListener('click', function (ev) {
+      var el = ev.target;
+      if (!el || !el.closest || el.closest('button, input, select, [data-gros-card]')) return;
+      var hit = edits.filter(function (e) { return el.closest(e[0]); })[0];
+      if (hit) { ev.preventDefault(); ev.stopPropagation(); send('edit', { slot: hit[1] }); }
+    }, true);
+  }
   // Links never navigate the frame.
   document.addEventListener('click', function (ev) { var a = ev.target && ev.target.closest ? ev.target.closest('a') : null; if (a) ev.preventDefault(); }, true);
   window.addEventListener('message', function (ev) {
@@ -317,11 +334,14 @@ export const popupRuntime = `(function () {
     if (m.type === 'preview_ready' && root.getAttribute('data-mode') === 'preview') { send('ready'); return; }
     if (m.type === 'preview_step' && root.getAttribute('data-mode') === 'preview') {
       clearTimeout(timer);
-      if (m.step === 'ask' && qs.length) startAsk();
+      if (busy) setBusy(false);
+      if (m.step === 'ask' && qs.length) startAsk(m.question);
       else if (m.step === 'game' && picks > 0) show('game');
       else if (m.step === 'signup') show('signup');
       else if ((m.step === 'won' || m.step === 'hook' || m.step === 'phone') && root.querySelector('[data-gros-section="' + m.step + '"]')) show(m.step);
       else if (m.step === 'success') { show('success'); var previewCode = root.querySelector('.gros-code'); var previewText = root.querySelector('.gros-code-text'); if (previewCode && previewText) { var validPreviewCode = showCode && typeof m.code === 'string' && /^[A-Za-z0-9_-]{3,40}$/.test(m.code); previewText.textContent = validPreviewCode ? m.code : ''; previewCode.hidden = !validPreviewCode; } }
+      // A game fits all its steps at once, so a step shown says so here.
+      if (gameLayout) fitReport();
       return;
     }
     if (m.type === 'result') result(m);

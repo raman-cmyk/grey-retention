@@ -16,7 +16,7 @@ import {
 import { buildPopup } from './build'
 import { readPhotoChecks } from './data'
 import { bestPopupPhoto } from './photo-pick'
-import { ChatPhotoPicker } from './chat-photo-picker'
+import { PicturePicker } from './look-picture'
 import { compileTemplate, suggestSchema } from './compile'
 import { parseContent } from './content'
 import type { PopupEditorView } from './page-model'
@@ -1030,14 +1030,14 @@ describe('reading the checks as a member (POP-PHOTO-304)', () => {
   })
 })
 
-describe('the chat photo picker', () => {
+describe('the picture picker', () => {
   const view = (photos: { url: string; alt: string; focus: unknown }[]) =>
     ({ photos, brandLogo: null }) as unknown as PopupEditorView
 
   it('offers only checked photos and crops the chosen one around its subject', () => {
     const onChange = vi.fn()
     render(
-      <ChatPhotoPicker
+      <PicturePicker
         content={parseContent({}).content}
         view={view([
           {
@@ -1063,7 +1063,7 @@ describe('the chat photo picker', () => {
 
   it('says photos are still being checked rather than asking for one', () => {
     render(
-      <ChatPhotoPicker
+      <PicturePicker
         content={parseContent({}).content}
         view={
           {
@@ -1082,7 +1082,7 @@ describe('the chat photo picker', () => {
 
   it('asks for a photo when no photo without words is available', () => {
     render(
-      <ChatPhotoPicker
+      <PicturePicker
         content={parseContent({}).content}
         view={view([])}
         disabled={false}

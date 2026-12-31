@@ -33,7 +33,8 @@ import { popupSteps, type PopupStep } from './steps'
  * The automatic checks fetch the popup's photo, logo, fonts and privacy
  * link: the Ready screen remembers an answer for ten minutes (per popup
  * and exactly those addresses), so opening the page again fetches nothing.
- * Go live always runs them again.
+ * Go live always runs them again. Only an all clear is remembered: what the
+ * owner just repaired is looked at again at once.
  */
 const checkCache = new Map<string, { at: number; checks: Preflight }>()
 const checkCacheMs = 10 * 60_000
@@ -52,6 +53,10 @@ async function cachedPreflight(
   const hit = checkCache.get(key)
   if (hit && Date.now() - hit.at < checkCacheMs) return hit.checks
   const checks = await preflight(content)
+  if (Object.values(checks).some((c) => c === 'broken' || c === 'fallback')) {
+    checkCache.delete(key)
+    return checks
+  }
   if (checkCache.size > 500) checkCache.clear()
   checkCache.set(key, { at: Date.now(), checks })
   return checks
@@ -87,6 +92,8 @@ export type ReadyView = {
   /** The code a preview sign-up shows on screen (only when shown there). */
   code: string | null
   items: ReadyItem[]
+  /** What going live does to a running offer test, in one line. */
+  offerTest?: string | null
   /** Who it shows to (POP-VISIT-302). */
   audience: Pick<DisplayRules, 'hideFrom' | 'devices' | 'mode'>
   /** The other popups live on this store now. */

@@ -86,7 +86,7 @@ export async function editPopup(input: {
   if (!setup.ready || setup.provider === 'fake')
     return {
       error:
-        'AI editing is not connected. Use the text, photo and setup tools in chat.'
+        'AI editing is not connected. Use the tabs above to change it yourself.'
     }
   const [brand, fonts, facts] = await Promise.all([
     readBrandInputs(db, context.tenantId, context),
@@ -127,7 +127,7 @@ export async function editPopup(input: {
     if (!service)
       return {
         error:
-          'AI editing is temporarily unavailable. Use the tools in chat to keep editing.'
+          'AI editing is temporarily unavailable. Use the tabs above to keep editing.'
       }
     const result = await runAgent(
       valid.data.intent === 'display'
@@ -167,7 +167,7 @@ export async function editPopup(input: {
       return {
         error:
           !result.ok && result.code === 'cap_reached'
-            ? 'There are not enough GROS credits for this right now. The owner can check Credits in Settings. You can keep editing with the tools in chat.'
+            ? 'There are not enough GROS credits for this right now. The owner can check Credits in Settings. You can keep editing in the tabs above.'
             : 'The AI could not finish this edit. Your popup has not changed. Try again.'
       }
     if (valid.data.intent === 'display' && !displayOnlyPatch(result.output))

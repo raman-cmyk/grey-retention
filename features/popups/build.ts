@@ -11,6 +11,7 @@ import {
   type PopupContent
 } from './content'
 import { greetedOf, visitorContent } from './visitors'
+import { editable, editMap } from './edit-map'
 import { offerIdOf } from './offer-pick'
 import { popupDocument, popupMarkup, popupStyles } from './render'
 
@@ -94,7 +95,12 @@ export function publishBlockers(
 export function buildPopup(
   template: CompiledTemplate,
   content: PopupContent,
-  options: { brandName: string; mode: 'preview' | 'live' }
+  options: {
+    brandName: string
+    mode: 'preview' | 'live'
+    /** The editor's own preview: its words and pictures can be clicked. */
+    editable?: boolean
+  }
 ) {
   const values = {
     ...content.values,
@@ -141,8 +147,14 @@ export function buildPopup(
     imageWhole: !!values.image && content.imageUnchecked?.url === values.image,
     mode: options.mode
   }
-  const markup = popupMarkup(template, values, renderOptions)
-  const styles = popupStyles(template, values, renderOptions)
+  const plain = {
+    markup: popupMarkup(template, values, renderOptions),
+    styles: popupStyles(template, values, renderOptions)
+  }
+  const { markup, styles } =
+    options.editable && options.mode === 'preview'
+      ? editable(plain, editMap(template, content))
+      : plain
   // Shown beside the preview, never inside the popup's own design.
   const note =
     options.mode !== 'preview'

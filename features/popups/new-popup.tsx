@@ -2,7 +2,7 @@
 
 import type { Route } from 'next'
 import { useState, useTransition } from 'react'
-import { ArrowRight, Sparkles } from 'lucide-react'
+import { ChatBar } from '@/components/ui/chat-bar'
 import { NavigationLink as Link } from '@/components/gros/navigation-link'
 import { chooseStyle } from './actions'
 import { bareDocument } from './bare-document'
@@ -10,6 +10,7 @@ import { Answer } from './controls'
 import type { GalleryItem } from './gallery'
 import { PreviewThumb } from './preview-frame'
 import { forWords, keepFirstRequest, styleForWords } from './first-request'
+import describe from './new-popup.module.css'
 import styles from './studio.module.css'
 
 /** Quick starts under the box: the words GROS gets when one is picked. */
@@ -80,51 +81,22 @@ export function NewPopup({
         </p>
         {canEdit && gallery.length ? (
           <>
-            <form
-              className={styles.composer}
-              onSubmit={(e) => {
-                e.preventDefault()
-                build()
-              }}
-            >
-              <label className="sr-only" htmlFor="new-popup-words">
-                Describe your popup
-              </label>
-              <textarea
+            <div className={describe.box}>
+              <ChatBar
                 id="new-popup-words"
-                rows={2}
+                label="Describe your popup"
+                formLabel="Describe your popup to GROS"
+                sendLabel="Build it"
+                placeholder="Like “15% off, and ask about their skin”"
                 maxLength={2000}
                 value={words}
+                onChange={setWords}
+                onSend={build}
                 disabled={pending}
-                placeholder="Describe your popup, like “give new visitors 15% off and ask about their skin”"
-                onChange={(e) => setWords(e.target.value)}
-                onKeyDown={(e) => {
-                  if (
-                    e.key === 'Enter' &&
-                    !e.shiftKey &&
-                    !e.nativeEvent.isComposing
-                  ) {
-                    e.preventDefault()
-                    build()
-                  }
-                }}
+                canSend={!!words.trim()}
+                busy={choosing === 'words'}
               />
-              <div className={styles.composerFoot}>
-                <span className={styles.knows}>
-                  <Sparkles size={16} aria-hidden="true" />
-                  GROS knows your brand, photos and codes
-                </span>
-                <button
-                  type="submit"
-                  aria-label="Build it"
-                  className={styles.roundDark}
-                  disabled={pending || !words.trim()}
-                  aria-busy={choosing === 'words'}
-                >
-                  <ArrowRight size={20} aria-hidden="true" />
-                </button>
-              </div>
-            </form>
+            </div>
             <div className={styles.chips}>
               {starts.map(([label, text]) => (
                 <button

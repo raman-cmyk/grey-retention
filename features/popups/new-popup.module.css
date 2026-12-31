@@ -1,0 +1,5 @@
+/* CHAT-ROOM-001: the box to describe a new popup in. */
+.box {
+  width: 100%;
+  max-width: 720px;
+}

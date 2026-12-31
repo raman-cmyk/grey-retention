@@ -2,11 +2,23 @@
 
 import { usePressed } from '@/components/ui/use-pressed'
 import { useEffect, useMemo, useRef, useState, useTransition } from 'react'
-import { Button } from '@/components/gros/button'
 import { useRouter } from 'next/navigation'
-import { ArrowLeft, Ellipsis, Pause, Play } from 'lucide-react'
+import {
+  ArrowLeft,
+  Monitor,
+  Pause,
+  Play,
+  Redo2,
+  Smartphone,
+  Undo2
+} from 'lucide-react'
 import { PopupChat, type ChatTool } from './editor-chat'
+import { EditorMenu } from './editor-menu'
+import { EditorNotice, type NoticeButton } from './editor-notice'
+import { filledByGros, fixTab, toolTabs } from './editor-parts'
+import { EditorTabs } from './editor-tabs'
 import { PopupOptimization } from './editor-optimization'
+import { mergeEdit, same } from './draft-history'
 import { approvedOfferIds } from './offer-pick'
 import {
   chatView,
@@ -33,7 +45,6 @@ import studio from './studio.module.css'
 import {
   brandStyleReset,
   duplicateBrandPopup,
-  saveBrandPopup,
   setBrandPopupStatus,
   upgradeBrandPopup,
   type ActionAnswer
@@ -46,21 +57,17 @@ import {
   sourceWords,
   type PopupContent
 } from './content'
-import { Answer } from './controls'
 import { stateWord } from './gallery'
 import type { PopupEditorView } from './page-model'
-import { PreviewFrame } from './preview-frame'
+import { editTarget, focusField } from './edit-map'
+import { PreviewFrame, type PreviewDevice } from './preview-frame'
 import type { SlotKey } from './slots'
 import type { EditorSectionProps } from './ui-field'
-import { applyBrandStyle, prefillPrivacy, resetChanges } from './brand-values'
-import { slotLabels } from './slots'
-import {
-  clearPopupDraft,
-  keepPopupDraft,
-  restorePopupDraft,
-  stalePopupAction
-} from './draft-recovery'
+import { applyBrandStyle } from './brand-values'
+import { isRedirect, stalePopupAction, type PopupDraft } from './draft-recovery'
 import { LeaveDialog, useLeaveGuard } from './leave-guard'
+import { useEditorKeys } from './use-editor-keys'
+import { usePopupDraft, type SaveAnswer } from './use-popup-draft'
 
 /**
  * POP-EDIT-001: the popup editor. The popup itself is big on the left, with
@@ -68,127 +75,104 @@ import { LeaveDialog, useLeaveGuard } from './leave-guard'
  * setting, one part at a time. The next step is always in the title bar.
  */
 
-const lines = (s: string) =>
-  s
-    .split('\n')
-    .map((l) => l.trim())
-    .filter(Boolean)
-
-/** Where each thing that stops going live is fixed, by its field. */
-const fixTabs: Record<string, EditorTab> = {
-  offer: 'offer',
-  origins: 'rules',
-  list: 'rules',
-  privacyUrl: 'rules',
-  consentText: 'rules',
-  smsConsentText: 'rules'
-}
-/** The part each control of the chat opens. */
-const toolTabs: Record<ChatTool, EditorTab> = {
-  text: 'words',
-  success: 'words',
-  offer: 'offer',
-  photo: 'look',
-  style: 'look',
-  setup: 'rules',
-  teaser: 'rules'
-}
-/** GROS fills these by itself on the way to going live, when it can. */
-const filledByGros = ['origins', 'list', 'privacyUrl']
-
 /** How long each step shows while the preview plays. */
 export const playMs = 2500
 
+type Notice = {
+  text: string
+  tone?: 'done' | 'bad'
+  buttons?: NoticeButton[]
+  /** A message about this change only: gone with the next one. */
+  about?: PopupDraft
+}
+
 export function PopupEditor({ view }: { view: PopupEditorView }) {
+  // Kept here: moving to a newer style starts the editor below again.
+  const [notice, setNotice] = useState<(Notice & { popup: string }) | null>(
+    null
+  )
+  const { id } = view.popup
   return (
     <PopupDraftEditor
-      key={`${view.popup.id}:${view.template.version}`}
+      key={`${id}:${view.template.version}`}
       view={view}
+      notice={notice?.popup === id ? notice : null}
+      tell={(next) => setNotice(next && { ...next, popup: id })}
     />
   )
 }
 
-function PopupDraftEditor({ view }: { view: PopupEditorView }) {
-  const { popup, template } = view
-  const [name, setName] = useState(popup.name)
-  const [content, setContent] = useState<PopupContent>(popup.content)
-  const [revision, setRevision] = useState(popup.revision)
-  // A fresh open is always "Saved". A prefilled privacy link joins the next save.
-  const [dirty, setDirty] = useState(false)
-  const [unsavedPrefill, setUnsavedPrefill] = useState(
-    view.prefilledPrivacy ?? false
-  )
-  const [playing, setPlaying] = useState(false)
+function PopupDraftEditor({
+  view,
+  notice,
+  tell
+}: {
+  view: PopupEditorView
+  notice: Notice | null
+  tell: (notice: Notice | null) => void
+}) {
+  const { popup, template, open } = view
+  const readOnly = !view.canEdit || popup.status === 'archived'
+  const live = popup.status === 'published'
+  const word = stateWord(view.stateWords)
   const router = useRouter()
-  const [answer, setAnswer] = useState<ActionAnswer>({})
-  const [reset, setReset] = useState<{
-    content: PopupContent
-    changes: string[]
-  } | null>(null)
+  const edit = usePopupDraft(view, readOnly)
+  const { name, content, draftContent, revision, dirty } = edit
+  const told = notice?.about && notice.about !== edit.draft ? null : notice
   const [pending, start] = useTransition()
-  const working = usePressed(pending)
-  const [origins, setOrigins] = useState(content.origins.join('\n'))
-  const [include, setInclude] = useState(content.display.include.join('\n'))
-  const [exclude, setExclude] = useState(content.display.exclude.join('\n'))
-  const [recoveryReady, setRecoveryReady] = useState(false)
-  const [recovered, setRecovered] = useState(false)
-  const [reloadReady, setReloadReady] = useState(false)
-  const reloading = useRef(false)
-  const handledServerRevision = useRef<number | null>(null)
+  const [opening, startOpening] = useTransition()
+  const busy = pending || opening
+  const working = usePressed(busy)
+  const [backHidden, setBackHidden] = useState(false)
+  const nameField = useRef<HTMLInputElement>(null)
+
+  const touched = useEditorKeys({
+    undo: () => (readOnly || busy ? undefined : edit.undo()),
+    redo: () => (readOnly || busy ? undefined : edit.redo()),
+    save: () => saveHere()
+  })
+  const change = (next: PopupContent) => {
+    touched()
+    edit.change({ content: next })
+  }
+
+  const [playing, setPlaying] = useState(false)
+  const [device, setDevice] = useState<PreviewDevice>('desktop')
   const pages = popupSteps(template.compiled, content)
   const firstStep = pages[0]!
-  const [selectedStep, setStep] = useState<'teaser' | PopupStep>(firstStep)
+  const [selectedStep, setStep] = useState<'teaser' | PopupStep>(
+    open?.page ?? firstStep
+  )
   const teaserShown = content.display.teaser
   const step = (
     selectedStep === 'teaser' ? !teaserShown : !pages.includes(selectedStep)
   )
     ? firstStep
     : selectedStep
-  const [panel, setPanel] = useState<EditorTab | 'optimize'>(
-    popup.status === 'published' ? 'results' : 'chat'
+
+  const [openPart, setPanel] = useState<EditorTab | 'optimize'>(
+    open?.part ?? (live ? 'results' : 'chat')
   )
-  const [fixField, setFixField] = useState<string | null>(null)
+  // A popup turned off has no Results part any more.
+  const panel = openPart === 'results' && !live ? 'chat' : openPart
+  const part = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (part.current) part.current.scrollTop = 0
+  }, [panel])
+  const [fixField, setFixField] = useState<string | null>(open?.field ?? null)
   useEffect(() => {
     if (!fixField) return
     const timer = window.setTimeout(() => {
-      const field = document.querySelector<HTMLElement>(
-        `[data-popup-field="${fixField}"]`
-      )
-      const input = field?.matches('input,textarea,select,button')
-        ? field
-        : field?.querySelector<HTMLElement>('input,textarea,select,button')
-      input?.scrollIntoView?.({ block: 'center' })
-      input?.focus()
+      focusField(fixField)
       setFixField(null)
     }, 0)
     return () => window.clearTimeout(timer)
   }, [fixField])
-  useEffect(() => {
-    if (!dirty) return
-    const leaving = (event: BeforeUnloadEvent) => {
-      if (reloading.current) return
-      event.preventDefault()
-      event.returnValue = ''
-    }
-    window.addEventListener('beforeunload', leaving)
-    return () => window.removeEventListener('beforeunload', leaving)
-  }, [dirty])
+
   const [alternative, setAlternative] = useState<{
     content: PopupContent
     base: string
   } | null>(null)
-  const draftContent = useMemo(
-    () => ({
-      ...content,
-      origins: lines(origins),
-      display: {
-        ...content.display,
-        include: lines(include),
-        exclude: lines(exclude)
-      }
-    }),
-    [content, origins, include, exclude]
-  )
   const showingAlternative =
     panel === 'optimize' && alternative?.base === JSON.stringify(draftContent)
   // Whose version the preview shows and the words change (POP-OFFER-202,
@@ -204,153 +188,88 @@ function PopupDraftEditor({ view }: { view: PopupEditorView }) {
         : visitorContent(draftContent, visitor),
     [showingAlternative, alternative, visitor, draftContent]
   )
-  const readOnly = !view.canEdit || popup.status === 'archived'
-  const word = stateWord(view.stateWords)
-  const live = popup.status === 'published'
-  const newerSavedVersion = popup.revision > revision
-
-  useEffect(() => {
-    if (handledServerRevision.current === popup.revision) return
-    if (handledServerRevision.current !== null) {
-      // A confirmed Save already advanced our CAS revision. Revalidation
-      // must preserve chat, panel, selected visitor step and iframe state.
-      if (popup.revision <= revision) {
-        handledServerRevision.current = popup.revision
-        return
-      }
-      // Keep unsaved local work and its original CAS boundary if another
-      // editor saved a newer version. Never replace it during a refresh.
-      if (dirty) return
-    }
-    let active = true
-    queueMicrotask(() => {
-      if (!active) return
-      const initial = handledServerRevision.current === null
-      handledServerRevision.current = popup.revision
-      let restored: ReturnType<typeof restorePopupDraft> = null
-      if (!readOnly) {
-        restored = restorePopupDraft({
-          popupId: popup.id,
-          revision: popup.revision,
-          templateVersion: template.version
-        })
-      }
-      if (restored) {
-        setName(restored.name)
-        setContent(
-          prefillPrivacy(restored.content, popup.content.values.privacyUrl)
-        )
-        setOrigins(restored.origins)
-        setInclude(restored.include)
-        setExclude(restored.exclude)
-        setDirty(true)
-        setRecovered(true)
-      } else if (!initial) {
-        setName(popup.name)
-        setContent(popup.content)
-        setOrigins(popup.content.origins.join('\n'))
-        setInclude(popup.content.display.include.join('\n'))
-        setExclude(popup.content.display.exclude.join('\n'))
-        setDirty(false)
-        setUnsavedPrefill(view.prefilledPrivacy ?? false)
-        setRecovered(false)
-        setReloadReady(false)
-      }
-      setRevision(popup.revision)
-      setRecoveryReady(true)
-    })
-    return () => {
-      active = false
-    }
-  }, [
-    popup.id,
-    popup.revision,
-    popup.name,
-    popup.content,
-    template.version,
-    view.prefilledPrivacy,
-    readOnly,
-    revision,
-    dirty
-  ])
-
-  useEffect(() => {
-    if (!recoveryReady || !dirty || readOnly) return
-    keepPopupDraft(
-      { popupId: popup.id, revision, templateVersion: template.version },
-      { name, content, origins, include, exclude }
-    )
-  }, [
-    recoveryReady,
-    dirty,
-    readOnly,
-    popup.id,
-    revision,
-    template.version,
-    name,
-    content,
-    origins,
-    include,
-    exclude
-  ])
-
   const built = useMemo(
     () =>
       buildPopup(template.compiled, shownContent, {
         brandName: view.brandName,
-        mode: 'preview'
+        mode: 'preview',
+        editable: !readOnly
       }),
-    [template.compiled, shownContent, view.brandName]
+    [template.compiled, shownContent, view.brandName, readOnly]
   )
   const doc = built.document
 
-  const change = (next: PopupContent) => {
-    setContent(next)
-    setDirty(true)
-  }
-  const touched =
-    <T,>(set: (v: T) => void) =>
-    (v: T) => {
-      set(v)
-      setDirty(true)
-    }
-  const setValue = (slot: SlotKey, value: string) =>
-    changeViewed({
-      ...viewed,
-      values: { ...viewed.values, [slot]: value },
-      sources: { ...viewed.sources, [slot]: 'owner' }
-    })
   // The words and the chat work on the version in view.
   const viewed = inView(content, visitor)
   const changeViewed = (next: PopupContent) =>
     change(fromView(content, visitor, next))
-  const source = (slot: SlotKey) => {
-    const s = viewed.sources[slot]
-    return s ? sourceWords[s] : sourceWords.template_default
-  }
   const section: EditorSectionProps = {
     content: viewed,
     change: changeViewed,
-    setValue,
-    source,
-    readOnly: readOnly || pending
+    setValue: (slot: SlotKey, value: string) =>
+      changeViewed({
+        ...viewed,
+        values: { ...viewed.values, [slot]: value },
+        sources: { ...viewed.sources, [slot]: 'owner' }
+      }),
+    source: (slot: SlotKey) =>
+      sourceWords[viewed.sources[slot] ?? 'template_default'],
+    readOnly: readOnly || busy
   }
-
-  const withLists = (): PopupContent => draftContent
+  /**
+   * GROS's edit goes on the draft as it is when the answer comes: what the
+   * owner changed in the meantime stays.
+   */
+  const applyFromChat = (
+    before: PopupContent,
+    after: PopupContent,
+    who: Visitor | null
+  ) => {
+    const now = edit.now()
+    const next = mergeEdit(before, after, chatView(now.content, who))
+    if (!next) return false
+    const whole = fromChat(now.content, who, next)
+    const typed = now.draft.content
+    const { include, exclude } = whole.display
+    edit.change({
+      // The addresses live in their own boxes, as he typed them.
+      content: {
+        ...whole,
+        origins: typed.origins,
+        display: {
+          ...whole.display,
+          include: typed.display.include,
+          exclude: typed.display.exclude
+        }
+      },
+      ...(same(whole.origins, now.content.origins)
+        ? {}
+        : { origins: whole.origins.join('\n') }),
+      ...(same(include, now.content.display.include)
+        ? {}
+        : { include: include.join('\n') }),
+      ...(same(exclude, now.content.display.exclude)
+        ? {}
+        : { exclude: exclude.join('\n') })
+    })
+    return true
+  }
 
   // What stops going live, from what is on screen now.
   const approved = useMemo(
     () => approvedOfferIds({ codes: view.codes, offers: view.offers }),
     [view.codes, view.offers]
   )
-  const blockers = publishBlockers(template.compiled, withLists(), approved)
-  const stops = blockers.filter((b) => !filledByGros.includes(b.field))
+  const stops = publishBlockers(
+    template.compiled,
+    draftContent,
+    approved
+  ).filter((b) => !filledByGros.includes(b.field))
   const openTab = (tab: EditorTab, field?: string) => {
     setPlaying(false)
     setPanel(tab)
     if (field) setFixField(field)
   }
-  const fix = (field: string) => openTab(fixTabs[field] ?? 'words', field)
   const openTool = (tool: ChatTool) => {
     if (tool === 'success') setStep('success')
     openTab(
@@ -359,112 +278,161 @@ function PopupDraftEditor({ view }: { view: PopupEditorView }) {
     )
   }
 
-  const keepCurrentDraft = () =>
-    keepPopupDraft(
-      { popupId: popup.id, revision, templateVersion: template.version },
-      { name, content, origins, include, exclude }
+  // ------------------------------------------------------------- saving
+
+  const bad = (text: string, buttons?: NoticeButton[], about?: PopupDraft) =>
+    tell({ text, tone: 'bad', buttons, about })
+  const report = (result: ActionAnswer | undefined | void) => {
+    if (result?.error) bad(result.error)
+    else tell(result?.message ? { text: result.message } : null)
+  }
+  const reload = () => {
+    if (edit.backUp()) {
+      edit.allowLeave()
+      window.location.reload()
+    } else
+      bad(
+        'This browser could not back up your latest edits. Keep this tab open and try saving again.'
+      )
+  }
+  /** Saves; says what went wrong and returns false when it did not work. */
+  const saved = async (): Promise<boolean> => {
+    const result: SaveAnswer = await edit.save()
+    if (result.revision) return true
+    bad(
+      result.error ?? 'Your changes could not be saved. Try again.',
+      result.reload
+        ? [{ label: 'Reload editor', run: reload }]
+        : result.signIn
+          ? [{ label: 'Sign in', run: () => window.open('/login', '_blank') }]
+          : undefined,
+      // Gone once he types a name again.
+      edit.now().draft.name.trim() ? undefined : edit.now().draft
     )
-  const saveNow = async (): Promise<ActionAnswer & { revision?: number }> => {
-    keepCurrentDraft()
+    if (!edit.now().draft.name.trim()) nameField.current?.focus()
+    // Saved somewhere else first: bring that version in, to choose from. Not
+    // without a connection: a refresh would then take the editor away.
+    else if (result.refused) router.refresh()
+    return false
+  }
+  const savedFirst = async () => !edit.unsaved || (await saved())
+  // Not a transition: the button must show at once that it works, and he can
+  // keep typing meanwhile.
+  const saveAndStay = async () => {
     try {
-      const result = await saveBrandPopup({
-        id: popup.id,
-        expected: revision,
-        name,
-        content: withLists()
-      })
-      if (result.revision) {
-        clearPopupDraft({
-          popupId: popup.id,
-          revision,
-          templateVersion: template.version
-        })
-        setRevision(result.revision)
-        setDirty(false)
-        setUnsavedPrefill(false)
-        setRecovered(false)
-        setReloadReady(false)
-      }
-      return result
-    } catch (error) {
-      const backedUp = keepCurrentDraft()
-      const stale = stalePopupAction(error)
-      setReloadReady(stale && backedUp)
-      return {
-        error: stale
-          ? backedUp
-            ? 'The editor was updated. Your unsaved changes are backed up in this tab. Reload to continue.'
-            : 'The editor was updated, but this browser could not back up your edits. Keep this tab open and try saving again.'
-          : 'Your changes could not be saved. Your edits are still here. Try again.'
-      }
+      if (await saved()) tell(null)
+    } catch {
+      // Signed out: the app is already on its way to the sign-in page.
+      bad('Please sign in again. Your changes are kept in this tab.')
     }
   }
-  // Only the owner's own edits guard leaving, not `unsavedPrefill`: a
-  // prefilled blank (the website's privacy link) is worked out again from
-  // the brand's data every time the editor opens, so leaving loses nothing,
-  // and a popup nobody edited shows "Saved" and never asks Save / Discard.
-  // It still joins the next save, publish or duplicate.
+  const saveHere = () => {
+    if (readOnly || busy || !edit.unsaved) return
+    void saveAndStay()
+  }
+  /** Runs one action; a lost connection never takes the editor away. */
+  const attempt = (run: () => Promise<void>) =>
+    start(async () => {
+      try {
+        await run()
+      } catch (error) {
+        if (isRedirect(error)) {
+          edit.allowLeave()
+          throw error
+        }
+        bad(
+          stalePopupAction(error)
+            ? 'The editor was updated. Reload to continue.'
+            : 'That did not work. Check your connection and try again.',
+          stalePopupAction(error)
+            ? [{ label: 'Reload editor', run: reload }]
+            : undefined
+        )
+      }
+    })
+
+  // Only the owner's own edits guard leaving, not a blank GROS filled in: the
+  // website's privacy link is worked out again every time the editor opens,
+  // so leaving loses nothing. It still joins the next save.
   const leave = useLeaveGuard(dirty)
   const go = (href: string) => {
     // Some routes load as a full page; the owner already chose, so skip the browser prompt.
-    reloading.current = true
+    edit.allowLeave()
     leave.clear()
-    router.push(href as Parameters<typeof router.push>[0], {
-      scroll: !href.startsWith('/popups')
-    })
-  }
-  const saveForLater = () => {
-    if (!dirty && !unsavedPrefill) return go('/popups')
-    saveAndLeave('/popups')
+    startOpening(() =>
+      router.push(href as Parameters<typeof router.push>[0], {
+        scroll: !href.startsWith('/popups')
+      })
+    )
   }
   const saveAndLeave = (href: string) =>
-    start(async () => {
-      const result = await saveNow()
-      if (result.revision) go(href)
-      else {
-        leave.clear()
-        setAnswer(result)
-      }
+    attempt(async () => {
+      if (await saved()) go(href)
+      else leave.clear()
     })
   const discardAndLeave = (href: string) => {
-    clearPopupDraft({
-      popupId: popup.id,
-      revision,
-      templateVersion: template.version
-    })
-    setDirty(false)
-    setRecovered(false)
+    edit.discard()
     go(href)
   }
   // POP-AUTO-101: going live happens on the Ready screen, after a save.
-  const done = () =>
-    start(async () => {
-      if (dirty || unsavedPrefill) {
-        const saved = await saveNow()
-        if (!saved.revision) {
-          setAnswer(saved)
-          return
-        }
-      }
-      go(`/popups/${popup.id}/ready`)
+  const goLive = () =>
+    attempt(async () => {
+      if (await savedFirst()) go(`/popups/${popup.id}/ready`)
     })
-  const status = (action: string) =>
-    start(async () => setAnswer(await setBrandPopupStatus(popup.id, action)))
-  const askReset = () =>
-    start(async () => {
-      const result = await brandStyleReset(popup.id)
-      if (result.error) setAnswer(result)
-      else {
-        const fresh = applyBrandStyle(content, result.content as PopupContent)
-        const changes = resetChanges(content, fresh).map((k) => slotLabels[k])
-        if (
-          JSON.stringify(content.fontFaces) !== JSON.stringify(fresh.fontFaces)
+  const setStatus = (action: 'pause' | 'archive' | 'restore') =>
+    attempt(async () => {
+      // An archived popup cannot be saved: keep his last edits first.
+      if (action === 'archive' && !(await savedFirst())) return
+      const result = await setBrandPopupStatus(popup.id, action)
+      report({
+        ...result,
+        message: result.message?.replace(
+          /^Off\./,
+          'It is off. Your store no longer shows it.'
         )
-          changes.push('Brand fonts')
-        if (JSON.stringify(content.design) !== JSON.stringify(fresh.design))
-          changes.push('Brand style')
-        setReset({ content: fresh, changes })
+      })
+    })
+  const duplicate = () =>
+    attempt(async () => {
+      if (await savedFirst()) report(await duplicateBrandPopup(popup.id))
+    })
+  const upgrade = () =>
+    attempt(async () => {
+      if (!template.newer || !(await savedFirst())) return
+      report(
+        await upgradeBrandPopup({
+          id: popup.id,
+          expected: edit.now().revision
+        })
+      )
+    })
+  const resetStyle = () =>
+    attempt(async () => {
+      const result = await brandStyleReset(popup.id)
+      if (result.error) return report(result)
+      const fresh = result.content as PopupContent
+      const now = edit.now().draft.content
+      const next = {
+        ...applyBrandStyle(now, fresh),
+        // The crop belongs to the picture it was made for.
+        imageFocus: fresh.imageFocus
       }
+      if (same(now, next))
+        return tell({ text: 'It already matches your brand style.' })
+      edit.change({ content: next })
+      tell({
+        text: 'Back to your brand style.',
+        about: edit.now().draft,
+        buttons: [
+          {
+            label: 'Undo',
+            run: () => {
+              edit.undo()
+              tell(null)
+            }
+          }
+        ]
+      })
     })
 
   const steps = [
@@ -498,19 +466,10 @@ function PopupDraftEditor({ view }: { view: PopupEditorView }) {
     live &&
     popup.publishedRevision != null &&
     revision > popup.publishedRevision
-  const upgrade = () =>
-    start(async () => {
-      if (template.newer)
-        setAnswer(
-          (await upgradeBrandPopup({ id: popup.id, expected: revision })) ?? {}
-        )
-    })
-  const addresses: Addresses = { origins, include, exclude }
-  const changeAddresses = (next: Partial<Addresses>) => {
-    if (next.origins !== undefined) setOrigins(next.origins)
-    if (next.include !== undefined) setInclude(next.include)
-    if (next.exclude !== undefined) setExclude(next.exclude)
-    setDirty(true)
+  const addresses: Addresses = {
+    origins: edit.origins,
+    include: edit.include,
+    exclude: edit.exclude
   }
   const parts: PanelProps = {
     ...section,
@@ -525,74 +484,91 @@ function PopupDraftEditor({ view }: { view: PopupEditorView }) {
     },
     visitor
   }
-  const tabs: { id: EditorTab; label: string }[] = [
-    ...(live ? [{ id: 'results' as const, label: 'Results' }] : []),
-    { id: 'chat', label: 'Chat' },
-    { id: 'words', label: 'Words' },
-    { id: 'offer', label: 'Offer' },
-    { id: 'look', label: 'Look' },
-    { id: 'rules', label: 'Rules' }
-  ]
-  const needsFix = new Set(stops.map((b) => fixTabs[b.field] ?? 'words'))
 
   const actions = readOnly ? (
     view.canEdit ? (
       <button
         type="button"
         className={shell.go}
-        disabled={pending}
+        disabled={busy}
         {...working('restore')}
-        onClick={() => status('restore')}
+        onClick={() => setStatus('restore')}
       >
         Restore
       </button>
     ) : (
       <strong className={shell.viewOnly}>View only</strong>
     )
-  ) : live ? (
-    <>
-      <button
-        type="button"
-        className={shell.quiet}
-        disabled={pending}
-        {...working('pause')}
-        onClick={() => status('pause')}
-      >
-        Turn off
-      </button>
-      <button
-        type="button"
-        className={shell.go}
-        disabled={pending || (!dirty && !unpublished)}
-        {...working('done')}
-        onClick={done}
-      >
-        Save changes
-      </button>
-    </>
   ) : (
     <>
+      <div className={shell.history}>
+        <button
+          type="button"
+          aria-label="Undo"
+          title="Undo"
+          disabled={busy || !edit.canUndo}
+          onClick={edit.undo}
+        >
+          <Undo2 size={19} aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          aria-label="Redo"
+          title="Redo"
+          disabled={busy || !edit.canRedo}
+          onClick={edit.redo}
+        >
+          <Redo2 size={19} aria-hidden="true" />
+        </button>
+      </div>
       <button
         type="button"
         className={shell.quiet}
-        disabled={pending}
-        {...working('later')}
-        onClick={saveForLater}
+        disabled={busy || edit.saving || !dirty}
+        aria-busy={edit.saving && !busy}
+        onClick={saveHere}
       >
-        Save for later
+        Save
       </button>
       <button
         type="button"
         className={shell.go}
         data-fix={stops.length > 0}
-        disabled={pending}
-        {...working('done')}
-        onClick={() => (stops.length ? fix(stops[0]!.field) : done())}
+        disabled={busy || (live && !dirty && !unpublished)}
+        {...working('live')}
+        onClick={() =>
+          stops.length
+            ? openTab(fixTab(stops[0]!.field), stops[0]!.field)
+            : goLive()
+        }
       >
-        {stops.length ? `Fix ${stops.length} to go live` : 'Go live'}
+        {stops.length
+          ? `Fix ${stops.length} to go live`
+          : live
+            ? 'Update live popup'
+            : 'Go live'}
       </button>
+      <EditorMenu
+        disabled={busy}
+        items={[
+          { label: 'Try another version', run: () => setPanel('optimize') },
+          { label: 'Reset to brand style', run: resetStyle },
+          { label: 'Duplicate', run: duplicate },
+          ...(live
+            ? [{ label: 'Turn off', run: () => setStatus('pause') }]
+            : []),
+          { label: 'Archive', run: () => setStatus('archive') }
+        ]}
+      />
     </>
   )
+  const stateNote = dirty
+    ? 'Unsaved changes'
+    : unpublished
+      ? 'Saved, not on your store yet'
+      : word === 'Draft'
+        ? 'Saved'
+        : ''
 
   return (
     <>
@@ -600,14 +576,20 @@ function PopupDraftEditor({ view }: { view: PopupEditorView }) {
         size="editor"
         title={
           <>
-            <h1 className="sr-only">{name}</h1>
+            <h1 className="sr-only">{name || 'Popup'}</h1>
             <input
-              className={studio.nameInput}
+              ref={nameField}
+              className={`${studio.nameInput} ${shell.name}`}
               aria-label="Popup name"
+              placeholder="Name this popup"
               maxLength={80}
               value={name}
-              disabled={readOnly || pending}
-              onChange={(e) => touched(setName)(e.target.value)}
+              aria-invalid={!name.trim() || undefined}
+              disabled={readOnly || busy}
+              onChange={(e) => {
+                touched()
+                edit.change({ name: e.target.value })
+              }}
             />
             <span
               className={styles.state}
@@ -619,134 +601,12 @@ function PopupDraftEditor({ view }: { view: PopupEditorView }) {
                   {word}
                 </span>
               )}
-              {dirty
-                ? 'Unsaved changes'
-                : unpublished
-                  ? 'Saved, not on your store yet'
-                  : word === 'Draft'
-                    ? 'Saved'
-                    : ''}
+              {stateNote}
             </span>
           </>
         }
-        tools={
-          <>
-            {actions}
-            {!readOnly ? (
-              <MoreMenu
-                disabled={pending}
-                items={[
-                  {
-                    label: 'Where and when it shows',
-                    run: () => openTab('rules')
-                  },
-                  {
-                    label: 'Try another version',
-                    run: () => setPanel('optimize')
-                  },
-                  {
-                    label: content.visitors?.same
-                      ? 'Greet each visitor differently'
-                      : 'Same words for every visitor',
-                    run: () => {
-                      const { same, ...words } = content.visitors ?? {}
-                      change({
-                        ...content,
-                        visitors: same ? words : { ...words, same: true }
-                      })
-                    }
-                  },
-                  {
-                    label: 'Duplicate',
-                    run: () =>
-                      start(async () => {
-                        if (dirty || unsavedPrefill) {
-                          const saved = await saveNow()
-                          if (!saved.revision) {
-                            setAnswer(saved)
-                            return
-                          }
-                        }
-                        setAnswer((await duplicateBrandPopup(popup.id)) ?? {})
-                      })
-                  },
-                  { label: 'Reset to brand style', run: askReset },
-                  { label: 'Archive', run: () => status('archive') }
-                ]}
-              />
-            ) : null}
-          </>
-        }
+        tools={actions}
       >
-        <Answer error={answer.error} message={answer.message} />
-        {newerSavedVersion && dirty ? (
-          <p className={styles.hint} role="status">
-            This popup has a newer saved version. Your unsaved edits are still
-            here; they will not overwrite it.
-          </p>
-        ) : null}
-        {recovered ? (
-          <p className={styles.hint} role="status">
-            Restored your unsaved changes from this tab. Save to keep them.
-          </p>
-        ) : null}
-        {reloadReady ? (
-          <div>
-            <Button
-              kind="outline"
-              size="row"
-              label="Reload editor"
-              onClick={() => {
-                if (keepCurrentDraft()) {
-                  reloading.current = true
-                  window.location.reload()
-                } else {
-                  setReloadReady(false)
-                  setAnswer({
-                    error:
-                      'This browser could not back up your latest edits. Keep this tab open and try saving again.'
-                  })
-                }
-              }}
-            />
-          </div>
-        ) : null}
-        {reset ? (
-          <div
-            className={studio.card}
-            data-tone="warn"
-            role="region"
-            aria-label="Reset to brand style"
-          >
-            <div>
-              <strong>Reset to your brand style</strong>
-              <p>
-                {reset.changes.length
-                  ? `Replace ${reset.changes.join(', ')} with your current brand style?`
-                  : 'Your popup already matches your brand style.'}
-              </p>
-            </div>
-            {reset.changes.length ? (
-              <button
-                type="button"
-                className={studio.pillDark}
-                onClick={() => {
-                  change(applyBrandStyle(content, reset.content))
-                  setReset(null)
-                }}
-              >
-                Apply brand style
-              </button>
-            ) : null}
-            <button
-              type="button"
-              className={studio.pill}
-              onClick={() => setReset(null)}
-            >
-              Keep my edits
-            </button>
-          </div>
-        ) : null}
         <div className={shell.workspace}>
           <section className={shell.stage} aria-label="Popup preview">
             <div className={shell.stageTop}>
@@ -797,6 +657,29 @@ function PopupDraftEditor({ view }: { view: PopupEditorView }) {
                   </button>
                 ))}
               </div>
+              <div
+                className={shell.sizes}
+                role="group"
+                aria-label="Preview size"
+              >
+                {(
+                  [
+                    ['desktop', 'Desktop', Monitor],
+                    ['mobile', 'Mobile', Smartphone]
+                  ] as const
+                ).map(([id, label, Icon]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    title={label}
+                    aria-label={label}
+                    aria-pressed={device === id}
+                    onClick={() => setDevice(id)}
+                  >
+                    <Icon size={18} aria-hidden="true" />
+                  </button>
+                ))}
+              </div>
               <button
                 type="button"
                 className={shell.play}
@@ -822,13 +705,15 @@ function PopupDraftEditor({ view }: { view: PopupEditorView }) {
             >
               {step === 'teaser' ? (
                 <TeaserPreview
-                  content={content}
+                  content={shownContent}
+                  device={device}
+                  store={view.brandName}
                   onOpen={() => setStep(firstStep)}
                 />
               ) : (
                 <PreviewFrame
-                  fit
                   fill
+                  device={device}
                   store={view.brandName}
                   document={doc}
                   code={
@@ -841,6 +726,38 @@ function PopupDraftEditor({ view }: { view: PopupEditorView }) {
                   onStepChange={(next) => {
                     if (isPopupStep(next)) setStep(next)
                   }}
+                  onEdit={(slot, question) => {
+                    const { tab, field } = editTarget(slot, question)
+                    openTab(tab, field)
+                  }}
+                  onEvent={(type, { reason }) => {
+                    if (type !== 'close') return
+                    setPlaying(false)
+                    // Like on the store: closing leaves the button behind,
+                    // unless the shopper signed up.
+                    if (
+                      teaserShown &&
+                      reason !== 'done' &&
+                      content.display.teaserTiming !== 'before'
+                    )
+                      setStep('teaser')
+                  }}
+                  closedAction={
+                    teaserShown || readOnly ? null : (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          change({
+                            ...content,
+                            display: { ...content.display, teaser: true }
+                          })
+                          setStep('teaser')
+                        }}
+                      >
+                        Add a button to reopen it
+                      </button>
+                    )
+                  }
                 />
               )}
             </div>
@@ -883,30 +800,22 @@ function PopupDraftEditor({ view }: { view: PopupEditorView }) {
                 Back to chat
               </button>
             ) : (
-              <div
-                className={shell.tabs}
-                role="tablist"
-                aria-label="Parts of the editor"
-              >
-                {tabs.map((tab) => (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    role="tab"
-                    id={`popup-part-${tab.id}`}
-                    aria-selected={panel === tab.id}
-                    aria-controls="popup-part"
-                    onClick={() => openTab(tab.id)}
-                  >
-                    {tab.label}
-                    {needsFix.has(tab.id) ? (
-                      <i role="img" aria-label="Needs a fix" />
-                    ) : null}
-                  </button>
-                ))}
-              </div>
+              <EditorTabs
+                tabs={[
+                  ...(live ? (['results'] as const) : []),
+                  'chat',
+                  'words',
+                  'offer',
+                  'look',
+                  'rules'
+                ]}
+                open={panel}
+                needsFix={new Set(stops.map((b) => fixTab(b.field)))}
+                onOpen={openTab}
+              />
             )}
             <div
+              ref={part}
               id="popup-part"
               className={shell.part}
               role={panel === 'optimize' ? undefined : 'tabpanel'}
@@ -919,26 +828,23 @@ function PopupDraftEditor({ view }: { view: PopupEditorView }) {
                 <PopupChat
                   id={popup.id}
                   revision={revision}
-                  content={chatView(withLists(), visitor)}
+                  content={chatView(draftContent, visitor)}
+                  visitor={visitor}
                   step={step}
+                  shown={panel === 'chat'}
                   live={live}
                   testing={view.testing}
                   toFix={stops.length}
-                  ready={recoveryReady}
-                  disabled={readOnly || pending}
+                  ready={edit.ready}
+                  disabled={readOnly || busy}
                   onOpenTool={openTool}
-                  onChange={(next) => {
-                    change(fromChat(content, visitor, next))
-                    setOrigins(next.origins.join('\n'))
-                    setInclude(next.display.include.join('\n'))
-                    setExclude(next.display.exclude.join('\n'))
-                  }}
+                  onApply={applyFromChat}
                 />
               </div>
-              {panel === 'chat' ? null : (
+              {panel === 'chat' || panel === 'optimize' ? null : (
                 <div className={shell.settings}>
                   {panel === 'results' ? (
-                    <PopupResults view={view} open setOpen={() => {}} />
+                    <PopupResults view={view} />
                   ) : panel === 'words' ? (
                     <WordsPanel {...parts} />
                   ) : panel === 'offer' ? (
@@ -948,24 +854,27 @@ function PopupDraftEditor({ view }: { view: PopupEditorView }) {
                       {...parts}
                       dirty={dirty}
                       onUpgrade={upgrade}
-                      onReset={askReset}
+                      onReset={resetStyle}
                     />
                   ) : panel === 'rules' ? (
                     <RulesPanel
                       {...parts}
                       addresses={addresses}
-                      changeAddresses={changeAddresses}
+                      changeAddresses={(next) => {
+                        touched()
+                        edit.change(next)
+                      }}
                     />
                   ) : null}
                 </div>
               )}
-              <div hidden={panel !== 'optimize'}>
+              <div className={shell.settings} hidden={panel !== 'optimize'}>
                 <PopupOptimization
                   id={popup.id}
                   revision={revision}
-                  content={withLists()}
+                  content={draftContent}
                   step={step}
-                  disabled={readOnly || pending}
+                  disabled={readOnly || busy}
                   photos={view.photos.map((p) => p.url)}
                   onPreview={setAlternative}
                   onChange={change}
@@ -973,75 +882,53 @@ function PopupDraftEditor({ view }: { view: PopupEditorView }) {
               </div>
             </div>
           </aside>
+          <div className={shell.notices}>
+            {edit.newerSaved ? (
+              <EditorNotice
+                text="This popup has a newer saved version."
+                buttons={[
+                  {
+                    label: 'Save mine',
+                    run: () => {
+                      edit.keepMine()
+                      void saveAndStay()
+                    }
+                  },
+                  {
+                    label: 'Use the newer one',
+                    run: () => {
+                      edit.discard()
+                      tell(null)
+                    }
+                  }
+                ]}
+              />
+            ) : edit.recovered && !told && !backHidden ? (
+              <EditorNotice
+                text="Restored your unsaved changes from this tab."
+                buttons={[{ label: 'Discard them', run: edit.discard }]}
+                onClose={() => setBackHidden(true)}
+              />
+            ) : null}
+            {told && !edit.newerSaved ? (
+              <EditorNotice
+                text={told.text}
+                tone={told.tone}
+                buttons={told.buttons}
+                onClose={() => tell(null)}
+              />
+            ) : null}
+          </div>
         </div>
       </StudioDialog>
       {leave.target ? (
         <LeaveDialog
-          pending={pending}
+          pending={busy}
           onSave={() => saveAndLeave(leave.target!)}
           onDiscard={() => discardAndLeave(leave.target!)}
           onStay={leave.clear}
         />
       ) : null}
     </>
-  )
-}
-
-/** The small "…" menu of rare actions. */
-function MoreMenu({
-  items,
-  disabled
-}: {
-  items: { label: string; run: () => void }[]
-  disabled: boolean
-}) {
-  const [open, setOpen] = useState(false)
-  const box = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    if (!open) return
-    const away = (e: MouseEvent) => {
-      if (!box.current?.contains(e.target as Node)) setOpen(false)
-    }
-    const key = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false)
-    }
-    document.addEventListener('mousedown', away)
-    document.addEventListener('keydown', key)
-    return () => {
-      document.removeEventListener('mousedown', away)
-      document.removeEventListener('keydown', key)
-    }
-  }, [open])
-  return (
-    <div ref={box} className="relative">
-      <button
-        type="button"
-        aria-label="More actions"
-        aria-expanded={open}
-        disabled={disabled}
-        onClick={() => setOpen((o) => !o)}
-        className={studio.round}
-      >
-        <Ellipsis size={20} aria-hidden="true" />
-      </button>
-      {open ? (
-        <ul className="absolute top-[calc(100%+var(--space-2))] right-0 z-20 flex min-w-[220px] flex-col rounded-[var(--radius-md)] bg-[var(--white)] p-[var(--space-2)] shadow-[0_8px_28px_rgba(15,20,16,0.14)]">
-          {items.map((item) => (
-            <li key={item.label}>
-              <button
-                type="button"
-                onClick={() => {
-                  setOpen(false)
-                  item.run()
-                }}
-                className="type-body w-full cursor-pointer rounded-[var(--radius-sm)] px-[var(--space-4)] py-[var(--space-3)] text-left hover:bg-[var(--mist)]"
-              >
-                {item.label}
-              </button>
-            </li>
-          ))}
-        </ul>
-      ) : null}
-    </div>
   )
 }

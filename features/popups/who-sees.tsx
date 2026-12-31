@@ -14,11 +14,14 @@ import styles from './who-sees.module.css'
 export function WhoSees({
   rules,
   disabled,
-  onChange
+  onChange,
+  className = styles.who
 }: {
   rules: Pick<DisplayRules, 'hideFrom' | 'devices' | 'mode'>
   disabled: boolean
   onChange: (hideFrom: Audience[] | undefined) => void
+  /** The editor draws them as its own rows, under its own title. */
+  className?: string
 }) {
   const on = audiences.filter((a) => shownTo(rules, a.key))
   const tick = (key: Audience, name: string, last = false) => (
@@ -33,13 +36,15 @@ export function WhoSees({
     </label>
   )
   return (
-    <fieldset className={styles.who} disabled={disabled}>
-      <legend>Who sees it</legend>
+    <fieldset className={className} disabled={disabled}>
+      <legend className={className === styles.who ? undefined : 'sr-only'}>
+        Who sees it
+      </legend>
       {audiences.map((a) =>
         tick(a.key, a.name, on.length === 1 && on[0]!.key === a.key)
       )}
       {canChooseLeaving(rules) ? (
-        <div className={styles.moment}>
+        <div className={className === styles.who ? styles.moment : undefined}>
           {tick('leaving', 'Also when they are about to leave')}
         </div>
       ) : null}

@@ -555,31 +555,34 @@ test('every popup screen shows its next step and what a tool opens', async ({
   const popup = page.url()
   await seen(page.getByRole('button', { name: 'Go live' }))
 
-  // A tool opens at its title, with its first choice in view.
+  // A quick button opens its part, with the first choice and Go live in view.
   const tools = page.getByRole('group', { name: 'Popup chat tools' })
-  for (const [tool, first] of [
-    ['Change the offer', page.getByText('Sign-up only', { exact: true })],
-    ['Edit text', page.getByLabel('Headline', { exact: true })],
-    ['Brand style', page.getByText('Colours', { exact: true })]
+  const chat = page.getByRole('tab', { name: 'Chat', exact: true })
+  for (const [tool, part] of [
+    ['Change the offer', 'Offer'],
+    ['Edit text', 'Words'],
+    ['Brand style', 'Look']
   ] as const)
     for (const size of laptops) {
       await page.setViewportSize(size)
       await tools.getByRole('button', { name: tool, exact: true }).click()
       const where = `${tool} at ${size.width}×${size.height}`
-      await inView(
-        page.getByRole('button', { name: `Close ${tool.toLowerCase()}` }),
+      const tab = page.getByRole('tab', { name: new RegExp(`^${part}`) })
+      await expect(tab, where).toHaveAttribute('aria-selected', 'true')
+      await inView(tab, where)
+      await expect(
+        page
+          .locator('#popup-part')
+          .locator('input:visible, textarea:visible, button:visible')
+          .first(),
         where
-      )
-      await expect(first, where).toBeInViewport()
+      ).toBeInViewport()
       await inView(page.getByRole('button', { name: 'Go live' }), where)
-      // The four buttons make room, and come back when it closes.
-      await expect(tools).toHaveCount(0)
-      await page
-        .getByRole('button', { name: `Close ${tool.toLowerCase()}` })
-        .click()
+      await chat.click()
+      await expect(tools).toBeVisible()
     }
 
-  // A started conversation keeps the room: no buttons, no heading.
+  // A started conversation keeps the room: no quick buttons.
   await page.setViewportSize(laptops[0]!)
   await page.getByLabel('Describe a popup change').fill('Remove the teaser')
   await page.getByRole('button', { name: 'Send popup change' }).click()
