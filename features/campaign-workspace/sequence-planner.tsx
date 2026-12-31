@@ -700,6 +700,8 @@ export function SequencePlanner({
           again('Change who gets it', 'audience')
         ]
 
+  const chatting = !!onSetup && (step === 'dates' || !!fixing)
+
   if (step === 'review' && !fixing)
     return (
       <SequenceReview
@@ -712,7 +714,11 @@ export function SequencePlanner({
       />
     )
   return (
-    <div className={`sequence-planner sequence-at-${step}`}>
+    <div
+      className={`sequence-planner sequence-at-${step}`}
+      // CHAT-ROOM-001: the launch is big on the left, the chat on the right.
+      data-chat={chatting ? '' : undefined}
+    >
       <header className="sequence-header">
         <nav className="sequence-steps" aria-label="Sequence steps">
           {order.slice(0, -1).map((s, i) => (
@@ -1070,7 +1076,8 @@ export function SequencePlanner({
                 </p>
               ) : null}
             </>
-          ) : (
+          ) : null}
+          {chatting || step !== 'dates' ? (
             <ol>
               {plan.map((tp, i) => {
                 const Icon = campaignIcon[tp.channel]
@@ -1081,7 +1088,9 @@ export function SequencePlanner({
                   >
                     <span className="sequence-when">
                       <strong>
-                        {step === 'sequence' || step === 'intensity'
+                        {step === 'sequence' ||
+                        step === 'intensity' ||
+                        (step === 'dates' && !dated)
                           ? tp.day === 0
                             ? playbook.anchor
                             : `${plural(Math.abs(tp.day), 'day')} ${tp.day < 0 ? 'before' : 'after'}`
@@ -1105,7 +1114,7 @@ export function SequencePlanner({
                 )
               })}
             </ol>
-          )}
+          ) : null}
           {step === 'designs' && !fixing && onSetup ? (
             <button
               type="button"

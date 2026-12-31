@@ -29,6 +29,7 @@ import type { AskView } from '@/features/gros/read-model'
 import { CampaignPreview } from './preview'
 import { ReuseDialog } from './reuse-dialog'
 import { CampaignWindow } from './campaign-window'
+import { LoadingSignal } from '@/components/gros/loading-signal'
 import { MonthPlanIntro, MonthPlanSteps } from './month-plan-intro'
 import { readAnswer } from '@/features/gros/answer'
 import { cardIcon, CampaignPlanReviewContext } from './chat-ui'
@@ -89,6 +90,17 @@ import {
 } from './creation'
 
 type Mode = Opening['mode']
+
+/** A chat with nothing in it yet, shown while the page reads the chats. */
+const newChat: Extract<AskView, { kind: 'ready' }> = {
+  kind: 'ready',
+  owner: true,
+  chats: [],
+  open: null,
+  missing: false,
+  campaigns: [],
+  references: []
+}
 /** "Send an email": the chat, and the one campaign it makes. */
 type Send = SendTalk & {
   /** The design he chose, kept while he changes an answer. */
@@ -127,13 +139,14 @@ const newSend: Send = {
  * one. Only an email being set up right now stays until that is done.
  */
 const freshSend = (s: Send): Send =>
-  s.building ? { ...s, step: 2, design: null } : newSend
+  s.building ? { ...s, step: 2, beside: undefined, design: null } : newSend
 /** Nobody saw the error, so his email comes back once: one answer tries again. */
 const setupFailed = (s: Send): Send => ({
   ...s,
   building: false,
   failed: true,
   step: 1,
+  beside: undefined,
   log: [
     ...reopened(fullLog(s.log, s.answers), 'audience'),
     {
@@ -220,7 +233,7 @@ function clickedBackdrop(event: React.MouseEvent<HTMLDialogElement>) {
 
 export function CampaignScreen({
   data,
-  chat,
+  chat: readChat,
   initial,
   audienceProblem,
   initialReference,
@@ -245,6 +258,15 @@ export function CampaignScreen({
 }) {
   const router = useRouter()
   const [opening, setOpening] = useState<Opening | null>(initial)
+  // Set up needs nothing from the chats: a new month never waits for them, and
+  // chats that could not be read never take away what he filled in.
+  const chat =
+    data.owner &&
+    opening?.mode === 'month' &&
+    !opening.chat &&
+    readChat?.kind !== 'ready'
+      ? newChat
+      : readChat
   const initiallyDirect = Boolean(
     data.owner &&
     (initial?.setup ||
@@ -441,6 +463,7 @@ export function CampaignScreen({
     setSend((s) => ({
       ...s,
       step: 2,
+      beside: 2,
       design: null,
       answers: { ...s.answers, channel: 'email_design' }
     }))
@@ -453,6 +476,7 @@ export function CampaignScreen({
     setSend((s) => ({
       ...s,
       step: 3,
+      beside: 3,
       check: s.check + 1,
       answers,
       products,
@@ -545,6 +569,7 @@ export function CampaignScreen({
     setSend({
       ...newSend,
       step: 2,
+      beside: 2,
       // A saved idea can be older than a new part of the answers.
       answers: { ...noAnswers, ...idea.answers },
       products: idea.products
@@ -692,10 +717,10 @@ export function CampaignScreen({
               title: 'What would you like to change?'
             }}
           />
+        ) : chat?.kind === 'unread' ? (
+          <p role="alert">{chat.reason}</p>
         ) : (
-          <p role="alert">
-            {chat?.kind === 'unread' ? chat.reason : 'Opening GROS…'}
-          </p>
+          <LoadingSignal words="Opening GROS" compact />
         )
       }
       resume={resumeSetup}
@@ -711,10 +736,12 @@ export function CampaignScreen({
                 sendTitle(sendAnswers.topic, input.productIds, products),
               toDesigns,
               onInput: (input) =>
-                changeThis((s) => ({
-                  ...s,
-                  answers: answersFrom(s.answers, input)
-                })),
+                changeThis((s) =>
+                  // It waits beside the chat: his answer there comes first.
+                  s.step === 1
+                    ? s
+                    : { ...s, answers: answersFrom(s.answers, input) }
+                ),
               onSaved: (row) => changeThis((s) => ({ ...s, row })),
               onBuilding: (building) => {
                 changeThis((s) =>
@@ -1289,7 +1316,7 @@ export function CampaignScreen({
               )}
               {opening.mode === 'month' ? (
                 <MonthPlanSteps
-                  current={hasMonthPlan ? 3 : monthChat ? 2 : 1}
+                  current={hasMonthPlan ? 3 : opening.chat || monthChat ? 2 : 1}
                 />
               ) : null}
               {pickReference ? <StealSteps stage={1} /> : null}
@@ -1400,7 +1427,14 @@ export function CampaignScreen({
                       checkSend(answers, products, null)
                     else if (send.design)
                       checkSend(answers, products, send.design)
-                    else setSend((s) => ({ ...s, step: 2, answers, products }))
+                    else
+                      setSend((s) => ({
+                        ...s,
+                        step: 2,
+                        beside: 2,
+                        answers,
+                        products
+                      }))
                   }}
                   design={
                     [chosenDesign, ...data.references].find(
@@ -1440,7 +1474,9 @@ export function CampaignScreen({
                       </button>
                     </>
                   }
-                  check={send.step === 3 ? setupPanel : null}
+                  check={
+                    send.step === 3 || send.beside === 3 ? setupPanel : null
+                  }
                 />
               ) : direct ? (
                 setupPanel
@@ -1533,9 +1569,14 @@ export function CampaignScreen({
                   />
                 </CampaignPlanReviewContext.Provider>
               ) : (
-                <p role="status" className="campaign-modal-error">
-                  Opening GROS…
-                </p>
+                <LoadingSignal
+                  words={
+                    opening.mode === 'month'
+                      ? 'Opening your plan'
+                      : 'Opening GROS'
+                  }
+                  compact
+                />
               )}
             </>
           ) : null}

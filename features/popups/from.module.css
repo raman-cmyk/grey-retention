@@ -1,0 +1,113 @@
+/* POP-FROM-001: "Seen one you like?", the tile and its window. */
+.tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  height: 100%;
+  min-height: 280px;
+  padding: 24px;
+  border: 2px dashed #c9cdc6;
+  border-radius: 18px;
+  color: #5f665e;
+  font-size: 14px;
+  text-align: center;
+}
+.tile:hover {
+  border-color: var(--forest);
+}
+.tile strong,
+.drop strong {
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 600;
+}
+.icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 999px;
+  background: #b9f26c;
+  color: #14401f;
+}
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.drop {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  height: clamp(180px, 34vh, 300px);
+  padding: 16px;
+  border: 2px dashed #c9cdc6;
+  border-radius: 18px;
+  color: #5f665e;
+  font-size: 14px;
+  cursor: pointer;
+}
+.drop:hover,
+.drop[data-over='true'] {
+  border-color: var(--forest);
+}
+.drop:disabled {
+  cursor: default;
+}
+.drop[data-full='true'] {
+  border-style: solid;
+  background: var(--mist);
+}
+.drop img {
+  flex: 1;
+  min-height: 0;
+  max-width: 100%;
+  object-fit: contain;
+  border-radius: 8px;
+}
+.change {
+  color: var(--ink);
+  font-weight: 600;
+}
+.link {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 600;
+}
+.link input {
+  width: 100%;
+  min-height: 52px;
+  padding: 0 16px;
+  border: 1px solid #c9cdc6;
+  border-radius: 14px;
+  background: var(--white);
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 400;
+}
+.link small {
+  color: #5f665e;
+  font-size: 14px;
+  font-weight: 400;
+}
+/* Beside the quick starts, in their shape. */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 0 16px;
+  border-radius: 999px;
+  background: #e5f8cb;
+  color: var(--forest);
+  font-size: 15px;
+  font-weight: 600;
+}
