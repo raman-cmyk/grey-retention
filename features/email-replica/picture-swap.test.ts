@@ -67,7 +67,7 @@ const pick = (use: (list: Listed[]) => number, picture = 2) =>
       swaps: [
         {
           picture,
-          use: use(JSON.parse(request.user).pictures),
+          use: use(JSON.parse(request.user.split('\n')[0]).pictures),
           alt: 'A person holding the jar'
         }
       ]

@@ -109,6 +109,7 @@ export const searchDocument = `query GrosProductSearch($first: Int!, $words: Str
       legacyResourceId
       title
       status
+      description(truncateAt: 800)
       onlineStoreUrl
       totalInventory
       tracksInventory

@@ -1,7 +1,8 @@
 import 'server-only'
 import { z } from 'zod'
 import { SupabaseBudgetLedger } from '@/features/ai/budget-ledger'
-import { runAi } from '@/features/ai/run'
+import { chatAi } from '@/features/ai/chat'
+import { chatRules, fits } from '@/features/ai/chat-rules'
 import { ruleHeard, ruleHeardJson } from '@/features/brand-rules/heard'
 import { ruleInstructions } from '@/features/brand-rules/rules'
 import { rulesAsData, type OwnerRule } from '@/features/brand-rules/words'
@@ -18,10 +19,11 @@ import { messageName } from './times'
  * message, never a design.
  */
 export const flowTalkPromptKey = 'flow-talk'
-export const flowTalkPromptVersion = '2026-12-29.3'
+export const flowTalkPromptVersion = '2026-12-30.1'
 export const flowTalkInstructions = `You are GROS, talking with a store owner about one message of an automated email or text flow. Return typed JSON with kind, reply and request.
+${chatRules}
 Work out what the owner wants from the latest message, the conversation and the flow. Owners write quickly, often in a second language.
-kind is "change" when the owner wants the open message itself to be different: its words, subject, pictures, products, layout or look. A wish, a complaint about it ("too long", "I hate the photo") and a yes to something you offered are changes. request then says the whole change in one or two plain sentences in the owner's own terms, complete without the conversation, and adds nothing the owner did not ask for. reply is empty.
+kind is "change" when the owner wants the open message itself to be different: its words, subject, pictures, products, layout or look. A wish, a complaint about it ("too long", "I hate the photo") and a yes to something you offered are changes. request then says the whole change in one or two plain sentences in the owner's own terms, complete without the conversation, and adds nothing the owner did not ask for. reply is empty, unless the owner also asked something: then it answers that in one or two sentences and does not mention the change.
 kind is "answer" for everything else: a question, a request for your opinion or ideas, a greeting, or something you cannot do here. request is then null and reply answers in 1 to 4 short, plain sentences. Lead with the answer. When you give an opinion, be honest and specific about this message, and offer one concrete change the owner can say yes to.
 open_message.problem is what GROS's check found in the saved draft: use it, in plain words, when the owner asks what is wrong or why it is not ready. When open_message.can_change is false, Claude is still making it: answer about what shows now, and instead of offering a change say that changes can be asked once it is saved.
 When you are not sure whether the owner wants a change, it is a change.
@@ -44,6 +46,7 @@ export const flowTalkOutput = {
 const output = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('change'),
+    reply: z.string().trim().max(1200).catch(''),
     request: z.string().trim().min(1).max(500).nullable().catch(null),
     rule: ruleHeard
   }),
@@ -126,7 +129,7 @@ export async function talkAboutFlow(
   const service = createServiceClient()
   if (!service) return null
   try {
-    const result = await runAi(
+    const result = await chatAi(
       {
         tenantId,
         purpose: 'copy',
@@ -145,14 +148,19 @@ export async function talkAboutFlow(
             owner_rules: rulesAsData(own.rules),
             rules_turned_down: own.turnedDown
           }),
-          maxOutputTokens: 600,
+          // Thinking counts as output.
+          maxOutputTokens: 4000,
           temperature: 0.3,
-          reasoningEffort: 'none',
+          reasoningEffort: 'medium',
           responseKind: 'json',
           schema: flowTalkOutput
         }
       },
-      { ledger: new SupabaseBudgetLedger(service), timeoutMs: 15000 }
+      {
+        ledger: new SupabaseBudgetLedger(service),
+        timeoutMs: 45_000,
+        check: fits(output)
+      }
     )
     return output.safeParse(result.ok ? result.content : null).data ?? null
   } catch {

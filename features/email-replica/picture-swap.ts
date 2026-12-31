@@ -1,7 +1,7 @@
 import 'server-only'
 import { z } from 'zod'
 import { SupabaseBudgetLedger } from '@/features/ai/budget-ledger'
-import { runAi } from '@/features/ai/run'
+import { chatAi, claudeChatEnv } from '@/features/ai/chat'
 import { aiTakesPictures } from '@/features/ai/setup'
 import { ownStoreSource } from '@/features/onboarding/store-source'
 import { importable } from '@/features/klaviyo-push/html'
@@ -147,7 +147,7 @@ export async function proposePictureSwap(
     )
   const byId = new Map(library.map((photo) => [photo.id, photo]))
   const mainPhotos = new Map(products.map((p) => [p.image, p]))
-  const sees = aiTakesPictures('copy')
+  const sees = !!claudeChatEnv() || aiTakesPictures('copy')
 
   const wanted = [
     ...input.inEmail.slice(-maxInEmail).map((picture) => ({
@@ -222,7 +222,7 @@ export async function proposePictureSwap(
   for (const picture of tall.slice(0, 1))
     images.push(...(await tallParts(picture)))
 
-  const result = await runAi(
+  const result = await chatAi(
     {
       tenantId: input.tenant,
       purpose: 'copy',
@@ -244,13 +244,21 @@ export async function proposePictureSwap(
           }))
         }),
         ...(images.length ? { images: images.slice(0, 8) } : {}),
-        maxOutputTokens: 1500,
+        maxOutputTokens: 8000,
         temperature: 0.2,
+        reasoningEffort: 'medium',
         responseKind: 'json',
         schema: pictureSwapOutput
       }
     },
-    { ledger: new SupabaseBudgetLedger(service), timeoutMs: 60000 }
+    {
+      ledger: new SupabaseBudgetLedger(service),
+      timeoutMs: 80_000,
+      check: (content) =>
+        readSwaps(content, list)
+          ? null
+          : 'a swap named a picture or photo that is not in the list with that role'
+    }
   )
   if (!result.ok)
     return {

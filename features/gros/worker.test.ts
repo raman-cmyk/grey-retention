@@ -109,7 +109,7 @@ describe('durable GROS investigation', () => {
     m.agent.mockResolvedValueOnce(decision())
     await runGrosTurn(db, id, { ai: vi.fn() })
     expect(m.agent).toHaveBeenCalledWith(
-      expect.objectContaining({ reasoningEffort: 'low' }),
+      expect.objectContaining({ reasoningEffort: 'medium' }),
       expect.objectContaining({
         question: 'Make the offer clearer.',
         campaignContext: context,
@@ -247,54 +247,44 @@ describe('durable GROS investigation', () => {
       temperature: 0
     }
   }
-  it('sends a hard question to the deep model and an easy one to the cheap model', async () => {
-    for (const [question, expected] of [
-      ['Why did revenue drop in November?', 'deep'],
-      ['Write a short subject line for our candle', 'cheap']
-    ] as const) {
-      const ai = vi.fn<AiCall>(async () => okRun('cheap'))
-      const deepAi = vi.fn<AiCall>(async () => okRun('deep'))
+  // GROS-SMART-012: no message is too short for the model that thinks.
+  it.each(['Why did revenue drop in November?', 'ok', 'make it better'])(
+    'lets Claude answer "%s" inside the budget of the turn',
+    async (question) => {
+      const ai = vi.fn<AiCall>()
+      const claudeAi = vi.fn<AiCall>(async () => ({
+        ...okRun('claude'),
+        content: decision().output
+      }))
       m.agent.mockResolvedValueOnce(decision())
       await runGrosTurn(database({ ...turn, question, history: [] }).db, id, {
         ai,
-        deepAi,
+        claudeAi,
         tools: { execute: vi.fn() }
       })
       const result = await m.agent.mock.lastCall![2].ai(call)
-      expect(result.model).toBe(expected)
-      expect((expected === 'deep' ? deepAi : ai).mock.calls[0]![0]).toEqual(
+      expect(result.model).toBe('claude')
+      expect(claudeAi.mock.calls[0]![0]).toEqual(
         expect.objectContaining({
           budgetGroup: { kind: 'reference-email', id: turn.id }
         })
       )
+      expect(ai).not.toHaveBeenCalled()
     }
-  })
-  it('falls back to the cheap model when the deep model fails, but not past the allowance', async () => {
-    const ai = vi.fn(async () => okRun('cheap'))
-    const deepAi = vi.fn(async () => ({
-      ok: false as const,
-      code: 'unavailable' as const
-    }))
+  )
+  it('uses the cheap model, in the same budget, when Claude does not answer', async () => {
+    const ai = vi.fn<AiCall>(async () => okRun('cheap'))
     m.agent.mockResolvedValueOnce(decision())
-    await runGrosTurn(
-      database({ ...turn, question: 'audit my flows', history: [] }).db,
-      id,
-      { ai, deepAi, tools: { execute: vi.fn() } }
-    )
+    await runGrosTurn(database(turn).db, id, {
+      ai,
+      claudeAi: async () => ({ ok: false, code: 'unavailable' }),
+      tools: { execute: vi.fn() }
+    })
     expect((await m.agent.mock.lastCall![2].ai(call)).model).toBe('cheap')
-    const capped = vi.fn(async () => ({
-      ok: false as const,
-      code: 'cap_reached' as const
-    }))
-    const cheap = vi.fn(async () => okRun('cheap'))
-    m.agent.mockResolvedValueOnce(decision())
-    await runGrosTurn(
-      database({ ...turn, question: 'audit my flows', history: [] }).db,
-      id,
-      { ai: cheap, deepAi: capped, tools: { execute: vi.fn() } }
-    )
-    expect((await m.agent.mock.lastCall![2].ai(call)).code).toBe('cap_reached')
-    expect(cheap).not.toHaveBeenCalled()
+    expect(ai.mock.calls[0]![0].budgetGroup).toEqual({
+      kind: 'reference-email',
+      id: turn.id
+    })
   })
   it('shares the stable turn budget with preparation calls before choosing a design', async () => {
     const { db } = database()
@@ -686,7 +676,7 @@ describe('durable GROS investigation', () => {
     expect(m.agent.mock.calls[0]![1].priorEvidence[0].observation).toEqual(
       evidence
     )
-    expect(m.agent.mock.calls[0]![0].reasoningEffort).toBe('low')
+    expect(m.agent.mock.calls[0]![0].reasoningEffort).toBe('medium')
     expect(evidenceQuery.eq).toHaveBeenCalledWith('tenant_id', turn.tenant)
     expect(evidenceQuery.eq).toHaveBeenCalledWith('conversation_id', turn.chat)
     expect(evidenceQuery.neq).toHaveBeenCalledWith('id', turn.id)
@@ -794,8 +784,8 @@ describe('durable GROS investigation', () => {
     await runGrosTurn(db, id, { ai: vi.fn(), tools: { execute } })
     expect(m.agent.mock.calls[0]![1].history).toEqual(turn.history)
     expect(m.agent.mock.calls[0]![1].timezone).toBe('Asia/Kathmandu')
-    expect(m.agent.mock.calls[0]![0].reasoningEffort).toBe('none')
-    expect(m.agent.mock.calls[1]![0].reasoningEffort).toBe('low')
+    expect(m.agent.mock.calls[0]![0].reasoningEffort).toBe('medium')
+    expect(m.agent.mock.calls[1]![0].reasoningEffort).toBe('medium')
     expect(execute).toHaveBeenCalledTimes(1)
     const saves = rpc.mock.calls.filter(
       (c) => c[0] === 'save_gros_turn'

@@ -11,6 +11,7 @@ import {
   type RewriteModel
 } from '@/lib/providers/openai-pricing'
 import {
+  claudeChatModel,
   claudeDesignModel,
   claudeLabelModel,
   claudePreparationModel,
@@ -52,6 +53,13 @@ export const defaultOpenAiModels: Record<AiPurpose, RewriteModel> = {
   plan: 'gpt-6.1-terra',
   review: 'gpt-6.1-terra'
 }
+
+/** The Claude model per kind of work. */
+const claudeFor = {
+  design: claudeDesignModel,
+  preparation: claudePreparationModel,
+  chat: claudeChatModel
+} as const
 
 /** The only OpenAI address v2 calls go to (no proxies in v2). */
 export const openAiBaseUrl = 'https://api.openai.com/v1'
@@ -137,7 +145,8 @@ const settings = z.object({
 export function aiSetup(
   purpose: AiPurpose,
   env: NodeJS.ProcessEnv = process.env,
-  claudePreparation = false
+  /** Which Claude model answers when Claude is chosen; the design model else. */
+  claude: keyof typeof claudeFor = 'design'
 ): AiSetup {
   const s = settings.parse({
     AI_DEFAULT_PROVIDER: env.AI_DEFAULT_PROVIDER,
@@ -189,7 +198,7 @@ export function aiSetup(
       ? {
           ready: true,
           provider: 'anthropic',
-          model: claudePreparation ? claudePreparationModel : claudeDesignModel,
+          model: claudeFor[claude],
           apiKey,
           timeoutMs: s.ANTHROPIC_TIMEOUT_MS
         }

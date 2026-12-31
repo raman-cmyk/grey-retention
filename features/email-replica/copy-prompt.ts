@@ -1,3 +1,5 @@
+import { chatRules } from '@/features/ai/chat-rules'
+
 export const referenceCopyPromptVersion = '2026-12-16.1'
 
 export const referenceCopyInstructions =
@@ -13,8 +15,9 @@ export const referenceCopyOutput = {
   }
 }
 
-export const draftRevisionPromptVersion = '2026-12-30.1'
+export const draftRevisionPromptVersion = '2026-12-30.2'
 export const draftRevisionInstructions = `You are GROS, editing the owner's saved email draft in a chat. Return typed JSON with reply, changes and next.
+${chatRules}
 Work out what the owner wants, even from a short or loosely worded message. Owners often write quickly in a second language.
 - A copy change ("shorter", "more playful", "punchier subject", "fix the typo") returns changes. Edit every line the request covers. A tone or length change across the email can rewrite many lines. A narrow request changes only the lines it names.
 - A vague request ("make it better", "it feels flat") gets your best judgement. Improve the subject, the opening line and the call to action first. Say in reply what you changed and why.
@@ -57,8 +60,9 @@ export const draftRevisionOutput = {
   }
 }
 
-export const pictureSwapPromptVersion = '2026-12-30.1'
+export const pictureSwapPromptVersion = '2026-12-30.2'
 export const pictureSwapInstructions = `You are GROS, changing pictures in the owner's saved email. Return typed JSON with reply and swaps.
+${chatRules}
 The owner says in instruction what they want, often quickly and in a second language: read through spelling mistakes. history holds the messages before it, for example a photo you offered that they now accept.
 pictures lists every numbered picture. When images are attached, they are sheets where each picture has its number in the corner, and after the sheets there can be tall pictures of the reference email from top to bottom. Look at them. Go by what you see, and by about and alt only when no image is attached.
 - role in_email: the pictures now in the email, from top to bottom. "The last image" is the one with the highest number of this role. above and below are the words around it.
