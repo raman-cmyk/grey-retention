@@ -1,8 +1,9 @@
 import { NavigationLink as Link } from '@/components/gros/navigation-link'
 import type { Route } from 'next'
-import { ArrowUpRight } from 'lucide-react'
+import { ArrowUpRight, PanelLeft } from 'lucide-react'
 import type { ReactNode } from 'react'
-import { readAnswer } from './answer'
+import { readAnswer, type RichAnswer } from './answer'
+import type { BesideItem } from './beside'
 import { WorkflowActions } from './workflow-actions'
 import { SaveCode } from './save-code'
 import { closedHelpWords } from './closed-offer'
@@ -189,6 +190,37 @@ export function MarkdownText({ text }: { text: string }) {
   return <>{parts}</>
 }
 
+export function EmailDraft({
+  draft
+}: {
+  draft: NonNullable<RichAnswer['draft']>
+}) {
+  return (
+    <section
+      aria-label="Email draft"
+      className="text-[15px] leading-7 break-words"
+    >
+      <h3 className="text-lg font-semibold">{draft.title}</h3>
+      <dl className="my-4 space-y-2 text-sm">
+        <div>
+          <dt className="inline font-medium">Subject: </dt>
+          <dd className="inline">{draft.subject}</dd>
+        </div>
+        <div>
+          <dt className="inline font-medium">Preview: </dt>
+          <dd className="inline">{draft.preview}</dd>
+        </div>
+      </dl>
+      <div className="border-t border-[var(--line)] pt-3">
+        <MarkdownText text={draft.body} />
+      </div>
+      <p className="mt-4 text-xs text-[var(--stone)]">
+        Ask for changes to refine this draft. It has not been sent to Klaviyo.
+      </p>
+    </section>
+  )
+}
+
 export function AnswerBody({
   body,
   chat,
@@ -197,7 +229,8 @@ export function AnswerBody({
   onReply,
   replyDisabled = false,
   renderArtifact,
-  ruleAnswers
+  ruleAnswers,
+  beside
 }: {
   body: string
   chat?: string
@@ -209,6 +242,8 @@ export function AnswerBody({
   renderArtifact?: (id: string) => ReactNode
   /** What the owner said to the rules offered in this conversation. */
   ruleAnswers?: Record<string, RuleAnswer>
+  /** CHAT-ROOM-001: this opens left of the chat, so only its line is here. */
+  beside?: { item: BesideItem; shown: boolean; onOpen: () => void }
 }) {
   const answer = readAnswer(body)
   if (!answer)
@@ -334,7 +369,7 @@ export function AnswerBody({
             )
         }
       })}
-      {onReply && answer.campaignUi ? (
+      {onReply && answer.campaignUi && beside?.item.kind !== 'plan' ? (
         <CampaignChatUi
           ui={answer.campaignUi}
           chat={owner && canApprove ? chat : undefined}
@@ -343,31 +378,28 @@ export function AnswerBody({
           disabled={replyDisabled}
         />
       ) : null}
-      {answer.draft ? (
-        <section
-          aria-label="Email draft"
-          className="my-6 rounded-xl border border-[var(--line)] p-5"
+      {answer.draft && beside?.item.kind !== 'draft' ? (
+        <div className="my-6 rounded-xl border border-[var(--line)] p-5">
+          <EmailDraft draft={answer.draft} />
+        </div>
+      ) : null}
+      {beside ? (
+        <button
+          type="button"
+          aria-pressed={beside.shown}
+          onClick={beside.onOpen}
+          className="my-4 flex w-full items-center gap-3 rounded-xl bg-[var(--mist)] px-4 py-3 text-left hover:bg-[var(--lime-soft)] focus-visible:outline-2 focus-visible:outline-[var(--forest)] aria-pressed:bg-[var(--lime-soft)]"
         >
-          <p className="mb-2 text-xs text-[var(--stone)]">Email draft</p>
-          <h3 className="text-lg font-semibold">{answer.draft.title}</h3>
-          <dl className="my-4 space-y-2 text-sm">
-            <div>
-              <dt className="inline font-medium">Subject: </dt>
-              <dd className="inline">{answer.draft.subject}</dd>
-            </div>
-            <div>
-              <dt className="inline font-medium">Preview: </dt>
-              <dd className="inline">{answer.draft.preview}</dd>
-            </div>
-          </dl>
-          <div className="border-t border-[var(--line)] pt-3">
-            <MarkdownText text={answer.draft.body} />
-          </div>
-          <p className="mt-4 text-xs text-[var(--stone)]">
-            Ask for changes to refine this draft. It has not been sent to
-            Klaviyo.
-          </p>
-        </section>
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-sm font-semibold">
+              {beside.item.title}
+            </span>
+            <span className="block text-xs text-[var(--stone)]">
+              {beside.item.label}
+            </span>
+          </span>
+          <PanelLeft size={18} aria-hidden className="shrink-0" />
+        </button>
       ) : null}
       {answer.actions?.length ? (
         <WorkflowActions actions={answer.actions} chat={chat} owner={owner} />
@@ -386,7 +418,7 @@ export function AnswerBody({
           />
         </div>
       ) : null}
-      {answer.artifacts?.map((work) => (
+      {(beside?.item.kind === 'saved' ? [] : answer.artifacts)?.map((work) => (
         <section
           key={work.id}
           aria-label={`Saved ${work.kind}`}

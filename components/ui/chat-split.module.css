@@ -40,7 +40,7 @@
   grid-template-rows: minmax(0, 3fr) minmax(220px, 2fr);
   gap: 16px;
 }
-.split[data-panel] > .chat {
+.split:is([data-panel], [data-wide]) > .chat {
   width: 100%;
 }
 @container (min-width: 900px) {
