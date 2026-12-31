@@ -730,7 +730,7 @@ describe('Campaigns workspace', () => {
     )
     const dialog = screen.getByRole('dialog', { name: 'Send an email' })
     await tellGros(dialog, 'something nice, can you make a code?')
-    // His answer first: while GROS reads, another button has the same name.
+    // The answer first: while GROS still reads, another button has this name.
     expect(
       await within(dialog).findByText('I can’t make the code.', {
         exact: false

@@ -5,6 +5,8 @@ import { Card } from '@/components/gros/card'
 import { AppPage, defaultAssistant } from '@/components/gros/nav'
 import { ErrorState } from '@/components/gros/states'
 import { Status } from '@/components/gros/status'
+import { AutopilotChat } from '@/features/autopilot/screen'
+import { autopilotContext, type AutopilotView } from '@/features/autopilot/view'
 import { GrosButton } from './gros-button'
 import { Conversation } from './conversation'
 import type { AskView, ChatProposal } from './read-model'
@@ -39,13 +41,16 @@ export function AskContent({
   assistant = defaultAssistant,
   brandNote = null,
   home = false,
-  draft
+  draft,
+  autopilot = null
 }: {
   view: AskView
   assistant?: string
   brandNote?: ReactNode
   home?: boolean
   draft?: string
+  /** AUTOPILOT-001: the store is on Autopilot, and this is its chat. */
+  autopilot?: AutopilotView | null
 }) {
   return (
     <>
@@ -66,6 +71,12 @@ export function AskContent({
             view={view}
             assistant={assistant}
             draft={view.open ? undefined : draft}
+            {...(autopilot
+              ? {
+                  intro: <AutopilotChat view={autopilot} />,
+                  context: autopilotContext(autopilot)
+                }
+              : {})}
             proposals={
               view.open?.proposals.length ? (
                 <ProposalsCard proposals={view.open.proposals} />

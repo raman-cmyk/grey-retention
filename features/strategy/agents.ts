@@ -43,7 +43,8 @@ export function strategyAgentsReady(env: NodeJS.ProcessEnv = process.env) {
 /** Uses the same metered provider gateway and memory as the email agents. */
 export function strategyAgentsFor(
   db: SupabaseClient<Database>,
-  env: NodeJS.ProcessEnv = process.env
+  env: NodeJS.ProcessEnv = process.env,
+  callMs = strategyCallMs
 ): StrategyAgents | null {
   if (!strategyAgentsReady(env)) return null
   const ledger = new SupabaseBudgetLedger(db)
@@ -53,7 +54,7 @@ export function strategyAgentsFor(
     ai: (input) =>
       runAi(input, {
         ledger,
-        env: cappedAiEnv(input.purpose, env, strategyCallMs)
+        env: cappedAiEnv(input.purpose, env, callMs)
       })
   }
 }
