@@ -53,6 +53,7 @@ import { StealHandoff, StealSteps } from './steal-flow'
 import { KlaviyoAutoSync } from '@/features/klaviyo-mirror/auto-sync'
 import { CampaignRemovalDialog } from './removal-dialog'
 import { DeletedInKlaviyoNotes } from './deleted-notes'
+import { KeepNewestPlan, OlderIdeasContext } from './plan-approve'
 import type { CampaignDesign } from './design-model'
 import { findPlaybook } from './playbooks'
 import { SequenceCardFace } from './sequence-card'
@@ -658,6 +659,20 @@ export function CampaignScreen({
     // navigation can otherwise restore List after the owner chose Calendar.
     window.history.replaceState(null, '', monthHref(data.month, nextList, date))
   }
+  const waitingPlan = data.owner
+    ? data.waitingPlans.find((p) => p.month === data.month)
+    : undefined
+  // Approving a plan that waits already replaces them all.
+  const stackedPlan =
+    data.owner && !waitingPlan
+      ? data.stackedPlans.find((p) => p.month === data.month)
+      : undefined
+  const stackedIdeas = data.cards.filter(
+    (c) =>
+      c.move?.kind === 'plan' &&
+      c.chat !== stackedPlan?.chat &&
+      c.date?.startsWith(data.month)
+  ).length
   const upcomingHolidays = holidays
     .filter((h) => h.date >= data.today)
     .map((h) => `${h.date}: ${h.name}`)
@@ -899,6 +914,41 @@ export function CampaignScreen({
               notes={data.deletedInKlaviyo}
               owner={data.owner}
             />
+            {stackedPlan && stackedIdeas ? (
+              <KeepNewestPlan
+                key={stackedPlan.month}
+                stacked={stackedPlan}
+                older={stackedIdeas}
+              />
+            ) : null}
+            {waitingPlan ? (
+              <div className="campaign-deleted-notes campaign-waiting-plan">
+                <p>
+                  Your plan of {waitingPlan.count}{' '}
+                  {waitingPlan.count === 1 ? 'campaign' : 'campaigns'} for{' '}
+                  {labelDate(`${data.month}-01`, { month: 'long' })} waits for
+                  your approval.
+                </p>
+                {waitingPlan.wholeMonth ? (
+                  <button
+                    type="button"
+                    className="campaign-text-button"
+                    onClick={() =>
+                      open('month', `${data.month}-01`, waitingPlan.chat)
+                    }
+                  >
+                    Open plan
+                  </button>
+                ) : (
+                  <a
+                    className="campaign-text-button"
+                    href={`/gros?chat=${waitingPlan.chat}`}
+                  >
+                    Open plan
+                  </a>
+                )}
+              </div>
+            ) : null}
             {list ? (
               <CampaignList
                 cards={day ? cards : monthCards}
@@ -1485,89 +1535,106 @@ export function CampaignScreen({
                   {chat.reason}
                 </p>
               ) : chat?.kind === 'ready' ? (
-                <CampaignPlanReviewContext.Provider
+                <OlderIdeasContext.Provider
                   value={
-                    data.owner
-                      ? (proposed) => {
-                          // The day he moved this idea to on the calendar.
-                          const moved = data.cards.find(
-                            (c) =>
-                              c.move?.kind === 'plan' &&
-                              c.chat === opening.chat &&
-                              c.title === proposed.title &&
-                              c.planned === proposed.date
-                          )?.date
-                          const planned = {
-                            ...proposed,
-                            date: moved ?? proposed.date
-                          }
-                          setSeed({
-                            mode: 'single',
-                            title: planned.title,
-                            brief: planned.goal,
-                            channel: planned.channel,
-                            date:
-                              planned.date < data.today
-                                ? data.today
-                                : planned.date,
-                            reference: planned.reference,
-                            // News for customers: no product to choose.
-                            ...(planned.update &&
-                            planned.channel === 'email_text'
-                              ? { messageOnly: true as const }
-                              : {})
-                          })
-                          setDirect(true)
-                          open('single', planned.date, opening.chat, {
-                            reference: planned.reference ?? undefined,
-                            audience: opening.audience
-                          })
-                        }
+                    opening.mode === 'month'
+                      ? new Set(
+                          data.cards.flatMap((c) =>
+                            c.move?.kind === 'plan' &&
+                            c.chat !== opening.chat &&
+                            c.date
+                              ? [c.date.slice(0, 7)]
+                              : []
+                          )
+                        )
                       : null
                   }
                 >
-                  <Conversation
-                    key={chat.open?.id ?? openingQuery(opening)}
-                    view={chat}
-                    assistant="GROS"
-                    embedded={{
-                      base: modalBase,
-                      context: openingContext(opening),
-                      compact: opening.mode === 'single' && !opening.reference,
-                      introStartsConversation: opening.mode === 'month',
-                      title:
-                        opening.mode === 'month'
-                          ? 'What should the plan include?'
-                          : opening.mode === 'sequence'
-                            ? `Let’s plan your ${findPlaybook(opening.purpose)?.name.toLowerCase() ?? 'launch'}.`
-                            : 'What should we send?'
-                    }}
-                    intro={
-                      !chat.open && opening.mode === 'month' ? (
-                        <MonthPlanIntro
-                          month={opening.date.slice(0, 7)}
-                          today={data.today}
-                          holidays={data.holidays?.dates ?? []}
-                          cards={data.cards}
-                          owner={data.owner}
-                        />
-                      ) : !chat.open && sequence ? (
-                        sequence
-                      ) : !chat.open && opening.reference ? (
-                        <PlanningIntro
-                          opening={opening}
-                          references={setupReferences}
-                          holidays={upcomingHolidays}
-                        />
-                      ) : undefined
+                  <CampaignPlanReviewContext.Provider
+                    value={
+                      data.owner
+                        ? (proposed) => {
+                            // The day he moved this idea to on the calendar.
+                            const moved = data.cards.find(
+                              (c) =>
+                                c.move?.kind === 'plan' &&
+                                c.chat === opening.chat &&
+                                c.title === proposed.title &&
+                                c.planned === proposed.date
+                            )?.date
+                            const planned = {
+                              ...proposed,
+                              date: moved ?? proposed.date
+                            }
+                            setSeed({
+                              mode: 'single',
+                              title: planned.title,
+                              brief: planned.goal,
+                              channel: planned.channel,
+                              date:
+                                planned.date < data.today
+                                  ? data.today
+                                  : planned.date,
+                              reference: planned.reference,
+                              // News for customers: no product to choose.
+                              ...(planned.update &&
+                              planned.channel === 'email_text'
+                                ? { messageOnly: true as const }
+                                : {})
+                            })
+                            setDirect(true)
+                            open('single', planned.date, opening.chat, {
+                              reference: planned.reference ?? undefined,
+                              audience: opening.audience
+                            })
+                          }
+                        : null
                     }
-                    proposals={
-                      chat.open?.proposals.length ? (
-                        <ProposalsCard proposals={chat.open.proposals} />
-                      ) : null
-                    }
-                  />
-                </CampaignPlanReviewContext.Provider>
+                  >
+                    <Conversation
+                      key={chat.open?.id ?? openingQuery(opening)}
+                      view={chat}
+                      assistant="GROS"
+                      embedded={{
+                        base: modalBase,
+                        context: openingContext(opening),
+                        compact:
+                          opening.mode === 'single' && !opening.reference,
+                        introStartsConversation: opening.mode === 'month',
+                        title:
+                          opening.mode === 'month'
+                            ? 'What should the plan include?'
+                            : opening.mode === 'sequence'
+                              ? `Let’s plan your ${findPlaybook(opening.purpose)?.name.toLowerCase() ?? 'launch'}.`
+                              : 'What should we send?'
+                      }}
+                      intro={
+                        !chat.open && opening.mode === 'month' ? (
+                          <MonthPlanIntro
+                            month={opening.date.slice(0, 7)}
+                            today={data.today}
+                            holidays={data.holidays?.dates ?? []}
+                            cards={data.cards}
+                            owner={data.owner}
+                          />
+                        ) : !chat.open && sequence ? (
+                          sequence
+                        ) : !chat.open && opening.reference ? (
+                          <PlanningIntro
+                            opening={opening}
+                            references={setupReferences}
+                            holidays={upcomingHolidays}
+                          />
+                        ) : undefined
+                      }
+                      proposals={
+                        chat.open?.proposals.length ? (
+                          <ProposalsCard proposals={chat.open.proposals} />
+                        ) : null
+                      }
+                    />
+                  </CampaignPlanReviewContext.Provider>
+                </OlderIdeasContext.Provider>
               ) : (
                 <LoadingSignal
                   words={

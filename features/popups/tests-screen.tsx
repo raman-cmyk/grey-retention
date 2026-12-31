@@ -1,6 +1,9 @@
+import type { Route } from 'next'
 import { Check } from 'lucide-react'
+import { NavigationLink as Link } from '@/components/gros/navigation-link'
 import type { PopupTests } from './data'
 import { testingWords } from './experiment'
+import { winnerOf } from './offer-test/model'
 import { StudioDialog } from './studio-dialog'
 import styles from './studio.module.css'
 
@@ -9,13 +12,21 @@ const areas: Record<string, string> = {
   photo: 'Photo',
   button: 'Button',
   timing: 'Timing',
-  teaser: 'The small button'
+  teaser: 'The small button',
+  offer: 'Offer'
 }
 
 const rate = (signups: number, views: number) =>
   views ? `${Math.round((signups / views) * 1000) / 10}%` : null
 
 const outcome = { won: 'Kept', lost: 'Kept yours', stopped: 'Stopped early' }
+/** POP-OFFER-TEST-001: a test of two offers is an answer, nothing was kept. */
+const outcomeOf = (h: PopupTests['history'][number]) => {
+  if (h.area !== 'offer' || h.status === 'stopped') return outcome[h.status]
+  const winner = winnerOf(h.status, h.probability ?? null)
+  if (!winner) return 'About the same'
+  return `${h.offers?.[winner].label ?? 'One offer'} did better`
+}
 
 /** POP-UX-201: what GROS may change, how it stays safe, and what it learned. */
 export function TestsScreen({
@@ -28,7 +39,20 @@ export function TestsScreen({
   lift: string | null
 }) {
   const history = tests?.history ?? []
-  const won = history.filter((h) => h.status === 'won').length
+  const own = history.filter((h) => h.area !== 'offer')
+  const won = own.filter((h) => h.status === 'won').length
+  const name = (area: string) =>
+    area === 'offer' ? (
+      <Link
+        href={`/popups/${popup.id}/offer-test` as Route}
+        scroll={false}
+        className="underline"
+      >
+        {areas.offer}
+      </Link>
+    ) : (
+      (areas[area] ?? 'A change')
+    )
   return (
     <StudioDialog
       title={`GROS optimizes ${popup.name}`}
@@ -77,8 +101,8 @@ export function TestsScreen({
             <h2>Sign-ups</h2>
             <strong>{lift ?? 'No winner yet'}</strong>
             <span>
-              {history.length
-                ? `${history.length} ${history.length === 1 ? 'test' : 'tests'} done, ${won} made it better`
+              {own.length
+                ? `${own.length} ${own.length === 1 ? 'test' : 'tests'} done, ${won} made it better`
                 : 'The first test starts once enough people see your popup.'}
             </span>
           </section>
@@ -88,7 +112,7 @@ export function TestsScreen({
               {tests?.running ? (
                 <li>
                   <div>
-                    <strong>{areas[tests.running.area] ?? 'A change'}</strong>
+                    <strong>{name(tests.running.area)}</strong>
                     <span>{tests.running.summary}</span>
                   </div>
                   <div className={styles.testResult}>
@@ -103,7 +127,7 @@ export function TestsScreen({
                 return (
                   <li key={`${h.endedAt}-${h.summary}`}>
                     <div>
-                      <strong>{areas[h.area] ?? 'A change'}</strong>
+                      <strong>{name(h.area)}</strong>
                       <span>{h.summary}</span>
                     </div>
                     <div className={styles.testResult}>
@@ -111,7 +135,7 @@ export function TestsScreen({
                         className={styles.status}
                         data-won={h.status === 'won'}
                       >
-                        {outcome[h.status]}
+                        {outcomeOf(h)}
                       </span>
                       {before && after ? (
                         <span>

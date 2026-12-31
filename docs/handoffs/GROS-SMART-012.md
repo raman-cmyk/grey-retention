@@ -40,7 +40,7 @@ runs of that day (read only) showed:
   `'design' | 'preparation' | 'chat'`. Design steps keep their models.
 - When Claude does not fit the allowance, the cheap model is tried; the ledger
   still checks that call.
-- Prompts: `gros-assistant` 2026-12-30.10, `flow-talk` 2026-12-30.1,
+- Prompts: `gros-assistant` 2026-12-31.2, `flow-talk` 2026-12-30.1,
   `live-flow-edit`, `reference-draft-revision` and `reference-picture-swap`
   2026-12-30.2, `popup-editor` 2026-12-30.3. An admin edit of an older version
   no longer applies.

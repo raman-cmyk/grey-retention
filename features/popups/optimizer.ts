@@ -15,6 +15,7 @@ import {
 } from './challenger'
 import { parseContent, type PopupContent } from './content'
 import {
+  approvedCodesOrNull,
   listLivePopups,
   readBrandInputs,
   readWorkerPopup,
@@ -26,6 +27,8 @@ import { cleanPhoto, cleanPhotos } from './photo-check'
 import { imageSlotOf, rankPopupPhotos } from './photo-pick'
 import { popupKind } from './autosetup'
 import type { Db } from './lists'
+import { offerEnd, type TestOffer } from './offer-test/model'
+import { approvedOfferIds } from './offer-pick'
 
 /**
  * POP-AUTO-103 (owner decision 3): the scheduled optimizer. Each run, with
@@ -42,6 +45,8 @@ import type { Db } from './lists'
  * the popup this run (it never ends a test). A test never changes how the
  * code is delivered (on screen or by email): the live popup's delivery is
  * kept in every challenger and winner.
+ * POP-OFFER-TEST-001: a test of two offers is the owner's. It is decided
+ * by the same rules here, but its answer changes nothing: he chooses.
  */
 
 /** Writes the words for a headline or button test (the metered AI agent). */
@@ -156,7 +161,7 @@ async function decideRunning(
 ) {
   const { data, error } = await untyped(db)
     .from('popup_tests')
-    .select('id,tenant_id,popup_id,area,base_revision,change,started_at')
+    .select('id,tenant_id,popup_id,area,base_revision,change,offers,started_at')
     .eq('status', 'running')
     .order('started_at', { ascending: true })
     .limit(100)
@@ -167,6 +172,10 @@ async function decideRunning(
     // Could not read it this run: try again next run, change nothing.
     if (found === undefined) continue
     const popup = found?.popup
+    if (t.area === 'offer') {
+      if (await decideOffer(db, t, popup ?? null, now)) result.decided++
+      continue
+    }
     if (
       !popup ||
       popup.status !== 'published' ||
@@ -242,6 +251,58 @@ async function decideRunning(
     )
       result.promoted++
   }
+}
+
+/**
+ * An offer test: ended when what visitors see changed, when its second
+ * offer can no longer be given, or when there is an answer. A popup that is
+ * only turned off, or has a draft that is not live yet, keeps its test.
+ */
+async function decideOffer(
+  db: Db,
+  t: Record<string, unknown>,
+  popup: WorkerPopup['popup'] | null,
+  now: Date
+): Promise<boolean> {
+  const end = async (
+    status: 'won' | 'lost' | 'stopped',
+    reason: string,
+    probability: number | null = null,
+    lift: number | null = null
+  ) => {
+    const { data, error } = await untyped(db).rpc('finish_popup_offer_test', {
+      test: t.id,
+      status,
+      probability,
+      lift,
+      reason
+    })
+    if (error)
+      logger.warn('popups.optimizer_finish_failed', { code: error.code })
+    return !error && data === true
+  }
+  if (
+    !popup ||
+    popup.status === 'archived' ||
+    popup.published_revision !== Number(t.base_revision)
+  )
+    return end('stopped', 'You changed this popup, so GROS stopped the test.')
+  const offers = t.offers as { a: TestOffer; b: TestOffer }
+  const given = await approvedCodesOrNull(db, String(t.tenant_id)).catch(
+    () => null
+  )
+  const second = offers.b.reward?.offerId ?? offers.b.reward?.codeId
+  if (given && !approvedOfferIds(given).has(String(second)))
+    return end(
+      'stopped',
+      `${offers.b.label} ended or is above your limit, so GROS stopped the test.`
+    )
+  const c = await counts(db, String(t.id))
+  if (!c) return false
+  const d = decide(c, String(t.started_at), now)
+  if (d.action === 'continue') return false
+  const { status, reason } = offerEnd(d, c, offers.a.label, offers.b.label)
+  return end(status, reason, d.probability, d.lift)
 }
 
 /** Step 2: start the next test on live popups with none running. */

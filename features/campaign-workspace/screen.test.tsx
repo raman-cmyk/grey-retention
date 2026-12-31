@@ -27,6 +27,9 @@ const mocks = vi.hoisted(() => ({
   addCode: vi.fn(),
   makeCode: vi.fn()
 }))
+vi.mock('@/features/campaign-workspace/plan-approval-actions', () => ({
+  approvePlan: vi.fn()
+}))
 vi.mock('./sequence-designs', () => ({ sequenceDesigns: mocks.designs }))
 vi.mock('./design-search', () => ({
   searchCampaignDesigns: mocks.search,
@@ -112,6 +115,8 @@ const data: CampaignPageData = {
   owner: true,
   klaviyoSync: null,
   deletedInKlaviyo: [],
+  waitingPlans: [],
+  stackedPlans: [],
   audiences: [],
   error: null,
   holidays: {
@@ -1891,6 +1896,29 @@ describe('Campaigns workspace', () => {
       expect.not.stringContaining('Use any selected past campaigns'),
       expect.stringContaining('Focus products: Tallow Balm')
     )
+  })
+
+  it('says that a plan waits for approval and opens it', () => {
+    render(
+      <CampaignScreen
+        data={{
+          ...data,
+          waitingPlans: [
+            { chat: 'saved', count: 12, month: '2026-12', wholeMonth: true },
+            { chat: 'other', count: 3, month: '2027-02', wholeMonth: false }
+          ]
+        }}
+        chat={chat}
+        initial={null}
+      />
+    )
+    expect(
+      screen.getByText(
+        'Your plan of 12 campaigns for December waits for your approval.'
+      )
+    ).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: 'Open plan' }))
+    expect(screen.getByRole('dialog', { name: /^Plan / })).toBeVisible()
   })
 
   it.each<[string, AskView]>([
