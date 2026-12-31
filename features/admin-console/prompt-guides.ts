@@ -482,6 +482,19 @@ export const promptGuides: Record<string, PromptGuide> = {
     'features/popups/optimizer.ts',
     'features/popups/optimizer-ai.ts'
   ),
+  'ab-test-ideas': guide(
+    'When the owner clicks Find the best test on A/B tests.',
+    [
+      'The tests GROS can run now: the flow, both offers, or the first email’s subject, preview and words',
+      'Finished tests of the store and what they showed',
+      'Brand book and learned rules'
+    ],
+    'Up to three tests, the most useful first, each with a short reason; for a subject test also the subject and preview of version B.',
+    'The options are worked out by code from ready flows and the store’s own codes within the max discount. An answer that names another option, a second test for one flow, or a number the email does not hold is dropped. Nothing starts until the owner makes the test.',
+    'features/ab-tests/ideas-agent.ts',
+    'features/ab-tests/ideas.ts',
+    'features/ab-tests/actions.ts'
+  ),
   'popup-optimization-preview': guide(
     'When the owner creates an alternative in popup Optimization.',
     [

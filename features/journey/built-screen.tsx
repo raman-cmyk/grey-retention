@@ -1,6 +1,7 @@
+import type { Route } from 'next'
 import { ArrowLeft, Check, Square, Zap } from 'lucide-react'
 import { ActionButton } from '@/components/gros/action'
-import { buttonClasses } from '@/components/gros/button'
+import { ButtonLink, buttonClasses } from '@/components/gros/button'
 import { NavigationLink as Link } from '@/components/gros/navigation-link'
 import { SelectField } from '@/features/admin/fields'
 import type { FlowDefinition } from '@/lib/providers/klaviyo/flow-definitions'
@@ -245,6 +246,7 @@ export function BuiltFlowScreen({
   reported = {},
   offerless = {},
   results = null,
+  test = null,
   request
 }: {
   flow: BuiltFlow
@@ -272,6 +274,8 @@ export function BuiltFlowScreen({
     read: Promise<FlowResults>
     flow: Promise<FlowDefinition | null>
   } | null
+  /** Its A/B test (ABT-001), open or finished. */
+  test?: string | null
   /** A fresh key for this page's Ask click. */
   request: string
 }) {
@@ -385,6 +389,18 @@ export function BuiltFlowScreen({
                 ? 'Continue in Claude'
                 : 'Open in Claude'}
             </a>
+          ) : null}
+          {test || (owner && done && !inKlaviyo && !now) ? (
+            <ButtonLink
+              href={
+                (test
+                  ? `/tests/${test}`
+                  : `/tests/new?flow=${flow.id}`) as Route
+              }
+              label="A/B test"
+              kind="outline"
+              size="row"
+            />
           ) : null}
           {saving && !noLists ? (
             <ActionButton

@@ -136,6 +136,16 @@ export type JourneyFlowInput = {
   smartSending: boolean
   /** The same for the texts, which Klaviyo counts apart. On when not said. */
   textSmartSending?: boolean
+  /**
+   * ABT-001: version B of the same messages. A random half of the people gets
+   * these, the other half the ones above, from the first step to the last.
+   * The times are the same for both, or the halves could not be compared.
+   */
+  test?: {
+    emails: Pick<JourneyFlowEmail, 'templateId' | 'subject' | 'preview'>[]
+    /** The words of each text, in the order of `texts`. */
+    texts?: string[]
+  }
   /** The account's default sender (Klaviyo's own), when it has one. */
   fromEmail?: string | null
   fromLabel?: string | null
@@ -225,6 +235,16 @@ export function onlyWhoAgreed(flow: FlowDefinition) {
       (!m.versions && asksWhoAgreed(m.filters, m.asks))
   )
 }
+
+/**
+ * ABT-001: Klaviyo's own random sample. `percent` of the people who reach
+ * the split go the "yes" way (version A), everyone else the "no" way (B).
+ */
+export const splitFilter = (percent: number) => ({
+  condition_groups: [
+    { conditions: [{ type: 'profile-sample', percentage: percent }] }
+  ]
+})
 
 /** Klaviyo counts the order that starts the flow too. */
 const orderCount = (
@@ -382,7 +402,11 @@ export function journeyFlowBody(input: JourneyFlowInput) {
         at <= longestWait * 60 &&
         (i === 0 || at > waits[i - 1]!)
     ) ||
-    !input.emails.every(
+    (input.test !== undefined &&
+      (input.test.emails.length !== input.emails.length ||
+        (input.test.texts ?? []).length !== texts.length ||
+        !(input.test.texts ?? []).every(isTextBody))) ||
+    ![...input.emails, ...(input.test?.emails ?? [])].every(
       (e) =>
         kid.test(e.templateId) &&
         plainWords(300).test(e.subject) &&
@@ -412,75 +436,99 @@ export function journeyFlowBody(input: JourneyFlowInput) {
       agreed(channel)
     ]
   })
-  /** Where a step leads: to the wait before a message, or the message. */
-  const into = (i: number) =>
-    !messages[i]
-      ? null
-      : messages[i].at > (waits[i - 1] ?? 0)
-        ? `gros-wait-${i + 1}`
-        : messages[i].id
-  const actions: Record<string, unknown>[] = input.restock
-    ? [
-        {
-          temporary_id: 'gros-back',
-          type: 'back-in-stock-delay',
-          links: { next: into(0) }
-        }
-      ]
-    : []
-  messages.forEach((m, i) => {
-    const wait = m.at - (waits[i - 1] ?? 0)
-    if (wait > 0)
+  const actions: Record<string, unknown>[] = []
+  /** Every step of one version. Version B's are named after A's. */
+  const version = (b?: NonNullable<JourneyFlowInput['test']>) => {
+    const id = (step: string) => (b ? step.replace('gros-', 'gros-b-') : step)
+    const name = (words: string) => (b ? `${words} B` : words)
+    /** Where a step leads: to the wait before a message, or the message. */
+    const into = (i: number) =>
+      !messages[i]
+        ? null
+        : messages[i].at > (waits[i - 1] ?? 0)
+          ? id(`gros-wait-${i + 1}`)
+          : id(messages[i].id)
+    messages.forEach((m, i) => {
+      /** Its place among the emails, or among the texts. */
+      const place = Number(m.id.slice(-1)) - 1
+      const wait = m.at - (waits[i - 1] ?? 0)
+      if (wait > 0)
+        actions.push({
+          temporary_id: id(`gros-wait-${i + 1}`),
+          type: 'time-delay',
+          links: { next: id(m.id) },
+          data: delay(wait)
+        })
+      if (m.text) {
+        actions.push({
+          temporary_id: id(m.id),
+          type: 'send-sms',
+          links: { next: into(i + 1) },
+          data: {
+            message: {
+              name: name(`Text ${m.id.slice(-1)}`),
+              body: b?.texts?.[place] ?? m.text.body,
+              shorten_links: true,
+              // The store's name in front, and how to opt out at the end.
+              add_org_prefix: true,
+              add_opt_out_language: true,
+              smart_sending_enabled: input.textSmartSending ?? true,
+              sms_quiet_hours_enabled: true,
+              transactional: false,
+              additional_filters: who('sms')
+            },
+            status: 'draft'
+          }
+        })
+        return
+      }
+      const e = { ...m.email!, ...b?.emails[place] }
       actions.push({
-        temporary_id: `gros-wait-${i + 1}`,
-        type: 'time-delay',
-        links: { next: m.id },
-        data: delay(wait)
-      })
-    if (m.text) {
-      actions.push({
-        temporary_id: m.id,
-        type: 'send-sms',
+        temporary_id: id(m.id),
+        type: 'send-email',
         links: { next: into(i + 1) },
         data: {
           message: {
-            name: `Text ${m.id.slice(-1)}`,
-            body: m.text.body,
-            shorten_links: true,
-            // The store's name in front, and how to opt out at the end.
-            add_org_prefix: true,
-            add_opt_out_language: true,
-            smart_sending_enabled: input.textSmartSending ?? true,
-            sms_quiet_hours_enabled: true,
+            name: name(`Email ${m.id.slice(-1)}`),
+            ...(input.fromEmail ? { from_email: input.fromEmail } : {}),
+            ...(input.fromLabel ? { from_label: input.fromLabel } : {}),
+            subject_line: e.subject,
+            preview_text: e.preview,
+            template_id: e.templateId,
+            smart_sending_enabled: input.smartSending,
             transactional: false,
-            additional_filters: who('sms')
+            additional_filters: who('email')
           },
           status: 'draft'
         }
       })
-      return
-    }
-    const e = m.email!
-    actions.push({
-      temporary_id: m.id,
-      type: 'send-email',
-      links: { next: into(i + 1) },
-      data: {
-        message: {
-          name: `Email ${m.id.slice(-1)}`,
-          ...(input.fromEmail ? { from_email: input.fromEmail } : {}),
-          ...(input.fromLabel ? { from_label: input.fromLabel } : {}),
-          subject_line: e.subject,
-          preview_text: e.preview,
-          template_id: e.templateId,
-          smart_sending_enabled: input.smartSending,
-          transactional: false,
-          additional_filters: who('email')
-        },
-        status: 'draft'
-      }
     })
-  })
+    return into(0)
+  }
+  /** The step before everything else, and where it leads once that is known. */
+  const back: Record<string, unknown> | null = input.restock
+    ? {
+        temporary_id: 'gros-back',
+        type: 'back-in-stock-delay',
+        links: { next: null }
+      }
+    : null
+  if (back) actions.push(back)
+  let start: string | null
+  if (input.test) {
+    const split: Record<string, unknown> = {
+      temporary_id: 'gros-split',
+      type: 'conditional-split',
+      data: { profile_filter: splitFilter(50) }
+    }
+    actions.push(split)
+    split.links = {
+      next_if_true: version(),
+      next_if_false: version(input.test)
+    }
+    start = 'gros-split'
+  } else start = version()
+  if (back) back.links = { next: start }
   return {
     data: {
       type: 'flow',

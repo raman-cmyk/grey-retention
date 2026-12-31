@@ -1,4 +1,5 @@
 import 'server-only'
+import type { AbTest } from '@/features/ab-tests/contract'
 import type { ClientRequestContext } from '@/features/auth/domain/types'
 import { getServerEnvironment } from '@/lib/env/server'
 import { createClient } from '@/lib/supabase/server'
@@ -30,38 +31,10 @@ import {
 
 /** POP-OFFER-TEST-001: a store's popup tests, read with the member's own client. */
 
-/**
- * One test as the A/B tests section lists it. The shared shape lives in
- * `features/ab-tests/contract.ts` once that section is on main.
- */
-type AbSide = {
-  key: SideKey
-  label: string
-  /** Null: not known, never zero. */
-  people: number | null
-  goals: number | null
-}
-export type AbTest = {
-  id: string
-  kind: 'popup' | 'popup_offer'
-  /** What is tested. */
-  name: string
-  /** The popup's name. */
-  place: string
-  href: string
-  status: 'draft' | 'running' | 'answer' | 'ended'
-  startedAt: string | null
-  endedAt: string | null
-  goal: 'signups'
-  sides: [AbSide, AbSide]
-  /** Only with 'answer'; null there means no real difference. */
-  winner: SideKey | null
-  words: string
-}
-
 type Running = NonNullable<PopupTests['running']>
 type Ended = PopupTests['history'][number]
 
+/** One test as the A/B tests section lists it. */
 export function asAbTest(
   popup: { id: string; name: string },
   t: Running | Ended,
