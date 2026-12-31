@@ -533,3 +533,22 @@ test('POP-001 the storefront API serves the loader and hides unknown popups', as
   expect(store.status()).toBe(404)
   expect(await embed.text()).toContain('data-gros-store')
 })
+
+test('POP-FROM-001 the owner opens "Seen one you like?" from the popup library', async ({
+  page
+}) => {
+  await login(page, 'owner')
+  await page.goto('/popups/new')
+  await page.getByRole('link', { name: /Seen one you like\?/ }).click()
+  await expect(page).toHaveURL(/\/popups\/new\/from$/)
+  await expect(
+    page.getByRole('heading', { name: 'Seen one you like?' })
+  ).toBeVisible()
+  const make = page.getByRole('button', { name: 'Make it mine' })
+  await expect(make).toBeDisabled()
+  await page.getByLabel(/Or paste a link/).fill('https://design.example.com/a')
+  await make.click()
+  // Tests run without a real AI: the window says so and nothing is made.
+  await expect(page.getByText(/cannot look at pictures yet/)).toBeVisible()
+  await expect(page).toHaveURL(/\/popups\/new\/from$/)
+})

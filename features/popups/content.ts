@@ -8,6 +8,7 @@ import {
 } from '@/features/offers/plan'
 import { clampTokens, type SiteTokens } from '@/features/design-engine/tokens'
 import type { FontFace } from './render'
+import { opensOnEmail, popupLook, type PopupLook } from './look'
 import {
   cleanSlotValues,
   safeFontName,
@@ -180,6 +181,8 @@ export type PopupContent = {
   imageUnchecked?: { url: string }
   /** POP-SPLIT-001: another clean photo, beside the phone number's page. */
   phoneImage?: { url: string }
+  /** POP-FROM-001: how a popup made from a link or a picture is arranged. */
+  look?: PopupLook
 }
 
 const questionSchema = z.object({
@@ -446,6 +449,7 @@ export function parseContent(input: unknown): {
     .object({ url: z.string().max(600) })
     .strict()
     .safeParse(o.phoneImage)
+  const look = popupLook.safeParse(o.look)
   if (o.success !== undefined && !success.success)
     problems.push({
       field: 'success',
@@ -483,6 +487,7 @@ export function parseContent(input: unknown): {
       ...(phoneImage.success && safeImageUrl(phoneImage.data.url)
         ? { phoneImage: phoneImage.data }
         : {}),
+      ...(look.success ? { look: look.data } : {}),
       ...(o.design && typeof o.design === 'object' && !Array.isArray(o.design)
         ? { design: clampTokens(o.design as Record<string, unknown>) }
         : {})
@@ -610,6 +615,9 @@ export function splitPresentationCopy(
   const own = (slot: TextSlot, generated: string) =>
     content.sources[slot] === 'owner' ? content.values[slot] : generated
   const label = offerLabel(content.offer)
+  // POP-FROM-001: a first page with the email field has its own words, and
+  // the layout adds the offer to them.
+  const opens = opensOnEmail(content)
   const what =
     content.offer.mode === 'code' ? 'discount' : label ? offerInline(label) : ''
   return {
@@ -623,6 +631,12 @@ export function splitPresentationCopy(
           )
         }
       : { signupHeading: own('signupHeading', 'Join the list') }),
+    ...(opens
+      ? {
+          signupHeading: content.values.signupHeading,
+          signupBody: content.values.signupBody
+        }
+      : {}),
     successHeading: own('successHeading', `Welcome to ${brandName}`),
     ...(sendsCodeByEmail(content)
       ? {

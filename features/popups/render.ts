@@ -5,6 +5,7 @@ import type { Question } from './content'
 import { escapeAttr, escapeText } from './escape'
 import { colorVar } from './css'
 import { popupRuntime } from './runtime'
+import { lookAttributes, lookStyles, type PopupLook } from './look'
 import { splitMarkup, splitStyles } from './split'
 import {
   questionProgressMarkup,
@@ -63,6 +64,8 @@ export type RenderOptions = {
   emailsCode?: boolean
   /** Another photo for the split layout's phone page. */
   phoneImage?: string | null
+  /** POP-FROM-001: the arrangement of a popup made from a picture. */
+  look?: PopupLook | null
   /** Previews are labelled outside the popup, never inside its design. */
   mode: 'preview' | 'live'
 }
@@ -102,7 +105,7 @@ export function popupMarkup(
       ? `<img class="gros-logo" src="${escapeAttr(values.logo)}" alt="${escapeAttr(options.brandName)}">`
       : `<p class="gros-brand">${escapeText(options.brandName)}</p>`
   if (template.layout === 'split')
-    return `<div class="gros-root gros-split" data-layout="split"${template.play ? ` data-play="${template.play}"` : ''}${template.taps ? ` data-taps="${template.taps}"` : ''}${template.order ? ` data-order="${template.order.join(',')}"` : ''}${template.playMs ? ` data-play-ms="${template.playMs}"` : ''}${template.look ? ` data-look="${template.look}"` : ''} data-picks="${reveal ? reveal.picks : 0}" data-reward="${escapeAttr(rewardText)}" data-sms="${options.sms ? 'on' : 'off'}" data-show-code="${options.showCode === true ? 'on' : 'off'}" data-mode="${options.mode}" data-step="">
+    return `<div class="gros-root gros-split" data-layout="split"${template.play ? ` data-play="${template.play}"` : ''}${template.taps ? ` data-taps="${template.taps}"` : ''}${template.order ? ` data-order="${template.order.join(',')}"` : ''}${template.playMs ? ` data-play-ms="${template.playMs}"` : ''}${template.look ? ` data-look="${template.look}"` : ''}${lookAttributes(options.look)} data-picks="${reveal ? reveal.picks : 0}" data-reward="${escapeAttr(rewardText)}" data-sms="${options.sms ? 'on' : 'off'}" data-show-code="${options.showCode === true ? 'on' : 'off'}" data-mode="${options.mode}" data-step="">
 <div class="gros-backdrop" data-gros-close="backdrop"></div>
 <div class="gros-dialog${values.image ? ' gros-has-media' : ''}" role="dialog" aria-modal="true" aria-labelledby="gros-title" tabindex="-1">
 <button class="gros-close" type="button" data-gros-close="dismiss" aria-label="Close">${closeIcon}</button>
@@ -124,7 +127,9 @@ ${splitMarkup(
     questions: (options.questions ?? []).slice(0, 4),
     showCode: options.showCode === true,
     doneLabel: options.doneLabel || 'Close',
-    emailsCode: options.emailsCode === true
+    emailsCode: options.emailsCode === true,
+    emailFirst: options.look?.opensOnEmail === true,
+    plain: options.look?.plain === true
   }
 )}
 </div>
@@ -336,7 +341,7 @@ ${brandDesignStyles(values, options.design)}${
     !options.imageWhole && options.imageFocus
       ? `\n.gros-root .gros-image, .gros-root img[data-gros-image="image"] { object-position: ${Math.round(options.imageFocus.x)}% ${Math.round(options.imageFocus.y)}%; }`
       : ''
-  }${template.layout === 'split' ? splitStyles(values, heading) : ''}`
+  }${template.layout === 'split' ? splitStyles(values, heading) + lookStyles(options.look) : ''}`
 }
 
 /** The whole frame document. */

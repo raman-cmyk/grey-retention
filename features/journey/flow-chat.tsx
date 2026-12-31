@@ -1,5 +1,6 @@
 'use client'
-import { ArrowUp, X } from 'lucide-react'
+import { X } from 'lucide-react'
+import { ChatBar } from '@/components/ui/chat-bar'
 import {
   startTransition,
   useEffect,
@@ -214,42 +215,18 @@ export function FlowChat({
               </button>
             </p>
           ) : null}
-          <form
-            className={styles.composer}
-            onSubmit={(event) => {
-              event.preventDefault()
-              send()
-            }}
-          >
-            <textarea
-              ref={box}
-              name="words"
-              rows={1}
-              maxLength={500}
-              aria-label="Message GROS"
-              placeholder="Ask or change anything"
-              value={words}
-              onChange={(event) => setWords(event.target.value)}
-              onKeyDown={(event) => {
-                if (
-                  event.key !== 'Enter' ||
-                  event.shiftKey ||
-                  event.nativeEvent.isComposing
-                )
-                  return
-                event.preventDefault()
-                send()
-              }}
-              className="type-body text-[var(--ink)] placeholder:text-[var(--stone)]"
-            />
-            <button
-              type="submit"
-              aria-label="Send"
-              disabled={!hydrated || pending || !words.trim()}
-            >
-              <ArrowUp aria-hidden size={20} strokeWidth={2.25} />
-            </button>
-          </form>
+          <ChatBar
+            inputRef={box}
+            name="words"
+            formLabel="Your message"
+            label="Message GROS"
+            placeholder="Ask or change anything"
+            maxLength={500}
+            value={words}
+            onChange={setWords}
+            onSend={send}
+            canSend={hydrated && !pending && !!words.trim()}
+          />
         </div>
       )}
     </>

@@ -1,10 +1,10 @@
 'use client'
 /* eslint-disable @next/next/no-img-element */
 
-import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { ArrowRight } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
 import type { Route } from 'next'
 import { NavigationLink as Link } from '@/components/gros/navigation-link'
+import { ChatBar } from '@/components/ui/chat-bar'
 import type { DraftRevision } from './draft-revision'
 
 export type DesignMessage = { role: 'assistant' | 'user'; text: string }
@@ -71,7 +71,7 @@ export function DesignConversation({
   const [instruction, setInstruction] = useState('')
   const [working, setWorking] = useState(false)
   const [error, setError] = useState('')
-  const input = useRef<HTMLInputElement>(null)
+  const input = useRef<HTMLTextAreaElement>(null)
   const transcript = useRef<HTMLDivElement>(null)
   const sending = useRef(false)
   useEffect(() => {
@@ -85,8 +85,7 @@ export function DesignConversation({
     if (log) log.scrollTop = log.scrollHeight
   }, [id, messages, working, pending])
 
-  async function send(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
+  async function send() {
     const question = instruction.trim()
     if (!editable || !question || busy || sending.current) return
     sending.current = true
@@ -257,28 +256,18 @@ export function DesignConversation({
           ))}
         </div>
       )}
-      <form
-        className="reference-chat-composer"
-        onSubmit={(event) => void send(event)}
-      >
-        <input
-          ref={input}
-          aria-label="Tell GROS what to change"
-          placeholder="Tell GROS what to change"
-          maxLength={400}
-          value={instruction}
-          onChange={(event) => setInstruction(event.target.value)}
-          disabled={working}
-        />
-        <button
-          className="reference-primary"
-          type="submit"
-          aria-label="Send to GROS"
-          disabled={!editable || !instruction.trim() || busy || working}
-        >
-          <ArrowRight size={18} />
-        </button>
-      </form>
+      <ChatBar
+        inputRef={input}
+        label="Tell GROS what to change"
+        sendLabel="Send to GROS"
+        placeholder="Tell GROS what to change"
+        maxLength={400}
+        value={instruction}
+        onChange={setInstruction}
+        onSend={() => void send()}
+        disabled={working}
+        canSend={editable && !!instruction.trim() && !busy}
+      />
       {started ? null : (
         <p className="reference-chat-hint">
           Review GROS’s suggestions before applying them to your email.
