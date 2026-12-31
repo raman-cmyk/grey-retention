@@ -18,6 +18,7 @@ import '@/app/styles/campaigns.css'
 import '@/app/styles/campaigns-reference.css'
 import '@/app/styles/sequence-cards.css'
 import '@/app/styles/campaign-modals.css'
+import '@/app/styles/month-plan.css'
 import '@/app/styles/campaign-window.css'
 
 export const metadata: Metadata = { title: 'Campaigns' }

@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   rpc: vi.fn(),
   questions: [] as { body: string }[]
 }))
+vi.mock('server-only', () => ({}))
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }))
 vi.mock('@/features/auth/application/request-context', () => ({
   requireRequestContext: async () => ({

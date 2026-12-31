@@ -1,5 +1,6 @@
 'use client'
 import { createContext, useContext, useState } from 'react'
+import { mixKindLabel, mixKinds, mixWords, type Mix } from './month-mix'
 import { ArrowRight, FileText, Image, Mail, MessageSquare } from 'lucide-react'
 import type { z } from 'zod'
 import { PlanApprove } from './plan-approve'
@@ -12,6 +13,9 @@ import {
 export const CampaignPlanReviewContext = createContext<
   ((campaign: CampaignPlan['campaigns'][number]) => void) | null
 >(null)
+
+/** CAMP-MONTH-001: the plan is open beside this chat, so it is not repeated. */
+export const PlanBesideChat = createContext(false)
 
 export const campaignIcon = {
   email_design: Image,
@@ -38,6 +42,8 @@ export function CampaignChatUi({
 }) {
   const [values, setValues] = useState<Record<string, string>>({})
   const review = useContext(CampaignPlanReviewContext)
+  const beside = useContext(PlanBesideChat)
+  if (ui.type === 'plan' && beside) return null
   // Its cards are the ones of "Send an email" (send-chat.tsx).
   if (ui.type === 'email') return null
   if (ui.type === 'choices')
@@ -79,9 +85,14 @@ export function CampaignChatUi({
         </button>
       </form>
     )
+  // CAMP-MONTH-001: counted from the plan itself, so he sees what he got.
+  const kinds = Object.fromEntries(
+    mixKinds.map((k) => [k, ui.campaigns.filter((c) => c.kind === k).length])
+  ) as Mix
   return (
     <section className="campaign-chat-card" aria-label={ui.title}>
       <h3 className="type-heading">{ui.title}</h3>
+      {mixWords(kinds) ? <p>{mixWords(kinds)}</p> : null}
       {chat || approved ? (
         <PlanApprove
           chat={chat ?? ''}
@@ -105,7 +116,10 @@ export function CampaignChatUi({
               <Icon size={20} aria-label={formatLabel[c.channel]} />
               <div>
                 <strong>{c.title}</strong>
-                <p>{c.goal}</p>
+                <p>
+                  {c.kind ? `${mixKindLabel[c.kind]}. ` : ''}
+                  {c.goal}
+                </p>
               </div>
               {review ? (
                 <button

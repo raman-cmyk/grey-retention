@@ -1,0 +1,662 @@
+/* CAMP-MONTH-001: "Plan my month" fills the whole screen. The title and the
+   main button stay in view (UI-MODAL-001); what is between them scrolls. */
+.campaign-page .campaign-dialog.campaign-month-dialog {
+  --modal-space: 24px;
+  --month-side: max(32px, calc((100vw - 1240px) / 2));
+  width: 100vw;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  gap: 0;
+  padding: 0 var(--month-side);
+  border-radius: 0;
+}
+.campaign-page .campaign-month-dialog .campaign-dialog-header {
+  display: grid;
+  grid-template-columns: 1fr minmax(0, 460px) 1fr;
+  align-items: center;
+  gap: 24px;
+  padding-block: 18px 14px;
+}
+.campaign-month-dialog .campaign-dialog-header > :last-child {
+  justify-self: end;
+}
+.campaign-month-dialog .campaign-dialog-header .campaign-month-steps {
+  width: 100%;
+}
+/* The chat and the plan each scroll by themselves; the window never does. */
+.campaign-page .campaign-dialog.campaign-month-dialog:has(.gros-chat-room) {
+  overflow: hidden;
+}
+.campaign-page .campaign-month-dialog .gros-chat-room {
+  min-height: 0;
+  overflow: visible;
+}
+/* Setting up uses the whole width; the chat starts after it. */
+.campaign-month-dialog .gros-chat-starting > div > div {
+  width: 100%;
+}
+
+.month-plan {
+  display: flex;
+  min-height: 100%;
+  flex-direction: column;
+  font-size: 16px;
+}
+.month-columns {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr) 400px;
+  align-items: start;
+  gap: 32px 72px;
+  padding-block: 14px 32px;
+}
+.month-columns > div,
+.month-plan section {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+}
+.month-columns > div {
+  gap: 34px;
+}
+.month-plan section {
+  gap: 14px;
+}
+.month-plan h3 {
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.month-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 20px;
+}
+.month-line > p,
+.month-hint,
+.month-plan small {
+  color: var(--stone);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+.month-hint a,
+.month-offers a {
+  color: var(--forest);
+  font-weight: 600;
+  text-decoration: underline;
+}
+.month-error {
+  color: var(--signal-ink);
+  font-size: 15px;
+}
+.month-plan :is(button, input, textarea):focus-visible {
+  outline: 2px solid var(--forest);
+  outline-offset: 2px;
+}
+
+.month-numbers,
+.month-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--mist);
+}
+.month-numbers button,
+.month-presets button {
+  min-width: 56px;
+  min-height: 40px;
+  padding: 0 16px;
+  border-radius: 999px;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.month-numbers button[aria-pressed='true'],
+.month-presets button[aria-pressed='true'] {
+  background: var(--forest);
+  color: var(--white);
+}
+
+.month-bar {
+  display: flex;
+  height: 14px;
+  gap: 3px;
+}
+.month-bar span {
+  min-width: 0;
+  flex-basis: 0;
+  border-radius: 4px;
+}
+[data-kind='sales'] {
+  --kind: var(--forest);
+}
+[data-kind='education'] {
+  --kind: var(--lime);
+}
+[data-kind='story'] {
+  --kind: #b9c2b6;
+}
+.month-bar span {
+  background: var(--kind);
+}
+.month-kinds {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 24px;
+}
+.month-kinds li {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.month-kinds strong {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+}
+.month-kinds strong::before {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  background: var(--kind);
+  content: '';
+}
+.month-kinds small {
+  display: block;
+}
+.month-step {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.month-step output {
+  min-width: 34px;
+  font-size: 22px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.month-step button {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--mist);
+  cursor: pointer;
+}
+.month-step button:disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+
+.month-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.month-choice {
+  display: flex;
+  min-width: 0;
+  min-height: 46px;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 16px 7px 12px;
+  border-radius: 14px;
+  box-shadow: inset 0 0 0 1.5px var(--line);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.25;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.month-choice > input {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  clip-path: inset(50%);
+}
+.month-choice:has(:focus-visible) {
+  outline: 2px solid var(--forest);
+  outline-offset: 2px;
+}
+.month-choice:has(:checked) {
+  background: #f4fbea;
+  box-shadow: inset 0 0 0 1.5px var(--forest);
+}
+.month-choice:has(:disabled) {
+  color: var(--stone);
+  cursor: default;
+}
+.month-choice small {
+  display: block;
+  font-size: 13px;
+}
+.month-choice img {
+  width: 36px;
+  height: 36px;
+  flex: none;
+  border-radius: 8px;
+  object-fit: cover;
+}
+.month-check {
+  display: grid;
+  width: 20px;
+  height: 20px;
+  flex: none;
+  place-items: center;
+  border: 1.5px solid #a9b1a6;
+  border-radius: 6px;
+  color: transparent;
+}
+.month-choice:has(:checked) .month-check {
+  border-color: var(--forest);
+  background: var(--forest);
+  color: var(--lime);
+}
+.month-winners {
+  flex-direction: column;
+}
+
+/* One line to add something: an offer, a date, a product. */
+.month-add {
+  display: flex;
+  min-height: 52px;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 6px 6px 18px;
+  border-radius: 16px;
+  background: var(--mist);
+}
+.month-add:focus-within {
+  outline: 2px solid var(--forest);
+}
+.month-add > span {
+  flex: none;
+  font-weight: 600;
+}
+.month-add > svg {
+  flex: none;
+  color: var(--forest);
+}
+.month-plan .month-add input {
+  min-width: 0;
+  height: 40px;
+  flex: 1;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  font-size: 16px;
+}
+.month-add button {
+  min-height: 40px;
+  padding: 0 20px;
+  border-radius: 12px;
+  background: var(--forest);
+  color: var(--white);
+  font-weight: 600;
+  cursor: pointer;
+}
+.month-add button:disabled:not([aria-busy='true']) {
+  background: transparent;
+  color: var(--stone);
+  cursor: default;
+}
+.month-explain > svg {
+  box-sizing: content-box;
+  margin-left: -8px;
+  padding: 7px;
+  border-radius: 50%;
+  background: var(--lime);
+}
+
+.month-offers {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.month-offers li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+.month-offers p {
+  display: flex;
+  min-width: 200px;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  color: var(--stone);
+  font-size: 15px;
+  line-height: 1.4;
+}
+.month-offers svg {
+  flex: none;
+}
+.month-offers [data-state='works'] p {
+  color: var(--forest);
+}
+.month-offers [data-state='blocked'] p {
+  color: var(--signal-ink);
+}
+.month-remove {
+  min-height: 40px;
+  color: var(--stone);
+  font-size: 14px;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.month-calendar {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+  text-align: center;
+}
+.month-calendar > span {
+  color: var(--stone);
+  font-size: 13px;
+}
+.month-calendar button {
+  min-height: 38px;
+  border-radius: 10px;
+  font-size: 15px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.month-calendar button:hover:not(:disabled) {
+  background: var(--mist);
+}
+.month-calendar button[data-marked] {
+  background: var(--lime);
+  font-weight: 600;
+}
+.month-calendar button[aria-pressed='true'] {
+  background: var(--forest);
+  color: var(--white);
+}
+.month-calendar button:disabled {
+  color: #a9b1a6;
+  cursor: default;
+}
+
+.month-search {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.month-search li button {
+  width: 100%;
+  min-height: 42px;
+  padding: 8px 18px;
+  border-radius: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+.month-search li button:hover {
+  background: var(--mist);
+}
+.month-plan textarea {
+  width: 100%;
+  padding: 14px 18px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--mist);
+  font-size: 16px;
+  line-height: 24px;
+  resize: vertical;
+}
+.campaign-page .campaign-month-dialog .month-plan > .campaign-modal-footer {
+  padding-block: 14px 20px;
+}
+.month-plan > footer > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+/* The month as a list beside the chat. Its title and main button stay. */
+.month-board {
+  display: flex;
+  min-height: 100%;
+  flex-direction: column;
+  font-size: 16px;
+}
+.month-board > :is(header, footer) {
+  position: sticky;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+  background: var(--white);
+}
+.month-board > header {
+  top: 0;
+  padding-block: 6px 14px;
+}
+.month-board > footer {
+  bottom: 0;
+  margin-top: auto;
+  padding-block: 14px 20px;
+  color: var(--stone);
+  font-size: 15px;
+  line-height: 1.4;
+}
+.month-board > footer > :is(button, a) {
+  flex: none;
+}
+.month-board > footer > :last-child {
+  margin-left: auto;
+}
+.month-board h3 {
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+.month-board header p,
+.month-board small {
+  color: var(--stone);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+.month-board em {
+  color: var(--signal-ink);
+  font-size: 14px;
+  font-style: normal;
+  font-weight: 500;
+}
+.month-board :is(button, input, select, textarea, a):focus-visible {
+  outline: 2px solid var(--forest);
+  outline-offset: 2px;
+}
+.month-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.month-row {
+  display: grid;
+  width: 100%;
+  grid-template-columns: 92px 20px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 16px;
+  padding: 14px 18px;
+  border-radius: 16px;
+  background: var(--mist);
+  text-align: left;
+}
+button.month-row {
+  cursor: pointer;
+}
+button.month-row:hover:not(:disabled) {
+  background: #e8eae5;
+}
+button.month-row:disabled {
+  cursor: default;
+}
+.month-board[aria-busy='true'] .month-rows {
+  opacity: 0.55;
+}
+.month-row > svg {
+  color: var(--forest);
+}
+.month-row strong {
+  font-weight: 600;
+  line-height: 1.3;
+}
+.month-row-day,
+.month-row-words {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+.month-row-words > span {
+  font-size: 15px;
+  line-height: 1.4;
+}
+.month-row-words small {
+  overflow-wrap: anywhere;
+}
+
+.month-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px;
+  border-radius: 16px;
+  box-shadow: inset 0 0 0 1.5px var(--forest);
+}
+.month-editor-top {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 170px auto;
+  align-items: end;
+  gap: 14px;
+}
+.month-editor-choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 14px;
+}
+.month-editor label {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 6px;
+}
+.month-editor label > span {
+  font-size: 14px;
+  font-weight: 600;
+}
+.month-editor :is(input, select, textarea) {
+  width: 100%;
+  min-height: 44px;
+  padding: 9px 14px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--mist);
+  font-size: 16px;
+  line-height: 24px;
+}
+.month-editor textarea {
+  resize: vertical;
+}
+.month-editor-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 20px;
+}
+
+.month-designs {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 24px 20px;
+  padding-bottom: 16px;
+}
+.month-designs > li {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 10px;
+}
+.month-designs .campaign-preview {
+  background: var(--mist);
+  height: 270px;
+  overflow: hidden;
+  border-radius: 14px;
+}
+.month-designs li > div:last-child {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.month-designs strong {
+  font-weight: 600;
+  line-height: 1.3;
+}
+.month-design-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+}
+.month-design-actions button {
+  min-height: 32px;
+  color: var(--forest);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.month-design-actions button:hover {
+  text-decoration: underline;
+}
+
+@media (max-width: 1000px) {
+  .month-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 700px) {
+  .month-row {
+    grid-template-columns: 70px minmax(0, 1fr);
+  }
+  .month-row > svg {
+    display: none;
+  }
+  .month-editor-top {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .campaign-page .campaign-dialog.campaign-month-dialog {
+    --month-side: 18px;
+  }
+  .campaign-page .campaign-month-dialog .campaign-dialog-header {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 12px;
+  }
+  .campaign-month-dialog .campaign-dialog-header .campaign-month-steps {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+  .month-kinds {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+  .month-kinds li {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+}

@@ -120,6 +120,18 @@ export const promptGuides: Record<string, PromptGuide> = {
     'features/journey/talk.ts',
     'features/journey/actions.ts'
   ),
+  'month-offer-reader': guide(
+    'When the workspace owner explains an offer in the box beside the AI sign on Plan my month and presses Add.',
+    [
+      'The owner’s words, up to 250 characters',
+      'Today’s date in the store’s time zone and the days being planned'
+    ],
+    'A short name for the offer, its kind, percent, code, first and last day, or one sentence that says what is missing.',
+    'The AI only reads the words. Code drops a percent or a code that does not stand in them, checks the most the owner allows, and asks his Shopify store whether the code is on, what percent it gives and on which days. Without a connected store the offer says “Not tested”. A percent code that passes is saved to his codes, so the emails can use it. A new code is made only when he presses the button for it.',
+    'features/campaign-workspace/month-offer.ts',
+    'features/campaign-workspace/month-service.ts',
+    'features/shopify/test-code.ts'
+  ),
   'segment-describe': guide(
     'When the workspace owner presses the AI icon beside “Who” in a campaign window, describes the people and presses Make segment. Also by itself in the Send an email or Launch a sequence chat, when he names a group there that has no segment yet.',
     [

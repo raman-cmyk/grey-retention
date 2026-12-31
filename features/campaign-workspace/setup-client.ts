@@ -10,7 +10,7 @@ export async function setupCall<T>(input: unknown): Promise<T> {
     throw Object.assign(
       new Error(body?.error ?? 'Campaign setup is unavailable. Try again.'),
       // ONB-203: what is missing, when the owner can fix it (`setupNeedOf`).
-      { need: body?.need }
+      { need: body?.need, status: response.status }
     )
   return body as T
 }
