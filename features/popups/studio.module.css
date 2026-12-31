@@ -826,3 +826,52 @@ html:has(.window) {
   color: #dcebd6;
   font-size: 15px;
 }
+
+.pill {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 999px;
+  background: var(--mist);
+  font-size: 15px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.pill:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 14px 14px 18px;
+  border-radius: 18px;
+  background: var(--lime-soft);
+  color: var(--ink);
+}
+.card > div:first-child {
+  flex: 1;
+  min-width: 0;
+}
+.card strong {
+  display: block;
+  font-size: 16px;
+  font-weight: 600;
+}
+.card p {
+  margin-top: 2px;
+  font-size: 14px;
+  line-height: 1.4;
+}
+.card .pill {
+  background: var(--white);
+  color: var(--ink);
+}
+.card[data-tone='warn'] {
+  background: #fff1c9;
+  color: #5a4100;
+}

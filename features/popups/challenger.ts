@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import type { AgentDefinition } from '@/features/agents/runtime'
 import { offerLabel, parseContent, type PopupContent } from './content'
+import { opensOnEmail } from './look'
 import type { TestArea } from './experiment'
 import { cleanPhoto, photoFocus, type PhotoCheck } from './photo-check'
 import { safeImageUrl, type SlotKey } from './slots'
@@ -33,6 +34,20 @@ export const allowedFields: Record<
   teaser: { values: ['teaserLabel'], display: ['teaserPosition'] }
 }
 
+/**
+ * POP-FROM-001: a popup that opens on the email never shows the offer
+ * page's words, so a test of them would compare two equal popups.
+ */
+const fieldsOf = (area: TestArea, content: PopupContent) =>
+  opensOnEmail(content)
+    ? {
+        ...allowedFields[area],
+        values: allowedFields[area].values.filter(
+          (f) => f !== 'heading' && f !== 'nextLabel'
+        )
+      }
+    : allowedFields[area]
+
 /** Words that would change the offer: a percent other than the popup's own, money, or "free". */
 export function changesOffer(text: string, content: PopupContent): boolean {
   const percent = content.offer.mode === 'code' ? content.offer.percent : null
@@ -53,7 +68,7 @@ export function changeAllowed(
   content: PopupContent,
   cleanPhotoUrls: ReadonlySet<string>
 ): boolean {
-  const allowed = allowedFields[area]
+  const allowed = fieldsOf(area, content)
   const values = Object.entries(change.values ?? {})
   const display = Object.entries(change.display ?? {})
   if (values.length + display.length === 0) return false
@@ -249,7 +264,7 @@ export function challengerInput(
   kind: string,
   tried: string[]
 ): ChallengerInput {
-  const fields = allowedFields[area].values
+  const fields = fieldsOf(area, content).values
   return {
     area,
     brandName,

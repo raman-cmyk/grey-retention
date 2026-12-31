@@ -70,6 +70,18 @@ export const answerSchema = z.object({
     .max(12)
     .optional(),
   actions: z.array(workflowSchema).max(2).optional(),
+  /** PLAN-APPROVE-001: a new plan of GROS: it waits for the owner. */
+  proposed: z.literal(true).optional().catch(undefined),
+  /** The owner approved this plan; `month` when it is his plan of a month. */
+  approved: z
+    .object({
+      month: z
+        .string()
+        .regex(/^\d{4}-\d{2}$/)
+        .nullable()
+    })
+    .optional()
+    .catch(undefined),
   /** BRAND-RULES-001: a hard rule GROS offers under this answer. */
   rule: ruleOfferSchema.optional().catch(undefined),
   /** GROS-SMART-002: a discount code to save, under this answer. */

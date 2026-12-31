@@ -11,6 +11,7 @@ import type { GalleryItem } from './gallery'
 import { PreviewThumb } from './preview-frame'
 import { forWords, keepFirstRequest, styleForWords } from './first-request'
 import describe from './new-popup.module.css'
+import from from './from.module.css'
 import styles from './studio.module.css'
 
 /** Quick starts under the box: the words GROS gets when one is picked. */
@@ -111,6 +112,13 @@ export function NewPopup({
                   {label}
                 </button>
               ))}
+              <Link
+                href={'/popups/new/from' as Route}
+                scroll={false}
+                className={from.chip}
+              >
+                From a link or picture
+              </Link>
             </div>
           </>
         ) : null}

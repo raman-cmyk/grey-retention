@@ -6,6 +6,7 @@ import { GrowingText } from './growing-text'
 import type { PanelProps } from './panel'
 import { QuestionsEditor } from './panel-questions'
 import { slotDefaults, type TextSlot } from './slots'
+import { openingSlot } from './look'
 import { visitorContent, visitorName } from './visitors'
 import { pageWords, type PageWord, type WordsPage } from './words'
 import type { ValueSource } from './content'
@@ -49,17 +50,18 @@ export function WordsPanel(props: PanelProps) {
   // Another visitor gets the same popup with a headline of their own.
   if (props.visitor) {
     const seen = visitorContent(props.draft, props.visitor)
+    const slot = openingSlot(seen)
     const page =
       props.steps.find(
         (s) => s.id !== 'teaser' && !['won', 'phone', 'success'].includes(s.id)
       )?.id ?? 'signup'
     const word = pageWords(compiled, seen, view.brandName, page).find(
-      (w) => w.slot === 'heading'
+      (w) => w.slot === slot
     )
     const written = visitorContent(
       { ...props.draft, visitors: undefined },
       props.visitor
-    ).values.heading
+    ).values[slot]
     return (
       <div ref={box} className={styles.words}>
         <h3>{visitorName(props.visitor)}</h3>
@@ -70,7 +72,7 @@ export function WordsPanel(props: PanelProps) {
             }}
           >
             {field(
-              { ...word, value: content.values.heading },
+              { ...word, value: content.values[slot] },
               { placeholder: written }
             )}
           </div>

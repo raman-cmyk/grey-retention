@@ -7,6 +7,9 @@ import {
   within
 } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+vi.mock('@/features/campaign-workspace/plan-approval-actions', () => ({
+  approvePlan: vi.fn()
+}))
 vi.mock('./workflow-actions', () => ({ WorkflowActions: () => null }))
 vi.mock('@/features/brand-rules/actions', () => ({ answerRuleOffer: vi.fn() }))
 const offers = vi.hoisted(() => ({ addDiscountCode: vi.fn() }))

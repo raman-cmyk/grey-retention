@@ -71,7 +71,9 @@ const questions = [
 const variants = (asks: boolean) => [
   { offer: true, questions: asks ? questions : [] },
   { offer: false, questions: asks ? questions.slice(0, 1) : [] },
-  { offer: true, questions }
+  { offer: true, questions },
+  // A popup made from a picture can open on the email field (POP-FROM-001).
+  { offer: true, questions: [], opens: true }
 ]
 const draw = (
   compiled: (typeof styles)[number]['compiled'],
@@ -94,6 +96,16 @@ describe.each(styles)('the words of $name', ({ compiled, asks }) => {
         variant.offer ? brand : { ...brand, codes: [] }
       )
       content.questions = variant.questions
+      if ('opens' in variant && compiled.layout === 'split')
+        content.look = {
+          photo: 'left',
+          align: 'center',
+          headline: 'normal',
+          caps: false,
+          button: 'soft',
+          opensOnEmail: true,
+          plain: false
+        }
       const marked = structuredClone(content)
       for (const slot of textSlots) {
         marked.values[slot] = `zq-${slot}-zq`

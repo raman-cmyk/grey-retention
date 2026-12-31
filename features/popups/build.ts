@@ -134,6 +134,7 @@ export function buildPopup(
           : 'Close',
     reward: label,
     emailsCode: sendsCodeByEmail(content),
+    look: content.look ?? null,
     phoneImage:
       content.phoneImage && content.phoneImage.url !== values.image
         ? content.phoneImage.url

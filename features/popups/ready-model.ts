@@ -10,6 +10,7 @@ import {
 } from './content'
 import {
   approvedCodes,
+  readPopupTests,
   readBrandInputs,
   readBrandPopup,
   readPopupAlerts,
@@ -130,7 +131,9 @@ export async function readyPage(
   const found = await readBrandPopup(client, context.tenantId, id)
   if (!found?.version) return null
   const { popup, version } = found
-  const [brand, offers, others, used] = await Promise.all([
+  const changed =
+    popup.status === 'published' && popup.revision !== popup.publishedRevision
+  const [brand, offers, others, used, tests] = await Promise.all([
     readBrandInputs(client, context.tenantId, context, {
       listId: popup.content.list?.id
     }),
@@ -143,7 +146,9 @@ export async function readyPage(
       .neq('id', popup.id)
       .order('id')
       .limit(20),
-    storeImages(client, context.tenantId, popup.id)
+    storeImages(client, context.tenantId, popup.id),
+    // Going live with a change ends the test of two offers.
+    changed ? readPopupTests(client, context.tenantId) : null
   ])
   const canEdit =
     context.tenantRole === 'owner' || context.tenantRole === 'admin'
@@ -248,6 +253,9 @@ export async function readyPage(
     teaser,
     code: showsSuccessCode(delivered) ? offerCode(delivered.offer) : null,
     items: readyChecklist({ ...input, preflight: checks, welcome }, fill),
+    offerTest: tests?.get(popup.id)?.running?.offers
+      ? 'Going live with these changes ends your offer test.'
+      : null,
     audience: {
       hideFrom: content.display.hideFrom,
       devices: content.display.devices,

@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import type { PopupContent } from './content'
-import { colorFixes, usedColors } from './look'
+import { colorFixes, usedColors } from './look-checks'
 import type { PopupEditorView } from './page-model'
 import { normalHex, type ColorSlot } from './slots'
 import styles from './panel-look.module.css'

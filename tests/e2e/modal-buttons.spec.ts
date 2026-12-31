@@ -189,6 +189,10 @@ test('every step of the campaign windows shows its main button without scrolling
     }
     await page.setViewportSize(laptops[0]!)
   }
+  const shot = async (name: string) => {
+    if (process.env.MODAL_SHOTS)
+      await page.screenshot({ path: `${process.env.MODAL_SHOTS}/${name}.png` })
+  }
   await shelf.getByRole('button', { name: 'Product drop', exact: true }).click()
   await seesButton(page, dialog, 'Next')
   await dialog.getByRole('button', { name: /^See all/ }).click()
@@ -206,6 +210,7 @@ test('every step of the campaign windows shows its main button without scrolling
         dialog.getByRole('button', { name: 'Next', exact: true })
       ).toBeDisabled()
       await press('Fixture balm 1')
+      await shot('sequence-info')
       for (const answer of [
         'Use this product',
         'Nothing special',
@@ -251,6 +256,11 @@ test('every step of the campaign windows shows its main button without scrolling
   // CAMP-SEQ-PLAN-001: the finished plan opens again in the chat.
   await press('Change the plan')
   await seesButton(page, dialog, 'Done')
+  await inView(
+    dialog.getByRole('button', { name: 'Send', exact: true }),
+    'The text bar of Change the plan'
+  )
+  await shot('sequence-change')
   await press('Remove a message')
   await dialog
     .getByRole('button', { name: /^Remove “/ })
@@ -346,10 +356,6 @@ test('every step of the campaign windows shows its main button without scrolling
     await dialog.getByLabel('Message to GROS').fill(words)
     await press('Send')
   }
-  const shot = async (name: string) => {
-    if (process.env.MODAL_SHOTS)
-      await page.screenshot({ path: `${process.env.MODAL_SHOTS}/${name}.png` })
-  }
   await shot('chat-start')
   await tell('winter sale on our balms, lower prices all week')
   await expect(dialog.getByText('Which balms go on sale?')).toBeVisible()
@@ -376,7 +382,20 @@ test('every step of the campaign windows shows its main button without scrolling
   await expect(dialog.getByLabel('Brief')).toHaveValue('Lower prices all week.')
   await seesCard('Design it right now')
   // An earlier answer can change, and the rest of the chat stays.
+  // CHAT-ROOM-001: the email is big on the left, the chat a column beside it.
+  const email = dialog.getByRole('region', { name: 'Your email' }).first()
+  const talk = dialog.getByRole('region', { name: 'Chat with GROS' })
+  const [left, right] = [
+    (await email.boundingBox())!,
+    (await talk.boundingBox())!
+  ]
+  expect(left.x + left.width).toBeLessThan(right.x)
+  expect(right.width).toBe(390)
+  await shot('chat-check')
   await press('Change: Which balms go on sale?')
+  // It stays there while he answers again.
+  await expect(email).toBeVisible()
+  await shot('chat-change')
   await press('Fixture balm 2')
   await press('Use these products')
   await expect(dialog.getByLabel('Brief')).toHaveValue('Lower prices all week.')

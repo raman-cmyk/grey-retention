@@ -1,3 +1,4 @@
+import { copyStyle, pickedVoice } from '@/features/copy-styles/styles'
 import { ActionAnswers, ActionButton } from '@/components/gros/action'
 import { ButtonLink } from '@/components/gros/button'
 import { Field } from '@/components/gros/input'
@@ -124,6 +125,39 @@ function HiddenPhotoCaption({
   )
 }
 
+/** COPY-STYLE-001: the style GROS writes in; the examples are in setup. */
+function ChosenStyle({
+  view
+}: {
+  view: Extract<BrandPageView, { state: 'ready' }>
+}) {
+  const voice = view.views.find((v) => v.section === 'tone')?.facts?.voice ?? ''
+  const pick = pickedVoice(voice)
+  const style = pick ? copyStyle(pick) : null
+  return (
+    <Section
+      title="Writing style"
+      action={
+        view.owner ? (
+          <ButtonLink
+            href="/setup?step=words"
+            label={pick ? 'Change style' : 'Choose a style'}
+            kind="quiet"
+            size="row"
+          />
+        ) : undefined
+      }
+    >
+      <p className="type-body">
+        <strong className="font-semibold">
+          {style?.name ?? (pick ? 'Your own words' : 'Not chosen yet')}
+        </strong>
+        {style ? <> · {style.about}</> : null}
+      </p>
+    </Section>
+  )
+}
+
 /** What the Brand menu shows, read from the page's own view. */
 export function brandMenuView(
   view: BrandPageView,
@@ -219,7 +253,10 @@ export function BrandScreen({
           <AboutFacts view={view} assistant={assistant} />
         </>
       ) : part === 'voice' ? (
-        sections('voice')
+        <>
+          <ChosenStyle view={view} />
+          {sections('voice')}
+        </>
       ) : part === 'rules' ? (
         <Section title="Do’s and don’ts">
           {rules ? (

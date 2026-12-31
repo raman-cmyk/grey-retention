@@ -312,7 +312,10 @@ test('Campaigns follows the reference calendar, List and New flows', async ({
     await sequence.getByRole('button', { name: 'Next', exact: true }).click()
     // CAMP-SEQ-CHAT-001: GROS asks here, one thing at a time.
     await expect(sequence.getByText(asks, { exact: true })).toBeVisible()
-    await expect(sequence.getByText(anchor, { exact: true })).toBeVisible()
+    // The plan next to the chat names the day too, on its first message.
+    await expect(
+      sequence.getByText(anchor, { exact: true }).first()
+    ).toBeVisible()
     await expect(
       sequence.getByRole('button', { name: 'Next', exact: true })
     ).toBeDisabled()

@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { useId } from 'react'
 import type { PopupContent } from './content'
-import { chooseFont, fontChoices } from './look'
+import { chooseFont, fontChoices } from './look-checks'
 import { Colors } from './look-colors'
 import { ImageLink, PicturePicker } from './look-picture'
 import type { PanelProps } from './panel'

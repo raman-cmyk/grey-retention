@@ -1,120 +1,115 @@
-import type { CompiledTemplate } from './compile'
-import type { PopupContent } from './content'
-import { contrast } from './contrast'
-import { withPhoto } from './photo-pick'
-import type { FontFace } from './render'
-import {
-  colorSlots,
-  type ColorSlot,
-  type FontSlot,
-  type SlotValues
-} from './slots'
+import { z } from 'zod'
 
-/** POP-EDIT-001: what the Look part of the editor changes. Pure, for tests. */
+/**
+ * POP-FROM-001: how a popup made from a link or a picture is arranged. It
+ * holds only choices from short fixed lists, never a stranger's markup, so
+ * such a popup plays, signs people up, fits a phone and goes live exactly
+ * like every other one in the split layout. Popups without it are
+ * unchanged.
+ */
+export const photoPlaces = ['left', 'right', 'top', 'behind'] as const
+export type PhotoPlace = (typeof photoPlaces)[number]
 
-/** The popup's picture, or the other one beside the phone number. */
-export type PicturePlace = 'image' | 'phoneImage'
+export const buttonShapes = ['square', 'soft', 'pill'] as const
 
-/** Puts a picture the owner chose into the popup; '' takes it away. */
-export function choosePicture(
-  content: PopupContent,
-  photos: readonly { url: string; focus?: { x: number; y: number } | null }[],
-  place: PicturePlace,
-  url: string
-): PopupContent {
-  if (place === 'phoneImage') {
-    const next = { ...content }
-    delete next.phoneImage
-    return url && url !== content.values.image
-      ? { ...next, phoneImage: { url } }
-      : next
+export const popupLook = z
+  .object({
+    photo: z.enum(photoPlaces),
+    align: z.enum(['left', 'center']),
+    headline: z.enum(['normal', 'large']),
+    caps: z.boolean(),
+    /** The shape of the button; the fields beside it follow. */
+    button: z.enum(buttonShapes),
+    /** The email field is on the first page, not behind an offer page. */
+    opensOnEmail: z.boolean(),
+    /** The style's own drawing (a ticket, a gift) is left out. */
+    plain: z.boolean()
+  })
+  .strict()
+export type PopupLook = z.infer<typeof popupLook>
+
+/** Whether the email field is on the first page; questions come before it. */
+export const opensOnEmail = (content: {
+  look?: PopupLook
+  questions: readonly unknown[]
+}) => content.look?.opensOnEmail === true && content.questions.length === 0
+
+/** The slot whose words greet a shopper on the first page. */
+export const openingSlot = (content: Parameters<typeof opensOnEmail>[0]) =>
+  opensOnEmail(content) ? ('signupHeading' as const) : ('heading' as const)
+
+/** The look on the popup's root element. */
+export const lookAttributes = (look?: PopupLook | null) =>
+  look
+    ? ` data-photo="${look.photo}" data-align="${look.align}" data-headline="${look.headline}"${look.caps ? ' data-caps="on"' : ''} data-shape="${look.button}"`
+    : ''
+
+const fieldRadius = { square: 0, soft: 8, pill: 999 } as const
+
+/** After the split layout's own styles. */
+export function lookStyles(look?: PopupLook | null): string {
+  if (!look) return ''
+  const root = '.gros-split'
+  const onPhoto = `${root} .gros-has-media .gros-close { background: var(--gp-surface); }`
+  const photo: Record<PhotoPlace, string> = {
+    left: '',
+    right: `
+@media (min-width: 601px) {
+  ${root} .gros-dialog.gros-has-media { flex-direction: row-reverse; }
+  ${onPhoto}
+}`,
+    top: `
+${onPhoto}
+${root}[data-photo] .gros-dialog.gros-has-media { flex-direction: column; max-width: 560px; height: auto; min-height: 0; max-height: calc(100vh - 32px); }
+${root}[data-photo] .gros-media { display: block; flex: 0 0 200px; height: 200px; max-height: 200px; min-height: 0; }
+${root}[data-photo] .gros-media + .gros-accent-bar { display: none; }
+${root}[data-photo].gros-fit-media .gros-media { flex-basis: 120px; height: 120px; }
+${root}[data-photo].gros-fit-nomedia .gros-media { display: none; }
+@media (max-width: 600px) {
+  ${root}[data-photo] .gros-dialog.gros-has-media { max-width: none; max-height: 92vh; }
+  ${root}[data-photo] .gros-media { flex-basis: 150px; height: 150px; }
+  ${root}[data-photo] .gros-has-media .gros-body { padding-top: 24px; }
+}`,
+    // The words sit on their own solid card: they read on any photo.
+    behind: `
+${onPhoto}
+${root}[data-photo] .gros-dialog.gros-has-media { max-width: 900px; height: auto; min-height: min(520px, calc(100vh - 32px)); flex-direction: row; align-items: center; justify-content: center; }
+${root}[data-photo] .gros-media { display: block; position: absolute; inset: 0; height: auto; max-height: none; min-height: 0; }
+${root}[data-photo] .gros-media + .gros-accent-bar { display: none; }
+${root}[data-photo] .gros-has-media .gros-body { position: relative; flex: 0 1 460px; margin: 28px; background: var(--gp-surface); border-radius: 12px; }
+@media (max-width: 600px) {
+  ${root}[data-photo] .gros-dialog.gros-has-media { max-width: none; max-height: 92vh; }
+  ${root}[data-photo] .gros-has-media .gros-body { margin: 56px 14px 20px; padding: 24px 16px 16px; }
+}`
   }
-  if (url)
-    // A crop goes around the subject the check found; a pasted link has none.
-    return withPhoto(
-      content,
-      {
-        url,
-        checked: true,
-        focus: photos.find((p) => p.url === url)?.focus ?? null
-      },
-      'owner'
-    )
-  const next: PopupContent = {
-    ...content,
-    values: { ...content.values, image: '' },
-    sources: { ...content.sources, image: 'owner' }
+  const left =
+    look.align === 'left'
+      ? `
+${root}[data-align="left"] .gros-body { text-align: left; }
+${root}[data-align="left"] .gros-logo-wrap { width: 100%; max-width: 440px; margin-left: auto; margin-right: auto; }
+${root}[data-align="left"] .gros-text, ${root}[data-align="left"] .gros-form, ${root}[data-align="left"] .gros-form .gros-button, ${root}[data-align="left"] .gros-step > .gros-button, ${root}[data-align="left"] .gros-input, ${root}[data-align="left"] .gros-options, ${root}[data-align="left"] .gros-question-progress { margin-left: 0; margin-right: 0; }
+${root}[data-align="left"] .gros-form { text-align: left; }
+${root}[data-align="left"] .gros-no, ${root}[data-align="left"] .gros-back { margin-left: 0; padding-left: 0; }
+${root}[data-align="left"] .gros-form ~ .gros-no { margin-top: 4px; }`
+      : ''
+  const large =
+    look.headline === 'large'
+      ? `
+@media (min-width: 861px) {
+  ${root}[data-headline="large"]:not(.gros-fit-tight) .gros-accent { font-size: 58px; line-height: 1.02; }
+  ${root}[data-headline="large"]:not(.gros-fit-tight) .gros-accent.gros-long { font-size: 42px; }
+}
+@media (max-width: 600px) {
+  ${root}[data-headline="large"]:not(.gros-fit-tight) .gros-accent { font-size: 42px; }
+  ${root}[data-headline="large"]:not(.gros-fit-tight) .gros-accent.gros-long { font-size: 31px; }
+}`
+      : ''
+  const radius = fieldRadius[look.button]
+  return `${photo[look.photo]}${left}${large}${
+    look.caps
+      ? `\n${root}[data-caps] .gros-title { text-transform: uppercase; }`
+      : ''
   }
-  delete next.imageFocus
-  delete next.imageUnchecked
-  return next
-}
-
-export type FontChoice = { family: string; faces: FontFace[] }
-
-/** The brand's fonts, and the ones this popup was saved with. */
-export function fontChoices(
-  fonts: readonly FontChoice[],
-  saved: PopupContent
-): FontChoice[] {
-  const out = [...fonts]
-  for (const family of [saved.values.headingFont, saved.values.bodyFont])
-    if (family && !out.some((f) => f.family === family))
-      out.push({
-        family,
-        faces: saved.fontFaces.filter((f) => f.family === family)
-      })
-  return out
-}
-
-/** A new heading or body font, with only the files the popup then uses. */
-export function chooseFont(
-  content: PopupContent,
-  choices: readonly FontChoice[],
-  slot: FontSlot,
-  family: string
-): PopupContent {
-  const values = { ...content.values, [slot]: family }
-  const used = [...new Set([values.headingFont, values.bodyFont])]
-  return {
-    ...content,
-    values,
-    sources: { ...content.sources, [slot]: 'owner' },
-    fontFaces: used.flatMap((f) => {
-      const now = content.fontFaces.filter((face) => face.family === f)
-      return now.length
-        ? now
-        : (choices.find((c) => c.family === f)?.faces.slice(0, 2) ?? [])
-    })
-  }
-}
-
-/** The colours this style really draws with. */
-export function usedColors(template: CompiledTemplate): ColorSlot[] {
-  // The split layout writes everything in the text colour.
-  const muted =
-    template.layout !== 'split' ||
-    /--gp-muted/.test(template.css + template.html)
-  return colorSlots.filter((slot) => slot !== 'muted' || muted)
-}
-
-/** Normal text needs this much contrast to be easy to read (WCAG AA). */
-const readable = 4.5
-const best = (on: string) =>
-  contrast('#ffffff', on) >= contrast('#111111', on) ? '#ffffff' : '#111111'
-
-/** Text colours that are hard to read, with one that is not. */
-export function colorFixes(
-  values: SlotValues,
-  slots: readonly ColorSlot[]
-): Partial<Record<ColorSlot, string>> {
-  const out: Partial<Record<ColorSlot, string>> = {}
-  const check = (slot: ColorSlot, on: string, soft: string[] = []) => {
-    if (!slots.includes(slot) || contrast(values[slot], on) >= readable) return
-    out[slot] = soft.find((c) => contrast(c, on) >= readable) ?? best(on)
-  }
-  check('onPrimary', values.primary)
-  check('text', values.surface)
-  check('muted', values.surface, ['#5c5c5c', '#c8c8c8'])
-  return out
+${root}[data-shape] .gros-text + .gros-q .gros-question { margin-top: 18px; }
+${root}[data-shape] .gros-input, ${root}[data-shape] .gros-option { border-radius: ${radius}px; }`
 }

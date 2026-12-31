@@ -1,3 +1,4 @@
+import { opensOnEmail } from './look'
 import type { CompiledTemplate } from './compile'
 import {
   offerLabel,
@@ -67,7 +68,13 @@ function slotsOf(
   const asks = content.questions.length > 0
   const back: TextSlot[] = content.questions.length > 1 ? ['askBackLabel'] : []
   // The style's own layout is drawn once, on the first page.
-  const first = game ? 'game' : asks ? 'ask' : split ? 'hook' : 'signup'
+  const first = game
+    ? 'game'
+    : asks
+      ? 'ask'
+      : split && !opensOnEmail(content)
+        ? 'hook'
+        : 'signup'
   const own = page === first ? template.boundSlots : []
   const body: TextSlot[] =
     !split && template.boundSlots.includes('body') && page !== first
@@ -101,7 +108,8 @@ function slotsOf(
           ...own,
           'emailLabel',
           'submitLabel',
-          ...(split ? [] : (['dismissLabel'] as const))
+          // The split layout has the link on its first page alone.
+          ...(split && page !== first ? [] : (['dismissLabel'] as const))
         ]
       case 'phone':
         return []

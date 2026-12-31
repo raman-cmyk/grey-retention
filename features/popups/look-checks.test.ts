@@ -8,7 +8,7 @@ import {
   colorFixes,
   fontChoices,
   usedColors
-} from './look'
+} from './look-checks'
 import { splitStyles } from './samples/split'
 import { colorSlots } from './slots'
 
@@ -54,9 +54,9 @@ describe('choosing a picture', () => {
     )
   })
   it('keeps fields it does not know', () => {
-    const content = { ...start(), look: { x: 1 } }
+    const content = { ...start(), other: { x: 1 } }
     expect(choosePicture(content, photos, 'image', a)).toMatchObject({
-      look: { x: 1 }
+      other: { x: 1 }
     })
   })
 })

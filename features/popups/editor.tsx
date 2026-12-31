@@ -33,6 +33,7 @@ import {
 import type { EditorTab, PanelProps } from './panel'
 import { WordsPanel } from './panel-words'
 import { OfferPanel } from './panel-offer'
+import { OfferTestEntry } from './offer-test/entry'
 import { LookPanel } from './panel-look'
 import { RulesPanel, type Addresses } from './panel-rules'
 import { TeaserPreview } from './teaser-preview'
@@ -848,7 +849,22 @@ function PopupDraftEditor({
                   ) : panel === 'words' ? (
                     <WordsPanel {...parts} />
                   ) : panel === 'offer' ? (
-                    <OfferPanel {...parts} />
+                    <OfferPanel
+                      {...parts}
+                      offerTest={
+                        readOnly ? null : (
+                          <OfferTestEntry
+                            popupId={popup.id}
+                            offer={content.offer}
+                            test={view.offerTest}
+                            live={live}
+                            dirty={dirty || unpublished}
+                            disabled={pending}
+                            onOpen={() => go(`/popups/${popup.id}/offer-test`)}
+                          />
+                        )
+                      }
+                    />
                   ) : panel === 'look' ? (
                     <LookPanel
                       {...parts}

@@ -43,6 +43,7 @@ import { liftWords, testingWords } from './experiment'
 import type { GalleryItem, PopupRow, SeesStep } from './gallery'
 import { klaviyoGate } from './klaviyo-gate'
 import type { EditorOpen } from './editor-link'
+import { offerTestLine } from './offer-test/read'
 import { whereWords } from './details-words'
 import { stateWords } from './fact-words'
 import { brandFonts } from '@/features/onboarding/brand-fonts'
@@ -474,6 +475,8 @@ export async function popupEditorPage(
     /** "Testing now: Headline, 40% done" and "+12% since launch". */
     testing: optimizingWords(found.popup.status, own).testing ?? null,
     lift: optimizingWords(found.popup.status, own).lift ?? null,
+    /** POP-OFFER-TEST-001: the owner's test of two offers. */
+    offerTest: offerTestLine(own),
     /** How many tests are done. */
     tested: own?.history.length ?? 0,
     attention: attention(popup.content, blockers, inputs.photosChecking ?? 0),
