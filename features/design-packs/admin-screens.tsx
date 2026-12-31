@@ -83,7 +83,10 @@ export function AdminPackList({
                 key={pack.id}
                 className="gros-row flex flex-wrap items-center gap-[var(--space-4)] rounded-[var(--radius-md)]"
               >
-                <span aria-hidden className="w-[60px] shrink-0">
+                <span
+                  aria-hidden
+                  className="h-[80px] w-[60px] shrink-0 overflow-hidden rounded-[var(--radius-md)]"
+                >
                   <EmailThumb
                     card={
                       pack.emails[0] ?? {

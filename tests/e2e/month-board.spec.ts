@@ -99,7 +99,18 @@ test('CAMP-MONTH-001 from set up to a design for every email of the month', asyn
         received_at: email.received_at,
         subject: email.subject,
         text_content: email.subject,
-        safe_html: `<table width="600" align="center" cellpadding="0" cellspacing="0" style="font-family:Georgia,serif;color:#25352a"><tr><td align="center" style="padding:28px;font-size:22px">Month competitor</td></tr><tr><td align="center" bgcolor="${colours[i % 4]}" style="padding:110px 40px;font-size:52px;line-height:1.1">${email.subject}</td></tr><tr><td align="center" style="padding:36px 60px;font-size:20px;line-height:1.5">Made to last, and better with every wash.</td></tr><tr><td align="center" style="padding-bottom:60px"><a style="background:#25352a;color:#fff;padding:18px 40px;font-size:20px">Shop now</a></td></tr></table>`,
+        safe_html: `<table width="640" align="center" cellpadding="0" cellspacing="0" style="font-family:Georgia,serif;color:#25352a"><tr><td align="center" style="padding:28px;font-size:22px">Month competitor</td></tr><tr><td align="center" bgcolor="${colours[i % 4]}" style="padding:110px 40px;font-size:52px;line-height:1.1">${email.subject}</td></tr><tr><td align="center" style="padding:36px 60px;font-size:20px;line-height:1.5">Made to last, and better with every wash.</td></tr><tr><td align="center" style="padding-bottom:60px"><a style="background:#25352a;color:#fff;padding:18px 40px;font-size:20px">Shop now</a></td></tr>${[
+          'Wool blanket',
+          'Cotton throw',
+          'Soft pillow'
+        ]
+          .map(
+            (name, n) =>
+              `<tr><td align="center" bgcolor="${colours[(i + n + 1) % 4]}" style="height:250px;font-size:34px">${name}</td></tr><tr><td align="center" style="padding:24px 60px 40px;font-size:20px">Woven slowly, made to keep for years.</td></tr>`
+          )
+          .join(
+            ''
+          )}<tr><td align="center" bgcolor="#25352a" style="padding:44px;color:#fff;font-size:18px">Month competitor</td></tr></table>`,
         format_override: 'design',
         micro: {},
         synthetic: false
@@ -171,6 +182,24 @@ test('CAMP-MONTH-001 from set up to a design for every email of the month', asyn
   const shot = async (name: string) => {
     if (process.env.MODAL_SHOTS)
       await page.screenshot({ path: `${process.env.MODAL_SHOTS}/${name}.png` })
+  }
+  // EMAIL-TALL-001: where he picks an email it is three times as tall as wide,
+  // and the email inside fits its card from side to side.
+  const tall = async (previews: Locator) => {
+    await expect(previews.first()).toBeVisible()
+    for (const at of await previews.evaluateAll((all) =>
+      all.map((card) => {
+        const box = card.getBoundingClientRect()
+        const email = card.querySelector('iframe')?.getBoundingClientRect()
+        return {
+          tall: box.height / box.width,
+          fits: email ? email.width / box.width : 1
+        }
+      })
+    )) {
+      expect(at.tall).toBeCloseTo(3, 1)
+      expect(at.fits).toBeCloseTo(1, 1)
+    }
   }
   const inViewEverywhere = async (buttons: Locator[], name: string) => {
     for (const size of laptops) {
@@ -276,6 +305,17 @@ test('CAMP-MONTH-001 from set up to a design for every email of the month', asyn
   await expect(create).toBeEnabled({ timeout: 20_000 })
   await expect(plan.getByText('How to wash linen')).toBeInViewport()
   await inViewEverywhere([create, box, close], 'designs')
+  const previews = page.locator('.campaign-preview:visible')
+  await tall(previews)
+  await plan
+    .getByRole('button', { name: 'Change the design of How to wash linen' })
+    .click()
+  await tall(page.locator('.campaign-design-gallery .campaign-preview'))
+  await inViewEverywhere(
+    [plan.getByRole('button', { name: 'Use this design', exact: true })],
+    'pick'
+  )
+  await plan.getByRole('button', { name: 'All emails' }).click()
   await create.click()
   await expect(plan.getByRole('heading', { name: /of 7 emails/ })).toBeVisible({
     timeout: 20_000
@@ -284,4 +324,9 @@ test('CAMP-MONTH-001 from set up to a design for every email of the month', asyn
   expect(setups.map((s) => s.input.title)).toEqual(
     planned.slice(0, 7).map(([, title]) => title)
   )
+  await page.goto('/inspiration')
+  await tall(page.getByRole('button', { name: /^View full email/ }))
+  await page.mouse.wheel(0, 480)
+  await page.waitForTimeout(500)
+  await shot('competitors')
 })

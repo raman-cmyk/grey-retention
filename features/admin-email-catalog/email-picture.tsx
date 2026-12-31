@@ -2,6 +2,7 @@
 
 import { Mail } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
+import { emailPreview as drawn } from '@/lib/email-preview'
 
 /** How one library email is shown: a stored picture, or its own HTML. */
 export type EmailPicture = {
@@ -10,9 +11,6 @@ export type EmailPicture = {
   /** Where its safe HTML is read, as `{ html }`. */
   htmlPreview: string | null
 }
-
-/** The width an email's HTML is drawn at, and its height until it is known. */
-const drawn = { width: 600, height: 800 }
 
 export function EmailThumb({
   card,
@@ -24,7 +22,8 @@ export function EmailThumb({
   /** The email down to its last line, not only its top. */
   whole?: boolean
 }) {
-  const [height, setHeight] = useState(drawn.height)
+  // A frame never says it is shorter than it is drawn: a whole email starts low.
+  const [height, setHeight] = useState<number>(whole ? 800 : drawn.height)
   // A picture knows its own height; HTML says it once it is drawn.
   const natural = whole && !!card.thumb && !card.htmlPreview
   return (
@@ -40,11 +39,8 @@ export function EmailThumb({
           src={card.thumb}
           alt=""
           loading={eager ? 'eager' : 'lazy'}
-          className={
-            natural
-              ? 'block h-auto w-full'
-              : 'block size-full object-cover object-top'
-          }
+          // Never cut at the sides, also when it is shorter than its card.
+          className="block h-auto w-full"
         />
       ) : (
         <span className="flex size-full items-center justify-center text-[var(--stone)]">

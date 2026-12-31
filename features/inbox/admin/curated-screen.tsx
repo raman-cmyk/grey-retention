@@ -325,7 +325,7 @@ export function CuratedInboxScreen({
                             title={e.subject}
                           />
                         ) : (
-                          <div className="flex h-[24rem] items-center justify-center rounded-[var(--radius-md)] bg-[var(--mist)] p-5 text-[var(--stone)]">
+                          <div className="flex aspect-[1/3] items-center justify-center rounded-[var(--radius-md)] bg-[var(--mist)] p-5 text-[var(--stone)]">
                             Original preview unavailable
                           </div>
                         )}

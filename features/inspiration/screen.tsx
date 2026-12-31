@@ -587,7 +587,7 @@ function BrandSectionCard({
                 (_, index) => (
                   <div
                     key={index}
-                    className="aspect-[2/5] rounded-[var(--radius-md)] bg-[var(--mist)]"
+                    className="aspect-[1/3] rounded-[var(--radius-md)] bg-[var(--mist)]"
                   />
                 )
               )}
@@ -628,7 +628,7 @@ function PreviewsLoading({ count }: { count: number }) {
         {Array.from({ length: count }, (_, index) => (
           <div
             key={index}
-            className="aspect-[2/5] rounded-[var(--radius-md)] bg-[var(--white)]"
+            className="aspect-[1/3] rounded-[var(--radius-md)] bg-[var(--white)]"
           />
         ))}
       </div>

@@ -17,6 +17,7 @@ import {
   emailTypeName,
   type LibraryItem
 } from '@/features/library/reference-library/model'
+import { emailPreview } from '@/lib/email-preview'
 import { hoverPreview, hoverPreviewMessage } from './hover-preview'
 
 export type GalleryEmail = {
@@ -393,7 +394,7 @@ export function EmailGallery({
   )
 }
 
-/** Browse at 600 × 1500; hover reveals the rest without opening the viewer. */
+/** Browse at 660 × 1980; hover reveals the rest without opening the viewer. */
 function Thumbnail({
   email,
   open,
@@ -497,7 +498,7 @@ function Thumbnail({
     const el = container.current
     if (!el || !email.original) return
     const resize = () =>
-      setScale(Math.max(0.1, Math.min(1, el.clientWidth / 600)))
+      setScale(Math.max(0.1, Math.min(1, el.clientWidth / emailPreview.width)))
     resize()
     if (typeof ResizeObserver !== 'function') return
     const observer = new ResizeObserver(resize)
@@ -520,7 +521,7 @@ function Thumbnail({
         stopPreview()
         open()
       }}
-      className={`group relative block aspect-[2/5] w-full cursor-pointer overflow-hidden rounded-[var(--radius-md)] bg-[var(--white)] text-left ring-1 focus-visible:outline-2 focus-visible:outline-offset-4 ${framed ? 'ring-[var(--line)]' : 'ring-black/5'}`}
+      className={`group relative block aspect-[1/3] w-full cursor-pointer overflow-hidden rounded-[var(--radius-md)] bg-[var(--white)] text-left ring-1 focus-visible:outline-2 focus-visible:outline-offset-4 ${framed ? 'ring-[var(--line)]' : 'ring-black/5'}`}
     >
       {!visible && email.original ? (
         <span className="type-caption block p-4 text-[var(--stone)]">
@@ -537,13 +538,16 @@ function Thumbnail({
           loading="lazy"
           tabIndex={-1}
           aria-hidden
-          width={600}
-          height={1500}
+          width={emailPreview.width}
+          height={emailPreview.height}
           style={{ transform: `scale(${scale})`, transformOrigin: 'top left' }}
           className="pointer-events-none absolute top-0 left-0 border-0 bg-white"
         />
       ) : (
-        <div ref={fallback} className="pointer-events-none">
+        <div
+          ref={fallback}
+          className="pointer-events-none absolute inset-x-0 top-0"
+        >
           {email.screenshot ? (
             // eslint-disable-next-line @next/next/no-img-element -- private stored screenshot, no image optimization required
             <img

@@ -16,6 +16,7 @@ import {
   it,
   vi
 } from 'vitest'
+import { EmailThumb } from './email-picture'
 import { LibraryGrid, type LibraryCard } from './library-grid'
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh() {} }) }))
@@ -227,7 +228,7 @@ describe('LibraryGrid', () => {
   it('scales the desktop email to the card width and updates after resizing', async () => {
     const width = vi
       .spyOn(HTMLElement.prototype, 'clientWidth', 'get')
-      .mockReturnValue(180)
+      .mockReturnValue(198)
     let resize!: () => void
     vi.stubGlobal(
       'ResizeObserver',
@@ -249,11 +250,22 @@ describe('LibraryGrid', () => {
       'Card preview of The night before'
     )
     expect(thumbnail.style.transform).toBe('scale(0.3)')
-    expect(thumbnail.getAttribute('width')).toBe('600')
-    expect(thumbnail.getAttribute('height')).toBe('800')
-    width.mockReturnValue(300)
+    expect(thumbnail.getAttribute('width')).toBe('660')
+    expect(thumbnail.getAttribute('height')).toBe('1980')
+    width.mockReturnValue(330)
     act(() => resize())
     expect(thumbnail.style.transform).toBe('scale(0.5)')
+  })
+
+  it('draws a whole email low first, so a short one leaves no white space (EMAIL-TALL-001)', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => Response.json({ html: '<p>Email</p>' }))
+    )
+    render(<EmailThumb card={card({ htmlPreview: '/source' })} eager whole />)
+    await showThumbnail()
+    const frame = await screen.findByTitle('Card preview of The night before')
+    expect(frame.getAttribute('height')).toBe('800')
   })
 
   it('keeps the image fallback and card usable when HTML cannot load', async () => {
