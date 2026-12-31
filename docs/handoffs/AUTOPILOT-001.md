@@ -51,5 +51,3 @@ Live AI, a real Klaviyo account, a real Claude design made for Autopilot. Checke
 - Turning Autopilot on again asks about every draft that is not scheduled, also one he called final before.
 - A kept draft whose product is sold out, whose event is over, or that promises a discount without a code is not made: GROS says so at "Your answers".
 - Going back to Manual leaves already scheduled campaigns scheduled.
-
-Also in PR 1214: the GROS-ASK-006 test in `features/campaign-workspace/screen.test.tsx` failed now and then (also on `main`, run 52869360743). Two buttons are called "Choose it myself", one while GROS thinks and one after the answer; the test now waits for the answer first. Only the test changed.
