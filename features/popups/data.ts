@@ -26,6 +26,7 @@ import {
   type CompiledTemplate,
   type TemplateSchema
 } from './compile'
+import type { TestOffer, TestOrders } from './offer-test/model'
 import { parseContent, type PopupContent } from './content'
 import {
   labelIsNotText,
@@ -766,16 +767,33 @@ export async function readPhotoChecks(
   return { done, waiting, looks }
 }
 
+/** POP-OFFER-TEST-001: what only a test of two offers has. */
+type OfferTestParts = {
+  id?: string
+  offers?: { a: TestOffer; b: TestOffer } | null
+  /** Null: not read from Klaviyo yet. */
+  orders?: TestOrders | null
+}
+const offerParts = (r: Record<string, unknown>): OfferTestParts => ({
+  id: String(r.id ?? ''),
+  offers: (r.offers as OfferTestParts['offers']) ?? null,
+  orders: (r.orders as TestOrders | null) ?? null
+})
+
 /** POP-AUTO-103: a popup's tests, as the owner sees them. */
 export type PopupTests = {
-  running: {
-    area: string
-    summary: string
-    startedAt: string
-    viewsA: number
-    viewsB: number
-  } | null
-  history: {
+  running:
+    | ({
+        area: string
+        summary: string
+        startedAt: string
+        viewsA: number
+        viewsB: number
+        signupsA?: number
+        signupsB?: number
+      } & OfferTestParts)
+    | null
+  history: ({
     area: string
     status: 'won' | 'lost' | 'stopped'
     summary: string
@@ -787,7 +805,9 @@ export type PopupTests = {
     signupsA: number
     viewsB: number
     signupsB: number
-  }[]
+    startedAt?: string
+    probability?: number | null
+  } & OfferTestParts)[]
   lifts: number[]
 }
 
@@ -816,7 +836,10 @@ export async function readPopupTests(
             summary: String(running.summary ?? ''),
             startedAt: String(running.startedAt),
             viewsA: Number(running.viewsA ?? 0),
-            viewsB: Number(running.viewsB ?? 0)
+            viewsB: Number(running.viewsB ?? 0),
+            signupsA: Number(running.signupsA ?? 0),
+            signupsB: Number(running.signupsB ?? 0),
+            ...offerParts(running)
           }
         : null,
       history: (Array.isArray(r.history) ? r.history : []).map((h) => {
@@ -831,7 +854,10 @@ export async function readPopupTests(
           viewsA: Number(x.viewsA ?? 0),
           signupsA: Number(x.signupsA ?? 0),
           viewsB: Number(x.viewsB ?? 0),
-          signupsB: Number(x.signupsB ?? 0)
+          signupsB: Number(x.signupsB ?? 0),
+          startedAt: String(x.startedAt ?? ''),
+          probability: x.probability == null ? null : Number(x.probability),
+          ...offerParts(x)
         }
       }),
       lifts: (Array.isArray(r.lifts) ? r.lifts : [])
