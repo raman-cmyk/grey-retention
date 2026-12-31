@@ -1,6 +1,13 @@
 'use client'
+import { usePathname, useRouter } from 'next/navigation'
 import { usePressed } from '@/components/ui/use-pressed'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import {
+  ModeWindow,
+  ringSpot,
+  type CampaignMode,
+  type Spot
+} from './mode-windows/mode-windows'
 async function call<T>(input: unknown): Promise<T> {
   const r = await fetch('/api/v1/campaign-delivery', {
     method: 'POST',
@@ -14,13 +21,29 @@ async function call<T>(input: unknown): Promise<T> {
   return answer
 }
 type Mode = { mode: 'manual' | 'autopilot' | 'paused'; revision: number }
+/** The ring covers the screen by then, so the page change is not seen. */
+const COVERED = 430
 export function CampaignModeControl() {
-  const [confirmAuto, setConfirmAuto] = useState(false)
+  const router = useRouter()
+  const home = usePathname() === '/home'
+  const [asked, setAsked] = useState<{ mode: CampaignMode; from: Spot } | null>(
+    null
+  )
+  const [leaving, setLeaving] = useState<Spot | null>(null)
   const [modeRead, setModeRead] = useState(0)
   const [mode, setMode] = useState<Mode | null>(null),
     [busy, setBusy] = useState(false),
-    [error, setError] = useState('')
-  const working = usePressed(busy)
+    [error, setError] = useState(''),
+    [saveError, setSaveError] = useState('')
+  const here = useRef(true)
+  const timers = useRef<ReturnType<typeof setTimeout>[]>([])
+  useEffect(() => {
+    here.current = true
+    return () => {
+      here.current = false
+      timers.current.forEach(clearTimeout)
+    }
+  }, [])
   useEffect(() => {
     let live = true
     call<{ mode: Mode }>({ op: 'mode' })
@@ -37,27 +60,65 @@ export function CampaignModeControl() {
       live = false
     }
   }, [modeRead])
-  async function choose(value: 'manual' | 'autopilot') {
-    if (!mode || busy || value === mode.mode) return
-    if (value === 'autopilot' && !confirmAuto) {
-      setConfirmAuto(true)
+  function close() {
+    setAsked(null)
+    setLeaving(null)
+  }
+  /** Home reads the mode itself, so it never shows an older copy. */
+  function goHome() {
+    if (!home) router.push('/home')
+    router.refresh()
+  }
+  /** Autopilot goes on in the GROS chat on Home. */
+  function openAutopilot() {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      setAsked(null)
+      goHome()
       return
     }
-    setConfirmAuto(false)
+    setLeaving(ringSpot())
+    timers.current = [
+      setTimeout(goHome, COVERED),
+      // On Home itself nothing replaces this window, so it leaves by itself.
+      setTimeout(() => {
+        if (home) close()
+      }, COVERED + 500),
+      // A page that does not come never leaves him behind a covered screen.
+      setTimeout(close, 12_000)
+    ]
+  }
+  async function confirm() {
+    if (!mode || !asked || busy || leaving) return
+    if (asked.mode === mode.mode) {
+      // On Home the Autopilot chat is already in front of him.
+      if (asked.mode === 'autopilot' && !home) openAutopilot()
+      else close()
+      return
+    }
     setBusy(true)
-    setError('')
+    setSaveError('')
     try {
       const r = await call<{ mode: Mode }>({
         op: 'setMode',
-        mode: value,
+        mode: asked.mode,
         revision: mode.revision,
         confirmed: true
       })
+      // He left the page while it was saved: he is not pulled back.
+      if (!here.current) return
       setMode(r.mode)
+      if (asked.mode === 'autopilot') openAutopilot()
+      else {
+        close()
+        router.refresh()
+      }
     } catch (e) {
-      setError(
+      setSaveError(
         e instanceof Error ? e.message : 'The mode could not be changed.'
       )
+      // It may have changed in another window: the next click uses what is true.
+      const now = await call<{ mode: Mode }>({ op: 'mode' }).catch(() => null)
+      if (now) setMode(now.mode)
     } finally {
       setBusy(false)
     }
@@ -70,46 +131,42 @@ export function CampaignModeControl() {
             key={value}
             type="button"
             aria-pressed={mode?.mode === value}
-            disabled={!mode || busy}
-            {...working(value)}
-            onClick={() => void choose(value)}
+            aria-haspopup="dialog"
+            disabled={!mode}
+            onClick={(event) => {
+              const box = event.currentTarget.getBoundingClientRect()
+              setSaveError('')
+              if (value === 'autopilot') router.prefetch('/home')
+              setAsked({
+                mode: value,
+                from: {
+                  x: box.left + box.width / 2,
+                  y: box.top + box.height / 2
+                }
+              })
+            }}
           >
             {value === 'autopilot' ? 'Autopilot' : 'Manual'}
           </button>
         ))}
       </div>
-      {confirmAuto ? (
-        <div
-          className="campaign-mode-confirmation"
-          role="group"
-          aria-label="Confirm autopilot"
-        >
-          <p>
-            Enable automatic scheduling for your completed campaigns? GROS will
-            schedule saved drafts when the current delivery checks pass.
-          </p>
-          <button
-            type="button"
-            className="campaign-button"
-            disabled={busy}
-            {...working('autopilot')}
-            onClick={() => void choose('autopilot')}
-          >
-            Enable autopilot
-          </button>
-          <button
-            type="button"
-            className="campaign-text-button"
-            onClick={() => setConfirmAuto(false)}
-          >
-            Keep current mode
-          </button>
-        </div>
+      {asked && mode ? (
+        <ModeWindow
+          key={asked.mode}
+          mode={asked.mode}
+          current={mode.mode}
+          from={asked.from}
+          home={home}
+          busy={busy}
+          error={saveError}
+          leaving={leaving}
+          onConfirm={() => void confirm()}
+          onClose={close}
+        />
       ) : null}
       {mode?.mode === 'autopilot' ? (
         <p role="status" className="sr-only">
-          Autopilot schedules your completed campaigns after the current
-          audience, offer and delivery checks pass.
+          Autopilot is on.
         </p>
       ) : mode?.mode === 'paused' ? (
         // Only a store stopped before this choice was taken away (CAMP-MOVE-001).

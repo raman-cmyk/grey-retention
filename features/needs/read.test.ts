@@ -578,6 +578,21 @@ describe('look', () => {
     expect(f.colors).toEqual({ count: 2, reading: false })
   })
 
+  it('counts the colors found on this website until he picked his own (UI-BRAND-12)', async () => {
+    const found = async (domain: string, kit: object = { colors: [] }) =>
+      (
+        await facts({
+          brand_kits: kit,
+          brand_site_colors: { domain, colors: ['#1d3b2f', '#c45b3c'] }
+        })
+      ).facts.colors
+    expect(await found('cedarlane.example')).toMatchObject({ found: 2 })
+    // One color, and it is his main one: nothing left to pick.
+    const picked = { colors: ['#1d3b2f'], main_color: '#1d3b2f' }
+    expect(await found('cedarlane.example', picked)).not.toHaveProperty('found')
+    expect(await found('other.example')).not.toHaveProperty('found')
+  })
+
   it('sorts photos into clean, waiting and out of tries', async () => {
     const photos = async (...rows: object[]) =>
       (await facts({ brand_photo_checks: rows })).facts.photos

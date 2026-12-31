@@ -57,6 +57,35 @@ describe('the look’s editors (UI-BRAND-6)', () => {
     expect(screen.queryByRole('textbox')).toBeNull()
   })
 
+  it('asks for the main color from the ones found, and saves it with one click (UI-BRAND-12)', async () => {
+    m.colors.mockResolvedValue({ message: 'Colors saved.' })
+    render(
+      <ColorsEditor
+        colors={[]}
+        found={['#1d3b2f', '#c45b3c']}
+        main={null}
+        revision={4}
+        editable
+      />
+    )
+    expect(screen.getByText(/found 2 colors on your website/)).toBeVisible()
+    await press('Main color: #C45B3C')
+    const sent: FormData = m.colors.mock.calls[0]![1]
+    expect(sent.getAll('color')).toEqual(['#c45b3c', '#1d3b2f'])
+    expect(sent.get('revision')).toBe('4')
+  })
+
+  it('never asks staff, or an owner who picked his main color', () => {
+    const colors = ['#1d3b2f', '#c45b3c']
+    render(
+      <ColorsEditor colors={colors} main={null} revision={4} editable={false} />
+    )
+    render(
+      <ColorsEditor colors={colors} main="#1d3b2f" revision={4} editable />
+    )
+    expect(screen.queryByRole('button', { name: /^Main color/ })).toBeNull()
+  })
+
   it('sends the version he opened, not one that arrived meanwhile', async () => {
     m.colors.mockResolvedValue({ error: 'Changed in another window.' })
     const { rerender } = render(

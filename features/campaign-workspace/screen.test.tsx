@@ -63,7 +63,8 @@ vi.mock('@/features/klaviyo-mirror/actions', () => ({
   })
 }))
 vi.mock('next/navigation', () => ({
-  useRouter: () => ({ replace: mocks.replace, refresh: mocks.refresh })
+  useRouter: () => ({ replace: mocks.replace, refresh: mocks.refresh }),
+  usePathname: () => '/plan'
 }))
 vi.mock('@/components/gros/nav', () => ({
   AppPage: ({

@@ -3,9 +3,16 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('server-only', () => ({}))
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }) }))
-vi.mock('./actions', () => ({ decideAngle: vi.fn(), saveAdsAnswer: vi.fn() }))
+vi.mock('./actions', () => ({
+  addOwnAngle: vi.fn(async () => ({ message: 'Added.' })),
+  decideAngle: vi.fn(),
+  saveAdsAnswer: vi.fn()
+}))
+vi.mock('@/features/brand-undo/actions', () => ({ undoBrandChange: vi.fn() }))
 vi.mock('@/features/brand-profile/screen', () => ({ controlClass: '' }))
 
+import userEvent from '@testing-library/user-event'
+import { addOwnAngle } from './actions'
 import type { AnglesView } from './page-model'
 import { AnglesScreen } from './screen'
 
@@ -56,6 +63,36 @@ describe('the Angles page (ANGLE-001)', () => {
     )
     expect(link.getAttribute('target')).toBe('_blank')
     expect(link.getAttribute('rel')).toContain('noopener')
+  })
+
+  it('adds his own angle in a form that is closed until he asks (UI-BRAND-12)', async () => {
+    const user = userEvent.setup()
+    render(<AnglesScreen view={view()} />)
+    expect(screen.queryByLabelText('Why people buy')).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Add your own' }))
+    await user.type(screen.getByLabelText('Why people buy'), 'Made to last')
+    await user.click(screen.getByRole('button', { name: 'Add angle' }))
+    expect(vi.mocked(addOwnAngle).mock.calls[0]![1].get('words')).toBe(
+      'Made to last'
+    )
+    expect(await screen.findByText('Added.')).toBeTruthy()
+    expect(screen.queryByLabelText('Why people buy')).toBeNull()
+  })
+
+  it('offers Undo of his latest decision only', () => {
+    const undo = {
+      id: '4',
+      part: 'angle' as const,
+      target: 'a9',
+      label: 'Made to last'
+    }
+    render(<AnglesScreen view={view({ undo })} />)
+    expect(
+      screen.getByRole('button', { name: 'Undo “Made to last”' })
+    ).toBeTruthy()
+    cleanup()
+    render(<AnglesScreen view={view()} />)
+    expect(screen.queryByRole('button', { name: /^Undo/ })).toBeNull()
   })
 
   it('lets staff read but not decide', () => {

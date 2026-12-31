@@ -198,7 +198,15 @@ test('ANGLE-001 the owner approves, edits and refuses angles from emails and ads
   await approved
     .getByRole('button', { name: 'Not us: One solid block of steel' })
     .click()
-  await expect(approved.getByText('One solid block of steel')).toHaveCount(0)
+  // Gone from the list; Undo still names it (UI-BRAND-12).
+  await expect(
+    approved
+      .getByRole('listitem')
+      .filter({ hasText: 'One solid block of steel' })
+  ).toHaveCount(0)
+  await expect(
+    approved.getByRole('button', { name: 'Undo “One solid block of steel”' })
+  ).toBeVisible()
   await page.goto('/brand')
   await expect(card(page, 'At a glance').getByText(/1 in use/)).toBeVisible()
 

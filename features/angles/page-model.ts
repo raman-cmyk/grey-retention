@@ -13,6 +13,8 @@ import {
 import { angleCode } from './ads-paste'
 import { angleReaderReady } from './live'
 import { readAngles } from './read'
+import { readUndoable } from '@/features/brand-undo/read'
+import type { Undoable } from '@/features/brand-undo/undoable'
 import { angleDb } from './store'
 import { hasApprovedAngle } from './use'
 import { maxAngles, type Angle } from './view'
@@ -32,6 +34,8 @@ export type AnglesView =
       emails: 'reading' | 'waiting' | null
       /** The prompt for the owner's Claude; null until a website is saved. */
       adsPrompt: string | null
+      /** UI-BRAND-12: his latest decision, while it can be undone. */
+      undo?: Undoable | null
     }
 
 /** Shows the owner "Approve your angles": only when he approved none yet. */
@@ -63,7 +67,7 @@ export async function anglesPage(): Promise<AnglesView> {
   const t = context.tenantId
   try {
     const m = angleDb(db)
-    const [{ angles, refused, connection }, brand, waiting, sync] =
+    const [{ angles, refused, connection }, brand, waiting, sync, changes] =
       await Promise.all([
         readAngles(db, t),
         db
@@ -83,7 +87,8 @@ export async function anglesPage(): Promise<AnglesView> {
           .from('klaviyo_campaign_syncs')
           .select('angles_reason')
           .eq('tenant_id', t)
-          .maybeSingle()
+          .maybeSingle(),
+        owner ? readUndoable(db, t) : []
       ])
     const error = brand.error ?? waiting.error ?? sync.error
     if (error) throw error
@@ -101,6 +106,7 @@ export async function anglesPage(): Promise<AnglesView> {
       angles: shown,
       approved: angles.filter((a) => a.state === 'approved').length,
       more: angles.length - shown.length,
+      undo: changes.find((c) => c.part === 'angle') ?? null,
       emails:
         !live || !waiting.data?.length
           ? null

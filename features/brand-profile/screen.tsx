@@ -7,6 +7,9 @@ import { NavigationLink } from '@/components/gros/navigation-link'
 import { ErrorState } from '@/components/gros/states'
 import { AddImages } from '@/features/assets/add-images'
 import { brandAction } from '@/features/brand/actions'
+import { ToneSliders } from '@/features/brand-tone/sliders'
+import { noTone, type Tone } from '@/features/brand-tone/tone'
+import type { Undoable } from '@/features/brand-undo/undoable'
 import { RulePanels } from '@/features/brand-rules/panels'
 import type { OwnerRule } from '@/features/brand-rules/words'
 import type { Need } from '@/features/needs/registry'
@@ -14,18 +17,12 @@ import { NeedsContent } from '@/features/needs/screen'
 import { OffersPage } from '@/features/offers/offers-page'
 import offerStyles from '@/features/offers/offers.module.css'
 import type { OffersView } from '@/features/offers/page'
-import { photoUse, photoViewWords } from '@/features/photo-tags/labels'
 import { kindWords, type PhotoCheck } from '@/features/photo-tags/tags'
 import { formatBrandDate, formatBrandDateTime } from '@/lib/brand-time'
 import { futureIso } from '@/lib/time'
 import type { Route } from 'next'
 import type { ReactNode } from 'react'
-import {
-  splitProducts,
-  type Known,
-  type KnownImage,
-  type KnownProduct
-} from './known'
+import { splitProducts, type Known } from './known'
 import { BrandFrame, type BrandMenuView } from './frame'
 import { HashRoute } from './hash-route'
 import { Look } from './look'
@@ -37,7 +34,7 @@ import {
   brandAssetsHref,
   brandHref,
   controlClass,
-  Gallery,
+  imageCount,
   linkClass,
   number,
   Picture,
@@ -46,8 +43,9 @@ import {
   Rows,
   Section
 } from './parts'
-import { PhotoButton } from './photo-buttons'
-import { ProductButtons } from './product-buttons'
+import { PhotoBrowser } from './photo-browser'
+import { ProductBrowser } from './product-browser'
+import { ProductTable } from './product-table'
 import { ProfileSections } from './section-cards'
 import type { SectionKey } from './sections'
 import type { BrandPart } from './tabs'
@@ -64,66 +62,6 @@ import type { BrandPart } from './tabs'
  * a server action, which checks the owner again.
  */
 type Ready = Extract<BrandPageView, { state: 'ready' }>
-
-function ProductPhotoCaption({ image }: { image: KnownImage }) {
-  const label = image.photoLabel
-  const states = {
-    email_or_reference: 'Ready for email',
-    reference_only: 'Used as a reference',
-    not_product_artwork: 'Not the product itself'
-  }
-  return (
-    <div className="mt-[var(--space-2)]">
-      <p className="type-caption break-words">{image.alt ?? 'Product photo'}</p>
-      {label ? (
-        <details>
-          <summary className="type-caption cursor-pointer text-[var(--stone)]">
-            {photoViewWords[label.view]} · {states[photoUse(label)]}
-          </summary>
-          <p className="type-caption">{label.description}</p>
-          {label.packagingText.length ? (
-            <p className="type-caption">
-              Package text · {label.packagingText.join(' · ')}
-            </p>
-          ) : null}
-          {label.promotionalWords.length ? (
-            <p className="type-caption">
-              Callouts · {label.promotionalWords.join(' · ')}
-            </p>
-          ) : null}
-        </details>
-      ) : (
-        <p className="type-caption text-[var(--stone)]">
-          {image.photoCheckFailed ? 'Could not be checked' : 'Not checked yet'}
-        </p>
-      )}
-    </div>
-  )
-}
-
-/** UI-BRAND-11: the owner's Hide or Show again under one photo. */
-function HiddenPhotoCaption({
-  image,
-  owner
-}: {
-  image: KnownImage
-  owner: boolean
-}) {
-  return (
-    <div className="mt-[var(--space-1)] flex min-h-[var(--space-6)] items-center justify-between gap-[var(--space-1)]">
-      <span className="type-caption whitespace-nowrap text-[var(--stone)]">
-        {image.hidden ? 'Hidden' : ''}
-      </span>
-      {owner ? (
-        <PhotoButton
-          url={image.url}
-          name={image.alt ?? 'photo'}
-          hidden={image.hidden === true}
-        />
-      ) : null}
-    </div>
-  )
-}
 
 /** COPY-STYLE-001: the style GROS writes in; the examples are in setup. */
 function ChosenStyle({
@@ -178,6 +116,8 @@ export function BrandScreen({
   needs = null,
   needsRole = 'staff',
   editSection = null,
+  tone = null,
+  undo = [],
   extraLook,
   assistant = defaultAssistant
 }: {
@@ -197,6 +137,10 @@ export function BrandScreen({
   needsRole?: 'owner' | 'admin' | 'staff'
   /** A card already open to edit (`?edit=tone`). */
   editSection?: SectionKey | null
+  /** The tone sliders (Voice); null when they could not be read. */
+  tone?: Tone | null
+  /** What the owner can undo on this part. */
+  undo?: readonly Undoable[]
   /** The email footer and the social profiles (Look). */
   extraLook?: ReactNode
   assistant?: string
@@ -220,6 +164,8 @@ export function BrandScreen({
       canRedo={view.canRedo}
       startEditing={editSection}
       only={only}
+      tone={tone ?? noTone}
+      undo={undo}
     />
   )
   return (
@@ -255,6 +201,11 @@ export function BrandScreen({
       ) : part === 'voice' ? (
         <>
           <ChosenStyle view={view} />
+          {tone ? (
+            <Section title="Tone">
+              <ToneSliders tone={tone} owner={view.owner} />
+            </Section>
+          ) : null}
           {sections('voice')}
         </>
       ) : part === 'rules' ? (
@@ -269,7 +220,7 @@ export function BrandScreen({
           )}
         </Section>
       ) : part === 'look' ? (
-        <Look known={view.known} owner={view.owner} />
+        <Look known={view.known} owner={view.owner} undo={undo} />
       ) : part === 'footer' ? (
         extraLook
       ) : part === 'products' ? (
@@ -318,135 +269,6 @@ function noProducts(known: Known) {
     : 'No products yet. They come from Klaviyo by themselves once it is connected: you never add one here.'
 }
 
-function Thumb({ product }: { product: KnownProduct }) {
-  return (
-    <span className="block size-12 overflow-hidden rounded-[var(--radius-sm)] bg-[var(--mist)]">
-      {product.image ? (
-        <Picture image={{ url: product.image, alt: '' }} />
-      ) : null}
-    </span>
-  )
-}
-
-const cell = 'type-body py-[var(--space-3)] align-middle'
-const head = 'type-label pb-[var(--space-3)] text-[var(--stone)] font-normal'
-
-/** Why no email shows a product, in the owner's words. */
-const hiddenWords = (reason: string | null) =>
-  reason === 'owner_hidden'
-    ? 'Hidden by you'
-    : reason === 'no_image'
-      ? 'Not in emails: no photo'
-      : reason
-        ? 'Not used in emails'
-        : ''
-
-function ProductTable({
-  products,
-  label,
-  owner
-}: {
-  products: readonly KnownProduct[]
-  label: string
-  /** The owner pushes a product first or hides it (UI-BRAND-9). */
-  owner: boolean
-}) {
-  return (
-    <table aria-label={label} className="w-full table-fixed border-collapse">
-      <colgroup>
-        <col className="w-[64px]" />
-        <col />
-        <col className="w-[120px]" />
-        <col className="w-[130px]" />
-        <col className="w-[130px]" />
-        <col className="w-[110px]" />
-        {owner ? <col className="w-[210px]" /> : null}
-      </colgroup>
-      <thead>
-        <tr>
-          <th scope="col" className={head}>
-            <span className="sr-only">Picture</span>
-          </th>
-          <th scope="col" className={`${head} text-left`}>
-            Product
-          </th>
-          <th scope="col" className={`${head} text-right`}>
-            Price
-          </th>
-          <th scope="col" className={`${head} text-right`}>
-            Sold, 30 days
-          </th>
-          <th scope="col" className={`${head} text-right`}>
-            Sold, 90 days
-          </th>
-          <th scope="col" className={`${head} text-right`}>
-            In stock
-          </th>
-          {owner ? (
-            <th scope="col" className={head}>
-              <span className="sr-only">Your choice</span>
-            </th>
-          ) : null}
-        </tr>
-      </thead>
-      <tbody>
-        {products.map((p) => (
-          <tr
-            key={p.id}
-            className={p.hiddenReason === 'owner_hidden' ? 'opacity-60' : ''}
-          >
-            <td className={cell}>
-              <Thumb product={p} />
-            </td>
-            <td className={`${cell} pr-[var(--space-6)]`}>
-              <p className="type-body-strong truncate">{p.title}</p>
-              <p className="type-caption truncate text-[var(--stone)]">
-                {[
-                  p.pushedFirst ? 'Pushed first by you' : '',
-                  p.rank ? `Best seller ${p.rank}` : '',
-                  p.newArrival ? 'New' : '',
-                  hiddenWords(p.hiddenReason)
-                ]
-                  .filter(Boolean)
-                  .join(' · ') || ' '}
-              </p>
-            </td>
-            <td className={`${cell} text-right tabular-nums`}>{p.price}</td>
-            <td className={`${cell} text-right tabular-nums`}>
-              {number(p.sold30)}
-            </td>
-            <td className={`${cell} text-right tabular-nums`}>
-              {number(p.sold90)}
-            </td>
-            <td
-              className={`${cell} text-right tabular-nums ${p.stock === null ? 'text-[var(--stone)]' : ''}`}
-            >
-              {p.stock === null ? 'Unknown' : number(p.stock)}
-            </td>
-            {owner ? (
-              <td className={cell}>
-                <ProductButtons
-                  id={p.id}
-                  title={p.title}
-                  state={
-                    p.hiddenReason === 'owner_hidden'
-                      ? 'hidden'
-                      : p.pushedFirst
-                        ? 'first'
-                        : p.hiddenReason
-                          ? 'blocked'
-                          : 'normal'
-                  }
-                />
-              </td>
-            ) : null}
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  )
-}
-
 function Products({
   known,
   timezone,
@@ -461,7 +283,7 @@ function Products({
     ? `${!known.catalog.live ? 'Sample catalog' : known.catalog.store ? 'Synced from Shopify' : 'Synced from Klaviyo'} · ${formatBrandDateTime(known.catalog.syncedAt, timezone) ?? 'time unknown'}`
     : 'Not synced yet'
   return (
-    <>
+    <ProductBrowser products={[...winners, ...quiet]} owner={owner}>
       <Section title="Winning products" note={synced}>
         {winners.length ? (
           <ProductTable
@@ -489,7 +311,7 @@ function Products({
           />
         </Section>
       ) : null}
-    </>
+    </ProductBrowser>
   )
 }
 
@@ -505,68 +327,21 @@ function Images({
   /** Only the owner hides a photo or shows it again. */
   owner: boolean
 }) {
-  const parts = [
-    {
-      title: 'Product photos',
-      productLabels: true,
-      images: known.images.product,
-      none: 'No product photos found yet.'
-    },
-    {
-      title: 'Lifestyle photos',
-      canHide: true,
-      images: known.images.lifestyle,
-      none: 'No lifestyle photos found on your website yet.'
-    },
-    {
-      title: 'Customer photos',
-      canHide: true,
-      images: known.images.customer,
-      none: 'No photos from customer reviews found yet.'
-    }
-  ]
-  const count = (n: number) => `${number(n)} ${n === 1 ? 'image' : 'images'}`
   return (
     <>
-      <div className="flex justify-end px-[var(--space-2)]">
-        <AddImages />
-      </div>
-      <PhotoCheckSection
-        check={known.photoCheck ?? null}
-        assistant={assistant}
+      <PhotoBrowser
+        images={known.images}
+        cutouts={known.cutouts.images}
+        owner={owner}
+        add={<AddImages />}
+        check={
+          <PhotoCheckSection
+            check={known.photoCheck ?? null}
+            assistant={assistant}
+          />
+        }
+        cutoutsPart={<Cutouts known={known} assistant={assistant} />}
       />
-      {known.images.own?.length ? (
-        <Section title="Your images">
-          <Gallery images={known.images.own} />
-        </Section>
-      ) : null}
-      {parts.map((part) => (
-        <Section
-          key={part.title}
-          title={part.title}
-          note={count(part.images.length)}
-        >
-          {part.images.length ? (
-            <Gallery
-              images={part.images}
-              columns={part.productLabels ? 4 : 6}
-              caption={
-                part.productLabels
-                  ? (image) => <ProductPhotoCaption image={image} />
-                  : part.canHide && (owner || part.images.some((i) => i.hidden))
-                    ? (image) => (
-                        <HiddenPhotoCaption image={image} owner={owner} />
-                      )
-                    : undefined
-              }
-              whole={!!part.productLabels}
-            />
-          ) : (
-            <Quiet>{part.none}</Quiet>
-          )}
-        </Section>
-      ))}
-      <Cutouts known={known} assistant={assistant} count={count} />
       <p className="type-body px-[var(--space-2)]">
         <NavigationLink href={brandAssetsHref} className={linkClass}>
           Your own uploads
@@ -663,18 +438,10 @@ function PhotoCheckSection({
  * each shown whole on mist. Says plainly how many photos still wait and
  * how many gave no cut-out.
  */
-function Cutouts({
-  known,
-  assistant,
-  count
-}: {
-  known: Known
-  assistant: string
-  count: (n: number) => string
-}) {
+function Cutouts({ known, assistant }: { known: Known; assistant: string }) {
   const { images, waiting, failed } = known.cutouts
   const note = [
-    count(images.length),
+    imageCount(images.length),
     waiting ? `${number(waiting)} waiting` : '',
     failed ? `${number(failed)} with no product to cut out` : ''
   ]

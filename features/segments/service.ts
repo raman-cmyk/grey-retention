@@ -2,7 +2,7 @@ import 'server-only'
 import { z } from 'zod'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { SupabaseBudgetLedger } from '@/features/ai/budget-ledger'
-import { runAi } from '@/features/ai/run'
+import { chatAi } from '@/features/ai/chat'
 import type { ClientRequestContext } from '@/features/auth/domain/types'
 import { segmentPeople } from '@/features/segments/people'
 import { liveSource } from '@/features/klaviyo-push/live'
@@ -21,6 +21,7 @@ import {
   productsFor,
   proposeSegment,
   safeSegment,
+  segmentCheck,
   segmentDescribeInstructions,
   segmentDescribeOutput,
   segmentDescribePromptVersion,
@@ -120,7 +121,7 @@ const metricNames = {
 
 export type SegmentDeps = {
   connect?: (tenant: string) => Promise<KlaviyoClient | null>
-  ai?: typeof runAi
+  ai?: typeof chatAi
   now?: () => Date
 }
 
@@ -140,7 +141,7 @@ async function describe(
     catalog.map((p) => p.title)
   )
   const currency = history?.history.currency
-  const result = await (deps.ai ?? runAi)(
+  const result = await (deps.ai ?? chatAi)(
     {
       tenantId: tenant,
       purpose: 'copy',
@@ -161,14 +162,18 @@ async function describe(
           currency: currency ?? null,
           products
         }),
-        maxOutputTokens: 2400,
+        maxOutputTokens: 8000,
         temperature: 0,
-        reasoningEffort: 'none',
+        reasoningEffort: 'medium',
         responseKind: 'json',
         schema: segmentDescribeOutput
       }
     },
-    { ledger: new SupabaseBudgetLedger(db), timeoutMs: 25_000 }
+    {
+      ledger: new SupabaseBudgetLedger(db),
+      timeoutMs: 45_000,
+      check: segmentCheck
+    }
   )
   if (!result.ok)
     throw new SegmentProblem(

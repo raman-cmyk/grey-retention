@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { fits } from '@/features/ai/chat-rules'
 import {
   checkSegment,
   isBuyerRule,
@@ -264,6 +265,9 @@ export type SegmentProposal = {
 
 const cannot =
   'GROS could not turn that into a segment. Try it with orders, products, money spent, opens and clicks, or countries.'
+
+/** What does not fit the shape, so the AI can answer again. */
+export const segmentCheck = fits(heardSegment)
 
 /** The answer as rules he can check, or why there are none. */
 export function proposeSegment(
