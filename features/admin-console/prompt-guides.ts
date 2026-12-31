@@ -17,6 +17,22 @@ const guide = (
 ): PromptGuide => ({ when, inputs, output, context, sources })
 
 export const promptGuides: Record<string, PromptGuide> = {
+  'autopilot-planner': guide(
+    'When a store is on Autopilot, after the owner went through the drafts, and then once a day.',
+    [
+      'What past campaigns showed: best emails, best day, offers against no offers, emails a week',
+      'The free days of the next 15 days (never a closed day or a day with an email)',
+      'Products in stock with what is new or back, approved discount codes, engaged segments, key dates and approved reasons to buy',
+      'Drafts the owner wants to keep with what they asked to change, drafts left to GROS, and the ideas the store’s own data supports',
+      'Campaigns sent or planned lately, so nothing is said twice'
+    ],
+    'Campaigns with a title, a brief for the writer, day, design or text, products, code, segment, words that find a design, a reason for the owner and the strategy used.',
+    'The admin’s Autopilot prompts for the store’s industry and their strategies are added to every call. The brand book, with the do’s and don’ts, is added too. Code has the last word: it drops a campaign on a taken or closed day, above the weekly number, with a sold-out or unknown product, with a code that is not real, too high or expired, with a second offer in seven days, or that promises a discount without a code. Drafts the owner keeps are always planned. When the AI cannot answer three times, the plan is made from the store’s own ideas without AI.',
+    'features/autopilot/plan.ts',
+    'features/autopilot/gather.ts',
+    'features/autopilot/runner.ts',
+    'features/autopilot-prompts/read.ts'
+  ),
   'admin-email-catalog-classifier': guide(
     'When an admin library upload or imported Figma frame is ready for labels.',
     [
@@ -34,6 +50,7 @@ export const promptGuides: Record<string, PromptGuide> = {
     [
       'GROS campaign direction, the owner’s approved angle with its proof, owner brief, selected products, current approved offer and supporting campaign evidence',
       'GREY campaign and copy standards, verified brand proof, prior owner edits, customer language and competitor patterns',
+      'The writing style the owner chose for the store, with what it does and never does (features/copy-styles)',
       'One full-height mobile reference, approved facts and an openable library of catalog, site, customer, founder and uploaded brand artwork'
     ],
     'Reviewed campaign brief and copy, email HTML, registered assets and the versioned design skill review bound to the full reference and render.',
@@ -56,6 +73,7 @@ export const promptGuides: Record<string, PromptGuide> = {
       'For an email the owner added by chat: what they said it is about, and what the other messages are about',
       'The stand-in catalog product and the data-gros-cart markers for the parts that change per reader. None for flows that know no product, such as Welcome, Visited and left, Next order, Win back and every subscription flow: those are about the brand',
       'The store’s own colours (flow_step.brand_look), its font, GROS’s list of creative fonts and the ones this flow already uses',
+      'The writing style the owner chose for the store, with what it does and never does (features/copy-styles)',
       'Brand facts, voice, photos, products and the image tool policy, as for a reference design'
     ],
     'Reviewed copy, email HTML and a flow_review of the full preview, with the reader’s product marked, or about the brand for a flow that knows no product.',
@@ -125,6 +143,7 @@ export const promptGuides: Record<string, PromptGuide> = {
       'The other texts of the same flow, so no sentence comes twice',
       'The changes the owner asked for in their own words, open and earlier ones',
       'For a text the owner added by chat: what they said it is about, and what the other messages are about',
+      'The writing style the owner chose for the store, with what it does and never does (features/copy-styles)',
       'The brand voice, the approved facts and the approved claims'
     ],
     'The words of one text, up to 160 characters, without the store’s name, the link or the opt out words.',
@@ -487,6 +506,21 @@ export const promptGuides: Record<string, PromptGuide> = {
     'features/popups/edit-action.ts',
     'features/popups/chat-facts.ts'
   ),
+  'popup-from-picture': guide(
+    'When the owner clicks “Make it mine” in “Seen one you like?” on the Popups page, with a picture of a popup or a link to one (POP-FROM-001).',
+    [
+      'His screenshot, or up to three pictures the linked page names for sharing, drawn again as JPEG',
+      'The brand’s name and the one offer its new popups give, or none',
+      'The published popup styles: title, what they are and their kind',
+      'Brand book and learned rules'
+    ],
+    'Whether a popup is in the picture, its arrangement (first page, nearest style, photo place, alignment, shapes, tone), new words and, for a quiz, new questions. The owner gets a normal draft in the editor.',
+    'Runs through the versioned agent runtime and the budget ledger with the server’s own client, capped at 45 seconds. The answer is only choices from fixed lists and short words: no markup, picture, colour or link of the other brand is used. Code picks the style, uses the brand’s own colours, logo and photos, adds the offer itself, and drops any word that names a percent, money, a gift, a deadline or a link. Without an AI that sees pictures the window says so.',
+    'features/popups/from-agent.ts',
+    'features/popups/from-apply.ts',
+    'features/popups/from-source.ts',
+    'features/popups/from-action.ts'
+  ),
   'popup-photo-ranker': guide(
     'Once when the owner chooses a popup style (“Use this”), after the popup’s top candidate photos were checked on the spot, when two or more are clean and a vision model is set up (POP-IMG-101).',
     [
@@ -789,6 +823,7 @@ export const promptGuides: Record<string, PromptGuide> = {
       'Confirmed offer',
       'Email kind and founder voice when available',
       'What the owner told GROS this email must say, whatever it is about (news, an event, a survey, a sale, an apology): its days, dates, prices and numbers are checked, his own web address becomes a link, and no plain letter replaces it',
+      'The writing style the owner chose (Plain, Warm, Funny …) or his own words for it; it wins over the founder voice',
       'How the owner wants text emails: a note, an update or a story, and with a P.S. or not',
       'When the owner reads the email in “Send an email” and asks for a change: the letter he read and his words'
     ],

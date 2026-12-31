@@ -2,7 +2,9 @@
 import { RuleOfferCard } from '@/features/brand-rules/offer-card'
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import type { Route } from 'next'
-import { ArrowUp } from 'lucide-react'
+import { RotateCcw } from 'lucide-react'
+import { ChatBar, chatBarButton } from '@/components/ui/chat-bar'
+import { ChatSplit } from '@/components/ui/chat-split'
 import { klaviyoMissing } from '@/features/needs/missing'
 import { needDefinitions } from '@/features/needs/registry'
 import { askAssistant } from '@/features/gros/agent-action'
@@ -80,6 +82,11 @@ const segmentWords = (who: string) => who.trim().slice(0, 500)
 export type SendTalk = {
   /** 1 the questions, 2 Pick a design, 3 Check and build. */
   step: 1 | 2 | 3
+  /**
+   * CHAT-ROOM-001: what stays on the left while he changes an answer in the
+   * chat on the right, once he has been at that step.
+   */
+  beside?: 2 | 3
   answers: SendAnswers
   products: SetupProduct[]
   log: SendLine[]
@@ -710,11 +717,18 @@ export function SendChat({
   const end = useRef<HTMLDivElement>(null)
   const lines = log.length
   useEffect(() => {
-    const now = end.current
-    const chat = now?.parentElement
-    // A wide card starts at its question; a short one ends the chat.
-    if (chat) chat.scrollTop = step === 1 ? chat.scrollHeight : now.offsetTop
+    const chat = end.current?.parentElement
+    if (chat) chat.scrollTop = chat.scrollHeight
   }, [lines, step, question, thinking, notice?.text, choices?.length])
+  /** The designs or the check: big, on the left of the chat. */
+  const beside = step > 1 ? step : talk.beside
+  const big = beside === 2 ? designs : beside === 3 ? check : null
+  const bigTop = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    // Check starts at its top, however far he scrolled in the designs.
+    const panel = bigTop.current?.parentElement
+    if (panel) panel.scrollTop = 0
+  }, [beside])
 
   const said = (q: SendQuestion): string => {
     switch (q) {
@@ -809,7 +823,7 @@ export function SendChat({
     !!last &&
     'from' in last &&
     last.from === 'gros'
-  return (
+  const conversation = (
     <section className="campaign-send-chat" aria-label="Chat with GROS">
       <div className="campaign-send-log">
         <ol className="campaign-conversation-messages" aria-label="Messages">
@@ -987,9 +1001,6 @@ export function SendChat({
                       ? 'Here is your email. Tell me what to change, or create it.'
                       : 'Check it with me before I build it.'}
               </p>
-              <div className="campaign-chat-card campaign-send-wide">
-                {step === 2 ? designs : check}
-              </div>
             </>
           )}
         </div>
@@ -1000,63 +1011,61 @@ export function SendChat({
         </p>
       ) : null}
       {built ? null : (
-        <form
-          aria-label="Message GROS"
-          className="campaign-send-composer"
-          onSubmit={(event) => {
-            event.preventDefault()
-            void say()
-          }}
-        >
-          {log.length && !thinking && !locked ? (
-            <button
-              type="button"
-              className="campaign-text-button"
-              onClick={() => {
-                setError('')
-                restart()
-              }}
-            >
-              Start over
-            </button>
-          ) : null}
-          <textarea
-            aria-label="Message to GROS"
-            placeholder={
-              opening
-                ? 'Say it in your own words, like you would to a colleague…'
-                : question === 'message' || question === 'detail'
-                  ? 'Write it in your own words…'
-                  : step === 3 && answers.channel === 'email_text'
-                    ? 'Make it shorter, warmer, or add something…'
-                    : 'Tell GROS…'
-            }
-            rows={1}
-            maxLength={typedLimit}
-            value={text}
-            onChange={(event) => setText(event.target.value)}
-            onKeyDown={(event) => {
-              if (
-                event.key === 'Enter' &&
-                !event.shiftKey &&
-                !event.nativeEvent.isComposing
-              ) {
-                event.preventDefault()
-                void say()
-              }
-            }}
-          />
-          <button
-            type="submit"
-            className="campaign-send-submit"
-            aria-label="Send"
-            disabled={!text.trim() || !!thinking || locked || !options}
-          >
-            <ArrowUp size={22} aria-hidden="true" />
-          </button>
-        </form>
+        <ChatBar
+          label="Message to GROS"
+          placeholder={
+            opening
+              ? 'Say it in your own words…'
+              : question === 'message' || question === 'detail'
+                ? 'Write it in your own words…'
+                : step === 3 && answers.channel === 'email_text'
+                  ? 'Make it shorter, warmer…'
+                  : 'Tell GROS…'
+          }
+          maxLength={typedLimit}
+          value={text}
+          onChange={setText}
+          onSend={() => void say()}
+          canSend={!!text.trim() && !thinking && !locked && !!options}
+          start={
+            log.length && !thinking && !locked ? (
+              <button
+                type="button"
+                className={chatBarButton}
+                aria-label="Start over"
+                title="Start over"
+                onClick={() => {
+                  setError('')
+                  restart()
+                }}
+              >
+                <RotateCcw size={18} aria-hidden="true" />
+              </button>
+            ) : null
+          }
+        />
       )}
     </section>
+  )
+  return (
+    <ChatSplit
+      className="campaign-send-room"
+      chat={conversation}
+      panelLabel={beside === 2 ? 'Designs' : 'Your email'}
+      panel={
+        big ? (
+          <div
+            key={beside}
+            ref={bigTop}
+            className="campaign-chat-card campaign-send-wide"
+            // It waits while he answers in the chat, and then shows the change.
+            inert={step === 1}
+          >
+            {big}
+          </div>
+        ) : null
+      }
+    />
   )
 }
 

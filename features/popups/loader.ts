@@ -22,6 +22,8 @@
  * phone visitor after a gentle delay. One instance per store or popup.
  * POP-AUTO-103: while GROS tests one change, each visitor stays in one arm
  * and their view and sign-up are counted in it.
+ * POP-OFFER-TEST-001: a test of two offers (`fresh`) takes only visitors who
+ * have not seen this popup's offer before.
  * POP-OFFER-202: some shoppers can get another offer than a new visitor:
  * signed in to their customer account, a big cart, or (on a computer)
  * closing the page with an empty cart. The embed looks at Shopify's own
@@ -109,6 +111,9 @@ export const popupLoader = `(function () {
     if (!t || typeof t.id !== 'string' || !/^[0-9a-f-]{36}$/i.test(t.id) || !t.b || typeof t.b.document !== 'string') return;
     var state = read(localStorage);
     var kept = state.test && state.test.id === t.id ? state.test.arm : '';
+    // Two offers against each other: only for who has not seen this popup's
+    // offer yet, so closing it never brings another one.
+    if (t.fresh && !kept && (state.seenAt || state.dismissedAt || state.submittedAt || read(sessionStorage).shown)) return;
     arm = kept === 'a' || kept === 'b' ? kept : (crypto.getRandomValues(new Uint8Array(1))[0] < 128 ? 'a' : 'b');
     state.test = { id: t.id, arm: arm, exposed: !!(kept && state.test.exposed) }; write(localStorage, state);
     test = t.id;
@@ -201,8 +206,10 @@ export const popupLoader = `(function () {
     return fetch(api + path, { method: 'POST', mode: 'cors', credentials: 'omit', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
   }
   function toFrame(m) { m.gros = 'popup'; m.v = 1; if (frame && frame.contentWindow) frame.contentWindow.postMessage(m, '*'); }
+  function sawOffer() { var seen = read(localStorage); seen.seenAt = Date.now(); write(localStorage, seen); }
   function open() {
     if (cfg.groups && !frame) { var s = read(localStorage), offered = offers(group) ? group : ''; if (s.group !== offered || !s.groupAt || Date.now() - s.groupAt >= Math.max(1, cfg.display.dismissDays || 1) * day) { s.group = offered; s.groupAt = Date.now(); write(localStorage, s); } }
+    sawOffer();
     if (teaser) teaser.style.display = 'none';
     lastFocus = document.activeElement;
     overflow = document.documentElement.style.overflow;
@@ -231,6 +238,7 @@ export const popupLoader = `(function () {
     var timing = cfg.display.teaserTiming || 'after';
     if (teaserClosed || (phase === 'before' && timing === 'after') || (phase === 'after' && timing === 'before')) return;
     if (!cfg.display.teaser || !cfg.teaser || !cfg.teaser.label) return;
+    sawOffer();
     if (!teaser) {
       var host = document.createElement('div');
       host.style.cssText = 'position:fixed;bottom:16px;z-index:2147483645;display:flex;gap:4px;' + (cfg.display.teaserPosition === 'bottom_right' ? 'right:16px' : 'left:16px');

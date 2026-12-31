@@ -193,6 +193,7 @@ export function AnswerBody({
   body,
   chat,
   owner = false,
+  canApprove = false,
   onReply,
   replyDisabled = false,
   renderArtifact,
@@ -201,6 +202,8 @@ export function AnswerBody({
   body: string
   chat?: string
   owner?: boolean
+  /** PLAN-APPROVE-001: this is the newest plan of its chat. */
+  canApprove?: boolean
   onReply?: (text: string) => void
   replyDisabled?: boolean
   renderArtifact?: (id: string) => ReactNode
@@ -334,6 +337,8 @@ export function AnswerBody({
       {onReply && answer.campaignUi ? (
         <CampaignChatUi
           ui={answer.campaignUi}
+          chat={owner && canApprove ? chat : undefined}
+          approved={!!answer.approved}
           reply={onReply}
           disabled={replyDisabled}
         />

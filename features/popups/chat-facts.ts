@@ -134,11 +134,13 @@ function testsOf(tests: PopupTests) {
             what: areaName(t.area),
             change: cut(t.summary, 200),
             result:
-              t.status === 'won'
-                ? 'the new one won and stays'
-                : t.status === 'lost'
-                  ? 'the old one stayed'
-                  : 'stopped without a winner',
+              t.area === 'offer'
+                ? `${cut(t.reason, 160)} The popup keeps its offer until he chooses another one.`
+                : t.status === 'won'
+                  ? 'the new one won and stays'
+                  : t.status === 'lost'
+                    ? 'the old one stayed'
+                    : 'stopped without a winner',
             ended: t.endedAt.slice(0, 10),
             ...(t.viewsA && t.viewsB
               ? {

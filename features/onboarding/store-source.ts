@@ -53,6 +53,7 @@ import type { DesignPreferences } from '@/features/brand-data/design'
 import { readDesignPreferences } from '@/features/brand-data/design-store'
 import { readSetupChoices, type LetterChoice } from './choices'
 import { founderVoice } from '@/features/letter/voice/profile'
+import { writingStyle } from '@/features/copy-styles/writer'
 import {
   readVoiceSamples,
   type VoiceSample
@@ -171,6 +172,8 @@ export type OwnStoreParts = {
   look?: OwnerLook | null
   /** BRAND-RULES-001: the owner's own do's and don'ts, his hard rules. */
   ownerRules?: readonly OwnerRule[]
+  /** COPY-STYLE-001: his approved words on how his emails sound. */
+  ownVoice?: string | null
 }
 
 /**
@@ -294,6 +297,7 @@ export function storeFrom(parts: OwnStoreParts): Store {
       ])
     ].slice(0, 200)
   }
+  const style = writingStyle(parts.ownVoice)
   const name = parts.brandName.trim()
   const domain = parts.domain.trim().toLowerCase()
   // Logos read from another website (the owner changed it) are not his.
@@ -362,6 +366,7 @@ export function storeFrom(parts: OwnStoreParts): Store {
     ...(parts.ownerExamples ? { ownerExamples: parts.ownerExamples } : {}),
     ...(parts.design ? { design: parts.design } : {}),
     ...(parts.letter ? { letter: parts.letter } : {}),
+    ...(style ? { writingStyle: style } : {}),
     // Pick #3: the website's own fonts (`brandFonts` keeps only those of a
     // live read of the current website; the sample store has none).
     ...(parts.fonts?.length
@@ -484,7 +489,7 @@ export function ownStoreSource(db: Db): StoreSource {
         listCorrections(db, tenantId),
         db
           .from('brand_profiles')
-          .select('brand_name,domain')
+          .select('brand_name,domain,voice,revision,approved_revision')
           .eq('tenant_id', tenantId)
           .maybeSingle(),
         db
@@ -625,6 +630,13 @@ export function ownStoreSource(db: Db): StoreSource {
         kit: kit.data,
         look,
         ownerRules,
+        // Only the version he approved, as in the Brand book.
+        ownVoice:
+          profile.data &&
+          profile.data.approved_revision !== null &&
+          profile.data.approved_revision === profile.data.revision
+            ? profile.data.voice
+            : null,
         logos:
           logos.error || !logos.data
             ? null

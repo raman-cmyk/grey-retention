@@ -38,6 +38,7 @@ import type { AgentCtx } from '@/features/strategy/retry'
 import { letterProblems, type LetterProblem } from './checks'
 import type { LetterChoice } from '@/features/onboarding/choices'
 import type { FounderVoice } from './voice/profile'
+import type { WritingStyle } from '@/features/copy-styles/writer'
 import {
   founderParagraphs,
   kindOf,
@@ -71,7 +72,7 @@ import {
  * plainer letter that code writes from the store's name and product only,
  * logged (D16). Nothing waits for a person.
  */
-export const letterWriterVersion = '2026-12-29.3'
+export const letterWriterVersion = '2026-12-30.1'
 
 export type LetterBrief = {
   /** The locked content: its products, offer, facts and founder. */
@@ -87,6 +88,8 @@ export type LetterBrief = {
   change?: { ask: string; previous?: Letter }
   /** PIC-23 part 3b: how the founder writes, from their own sent emails. */
   voice?: FounderVoice
+  /** COPY-STYLE-001: how the owner chose his emails to sound. */
+  style?: WritingStyle
   /** ONB-NEW-001: how the owner wants his text emails; absent: as before. */
   choice?: LetterChoice
 }
@@ -189,11 +192,20 @@ function neverWordProblems(
   }))
 }
 
+/** The style in the writer's data; its rule is with the instructions. */
+const styleData = (style: WritingStyle) => ({ ...style, rule: undefined })
+
 const voiceRules = (brief: LetterBrief) =>
   brief.voice
     ? [
         'Write the way the founder writes ("founderVoice", from their own emails), when it fits the other rules: their greeting and sign-off, "I" or "we" when it is given, sentences of about their length, exclamation marks and contractions as often as they use them. Its examples show how they sound: never copy one, and never take a fact from one.'
       ]
+    : []
+
+/** COPY-STYLE-001: the style the owner chose, over the measured voice. */
+const styleRules = (brief: LetterBrief) =>
+  brief.style
+    ? [`"writingStyle" is how this store's emails sound. ${brief.style.rule}`]
     : []
 
 /** ONB-NEW-001: how the owner said his text emails feel, and the P.S. */
@@ -430,6 +442,8 @@ export const letterWriter = (
     ...kindRules(brief),
     // PIC-23 part 3b: the founder's own voice, when their emails show it.
     ...voiceRules(brief),
+    // COPY-STYLE-001: the style he chose wins over the measured voice.
+    ...styleRules(brief),
     // ONB-NEW-001: how the owner wants his text emails.
     ...choiceRules(brief),
     // GROS-ASK-001: the owner's own message, when it is all it says.
@@ -460,6 +474,7 @@ export const letterWriter = (
         ...(kindOf(brief) ? { kind: kindSpecs[kindOf(brief)!].name } : {}),
         // The founder's own words, placed by the system (never the writer's).
         ...(placedNote(brief) ? { founderNote: placedNote(brief) } : {}),
+        ...(brief.style ? { writingStyle: styleData(brief.style) } : {}),
         ...(brief.voice ? { founderVoice: voiceData(brief.voice, brief) } : {})
       },
       feedback

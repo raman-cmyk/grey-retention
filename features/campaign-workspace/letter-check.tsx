@@ -3,12 +3,8 @@ import { usePressed } from '@/components/ui/use-pressed'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { SegmentSelect } from '@/features/segments/segment-select'
 import type { MadeSegment } from '@/features/segments/service'
-import {
-  offerLine,
-  psMark,
-  seenText,
-  type Letter
-} from '@/features/letter/letter'
+import type { Letter } from '@/features/letter/letter'
+import { LetterPaper } from './letter-paper'
 import { setupCall } from './setup-client'
 import { isMessage, type SetupInput } from './setup-contract'
 
@@ -118,37 +114,7 @@ export function LetterCheck({
   const busy = held || writing || !!rewrite
   return (
     <div className="campaign-letter-check">
-      {letter ? (
-        <article
-          className="campaign-letter-paper"
-          aria-label="Your email"
-          aria-busy={writing}
-        >
-          <header>
-            <strong>{letter.subject}</strong>
-            {letter.preheader ? <span>{letter.preheader}</span> : null}
-          </header>
-          {letter.greeting ? <p>{letter.greeting}</p> : null}
-          {letter.body.map((text, index) => (
-            <p key={index}>{seenText(text)}</p>
-          ))}
-          {letter.offer ? <p>{offerLine(letter.offer)}</p> : null}
-          <p>
-            {letter.signoff}
-            <br />
-            {letter.signature}
-            {letter.role ? (
-              <>
-                <br />
-                {letter.role}
-              </>
-            ) : null}
-          </p>
-          {letter.ps ? (
-            <p>P.S. {seenText(letter.ps.replace(psMark, ''))}</p>
-          ) : null}
-        </article>
-      ) : null}
+      {letter ? <LetterPaper letter={letter} busy={writing} /> : null}
       {writing ? (
         <p role="status">
           {letter ? 'Changing your email…' : 'Writing your email…'}

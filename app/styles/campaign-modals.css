@@ -74,9 +74,10 @@
 /* CAMP-SEND-001: "Send an email" is one chat. The box to write in stays at the
    bottom and only the chat above it scrolls, with every card inside it. */
 .campaign-page .campaign-dialog.campaign-send-dialog {
-  width: min(1080px, calc(100vw - 48px));
+  /* CHAT-ROOM-001: room for the email on the left and the chat on the right. */
+  width: min(1520px, calc(100vw - 48px));
   /* CAMP-UX-018: full height from the start, also while the chat is empty. */
-  height: min(860px, calc(100dvh - 48px));
+  height: calc(100dvh - 48px);
   padding-bottom: var(--modal-space);
   overflow: hidden;
 }
@@ -168,6 +169,37 @@
 .campaign-letter-paper[aria-busy='true'] {
   opacity: 0.5;
 }
+/* CHAT-ROOM-001: the written email, with who and when beside it. */
+@media (min-width: 1200px) {
+  .campaign-page
+    .campaign-send-wide
+    > .campaign-setup-body:has(> .campaign-letter-check) {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+  }
+  .campaign-send-wide .campaign-letter-check {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    flex: 1;
+    align-content: start;
+    column-gap: 32px;
+
+    & > * {
+      grid-column: 1;
+    }
+    & > .campaign-letter-facts {
+      grid-column: 2;
+      grid-row: 1 / span 2;
+      align-self: start;
+    }
+    & > .campaign-modal-footer {
+      grid-column: 1 / -1;
+      grid-row: 3;
+    }
+  }
+}
 .campaign-letter-facts {
   display: flex;
   min-width: 0;
@@ -209,9 +241,18 @@
 .campaign-send-card {
   width: min(640px, 100%);
 }
-.campaign-page .campaign-send-now .campaign-send-wide {
+.campaign-page .campaign-send-dialog .campaign-send-wide {
   width: 100%;
-  padding-bottom: 0;
+  min-height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: var(--white);
+}
+/* He is changing an answer in the chat: this waits for it. */
+.campaign-send-wide[inert] {
+  opacity: 0.45;
 }
 .campaign-send-wide > .campaign-text-button {
   align-self: flex-start;
@@ -261,45 +302,6 @@
 .campaign-page .campaign-send-wide .campaign-steal-check-body {
   contain: none;
 }
-.campaign-send-composer {
-  display: flex;
-  flex: none;
-  align-items: end;
-  gap: 8px;
-}
-.campaign-send-composer .campaign-text-button {
-  min-height: 52px;
-}
-.campaign-send-composer textarea {
-  flex: 1;
-  min-width: 0;
-  min-height: 52px;
-  padding: 14px 20px;
-  border-radius: 26px;
-  background: var(--mist);
-  font-size: 16px;
-  line-height: 24px;
-  resize: none;
-  field-sizing: content;
-  max-height: 148px;
-}
-.campaign-send-composer .campaign-send-submit {
-  display: flex;
-  width: 52px;
-  height: 52px;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  border-radius: 999px;
-  background: var(--forest);
-  color: var(--white);
-  cursor: pointer;
-}
-.campaign-send-composer .campaign-send-submit:disabled {
-  cursor: default;
-  background: var(--stone);
-}
-
 .sequence-locked dd.is-open {
   color: var(--stone);
   font-weight: 400;
@@ -339,9 +341,19 @@
     min-height: 290px;
   }
   /* CAMP-SEQ-CHAT-001: the chat fills the Info step and scrolls by itself. */
-  .campaign-sequence-dialog .sequence-main > .campaign-send-chat {
+  .campaign-sequence-dialog .sequence-main > .campaign-send-room {
     flex: 1 1 0;
+    height: auto;
     min-height: 0;
+  }
+  /* CHAT-ROOM-001: his launch on the left, the chat as a column beside it. */
+  .campaign-page .campaign-sequence-dialog .sequence-planner[data-chat] {
+    & .sequence-body {
+      grid-template-columns: minmax(0, 1fr) 390px;
+    }
+    & .sequence-summary {
+      order: -1;
+    }
   }
   .campaign-page .campaign-sequence-dialog .sequence-footer {
     padding-top: 0;

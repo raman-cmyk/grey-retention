@@ -437,6 +437,15 @@
   color: var(--ink-soft);
   font-size: 14px;
 }
+.campaign-waiting-plan {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 8px 8px 8px 20px;
+  border-radius: 14px;
+  background: var(--white);
+}
 .campaign-delete-dialog {
   box-sizing: border-box;
   width: min(460px, calc(100% - 28px));
@@ -1330,30 +1339,6 @@
 }
 .campaign-conversation-input {
   padding: 14px 4px 0;
-}
-.campaign-compact-composer {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: end;
-  gap: 8px;
-  margin-top: auto;
-}
-.campaign-compact-composer ul {
-  flex: 0 0 100%;
-}
-.campaign-compact-composer textarea {
-  flex: 1;
-  min-width: 0;
-  min-height: 52px;
-  padding: 14px 20px;
-  border-radius: 999px;
-  background: var(--mist);
-  line-height: 24px;
-}
-.campaign-compact-composer .gros-composer-actions > button[type='submit'] {
-  width: 52px;
-  height: 52px;
-  background: var(--forest);
 }
 .campaign-page .campaign-conversation .campaign-chat-card {
   gap: 12px;
@@ -2651,4 +2636,15 @@
 }
 .campaign-page .campaign-send-card .campaign-modal-error {
   padding: 0;
+}
+
+/* PLAN-APPROVE-001: the button stands beside its words, above the campaigns. */
+.campaign-plan-approve {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+}
+.campaign-plan-approve > button {
+  flex: none;
 }
