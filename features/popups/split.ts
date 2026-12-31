@@ -316,6 +316,10 @@ export function splitStyles(values: SlotValues, heading: string) {
 .gros-split[data-look="levels"] .gros-option:nth-child(4) { min-height: 160px; }
 .gros-split[data-look="chips"] .gros-options { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; max-width: 320px; }
 .gros-split[data-look="chips"] .gros-option { min-height: 62px; padding: 6px; border-radius: 12px; font-size: 17px; font-weight: 800; }
+.gros-split .gros-options:has(> :nth-child(9)) { grid-template-columns: repeat(3, 1fr) !important; gap: 8px; }
+.gros-split .gros-options:has(> :nth-child(9)) .gros-option { min-height: 44px; padding: 6px; font-size: 15px; }
+.gros-split[data-look="rank"] .gros-option { min-height: 50px; border-radius: 12px; font-weight: 700; }
+.gros-split .gros-option[hidden] { display: none; }
 .gros-split .gros-option[aria-pressed="true"] { background: var(--gp-primary); border-color: var(--gp-primary); color: var(--gp-on-primary); }
 .gros-split[data-play="hold"] [data-gros-card], .gros-split[data-play="scratch"] [data-gros-card] { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: none; }
 .gros-split .gros-scratch { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 4; border-radius: inherit; cursor: grab; touch-action: none; transition: opacity .35s; }
@@ -326,6 +330,8 @@ export function splitStyles(values: SlotValues, heading: string) {
 .gros-split.gros-fit-tight .gros-accent { font-size: 34px; }
 .gros-split.gros-fit-tight .gros-lead { font-size: 22px; }
 .gros-split.gros-fit-tight .gros-no { margin-top: 0; }
+.gros-split[data-look="full"] { padding: 0; }
+.gros-split[data-look="full"] .gros-dialog, .gros-split[data-look="full"] .gros-dialog.gros-has-media { width: 100%; max-width: none; height: 100vh; height: 100dvh; max-height: none; border-radius: 0 !important; }
 @media (min-width: 601px) and (max-width: 860px) {
   .gros-split .gros-media { flex-basis: 40%; }
   .gros-split .gros-body { padding: 28px 20px 20px; }
@@ -338,6 +344,7 @@ export function splitStyles(values: SlotValues, heading: string) {
 @media (max-width: 600px) {
   .gros-split { align-items: center; }
   .gros-split .gros-dialog, .gros-split .gros-dialog.gros-has-media { width: 100%; max-width: none; height: auto; min-height: min(532px, 92vh); max-height: 92vh; border-radius: 0 !important; flex-direction: row; }
+  .gros-split[data-look="full"] .gros-dialog, .gros-split[data-look="full"] .gros-dialog.gros-has-media { height: 100vh; height: 100dvh; max-height: none; }
   .gros-split .gros-media, .gros-split .gros-accent-bar, .gros-split[data-step="phone"] .gros-accent-bar { display: none; }
   .gros-split .gros-close { left: 4px; right: auto; }
   .gros-split .gros-body { padding: 40px 20px 20px; }

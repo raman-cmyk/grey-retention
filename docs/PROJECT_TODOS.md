@@ -585,3 +585,7 @@ Superseded the same day by GROS-INS-013 (below). Approved owner decision: Compet
 - 30 Dec 2026 (PLAN-APPROVE-001, review). Owner: "I haven't even approved the campaigns. There's not even an approve feature." Implemented: a plan is on the calendar only after Approve plan. What happens to the older February ideas is his decision, open.
 - 30 Dec 2026 (CAMP-MONTH-001, review). Owner, on Plan my month: a full page, no "Nothing sends until you approve", offers explained in plain words and tested, winners always shown, key dates without leaving the page, a sales and education mix, a smart GROS that asks only what is missing, the plan big on the left and the chat phone-size on the right, a design for every email. Implemented. Not tried with live AI, a real Shopify store or real Klaviyo.
 - 30 Dec 2026 (AUTO-PROMPT-001, review). Owner, on Autopilot: "we will need an autopilot prompter ... its own area of itself where we can prompt maybe different industries and even prompt different strategies for campaigns". Read as an area for the GROS team in the admin, not for stores. Implemented as Admin, Autopilot; Autopilot's planner (its own task) reads it. Not tried with live AI.
+
+## 30 December 2026 — The rest of the 100 popup ideas
+
+- (POP-LIB-100, review) Owner: "Most of the 100 popup ideas … I can't see styles you uploaded in the admin. fix this". Implemented: 35 more styles and a picture of every style in Admin > Popups. 21 ideas are not styles, with the reason for each in [POP-LIB-100](handoffs/POP-LIB-100.md). Not tried on a real store.

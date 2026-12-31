@@ -25,7 +25,10 @@ describe('parseQuestions', () => {
       { text: 'Fine', options: ['A', 'B'] },
       { text: '', options: ['A', 'B'] },
       { text: 'One answer only', options: ['A', 'A'] },
-      { text: 'Too many', options: ['1', '2', '3', '4', '5', '6', '7'] }
+      {
+        text: 'Too many',
+        options: Array.from({ length: 13 }, (_, i) => String(i + 1))
+      }
     ])
     expect(questions).toEqual([{ text: 'Fine', options: ['A', 'B'] }])
     expect(problems).toHaveLength(3)

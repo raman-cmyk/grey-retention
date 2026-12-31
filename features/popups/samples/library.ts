@@ -16,7 +16,8 @@ import { icons, type Icon } from './library-icons'
  * Equal to the migration's seed (`../seed.test.ts`).
  */
 
-const value = '<b class="pz-value">10%</b> <span class="pz-off">Off</span>'
+export const value =
+  '<b class="pz-value">10%</b> <span class="pz-off">Off</span>'
 const colors: TemplateSchema['colors'] = [
   { literal: '#dd1d1d', slot: 'primary' },
   { literal: '#ffffff', slot: 'onPrimary' }
@@ -26,18 +27,18 @@ const texts: TemplateSchema['texts'] = [
   { className: 'pz-off', slot: 'offerSuffix' }
 ]
 
-const accent = 'var(--gp-accent)'
-const tint = (n: number) =>
+export const accent = 'var(--gp-accent)'
+export const tint = (n: number) =>
   `color-mix(in srgb, var(--gp-accent) ${n}%, transparent)`
-const paint = (icon: Icon) =>
+export const paint = (icon: Icon) =>
   `--pz-a: url(data:image/webp;base64,${icons[icon]}); background: ${accent}; -webkit-mask: var(--pz-a) center / contain no-repeat; mask: var(--pz-a) center / contain no-repeat;`
 
 /** The reward, small, popping out of whatever was picked. */
-const win = `.pz-win { position: absolute; left: 50%; top: 50%; z-index: 3; width: max-content; min-width: 84px; max-width: 150px; padding: 10px 12px; border-radius: 12px; box-shadow: 0 0 0 4px var(--gp-surface); background: #dd1d1d; color: #ffffff; font-size: 14px; font-weight: 700; line-height: 1.1; text-align: center; transform: translate(-50%, -50%) scale(0); transition: transform .45s cubic-bezier(.3,1.5,.5,1) .35s; }
+export const win = `.pz-win { position: absolute; left: 50%; top: 50%; z-index: 3; width: max-content; min-width: 84px; max-width: 150px; padding: 10px 12px; border-radius: 12px; box-shadow: 0 0 0 4px var(--gp-surface); background: #dd1d1d; color: #ffffff; font-size: 14px; font-weight: 700; line-height: 1.1; text-align: center; transform: translate(-50%, -50%) scale(0); transition: transform .45s cubic-bezier(.3,1.5,.5,1) .35s; }
 .pz-value { display: block; font-size: 22px; font-weight: 800; overflow-wrap: anywhere; }
 :target > .pz-win { transform: translate(-50%, -50%) scale(1); }`
 
-const choice = `.pz-set { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 14px; }
+export const choice = `.pz-set { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 14px; }
 .pz-card { position: relative; flex: none; }
 .pz-card a { position: absolute; inset: 0; z-index: 2; }
 .pz-in { position: absolute; inset: 0; transition: opacity .3s; }
@@ -47,7 +48,7 @@ const choice = `.pz-set { display: flex; flex-wrap: wrap; align-items: center; j
 .gros-root.gros-revealed .pz-in:not(:target) { opacity: .3; }`
 
 /** How the picked thing opens. */
-const opens = {
+export const opens = {
   pop: '.pz-in:target .pz-art { transform: scale(1.35); opacity: 0; }',
   shake:
     '@keyframes pz-shake { 20% { transform: rotate(-11deg); } 40% { transform: rotate(10deg); } 60% { transform: rotate(-8deg); } 80% { transform: rotate(5deg); } }\n.pz-in:target .pz-art { animation: pz-shake .5s; opacity: .25; transition-delay: .45s; }',
@@ -56,7 +57,7 @@ const opens = {
     '.pz-in { perspective: 500px; }\n.pz-in:target .pz-art { transform: rotateY(-78deg); transform-origin: left; }'
 }
 
-function style(
+export function style(
   n: number,
   slug: string,
   title: string,
@@ -94,7 +95,7 @@ function style(
 }
 
 /** Pick one of a few things that all look alike. */
-function pickOne(
+export function pickOne(
   n: number,
   slug: string,
   title: string,
@@ -135,7 +136,7 @@ ${win}${more.css ? `\n${more.css}` : ''}`,
 }
 
 /** One thing to play: a wheel, a machine, a panel. */
-const played = (inside: string) => `<div class="pz-one">
+export const played = (inside: string) => `<div class="pz-one">
   <div class="pz-play">
     <a href="#pz-1"></a>
     <div class="pz-in" id="pz-1">
@@ -143,7 +144,7 @@ ${inside}
     </div>
   </div>
 </div>`
-const one = (
+export const one = (
   w: number,
   h: number
 ) => `.pz-one { display: flex; justify-content: center; }
@@ -381,18 +382,22 @@ const eight = style(
 )
 
 /** Three picks of many: each picked one pops, the last holds the reward. */
-const three = (count: number, label: (i: number) => string) =>
+export const three = (
+  count: number,
+  label: (i: number) => string,
+  picks: readonly number[] = [1, 2, 3]
+) =>
   `<div class="pz-set">\n${Array.from(
     { length: count },
     (_, i) => `  <div class="pz-card">
-    ${[1, 2, 3].map((s) => `<a href="#pz-${i + 1}-${s}"></a>`).join('')}
-    <div class="pz-in" id="pz-${i + 1}-1"><div class="pz-in" id="pz-${i + 1}-2"><div class="pz-in" id="pz-${i + 1}-3">
+    ${picks.map((s) => `<a href="#pz-${i + 1}-${s}"></a>`).join('')}
+    ${picks.map((s) => `<div class="pz-in" id="pz-${i + 1}-${s}">`).join('')}
       <span class="pz-art">${label(i)}</span>
       <span class="pz-win">${value}</span>
-    </div></div></div>
+    ${picks.map(() => '</div>').join('')}
   </div>`
   ).join('\n')}\n</div>`
-const threeCss = `${choice}
+export const threeCss = `${choice}
 .gros-root.gros-revealed .pz-in:not(:target) { opacity: 1; }
 .pz-win { visibility: hidden; }
 [id$="-3"]:target > .pz-win { visibility: visible; }`
@@ -715,10 +720,10 @@ ${['Heads', 'Tails']
   )
 ]
 
-const quiet = '<div class="sp-none" aria-hidden="true"></div>'
-const quietCss = '.sp-none { display: none; }'
+export const quiet = '<div class="sp-none" aria-hidden="true"></div>'
+export const quietCss = '.sp-none { display: none; }'
 
-function quiz(
+export function quiz(
   n: number,
   slug: string,
   title: string,
