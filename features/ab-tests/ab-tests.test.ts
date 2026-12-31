@@ -17,7 +17,8 @@ import { changeOf, codesIn, swapOffer, versionB, type Letter } from './change'
 import { judge, type SideCounts } from './fair'
 import { choiceOf, ideasFrom, openIdeas, optionsFor } from './ideas'
 import { keepSide } from './keep'
-import { campaignLine, popupLines } from './read'
+import { asAbTest } from '@/features/popups/offer-test/read'
+import { campaignLine } from './read'
 import { sameTest, sideCounts, splitOf } from './split'
 
 const change = {
@@ -574,53 +575,30 @@ describe('the best thing to test', () => {
 })
 
 describe('tests GROS had already', () => {
-  it('shows a popup test, and a winner only when it won', () => {
+  it('shows a popup test, and a winner only when it is sure', () => {
     const done = {
+      id: 't1',
       area: 'headline',
       summary: 'Shorter headline',
-      lift: 0.1,
+      startedAt: '2026-11-01T00:00:00Z',
       endedAt: '2026-12-01T00:00:00Z',
       viewsA: 600,
       signupsA: 30,
       viewsB: 610,
-      signupsB: 60
+      signupsB: 60,
+      reason: 'x'
     }
-    const lines = popupLines(
-      { id: 'p1', name: 'Welcome' },
-      {
-        running: {
-          area: 'button',
-          summary: 'New button',
-          startedAt: '2026-12-20T00:00:00Z',
-          viewsA: 40,
-          viewsB: 45
-        },
-        history: [
-          {
-            ...done,
-            status: 'won',
-            reason: 'The new version got more sign-ups.'
-          },
-          {
-            ...done,
-            status: 'lost',
-            reason:
-              'No clear difference after four weeks, so GROS kept your current version.'
-          },
-          { ...done, status: 'stopped', reason: 'Stopped' }
-        ],
-        lifts: []
-      }
-    )
-    expect(lines.map((l) => [l.status, l.winner])).toEqual([
-      ['running', null],
-      ['answer', 'b'],
-      ['answer', null],
-      ['ended', null]
-    ])
-    expect(lines[0]).toMatchObject({
-      words: '40 of 500 people per version',
-      sides: [{ goals: null }, { goals: null }]
+    const line = (status: string, probability: number | null) =>
+      asAbTest({ id: 'p1', name: 'Welcome' }, {
+        ...done,
+        status,
+        probability
+      } as never)
+    expect(line('won', 0.99)).toMatchObject({ status: 'answer', winner: 'b' })
+    expect(line('lost', 0.5)).toMatchObject({ status: 'answer', winner: null })
+    expect(line('stopped', 0.99)).toMatchObject({
+      status: 'ended',
+      winner: null
     })
   })
   const n = (recipients: number, clicks: number) => ({
