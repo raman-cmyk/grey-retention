@@ -37,6 +37,7 @@ import { GrosButton } from './gros-button'
 import { InlineCampaignWork } from '@/features/campaign-workspace/inline-work'
 import { CampaignReplyContext } from '@/features/campaign-workspace/reply-context'
 import { questionLimit } from './message-context'
+import { ChatSplit } from '@/components/ui/chat-split'
 import { newestPlans } from '@/features/campaign-workspace/plan-approval'
 
 type Ready = Extract<AskView, { kind: 'ready' }>
@@ -122,7 +123,10 @@ export function Conversation({
   home = false,
   draft,
   embedded,
-  intro
+  intro,
+  panel,
+  panelLabel = 'Your work',
+  hold = false
 }: {
   view: Ready
   assistant: string
@@ -139,7 +143,19 @@ export function Conversation({
     introStartsConversation?: boolean
   }
   intro?: ReactNode
+  /**
+   * CAMP-MONTH-001: something big to work on, on the left, with this chat as a
+   * phone-width column on the right. Null: only the chat. `working`: GROS is
+   * answering. The parent gives the height; the messages scroll inside.
+   */
+  panel?: (working: boolean) => ReactNode
+  panelLabel?: string
+  /** Something in the panel is being saved: he can send right after. */
+  hold?: boolean
 }) {
+  const inRoom = panel !== undefined
+  /** The messages scroll inside and the text bar is always in view. */
+  const filled = inRoom || (!embedded && !home)
   const basePath = home ? '/home' : '/gros'
   const homePrompt = useHomePrompt()
   const router = useRouter()
@@ -194,6 +210,8 @@ export function Conversation({
   }, [home, homePrompt, working, chooseHomeBrief])
   const [error, setError] = useState('')
   const [optimistic, setOptimistic] = useState<{
+    /** The newest saved message when he asked. */
+    last?: string
     question: string
     baseCount: number
     body?: string
@@ -206,6 +224,7 @@ export function Conversation({
     id: string
   } | null>(null)
   const bottom = useRef<HTMLDivElement>(null)
+  const scroller = useRef<HTMLDivElement>(null)
   const active = useRef(true)
   useEffect(() => {
     active.current = true
@@ -363,16 +382,22 @@ export function Conversation({
       clearTimeout(timer)
     }
   }, [turnId, router])
+  const newest = `${chat?.messages.length ?? 0}:${latestAnswer?.body.length ?? 0}:${optimistic ? 1 : 0}:${turnState?.body?.length ?? 0}`
   useEffect(() => {
-    if (optimistic)
+    const el = scroller.current
+    if (filled && el && !chat?.paged) el.scrollTop = el.scrollHeight
+  }, [filled, newest, chat?.paged])
+  useEffect(() => {
+    if (optimistic && !filled)
       bottom.current?.scrollIntoView?.({ block: 'end', behavior: 'instant' })
-  }, [optimistic])
+  }, [optimistic, filled])
 
   async function send(override?: string, choices?: string) {
     if (
       submitting.current ||
       chat?.paged ||
       working ||
+      hold ||
       files.some((f) => f.uploading || f.error) ||
       (!(override ?? question).trim() && !files.length)
     )
@@ -406,6 +431,7 @@ export function Conversation({
     setOptimistic({
       question: text,
       baseCount: chat?.messages.length ?? 0,
+      last: chat?.messages.at(-1)?.id,
       files: attached
     })
     try {
@@ -428,6 +454,7 @@ export function Conversation({
         setOptimistic({
           question: text,
           baseCount: chat?.messages.length ?? 0,
+          last: chat?.messages.at(-1)?.id,
           body: undefined,
           files: attached
         })
@@ -472,9 +499,9 @@ export function Conversation({
     return `${base}chat=${chatId}${before === undefined ? '' : `&before=${before}`}` as Route
   }
 
-  return (
+  const room = (
     <div
-      className={`gros-chat relative flex overflow-clip rounded-[20px] bg-white text-[var(--ink)] ${embedded?.compact ? 'campaign-conversation' : home ? 'min-h-[430px]' : introIsStarting && !hasMessages ? '' : embedded ? 'min-h-[520px]' : 'min-h-[calc(100dvh-155px)]'}`}
+      className={`gros-chat relative flex overflow-clip bg-white text-[var(--ink)] ${inRoom ? 'gros-chat-room' : 'rounded-[20px]'} ${inRoom ? '' : embedded?.compact ? 'campaign-conversation' : home ? 'min-h-[430px]' : introIsStarting && !hasMessages ? '' : embedded ? 'min-h-[520px]' : 'h-[calc(100dvh-155px)] min-h-[420px]'}`}
     >
       <Modal
         open={pendingBrief !== null}
@@ -554,7 +581,7 @@ export function Conversation({
       ) : null}
       <section
         aria-label={chat?.title ?? 'New conversation'}
-        className="flex min-w-0 flex-1 flex-col"
+        className={`flex min-w-0 flex-1 flex-col ${filled ? 'min-h-0' : ''}`}
       >
         {!embedded ? (
           <div className="flex min-h-16 items-center justify-between gap-3 px-5 py-3 sm:px-7">
@@ -623,7 +650,9 @@ export function Conversation({
             hidden={introIsStarting && hasMessages}
             className={
               introIsStarting
-                ? 'w-full'
+                ? inRoom
+                  ? 'min-h-0 w-full flex-1 overflow-y-auto'
+                  : 'w-full'
                 : 'mx-auto w-full max-w-[840px] px-6 py-5 sm:px-10'
             }
           >
@@ -657,7 +686,7 @@ export function Conversation({
                 className={
                   embedded?.compact
                     ? 'campaign-conversation-opening'
-                    : 'mx-auto flex w-full max-w-[840px] flex-1 flex-col justify-center px-6 pt-10 pb-12 sm:px-10'
+                    : `mx-auto flex w-full max-w-[840px] flex-1 flex-col px-6 pt-10 pb-12 sm:px-10 ${filled ? 'min-h-0 [justify-content:safe_center] overflow-y-auto' : 'justify-center'}`
                 }
               >
                 {embedded?.compact ? (
@@ -754,43 +783,136 @@ export function Conversation({
             ) : (
               <>
                 <div
+                  ref={scroller}
                   className={
-                    embedded?.compact
-                      ? 'campaign-conversation-history'
-                      : 'mx-auto w-full max-w-[840px] flex-1 px-6 pt-8 pb-6 sm:px-10'
+                    filled ? 'min-h-0 flex-1 overflow-y-auto' : 'contents'
                   }
                 >
-                  {chat?.earlier !== null && chat?.earlier !== undefined ? (
-                    <Link
-                      href={conversationHref(chat.id, chat.earlier)}
-                      className="mb-6 block text-center text-xs text-[var(--stone)] underline"
-                    >
-                      Show earlier messages
-                    </Link>
-                  ) : null}
-                  <ol
-                    aria-label="Messages"
+                  <div
                     className={
                       embedded?.compact
-                        ? 'campaign-conversation-messages'
-                        : 'space-y-9'
+                        ? 'campaign-conversation-history'
+                        : 'mx-auto w-full max-w-[840px] flex-1 px-6 pt-8 pb-6 sm:px-10'
                     }
                   >
-                    {chat?.messages.map((m) => (
-                      <li
-                        key={m.id}
-                        className={
-                          m.fromGros
-                            ? embedded?.compact
-                              ? 'campaign-conversation-bubble campaign-conversation-answer'
-                              : 'min-w-0'
-                            : embedded?.compact
-                              ? 'campaign-conversation-user'
-                              : 'ml-auto max-w-[85%] rounded-[18px] bg-[var(--forest)] px-5 py-3 text-white'
-                        }
+                    {chat?.earlier !== null && chat?.earlier !== undefined ? (
+                      <Link
+                        href={conversationHref(chat.id, chat.earlier)}
+                        className="mb-6 block text-center text-xs text-[var(--stone)] underline"
                       >
-                        {m.fromGros ? (
-                          <>
+                        Show earlier messages
+                      </Link>
+                    ) : null}
+                    <ol
+                      aria-label="Messages"
+                      className={
+                        embedded?.compact
+                          ? 'campaign-conversation-messages'
+                          : 'space-y-9'
+                      }
+                    >
+                      {chat?.messages.map((m) => (
+                        <li
+                          key={m.id}
+                          className={
+                            m.fromGros
+                              ? embedded?.compact
+                                ? 'campaign-conversation-bubble campaign-conversation-answer'
+                                : 'min-w-0'
+                              : embedded?.compact
+                                ? 'campaign-conversation-user'
+                                : 'ml-auto max-w-[85%] rounded-[18px] bg-[var(--forest)] px-5 py-3 text-white'
+                          }
+                        >
+                          {m.fromGros ? (
+                            <>
+                              <p
+                                className={
+                                  embedded?.compact
+                                    ? 'sr-only'
+                                    : 'mb-3 text-xs font-semibold text-[var(--forest)]'
+                                }
+                              >
+                                {assistant}
+                              </p>
+                              {m.turn === turnId &&
+                              turnState &&
+                              ['queued', 'running'].includes(
+                                turnState.status
+                              ) ? (
+                                <p
+                                  role="status"
+                                  className="py-3 text-sm text-[var(--stone)]"
+                                >
+                                  {turnState.progress}…
+                                </p>
+                              ) : (
+                                <>
+                                  <AnswerBody
+                                    canApprove={
+                                      !chat.paged && approvable.has(m.id)
+                                    }
+                                    renderArtifact={
+                                      embedded
+                                        ? (id) => <InlineCampaignWork id={id} />
+                                        : undefined
+                                    }
+                                    owner={view.owner}
+                                    ruleAnswers={chat?.ruleAnswers}
+                                    chat={chat?.id}
+                                    onReply={replyFromAnswer}
+                                    replyDisabled={working || !!chat?.paged}
+                                    body={
+                                      m.turn === turnId && turnState?.body
+                                        ? turnState.body
+                                        : m.body
+                                    }
+                                  />
+                                  <CopyAnswer
+                                    body={
+                                      m.turn === turnId && turnState?.body
+                                        ? turnState.body
+                                        : m.body
+                                    }
+                                  />
+                                </>
+                              )}
+                            </>
+                          ) : (
+                            <>
+                              <span className="sr-only">
+                                {m.byYou ? 'You' : 'A teammate'}
+                              </span>
+                              <p className="text-[15px] leading-7 break-words whitespace-pre-wrap">
+                                {m.body}
+                              </p>
+                              <MessageFiles files={m.files} />
+                            </>
+                          )}
+                        </li>
+                      ))}
+                      {optimistic &&
+                      (chat?.messages.length ?? 0) <= optimistic.baseCount ? (
+                        <>
+                          <li
+                            className={
+                              embedded?.compact
+                                ? 'campaign-conversation-user'
+                                : 'ml-auto max-w-[85%] rounded-[18px] bg-[var(--forest)] px-5 py-3 text-white'
+                            }
+                          >
+                            <p className="text-[15px] leading-7 break-words whitespace-pre-wrap">
+                              {optimistic.question}
+                            </p>
+                            <MessageFiles files={optimistic.files} />
+                          </li>
+                          <li
+                            className={
+                              embedded?.compact
+                                ? 'campaign-conversation-bubble campaign-conversation-answer'
+                                : 'min-w-0'
+                            }
+                          >
                             <p
                               className={
                                 embedded?.compact
@@ -800,154 +922,71 @@ export function Conversation({
                             >
                               {assistant}
                             </p>
-                            {m.turn === turnId &&
-                            turnState &&
-                            ['queued', 'running'].includes(turnState.status) ? (
-                              <p
-                                role="status"
-                                className="py-3 text-sm text-[var(--stone)]"
-                              >
-                                {turnState.progress}…
-                              </p>
-                            ) : (
+                            {optimistic.body ? (
                               <>
                                 <AnswerBody
-                                  canApprove={
-                                    !chat.paged && approvable.has(m.id)
-                                  }
+                                  canApprove
                                   renderArtifact={
                                     embedded
                                       ? (id) => <InlineCampaignWork id={id} />
                                       : undefined
                                   }
+                                  body={optimistic.body}
                                   owner={view.owner}
-                                  ruleAnswers={chat?.ruleAnswers}
                                   chat={chat?.id}
                                   onReply={replyFromAnswer}
-                                  replyDisabled={working || !!chat?.paged}
-                                  body={
-                                    m.turn === turnId && turnState?.body
-                                      ? turnState.body
-                                      : m.body
-                                  }
+                                  replyDisabled={working}
                                 />
-                                <CopyAnswer
-                                  body={
-                                    m.turn === turnId && turnState?.body
-                                      ? turnState.body
-                                      : m.body
-                                  }
-                                />
+                                <CopyAnswer body={optimistic.body} />
                               </>
+                            ) : (
+                              <p
+                                role="status"
+                                className="py-3 text-sm text-[var(--stone)]"
+                              >
+                                {turnState?.progress ?? 'Reading your question'}
+                                …
+                              </p>
                             )}
-                          </>
-                        ) : (
-                          <>
-                            <span className="sr-only">
-                              {m.byYou ? 'You' : 'A teammate'}
-                            </span>
-                            <p className="text-[15px] leading-7 break-words whitespace-pre-wrap">
-                              {m.body}
-                            </p>
-                            <MessageFiles files={m.files} />
-                          </>
-                        )}
-                      </li>
-                    ))}
-                    {optimistic &&
-                    (chat?.messages.length ?? 0) <= optimistic.baseCount ? (
-                      <>
-                        <li
-                          className={
-                            embedded?.compact
-                              ? 'campaign-conversation-user'
-                              : 'ml-auto max-w-[85%] rounded-[18px] bg-[var(--forest)] px-5 py-3 text-white'
-                          }
-                        >
-                          <p className="text-[15px] leading-7 break-words whitespace-pre-wrap">
-                            {optimistic.question}
-                          </p>
-                          <MessageFiles files={optimistic.files} />
-                        </li>
-                        <li
-                          className={
-                            embedded?.compact
-                              ? 'campaign-conversation-bubble campaign-conversation-answer'
-                              : 'min-w-0'
-                          }
-                        >
-                          <p
-                            className={
-                              embedded?.compact
-                                ? 'sr-only'
-                                : 'mb-3 text-xs font-semibold text-[var(--forest)]'
-                            }
-                          >
-                            {assistant}
-                          </p>
-                          {optimistic.body ? (
-                            <>
-                              <AnswerBody
-                                canApprove
-                                renderArtifact={
-                                  embedded
-                                    ? (id) => <InlineCampaignWork id={id} />
-                                    : undefined
-                                }
-                                body={optimistic.body}
-                                owner={view.owner}
-                                chat={chat?.id}
-                                onReply={replyFromAnswer}
-                                replyDisabled={working}
-                              />
-                              <CopyAnswer body={optimistic.body} />
-                            </>
-                          ) : (
-                            <p
-                              role="status"
-                              className="py-3 text-sm text-[var(--stone)]"
-                            >
-                              {turnState?.progress ?? 'Reading your question'}…
-                            </p>
-                          )}
-                        </li>
-                      </>
+                          </li>
+                        </>
+                      ) : null}
+                    </ol>
+                    {chat?.paged ? (
+                      <Link
+                        href={conversationHref(chat.id)}
+                        className="mt-5 block text-xs underline"
+                      >
+                        Show latest messages
+                      </Link>
                     ) : null}
-                  </ol>
-                  {chat?.paged ? (
-                    <Link
-                      href={conversationHref(chat.id)}
-                      className="mt-5 block text-xs underline"
-                    >
-                      Show latest messages
-                    </Link>
-                  ) : null}
-                  {proposals}
-                  {suggestions.length ? (
-                    <div
-                      role="group"
-                      aria-label="Suggested follow-up messages"
-                      className="mt-4 flex flex-wrap gap-2"
-                    >
-                      {suggestions.map((text) => (
-                        <button
-                          key={text}
-                          type="button"
-                          className="rounded-full border border-[var(--line)] px-3 py-2 text-left text-sm font-medium hover:bg-[var(--mist)] focus-visible:outline-2 focus-visible:outline-[var(--forest)]"
-                          onClick={() => chooseHomeBrief(text)}
-                        >
-                          {text}
-                        </button>
-                      ))}
-                    </div>
-                  ) : null}
+                    {proposals}
+                    {suggestions.length ? (
+                      <div
+                        role="group"
+                        aria-label="Suggested follow-up messages"
+                        className="mt-4 flex flex-wrap gap-2"
+                      >
+                        {suggestions.map((text) => (
+                          <button
+                            key={text}
+                            type="button"
+                            className="rounded-full border border-[var(--line)] px-3 py-2 text-left text-sm font-medium hover:bg-[var(--mist)] focus-visible:outline-2 focus-visible:outline-[var(--forest)]"
+                            onClick={() => chooseHomeBrief(text)}
+                          >
+                            {text}
+                          </button>
+                        ))}
+                      </div>
+                    ) : null}
+                  </div>
                 </div>
                 <div
                   hidden={chat?.paged}
                   className={
                     embedded?.compact
                       ? 'campaign-conversation-input campaign-modal-footer'
-                      : 'sticky bottom-0 z-10 bg-white px-6 pt-3 pb-5 sm:px-10'
+                      : `bg-white px-6 pt-3 pb-5 sm:px-10 ${filled ? 'shrink-0' : 'sticky bottom-0 z-10'}`
                   }
                 >
                   <div className="mx-auto w-full max-w-[760px]">
@@ -983,6 +1022,19 @@ export function Conversation({
         <div ref={bottom} />
       </section>
     </div>
+  )
+  if (!panel) return room
+  const arriving = !!optimistic && chat?.messages.at(-1)?.id === optimistic.last
+  return (
+    <ChatSplit
+      className={
+        introIsStarting && !hasMessages ? 'gros-chat-starting' : undefined
+      }
+      chat={room}
+      // Until the finished answer is in the saved chat, its plan is not here.
+      panel={panel(working || arriving)}
+      panelLabel={panelLabel}
+    />
   )
 }
 

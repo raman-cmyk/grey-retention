@@ -6,7 +6,9 @@ import { requireRequestContext } from '@/features/auth/application/request-conte
 import { answerSchema } from '@/features/gros/answer'
 import { createClient } from '@/lib/supabase/server'
 import { campaignPlanSchema } from './contracts'
+import { shorterPlan } from './month-board'
 import { isMonthChat, monthChatWords, planMonth } from './plan-approval'
+import { planChanged, planIsCurrent } from './plan-version'
 
 const inputSchema = z
   .object({
@@ -14,6 +16,8 @@ const inputSchema = z
     request: z.uuid(),
     /** He read that the older ideas of this month are replaced. */
     replaces: z.boolean(),
+    /** The message of the plan he sees. */
+    version: z.uuid().optional(),
     plan: campaignPlanSchema
   })
   .strict()
@@ -34,7 +38,12 @@ export async function approvePlan(
   const db = await createClient()
   if (!db || process.env.AUTH_MODE === 'demo')
     return { error: 'Sign in to approve your plan.' }
-  const { chat, request, plan, replaces } = parsed.data
+  const { chat, request, plan, replaces, version } = parsed.data
+  if (
+    version &&
+    !(await planIsCurrent(db, context.tenantId, chat, version, request))
+  )
+    return { error: planChanged }
   // The chat itself says if this is a plan of a whole month: only that one
   // replaces the older ideas of its month.
   const questions = await db
@@ -51,15 +60,25 @@ export async function approvePlan(
     replaces && isMonthChat(questions.data.map((q) => q.body))
       ? planMonth(plan.campaigns)
       : null
-  const answer = JSON.stringify(
-    answerSchema.parse({
-      format: 'gros-answer-v1',
-      blocks: [{ type: 'text', text: 'Your plan is on your calendar.' }],
-      source: 'Approved by you.',
-      campaignUi: { type: 'plan', ...plan },
-      approved: { month }
-    })
-  )
+  const body = (campaigns: typeof plan.campaigns) =>
+    JSON.stringify(
+      answerSchema.parse({
+        format: 'gros-answer-v1',
+        blocks: [{ type: 'text', text: 'Your plan is on your calendar.' }],
+        source: 'Approved by you.',
+        campaignUi: { type: 'plan', title: plan.title, campaigns },
+        approved: { month }
+      })
+    )
+  let answer = body(plan.campaigns)
+  if (answer.length > 7900)
+    shorterPlan(
+      plan.campaigns,
+      () => answer.length <= 7900,
+      (campaigns) => {
+        answer = body(campaigns)
+      }
+    )
   const saved = await db.rpc('save_gros_read_reply', {
     t: context.tenantId,
     chat,

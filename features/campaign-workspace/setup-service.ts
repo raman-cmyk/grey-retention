@@ -35,9 +35,20 @@ import { prepareSetup, setupOptions } from './setup-prepare'
 import { setupPlan } from './setup-plan'
 import { previewLetter } from './letter-preview'
 import { letterSchema } from '@/features/letter/letter'
+import { MonthProblem, readMonthOffer, readPastWinners } from './month-service'
 
 export const setupRequestSchema = z.discriminatedUnion('op', [
   z.object({ op: z.literal('options') }).strict(),
+  // CAMP-MONTH-001: what "Plan my month" starts from.
+  z.object({ op: z.literal('winners') }).strict(),
+  z
+    .object({
+      op: z.literal('monthOffer'),
+      words: z.string().trim().min(2).max(250),
+      from: z.iso.date(),
+      to: z.iso.date()
+    })
+    .strict(),
   z.object({ op: z.literal('smsReadiness') }).strict(),
   z.object({ op: z.literal('smsDrafts'), id: z.uuid() }).strict(),
   z
@@ -122,6 +133,11 @@ function commandError(error: { code?: string } | null) {
     throw new SetupFailure(
       'This setup changed. Reopen the saved version before continuing.',
       409
+    )
+  if (error.code === '23514')
+    throw new SetupFailure(
+      'Many emails were started in the last minute. Wait a minute, then try again.',
+      429
     )
   if (error.code === '42501')
     throw new SetupFailure('This setup is unavailable in your workspace.', 403)
@@ -236,6 +252,24 @@ export async function campaignSetupRequest(
         }
       }
     return { sms: await readSmsReadiness(client) }
+  }
+  if (x.op === 'winners') return readPastWinners(db, t)
+  if (x.op === 'monthOffer') {
+    const service = deps.service()
+    if (!service)
+      throw new SetupFailure('GROS can’t test offers right now.', 503)
+    try {
+      return {
+        offer: await readMonthOffer(
+          service,
+          { tenantId: t, timezone: context.timezone },
+          x
+        )
+      }
+    } catch (e) {
+      if (e instanceof MonthProblem) throw new SetupFailure(e.message, 409)
+      throw e
+    }
   }
   if (x.op === 'options') {
     try {

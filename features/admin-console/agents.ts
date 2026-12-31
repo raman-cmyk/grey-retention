@@ -31,6 +31,12 @@ import {
   segmentDescribePromptKey,
   segmentDescribePromptVersion
 } from '@/features/segments/describe'
+import {
+  monthOfferInstructions,
+  monthOfferOutput,
+  monthOfferPromptKey,
+  monthOfferPromptVersion
+} from '@/features/campaign-workspace/month-offer'
 import 'server-only'
 import {
   v9MapAgent,
@@ -301,6 +307,18 @@ const entries: AgentEntry[] = [
     purpose: 'copy',
     instructions: flowTalkInstructions,
     schema: flowTalkOutput,
+    locked: null,
+    tierFixed: true
+  },
+  {
+    key: monthOfferPromptKey,
+    label: 'Read an offer for the month',
+    does: 'Reads the offer the owner explains in his own words on Plan my month.',
+    stage: 'Planning',
+    codeVersion: monthOfferPromptVersion,
+    purpose: 'copy',
+    instructions: monthOfferInstructions,
+    schema: monthOfferOutput,
     locked: null,
     tierFixed: true
   },
