@@ -71,8 +71,15 @@ export type TemplateSchema = {
 
 /** POP-LIB-050: what a split style may ask of the reviewed runtime. */
 export type SplitStyleOptions = {
-  /** Rub the cover off, or keep a finger on it; otherwise one tap plays. */
+  /**
+   * Rub the cover off, keep a finger on it, tap it several times (`taps`),
+   * or pick the cards in the right order (`order`); otherwise one tap plays.
+   */
   play?: (typeof playKinds)[number]
+  /** `tap`: how many taps fill it. */
+  taps?: number
+  /** `order`: the cards (from 1) in the order that solves it. */
+  order?: number[]
   /** How long the game's own movement takes before the reward page opens. */
   playMs?: number
   /** How the answers are drawn. */
@@ -82,8 +89,17 @@ export type SplitStyleOptions = {
   /** The style's own questions (a quiz), until the owner writes his. */
   questions?: { text: string; options: string[] }[]
 }
-export const playKinds = ['scratch', 'hold'] as const
-export const questionLooks = ['tiles', 'versus', 'levels', 'chips'] as const
+export const playKinds = ['scratch', 'hold', 'tap', 'order'] as const
+export const questionLooks = [
+  'tiles',
+  'versus',
+  'levels',
+  'chips',
+  /** What was picked in one question is gone from the next. */
+  'rank',
+  /** The popup covers the whole page. */
+  'full'
+] as const
 
 /** The words a style may bring; the brand and the offer fill the rest. */
 export const copySlots = ['heading', 'body', 'nextLabel'] as const
@@ -291,9 +307,21 @@ function parseSplitOptions(o: Record<string, unknown>): SplitStyleOptions {
   if (o.layout !== 'split') return {}
   const { questions } = parseQuestions(o.questions)
   const ms = Number(o.playMs)
+  const taps = Number(o.taps)
+  const order = Array.isArray(o.order) ? o.order.map(Number) : []
   return {
     ...(playKinds.includes(o.play as never)
       ? { play: o.play as SplitStyleOptions['play'] }
+      : {}),
+    ...(o.play === 'tap' && Number.isFinite(taps)
+      ? { taps: Math.round(Math.min(20, Math.max(2, taps))) }
+      : {}),
+    // Every card once, or the order is no order at all.
+    ...(o.play === 'order' &&
+    order.length > 1 &&
+    order.length <= 9 &&
+    [...order].sort((a, b) => a - b).every((n, i) => n === i + 1)
+      ? { order }
       : {}),
     ...(Number.isFinite(ms) && ms > 0
       ? { playMs: Math.round(Math.min(5000, Math.max(300, ms))) }
@@ -308,6 +336,8 @@ function parseSplitOptions(o: Record<string, unknown>): SplitStyleOptions {
 
 const splitOptions = (s: SplitStyleOptions): SplitStyleOptions => ({
   ...(s.play ? { play: s.play } : {}),
+  ...(s.taps ? { taps: s.taps } : {}),
+  ...(s.order ? { order: s.order } : {}),
   ...(s.playMs ? { playMs: s.playMs } : {}),
   ...(s.look ? { look: s.look } : {}),
   ...(s.mystery ? { mystery: s.mystery } : {}),
@@ -490,6 +520,14 @@ export function compileTemplate(input: {
         issues.push({
           severity: 'warning',
           message: `The layout asks for ${picks} picks but has only ${cardOf.size} cards`
+        })
+      } else if (
+        schema.order &&
+        (schema.order.length !== picks || picks !== cardOf.size)
+      ) {
+        issues.push({
+          severity: 'warning',
+          message: `The order names ${schema.order.length} cards, but the layout has ${cardOf.size} cards and ${picks} picks`
         })
       } else {
         interaction = {

@@ -6,6 +6,9 @@ import { validDraft, validMessageCursor } from '@/features/gros/params'
 import { askReadModel } from '@/features/gros/read-model'
 import { AskScreen } from '@/features/gros/screen'
 import { referenceCampaignQuestion } from '@/features/email-replica/assistant-context'
+import '@/app/styles/campaigns.css'
+import '@/app/styles/campaigns-reference.css'
+import '@/app/styles/campaign-modals.css'
 
 export const metadata: Metadata = { title: `Ask ${defaultAssistant}` }
 export const maxDuration = 120

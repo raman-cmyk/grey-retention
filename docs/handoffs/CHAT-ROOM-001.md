@@ -1,6 +1,6 @@
 # CHAT-ROOM-001: more room in every GROS chat
 
-- **Status:** in progress
+- **Status:** done, parts 1 to 3
 - **Asked by the owner:** 30 December 2026. "Have enough space for the chats", a small text bar like ChatGPT's, and when something big opens in a chat it goes on the left while the chat becomes a phone-width column on the right.
 
 ## Part 1: the shared pieces
@@ -19,6 +19,14 @@
 - `ChatBar` styles name the bar, so field styles of a window around it do not leak in.
 - Not here: the popup editor and the popup chat (the popup thread uses the same pieces), Ask GROS (after the Plan my month redesign has merged its `conversation.tsx`).
 - Checked: `campaigns`, `journey`, `live-flow-edit` and `modal-buttons` in the browser on sample data, looked at in 1470 x 775 and the Approve step in 1280 x 620. Not tried with the live AI or a real store.
+
+## Part 3: Ask GROS
+
+- On `/gros` and on Home a written email, a plan or saved work opens left of the chat (`features/gros/beside.ts`, `beside-panel.tsx`). The newest one opens by itself, the chat keeps one line per thing that opens it again, and Close gives the chat its whole width back.
+- Saved work is edited there with the existing `InlineCampaignWork`; the full page is one click away. Approve plan and Create work from the left too.
+- Not on Home while Autopilot is on: that chat has its own left side. Not in the windows with an embedded chat.
+- `ChatSplit` has `wide`: without a panel the chat takes the whole width.
+- Checked with written answers and sample data in `tests/e2e/gros-beside.spec.ts` (1470 x 775 and 1280 x 620). Not tried with the live AI.
 
 ## Who owns what
 

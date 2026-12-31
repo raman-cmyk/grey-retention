@@ -50,7 +50,10 @@ test('POP-001 admin checks, saves, publishes, archives and restores a template',
     .getByRole('listitem')
     .filter({ hasText: 'Nine-card reveal' })
   await expect(nine).toBeVisible()
-  await expect(nine).toContainText('Published')
+  // Only a design stores cannot see carries its state (POP-LIB-100).
+  await expect(nine).not.toContainText('Draft')
+  await nine.scrollIntoViewIfNeeded()
+  await expect(nine.locator('iframe')).toBeVisible()
 
   // Blocked markup: the check lists errors and nothing can be saved.
   await page.goto('/admin/popups/new')
@@ -127,7 +130,34 @@ test('POP-001 admin checks, saves, publishes, archives and restores a template',
   const mine = templates
     .getByRole('listitem')
     .filter({ hasText: templateTitle })
-  await expect(mine).toContainText('Published')
+  await expect(mine).toBeVisible()
+  await expect(mine).not.toContainText('Archived')
+})
+
+test('POP-LIB-100 every style shows in the admin and to a store', async ({
+  page
+}) => {
+  await login(page, 'admin')
+  await page.goto('/admin/popups')
+  await page.getByRole('button', { name: /^Games \d+$/ }).click()
+  const library = page.getByRole('list', { name: 'Popup templates' })
+  const claw = library.getByRole('listitem').filter({ hasText: 'Claw machine' })
+  await claw.scrollIntoViewIfNeeded()
+  await expect(claw.locator('iframe')).toHaveAttribute('srcdoc', /Grab a prize/)
+
+  await login(page, 'owner')
+  await page.goto('/popups/new')
+  const shown = page.getByRole('list', { name: 'Popup styles' })
+  for (const [tab, title] of [
+    ['Games', 'Claw machine'],
+    ['Questions', 'Birthday club'],
+    ['Simple', 'Full-screen welcome']
+  ] as const) {
+    await page.getByRole('button', { name: tab, exact: true }).click()
+    await expect(
+      shown.getByRole('button', { name: title, exact: true })
+    ).toBeVisible()
+  }
 })
 
 test('POP-002 admin adds an uploaded design directly to the library', async ({
