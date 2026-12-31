@@ -1,6 +1,8 @@
 # AUTOPILOT-001 — the Autopilot chat on Home
 
-Status: ready for review. Owner request, 30 December 2026.
+Status: merged (PR 1207). Owner request, 30 December 2026.
+
+AUTOPILOT-002: the email under review is on the left and the questions in a 390px column on the right (`ChatSplit`), as he asked for every GROS chat. The Ask GROS bar stays below both.
 
 ## What the owner gets
 
