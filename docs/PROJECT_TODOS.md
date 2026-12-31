@@ -589,3 +589,5 @@ Superseded the same day by GROS-INS-013 (below). Approved owner decision: Compet
 ## 30 December 2026 — The rest of the 100 popup ideas
 
 - (POP-LIB-100, review) Owner: "Most of the 100 popup ideas … I can't see styles you uploaded in the admin. fix this". Implemented: 35 more styles and a picture of every style in Admin > Popups. 21 ideas are not styles, with the reason for each in [POP-LIB-100](handoffs/POP-LIB-100.md). Not tried on a real store.
+
+- 31 Dec 2026 (EMAIL-TALL-001, review). Owner: "anywhere you are showing people places to pick emails the height should be 3x the width". Implemented in every place to pick an email. Notes: [EMAIL-TALL-001](handoffs/EMAIL-TALL-001.md).

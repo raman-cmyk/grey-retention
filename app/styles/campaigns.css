@@ -560,8 +560,25 @@
 .campaign-reference-result h3 {
   overflow-wrap: anywhere;
 }
+/* EMAIL-TALL-001: a white email keeps its edge on a white page. */
+:is(
+    .campaign-reference-tiles,
+    .campaign-reference-grid,
+    .campaign-compact-design-tiles,
+    .campaign-follow-emails,
+    .month-designs
+  )
+  .campaign-design::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border: 1px solid var(--line);
+  border-radius: inherit;
+}
 .campaign-reference-result .campaign-preview {
-  height: 330px;
+  height: auto;
+  aspect-ratio: 1 / 3;
 }
 .campaign-reference-note {
   color: var(--forest);
@@ -884,12 +901,13 @@
   container-type: inline-size;
 }
 .campaign-design iframe {
-  width: 600px;
-  height: 1600px;
+  width: 660px;
+  height: 1980px;
   border: 0;
   display: block;
   transform-origin: top left;
-  transform: scale(calc(100cqw / 600px));
+  /* The tan() is 100cqw / 660px, also in browsers that can't divide lengths. */
+  transform: scale(tan(atan2(100cqw, 660px)));
   background: white;
 }
 .campaign-letter {
@@ -1147,7 +1165,7 @@
 }
 .campaign-reference-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(170px, 100%), 1fr));
   gap: 12px;
 }
 .campaign-reference-grid > button {
@@ -1162,7 +1180,8 @@
   border-color: var(--forest);
 }
 .campaign-reference-grid .campaign-preview {
-  height: 160px;
+  height: auto;
+  aspect-ratio: 1 / 3;
   margin: 0;
 }
 .campaign-reference-grid > button > span {
@@ -1274,9 +1293,6 @@
   }
   .campaign-chat-card {
     padding: 18px;
-  }
-  .campaign-reference-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .campaign-plan-rows > li {
     flex-wrap: wrap;

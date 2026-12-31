@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { Modal } from '@/components/ui/modal'
+import { emailPreview } from '@/lib/email-preview'
 
 /** Direct HTML, as in the original inbox; no screenshot preparation needed. */
 export function OriginalEmailPreview({
@@ -18,7 +19,7 @@ export function OriginalEmailPreview({
     const el = container.current
     if (!el) return
     const resize = () =>
-      setScale(Math.max(0.1, Math.min(1, el.clientWidth / 600)))
+      setScale(Math.max(0.1, Math.min(1, el.clientWidth / emailPreview.width)))
     resize()
     const observer = new ResizeObserver(resize)
     observer.observe(el)
@@ -31,7 +32,7 @@ export function OriginalEmailPreview({
         type="button"
         aria-label={`View full email: ${title}`}
         onClick={() => setOpen(true)}
-        className="relative block h-[24rem] w-full cursor-pointer overflow-hidden rounded-[var(--radius-md)] bg-[var(--white)] text-left focus-visible:outline-2 focus-visible:outline-offset-4"
+        className="relative block aspect-[1/3] w-full cursor-pointer overflow-hidden rounded-[var(--radius-md)] bg-[var(--white)] text-left focus-visible:outline-2 focus-visible:outline-offset-4"
       >
         <iframe
           title={`Preview: ${title}`}
@@ -41,8 +42,8 @@ export function OriginalEmailPreview({
           loading="lazy"
           tabIndex={-1}
           aria-hidden
-          width={600}
-          height={Math.ceil(384 / scale)}
+          width={emailPreview.width}
+          height={emailPreview.height}
           style={{ transform: `scale(${scale})`, transformOrigin: 'top left' }}
           className="pointer-events-none absolute top-0 left-0 border-0 bg-white"
         />

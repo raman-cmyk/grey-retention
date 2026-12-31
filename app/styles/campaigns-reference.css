@@ -788,7 +788,9 @@
 }
 .campaign-reference-tiles .campaign-preview {
   width: min(212px, 100%);
-  height: 530px;
+  height: auto;
+  aspect-ratio: 1 / 3;
+  margin: 0;
   border: 0;
   border-radius: 12px;
 }
@@ -863,9 +865,6 @@
 }
 .campaign-design-gallery .campaign-reference-tiles article.is-selected {
   outline: 2px solid var(--forest);
-}
-.campaign-design-gallery .campaign-preview {
-  height: 405px;
 }
 .campaign-reference-tile-choice {
   width: 100%;
@@ -1419,7 +1418,7 @@
 }
 .campaign-compact-design-tiles {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(125px, 100%), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(125px, 100%), 1fr));
   gap: 8px;
 }
 .campaign-compact-design-tiles > button {
@@ -1435,7 +1434,9 @@
   outline: 2px solid var(--forest);
 }
 .campaign-compact-design-tiles .campaign-preview {
-  height: 265px;
+  margin: 0;
+  height: auto;
+  aspect-ratio: 1 / 3;
 }
 .campaign-compact-design-tiles small {
   position: absolute;
@@ -1867,7 +1868,7 @@
 }
 .campaign-follow-emails {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(144px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(144px, 1fr));
   gap: 12px;
   margin: 0;
   padding: 0;
@@ -1879,8 +1880,10 @@
   min-width: 0;
 }
 .campaign-follow-emails .campaign-preview {
+  margin: 0;
   width: 100%;
-  height: 210px;
+  height: auto;
+  aspect-ratio: 1 / 3;
 }
 .campaign-follow-actions {
   justify-content: flex-end;

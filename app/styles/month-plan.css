@@ -583,7 +583,7 @@ button.month-row:disabled {
 
 .month-designs {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
   gap: 24px 20px;
   padding-bottom: 16px;
 }
@@ -595,7 +595,9 @@ button.month-row:disabled {
 }
 .month-designs .campaign-preview {
   background: var(--mist);
-  height: 270px;
+  height: auto;
+  aspect-ratio: 1 / 3;
+  margin: 0;
   overflow: hidden;
   border-radius: 14px;
 }
