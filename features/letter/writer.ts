@@ -1,3 +1,4 @@
+import { toneForWriters } from '@/features/brand-tone/tone'
 import { z } from 'zod'
 import { runAgent, type AgentDefinition } from '@/features/agents/runtime'
 import {
@@ -72,7 +73,7 @@ import {
  * plainer letter that code writes from the store's name and product only,
  * logged (D16). Nothing waits for a person.
  */
-export const letterWriterVersion = '2026-12-30.1'
+export const letterWriterVersion = '2026-12-30.2'
 
 export type LetterBrief = {
   /** The locked content: its products, offer, facts and founder. */
@@ -92,6 +93,8 @@ export type LetterBrief = {
   style?: WritingStyle
   /** ONB-NEW-001: how the owner wants his text emails; absent: as before. */
   choice?: LetterChoice
+  /** UI-BRAND-12: the owner's tone sliders in words. */
+  tone?: string
 }
 
 /**
@@ -446,6 +449,10 @@ export const letterWriter = (
     ...styleRules(brief),
     // ONB-NEW-001: how the owner wants his text emails.
     ...choiceRules(brief),
+    // UI-BRAND-12: his tone sliders, over the style and the feel.
+    ...(brief.tone
+      ? [`${toneForWriters(brief.tone)} Keep every other rule here.`]
+      : []),
     // GROS-ASK-001: the owner's own message, when it is all it says.
     ...messageRules(brief),
     ...changeRules(brief),

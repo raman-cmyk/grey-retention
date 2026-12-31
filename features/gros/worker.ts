@@ -24,11 +24,17 @@ import {
 } from '@/features/agents/supabase-stores'
 import { SupabaseBudgetLedger } from '@/features/ai/budget-ledger'
 import { runAi } from '@/features/ai/run'
+import { chatAi, claudeChatEnv } from '@/features/ai/chat'
+import { fits } from '@/features/ai/chat-rules'
 import { aiSetup, cappedAiEnv } from '@/features/ai/setup'
 import { runAgent, type AiCall } from '@/features/agents/runtime'
 import { localDateTime } from '@/lib/local-time'
 import { finalAnswer, grosAgent, startWith } from './agent'
-import { checkpointSchema, emptyCheckpoint } from './agent-contract'
+import {
+  checkpointSchema,
+  decisionSchema,
+  emptyCheckpoint
+} from './agent-contract'
 import { databaseGrosTools, toolLabels, type GrosTools } from './tools'
 import {
   turnRpc,
@@ -44,7 +50,6 @@ import { ReplicaSourceError } from '@/features/email-replica/source'
 import { unpackQuestion } from './message-context'
 import { privateChat } from './store-reads'
 import { isSendChat } from '@/features/campaign-workspace/send-brief'
-import { chatTier, deepChatEnv } from './model-route'
 
 /**
  * The closed days under a reply: the button, the help line or nothing. It is
@@ -72,8 +77,8 @@ export async function runGrosTurn(
     tools?: GrosTools
     now?: () => number
     replicate?: typeof runReplica
-    /** The model for hard steps; defaults to Sonnet when configured. */
-    deepAi?: AiCall
+    /** Claude, which answers every step; `ai` is then its backup. */
+    claudeAi?: AiCall
     /** Reads the brand/offers/campaigns snapshot given to every step. */
     snapshot?: () => Promise<unknown>
   } = {}
@@ -97,6 +102,7 @@ export async function runGrosTurn(
     const setup = aiSetup(grosAgent.purpose)
     if (
       !options.ai &&
+      !claudeChatEnv() &&
       !(checkpoint.replica && nativeDesignEnabled) &&
       (!setup.ready || setup.provider === 'fake')
     ) {
@@ -128,37 +134,24 @@ export async function runGrosTurn(
         ...call,
         budgetGroup: { kind: 'reference-email', id: turn.id }
       })
-    // GROS-CHAT-014: hard steps (analysis, audits, strategy, plans) use
-    // Claude Sonnet; everything else stays on the cheap copy model. A Sonnet
-    // step that fails falls back to the cheap model when time remains, so
-    // the owner still gets an answer.
-    const deepEnv = options.ai ? null : deepChatEnv()
-    const deepUngrouped: AiCall | null =
-      options.deepAi ??
-      (deepEnv
-        ? (call) =>
-            runAi(call, {
-              ledger,
-              env: cappedAiEnv(call.purpose, deepEnv, 50000),
-              // Sonnet, not the design model.
-              claudePreparation: true
-            })
-        : null)
-    const deepAi: AiCall | null = deepUngrouped
-      ? async (call) => {
-          const result = await deepUngrouped({
-            ...call,
-            budgetGroup: { kind: 'reference-email', id: turn.id }
-          })
-          if (
-            result.ok ||
-            result.code === 'cap_reached' ||
-            now() + 40000 >= until
-          )
-            return result
-          return ai(call)
+    // GROS-SMART-012: Claude thinks about every message, short or long. The
+    // backup and the second try live in `chatAi`.
+    const talk: AiCall = (call) =>
+      chatAi(
+        { ...call, budgetGroup: { kind: 'reference-email', id: turn.id } },
+        {
+          ledger,
+          // Leave time to save the answer before the slice ends.
+          timeoutMs: Math.max(20000, until - now() - 8000),
+          check: fits(decisionSchema),
+          now,
+          ...(options.claudeAi ? { ai: options.claudeAi } : {}),
+          // An injected model answers alone, whatever the server settings.
+          ...(options.ai
+            ? { env: {} as NodeJS.ProcessEnv, backup: options.ai }
+            : {})
         }
-      : null
+      )
     if (checkpoint.replica && nativeDesignEnabled) {
       const request = checkpoint.replica.request
       const native = await requestNativeDesign(
@@ -359,17 +352,7 @@ export async function runGrosTurn(
         // Leave time to persist a slow model's decision before the slice ends.
         if (now() + 65000 >= until) break
         const result = await runAgent(
-          {
-            ...grosAgent,
-            // Account evidence needs interpretation; simple drafting keeps
-            // the faster minimum-reasoning path.
-            reasoningEffort:
-              checkpoint.observations.length ||
-              priorEvidence.length ||
-              history.some((message) => message.role === 'assistant')
-                ? 'low'
-                : grosAgent.reasoningEffort
-          },
+          grosAgent,
           {
             question,
             history,
@@ -390,20 +373,7 @@ export async function runGrosTurn(
             callerKey: `turn:${turn.id}:${checkpoint.steps}`,
             memory: new SupabaseMemoryStore(db),
             log: new SupabaseRunLog(db),
-            ai:
-              deepAi &&
-              checkpoint.steps < 5 &&
-              chatTier({
-                question,
-                campaignContext,
-                observations: checkpoint.observations,
-                priorEvidence: priorEvidence.map((p) => p.observation),
-                hasTable: files?.files.some((file) =>
-                  /csv|tab-separated/i.test(file.mediaType)
-                )
-              }) === 'deep'
-                ? deepAi
-                : ai
+            ai: talk
           }
         )
         if (!result.ok) {

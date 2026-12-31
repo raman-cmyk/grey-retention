@@ -35,6 +35,46 @@ function done(message: string): ActionResult {
   return { message }
 }
 
+/** The words and the niche he typed, checked, or why they cannot be used. */
+function typedAngle(form: FormData) {
+  const words = plainLine(String(form.get('words') ?? ''))
+  const niche = plainLine(String(form.get('niche') ?? ''))
+  const problem = angleProblem(words)
+  if (problem) return { error: angleProblemWords[problem] }
+  if (niche && nicheProblem(niche))
+    return {
+      error:
+        'Say who it is only for in a few plain words, without a medical condition. Leave it empty when it fits everyone.'
+    }
+  return { words, niche, kind: kindInWords(words) }
+}
+const tooMany = `You already approved ${maxAngles} angles. Press Not us on one first.`
+
+/** UI-BRAND-12: an angle in his own words: approved because he wrote it. */
+export async function addOwnAngle(
+  _: ActionResult,
+  form: FormData
+): Promise<ActionResult> {
+  const typed = typedAngle(form)
+  if ('error' in typed) return { error: typed.error }
+  const who = await owner()
+  if ('error' in who) return who
+  const { error } = await angleDb(who.db).rpc('add_own_angle', {
+    t: who.tenantId,
+    own_words: typed.words,
+    own_niche: typed.niche || null,
+    own_kind: typed.kind ?? null
+  })
+  if (error?.details === 'angle_limit') return { error: tooMany }
+  if (error?.details === 'angle_known')
+    return { error: 'You already approved this angle.' }
+  if (error) {
+    logger.warn('Own angle not saved', { code: error.code })
+    return { error: 'This was not saved. Try again in a minute.' }
+  }
+  return done('Added.')
+}
+
 const decision = z.object({
   id: z.uuid(),
   revision: z.coerce.number().int().positive(),
@@ -53,19 +93,15 @@ export async function decideAngle(
   if ('error' in who) return who
   const { id, revision } = input.data
   const m = angleDb(who.db)
-  let edit: { new_words: string; new_niche: string; new_kind?: string } | null =
-    null
+  let edit: {
+    new_words: string
+    new_niche: string
+    new_kind?: string
+  } | null = null
   if (input.data.decision === 'edit') {
-    const words = plainLine(String(form.get('words') ?? ''))
-    const niche = plainLine(String(form.get('niche') ?? ''))
-    const problem = angleProblem(words)
-    if (problem) return { error: angleProblemWords[problem] }
-    if (niche && nicheProblem(niche))
-      return {
-        error:
-          'Say who it is only for in a few plain words, without a medical condition. Leave it empty when it fits everyone.'
-      }
-    const kind = kindInWords(words)
+    const typed = typedAngle(form)
+    if ('error' in typed) return typed
+    const { words, niche, kind } = typed
     edit = {
       new_words: words,
       new_niche: niche,
@@ -94,10 +130,7 @@ export async function decideAngle(
     ...edit
   })
   if (error) {
-    if (error.details === 'angle_limit')
-      return {
-        error: `You already approved ${maxAngles} angles. Press Not us on one first.`
-      }
+    if (error.details === 'angle_limit') return { error: tooMany }
     if (error.code === 'PT409') {
       revalidatePath('/brand/angles')
       return { error: 'This angle just changed. Check it and try again.' }

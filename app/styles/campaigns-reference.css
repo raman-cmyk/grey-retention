@@ -129,20 +129,6 @@
   font-size: 14px;
   pointer-events: none;
 }
-.campaign-mode-confirmation {
-  position: absolute;
-  top: calc(100% + 8px);
-  right: 0;
-  z-index: 3;
-  width: min(340px, 85vw);
-  padding: 16px;
-  border-radius: 18px;
-  background: var(--white);
-  box-shadow: 0 8px 28px rgb(15 20 16 / 16%);
-}
-.campaign-mode-confirmation p {
-  margin-bottom: 12px;
-}
 .campaign-page .campaign-button {
   min-height: 52px;
   padding: 0 24px;

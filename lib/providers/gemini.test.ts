@@ -87,6 +87,17 @@ describe('geminiRequestBody', () => {
     })
   })
 
+  it('puts a large answer shape in the instructions when asked to', () => {
+    const body = JSON.parse(
+      geminiRequestBody({ ...request, schemaInPrompt: true })
+    )
+    expect(body.generationConfig.responseMimeType).toBe('application/json')
+    expect(body.generationConfig).not.toHaveProperty('responseJsonSchema')
+    expect(body.systemInstruction.parts[0].text).toContain(
+      JSON.stringify(request.schema!.definition)
+    )
+  })
+
   it('sends pictures as inline data after the task text', () => {
     const body = JSON.parse(
       geminiRequestBody({

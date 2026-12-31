@@ -126,6 +126,8 @@ export type Store = {
    * sample store, before a history read and when the letters say too little.
    */
   founderVoice?: FounderVoice
+  /** UI-BRAND-12: the owner's tone sliders in words (`toneWords`). */
+  tone?: string
   /**
    * COPY-STYLE-001: how the owner chose his emails to sound (his approved
    * `brand_profiles.voice`), for every writer. Absent when he chose none.

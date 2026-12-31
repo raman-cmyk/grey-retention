@@ -61,6 +61,18 @@ export interface AiProviderRequest {
    * JPEG, PNG and WebP; the adapter sends them after the task text.
    */
   images?: AiImage[]
+  /**
+   * GROS-SMART-012: `system` is the same from one message to the next, so
+   * Claude keeps it for five minutes and the next message pays a twentieth
+   * for it. Other providers ignore this.
+   */
+  cacheSystem?: true
+  /**
+   * The answer shape goes in the instructions instead of the provider's
+   * strict schema setting. Gemini refuses a large schema there; the caller
+   * always checks the answer itself.
+   */
+  schemaInPrompt?: true
   /** Stable Anthropic-only reference context, before the per-section task. */
   claudeSharedContext?: { text: string; images: AiImage[] }
 }

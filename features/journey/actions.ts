@@ -949,7 +949,11 @@ export async function askFlowChange(
         'Your change could not be saved. Try again.'
       )
     }
-  return { message: 'Saved. Open Claude to make the change.', ...rule }
+  const saved = 'Saved. Open Claude to make the change.'
+  return {
+    message: talk?.reply ? `${talk.reply} ${saved}` : saved,
+    ...rule
+  }
 }
 
 const undoForm = z.object({ flow: z.uuid(), change: z.uuid() })

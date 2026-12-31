@@ -175,6 +175,8 @@ export async function runAi(
     openAiVision?: true
     /** Use the priced Claude model for mapping and copy preparation. */
     claudePreparation?: true
+    /** GROS-SMART-012: use the Claude model that talks with the owner. */
+    claudeChat?: true
     /** Override reader for isolated tests; production uses the service cache. */
     prompts?: PromptReader
   }
@@ -202,7 +204,11 @@ export async function runAi(
     .optional()
     .safeParse(deps.timeoutMs)
   if (!deadline.success) return { ok: false, code: 'rejected_request' }
-  const setup = aiSetup(input.purpose, deps.env, deps.claudePreparation)
+  const setup = aiSetup(
+    input.purpose,
+    deps.env,
+    deps.claudeChat ? 'chat' : deps.claudePreparation ? 'preparation' : 'design'
+  )
   if (!setup.ready) return { ok: false, code: setup.reason }
   const request: AiProviderRequest = {
     ...input.request,

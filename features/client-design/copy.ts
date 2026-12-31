@@ -1,3 +1,4 @@
+import { toneForWriters } from '@/features/brand-tone/tone'
 import { parse, type DefaultTreeAdapterTypes as T } from 'parse5'
 import {
   checkCopy,
@@ -47,6 +48,7 @@ export function brandWritingContext(store: Store) {
     // COPY-STYLE-001: how the owner chose his emails to sound; it wins.
     writing_style: store.writingStyle,
     voice: store.founderVoice,
+    owner_tone: store.tone && toneForWriters(store.tone),
     customer_phrasing: store.customerWords?.slice(0, 10),
     liked_examples: store.ownerExamples?.likes.slice(0, 6),
     disliked_examples: store.ownerExamples?.never.slice(0, 6),

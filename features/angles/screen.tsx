@@ -9,7 +9,9 @@ import { ErrorState } from '@/components/gros/states'
 import { BrandFrame, type BrandMenuView } from '@/features/brand-profile/frame'
 import { controlClass } from '@/features/brand-profile/screen'
 import { KeepFresh } from '@/features/strategy/refresh'
-import { decideAngle, saveAdsAnswer } from './actions'
+import { UndoButton } from '@/features/brand-undo/button'
+import { addOwnAngle, decideAngle, saveAdsAnswer } from './actions'
+import { AddOwnAngle } from './add-own'
 import { learnFromAdsUrl } from './ads-prompt'
 import { maxPasteChars } from './ads-paste'
 import type { AnglesView } from './page-model'
@@ -61,6 +63,30 @@ const Quiet = ({ children }: { children: ReactNode }) => (
   <p className="type-body text-[var(--stone)]">{children}</p>
 )
 
+/** The card's title; for the owner with Undo and "Add your own". */
+function AngleHeading({
+  view,
+  children
+}: {
+  view: Ready
+  children: ReactNode
+}) {
+  const title = (
+    <div className="flex min-w-0 flex-col gap-[var(--space-2)]">{children}</div>
+  )
+  if (!view.owner) return title
+  return (
+    <AddOwnAngle
+      action={addOwnAngle}
+      chars={{ words: angleChars.max, niche: nicheChars.max }}
+      title={title}
+      undo={
+        <UndoButton change={view.undo} of={view.undo?.label ?? 'angle'} named />
+      }
+    />
+  )
+}
+
 function AngleList({ view, assistant }: { view: Ready; assistant: string }) {
   const title =
     view.angles.length && !view.approved ? 'Approve your angles' : 'Your angles'
@@ -68,14 +94,14 @@ function AngleList({ view, assistant }: { view: Ready; assistant: string }) {
     <Card label={title}>
       <ActionAnswers>
         <div className="flex flex-col gap-[var(--space-6)]">
-          <div className="flex flex-col gap-[var(--space-2)]">
+          <AngleHeading view={view}>
             <h2 className="type-heading">{title}</h2>
             <Quiet>
               An angle is the reason to buy. {assistant} only uses the ones you
               approve.
               {view.owner ? '' : ' Only the workspace owner can approve them.'}
             </Quiet>
-          </div>
+          </AngleHeading>
           {view.angles.length ? (
             <ul className="flex flex-col">
               {view.angles.map((a) => (

@@ -5,6 +5,7 @@ import type { Route } from 'next'
 import { useRouter } from 'next/navigation'
 import { NavigationLink as Link } from '@/components/gros/navigation-link'
 import { Button } from '@/components/gros/button'
+import { ChatSplit } from '@/components/ui/chat-split'
 import { usePressed } from '@/components/ui/use-pressed'
 import { CampaignModeControl } from '@/features/campaign-workspace/delivery-controls'
 import { moveCampaignAction } from '@/features/campaign-workspace/move-actions'
@@ -117,8 +118,9 @@ export function AutopilotChat({ view: first }: { view: AutopilotView }) {
   }, [waits, refresh])
 
   const open = answers.filter((a) => !a.used)
-  return (
-    <section className="autopilot" aria-label="Autopilot">
+  const email = draft?.html || draft?.text ? draft : null
+  const chat = (
+    <div className="autopilot-chat">
       <CampaignModeControl />
       <div className="autopilot-says" aria-live="polite">
         {view.state === 'studying' ? (
@@ -283,6 +285,32 @@ export function AutopilotChat({ view: first }: { view: AutopilotView }) {
           </ul>
         </div>
       ) : null}
+    </div>
+  )
+  // The email he decides about is big on the left, the questions beside it.
+  return (
+    <section
+      className="autopilot"
+      aria-label="Autopilot"
+      data-draft={email ? '' : undefined}
+    >
+      <ChatSplit
+        chat={chat}
+        panelLabel="The email"
+        panel={
+          email?.html ? (
+            <iframe
+              key={email.id}
+              title={`${email.title} email`}
+              srcDoc={email.html}
+              sandbox=""
+              referrerPolicy="no-referrer"
+            />
+          ) : email ? (
+            <p className="autopilot-text">{email.text}</p>
+          ) : null
+        }
+      />
     </section>
   )
 }
@@ -393,16 +421,6 @@ function DraftQuestion({
             .join(', ')}
         </p>
       </div>
-      {draft.html ? (
-        <iframe
-          title={`${draft.title} email`}
-          srcDoc={draft.html}
-          sandbox=""
-          referrerPolicy="no-referrer"
-        />
-      ) : draft.text ? (
-        <p className="autopilot-text">{draft.text}</p>
-      ) : null}
       {draft.notFinal ? <p>{draft.notFinal}</p> : null}
       {passed && draft.canMove ? (
         <label className="autopilot-day">

@@ -1,4 +1,6 @@
 import 'server-only'
+import { readBrandTone } from '@/features/brand-tone/store'
+import { toneForWriters, toneWords } from '@/features/brand-tone/tone'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@/lib/supabase/database.types'
 import {
@@ -338,8 +340,13 @@ export function databaseGrosTools(
           prohibitions: clipText(profile.data.prohibitions, 800)
         }
         const approvedAngles = await anglesForChat(db, tenant)
+        // UI-BRAND-12: the owner's tone sliders, in words.
+        const ownerTone = await readBrandTone(db, tenant)
+          .then(toneWords)
+          .catch(() => null)
         const read = {
           brand,
+          ...(ownerTone ? { owner_tone: toneForWriters(ownerTone) } : {}),
           campaigns: campaigns.data.map((c) => ({
             ...c,
             title: clipText(c.title, 100),
