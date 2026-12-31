@@ -1,5 +1,7 @@
 import 'server-only'
 import { readOwnerLook, type OwnerLook } from '@/features/brand-look/choice'
+import { readBrandTone } from '@/features/brand-tone/store'
+import { toneWords, type Tone } from '@/features/brand-tone/tone'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { logger } from '@/lib/logger'
 import { readBrandFooter } from '@/features/brand-footer/data'
@@ -172,6 +174,8 @@ export type OwnStoreParts = {
   look?: OwnerLook | null
   /** BRAND-RULES-001: the owner's own do's and don'ts, his hard rules. */
   ownerRules?: readonly OwnerRule[]
+  /** UI-BRAND-12: the owner's tone sliders; null or none set: nothing said. */
+  tone?: Tone | null
   /** COPY-STYLE-001: his approved words on how his emails sound. */
   ownVoice?: string | null
 }
@@ -363,6 +367,7 @@ export function storeFrom(parts: OwnStoreParts): Store {
     ...voiceOf(parts.voice, [name, ...products.map((p) => p.title)]),
     ...neverWordsOf(parts.neverWords, facts),
     ...(ownerRules.length ? { ownerRules: [...ownerRules] } : {}),
+    ...(toneWords(parts.tone) ? { tone: toneWords(parts.tone)! } : {}),
     ...(parts.ownerExamples ? { ownerExamples: parts.ownerExamples } : {}),
     ...(parts.design ? { design: parts.design } : {}),
     ...(parts.letter ? { letter: parts.letter } : {}),
@@ -477,6 +482,7 @@ export function ownStoreSource(db: Db): StoreSource {
         cutouts,
         look,
         letter,
+        tone,
         ownerRules
       ] = await Promise.all([
         workspaceTimezone(db, tenantId),
@@ -592,6 +598,13 @@ export function ownStoreSource(db: Db): StoreSource {
             })
             return null
           }),
+        // UI-BRAND-12: optional; without it the writing style decides alone.
+        readBrandTone(db, tenantId).catch((error: unknown) => {
+          logger.warn('Brand tone unreadable for the email', {
+            code: String((error as { code?: unknown })?.code ?? 'unknown')
+          })
+          return null
+        }),
         // BRAND-RULES-001: never optional. An email made without the
         // owner's hard rules could break one, so a failed read throws and
         // the step is tried again.
@@ -678,6 +691,7 @@ export function ownStoreSource(db: Db): StoreSource {
         tokens,
         design,
         letter,
+        tone,
         footer,
         cutouts
       })

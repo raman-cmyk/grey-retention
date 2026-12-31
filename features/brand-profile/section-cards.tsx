@@ -15,6 +15,9 @@ import { useFormStatus } from 'react-dom'
 import { buttonClasses } from '@/components/gros/button'
 import { Card } from '@/components/gros/card'
 import { Field } from '@/components/gros/input'
+import { toneScales, type Tone } from '@/features/brand-tone/tone'
+import { UndoButton, useUndone } from '@/features/brand-undo/button'
+import { undoOf, type Undoable } from '@/features/brand-undo/undoable'
 import { useHydrated } from '@/components/ui/use-hydrated'
 import { cn } from '@/lib/utils'
 import { redoBrandSection, saveBrandSection } from './actions'
@@ -106,13 +109,22 @@ function FieldValue({ field, view }: { field: FieldSpec; view: SectionView }) {
  * Tone of voice, read at a glance: the traits as chips, then what to do and
  * what never to do side by side, one rule per line.
  */
-function ToneRead({ section, view }: { section: Section; view: SectionView }) {
+function ToneRead({
+  section,
+  view,
+  tone
+}: {
+  section: Section
+  view: SectionView
+  tone: Tone
+}) {
   const lines = (key: string) => {
     const field = section.fields.find((f) => f.key === key)
     return field ? valueLines(field, valueOf(field, view)) : []
   }
   const traits = section.fields.flatMap((f) => {
-    if (f.fact) return []
+    // A slider he set says it better than an old note.
+    if (f.fact || tone[f.key as keyof Tone]) return []
     const [value] = valueLines(f, valueOf(f, view))
     return value ? [{ label: f.label, value }] : []
   })
@@ -183,8 +195,17 @@ function ToneRead({ section, view }: { section: Section; view: SectionView }) {
   )
 }
 
-function ReadView({ section, view }: { section: Section; view: SectionView }) {
-  if (section.key === 'tone') return <ToneRead section={section} view={view} />
+function ReadView({
+  section,
+  view,
+  tone
+}: {
+  section: Section
+  view: SectionView
+  tone: Tone
+}) {
+  if (section.key === 'tone')
+    return <ToneRead section={section} view={view} tone={tone} />
   // What the agents read always shows, even empty; an empty note does not.
   const shown = [
     ...section.fields.filter((f) => f.fact),
@@ -334,7 +355,10 @@ function EditView({
   const errorId = useId()
   const locked = new Set(view.locked)
   const read = section.fields.filter((f) => f.fact)
-  const notes = section.fields.filter((f) => !f.fact)
+  // The sliders took over these three; what was written stays saved.
+  const slider = (f: FieldSpec) =>
+    section.key === 'tone' && toneScales.some((s) => s.key === f.key)
+  const notes = section.fields.filter((f) => !f.fact && !slider(f))
   const facts = read.length > 0
   // The version he opened: a change made meanwhile is refused, not replaced.
   const [opened] = useState(view)
@@ -366,12 +390,23 @@ function EditView({
           value={opened.brandRevision}
         />
       ) : null}
-      {/* Without the writer nothing can change a note; the locks stay. */}
-      {canRedo
-        ? null
-        : opened.locked.map((key) => (
-            <input key={key} type="hidden" name="lock" value={key} />
-          ))}
+      {section.fields.filter(slider).map((field) => (
+        <input
+          key={field.key}
+          type="hidden"
+          name={field.key}
+          value={fieldText(field, valueOf(field, opened))}
+        />
+      ))}
+      {/* A lock without its own box stays: nothing here can change it. */}
+      {opened.locked
+        .filter(
+          (key) =>
+            !canRedo || section.fields.some((f) => f.key === key && slider(f))
+        )
+        .map((key) => (
+          <input key={key} type="hidden" name="lock" value={key} />
+        ))}
       <div className="grid gap-[var(--space-5)] sm:grid-cols-2">
         {(facts ? read : notes).map(boxOf)}
       </div>
@@ -416,7 +451,9 @@ function SectionCard({
   assistant,
   products,
   canRedo,
-  startOpen
+  startOpen,
+  tone,
+  change
 }: {
   section: Section
   view: SectionView
@@ -425,9 +462,19 @@ function SectionCard({
   products: { title: string }[]
   canRedo: boolean
   startOpen: boolean
+  tone: Tone
+  /** His latest change here, while it can be undone. */
+  change: Undoable | null
 }) {
   const [editing, setEditing] = useState(owner && startOpen)
   const [notice, setNotice] = useState<string | null>(null)
+  // "Saved." is not true any more once it is undone.
+  const undone = useUndone(change)
+  const [told, setTold] = useState(undone)
+  if (told !== undone) {
+    setTold(undone)
+    setNotice(null)
+  }
   const [redo, dispatchRedo, redoing] = useActionState<Answer, FormData>(
     redoBrandSection,
     {}
@@ -462,7 +509,8 @@ function SectionCard({
               ) : null}
             </div>
             {owner && !editing ? (
-              <div className="flex flex-wrap items-center gap-[var(--space-2)]">
+              <div className="flex flex-wrap items-start gap-[var(--space-2)]">
+                <UndoButton change={change} of={section.title} />
                 <button
                   id={`edit-${section.key}`}
                   type="button"
@@ -515,7 +563,7 @@ function SectionCard({
               onCancel={() => close(null)}
             />
           ) : (
-            <ReadView section={section} view={view} />
+            <ReadView section={section} view={view} tone={tone} />
           )}
         </div>
       </Card>
@@ -569,6 +617,8 @@ export function ProfileSections({
   canRedo = false,
   startEditing = null,
   only,
+  tone,
+  undo = [],
   children
 }: {
   views: SectionView[]
@@ -581,6 +631,10 @@ export function ProfileSections({
   startEditing?: SectionKey | null
   /** `identity`: that card and `children` alone; `voice`: all the others. */
   only?: 'identity' | 'voice'
+  /** The tone sliders: what they say is not repeated here. */
+  tone: Tone
+  /** What he can undo. */
+  undo?: readonly Undoable[]
   children?: ReactNode
 }) {
   const byKey = new Map(views.map((v) => [v.section, v]))
@@ -596,6 +650,8 @@ export function ProfileSections({
         products={products}
         canRedo={canRedo}
         startOpen={startEditing === section.key}
+        tone={tone}
+        change={undoOf(undo, 'section', section.key)}
       />
     ) : null
   }

@@ -1,6 +1,7 @@
 'use client'
 
 import { useActionState, useCallback, useId, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import {
   ActionButton,
   type ActionResult,
@@ -126,17 +127,31 @@ export function LogoEditor({
   )
 }
 
-export function Swatches({ colors }: { colors: readonly string[] }) {
+export function Swatches({
+  colors,
+  main = false
+}: {
+  colors: readonly string[]
+  /** The first one is his main color, and says so. */
+  main?: boolean
+}) {
   return (
     <ul className="flex flex-wrap gap-x-[var(--space-6)] gap-y-[var(--space-4)]">
-      {colors.map((c) => (
+      {colors.map((c, i) => (
         <li key={c} className="flex items-center gap-[var(--space-3)]">
           <span
             aria-hidden
             className="size-10 rounded-[var(--radius-sm)] border border-[var(--mist)]"
             style={{ backgroundColor: c }}
           />
-          <span className="type-body">{c.toUpperCase()}</span>
+          <span className="flex flex-col">
+            <span className="type-body">{c.toUpperCase()}</span>
+            {main && i === 0 ? (
+              <span className="type-caption text-[var(--stone)]">
+                Main color
+              </span>
+            ) : null}
+          </span>
         </li>
       ))}
     </ul>
@@ -145,17 +160,87 @@ export function Swatches({ colors }: { colors: readonly string[] }) {
 
 type Draft = { key: number; value: string }
 
+/**
+ * UI-BRAND-12: which of these is his main color? One click saves it, with
+ * the others after it.
+ */
+function MainColorPicker({
+  colors,
+  revision,
+  words
+}: {
+  colors: readonly string[]
+  revision: number
+  words: string
+}) {
+  const [state, dispatch, pending] = useActionState(saveBrandColors, {})
+  const [picked, setPicked] = useState<string | null>(null)
+  const hydrated = useHydrated()
+  return (
+    <form action={dispatch} className="flex flex-col gap-[var(--space-4)]">
+      <p className="type-body-strong">{words}</p>
+      <input type="hidden" name="revision" value={revision} />
+      {picked
+        ? [picked, ...colors.filter((c) => c !== picked)].map((c) => (
+            <input key={c} type="hidden" name="color" value={c} />
+          ))
+        : null}
+      <ul className="flex flex-wrap gap-[var(--space-3)]">
+        {colors.map((c) => (
+          <li key={c}>
+            <button
+              type="submit"
+              disabled={pending || !hydrated}
+              aria-busy={pending && picked === c}
+              aria-label={`Main color: ${c.toUpperCase()}`}
+              // The picked color is in the form before the form is sent.
+              onClick={() => flushSync(() => setPicked(c))}
+              className="flex w-[120px] cursor-pointer flex-col gap-[var(--space-2)] rounded-[var(--radius-md)] bg-[var(--mist)] p-[var(--space-3)] text-left enabled:hover:bg-[var(--lime-soft)] disabled:cursor-default"
+            >
+              <span
+                aria-hidden
+                className="block h-16 w-full rounded-[var(--radius-sm)]"
+                style={{ backgroundColor: c }}
+              />
+              <span className="type-body">{c.toUpperCase()}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      <p
+        aria-live="polite"
+        className="type-caption text-[var(--signal-ink)] empty:hidden"
+      >
+        {pending ? '' : (state.error ?? '')}
+      </p>
+    </form>
+  )
+}
+
 /** The colors, and Edit: change, add, remove or make one the main color. */
 export function ColorsEditor({
-  colors,
+  colors: kept,
+  found = [],
+  main,
   revision,
   editable
 }: {
   colors: readonly string[]
+  /** Colors GROS found on his website. */
+  found?: readonly string[]
+  /** His main color; null: he picked none yet, missing: not known. */
+  main?: string | null
   revision: number
   editable: boolean
 }) {
   const { open, saved, save, start, cancel } = useEditor(saveBrandColors)
+  const asks = editable && main === null && kept.length + found.length > 0
+  const colors = asks
+    ? [...new Set([...found, ...kept].flatMap((c) => hexColor(c) ?? []))].slice(
+        0,
+        maxColors
+      )
+    : kept
   const [drafts, setDrafts] = useState<Draft[]>([])
   // The version he opened: a change made meanwhile is refused, not replaced.
   const [opened, setOpened] = useState(revision)
@@ -164,8 +249,18 @@ export function ColorsEditor({
   if (!open || !editable)
     return (
       <div className="flex flex-col items-start gap-[var(--space-4)]">
-        {colors.length ? (
-          <Swatches colors={colors} />
+        {asks ? (
+          <MainColorPicker
+            colors={colors}
+            revision={revision}
+            words={
+              found.length > 1
+                ? `GROS found ${found.length} colors on your website. Pick your main color.`
+                : 'Pick your main color.'
+            }
+          />
+        ) : colors.length ? (
+          <Swatches colors={colors} main={!!main} />
         ) : (
           <p className="type-body text-[var(--stone)]">
             No colors yet. New emails are black on white.

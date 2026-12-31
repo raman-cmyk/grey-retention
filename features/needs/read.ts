@@ -1,4 +1,6 @@
 import 'server-only'
+import { readOwnerLook } from '@/features/brand-look/choice'
+import { readSiteColors } from '@/features/brand-look/site-colors'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { angleDb } from '@/features/angles/store'
 import { countedFindings } from '@/features/brand-data/read'
@@ -372,7 +374,16 @@ export async function readNeedFacts(
     const count = new Set(
       (row?.colors ?? []).filter((c) => hex.test(c)).map((c) => c.toLowerCase())
     ).size
-    return { count, reading: count >= 2 ? false : await reading('site') }
+    if (count >= 2) return { count, reading: false }
+    // UI-BRAND-12: what GROS found on his website waits for his pick.
+    const [{ site }, found, { mainColor }] = await Promise.all([
+      profile(),
+      readSiteColors(db, tenantId),
+      readOwnerLook(db, tenantId)
+    ])
+    if (!mainColor && found?.colors.length && site && found.domain === site)
+      return { count, found: found.colors.length, reading: false }
+    return { count, reading: await reading('site') }
   }
 
   const readPhotos = async (): Promise<NeedFacts['photos']> => {

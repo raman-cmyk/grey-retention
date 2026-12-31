@@ -224,6 +224,16 @@ describe('the Letter writer (TXT-001 part 2)', () => {
     expect(JSON.stringify(plain)).not.toContain('"ps":"')
   })
 
+  it('follows the owner’s tone sliders, and says nothing without them (UI-BRAND-12)', async () => {
+    const asked = async (tone?: string) => {
+      const ai = modelOf([() => ok(good)])
+      await writeLetter({ ...(await briefFor()), tone }, ctxWith(ai))
+      return JSON.stringify(ai.mock.calls[0]![0].request)
+    }
+    expect(await asked('very casual, warm')).toContain('very casual, warm')
+    expect(await asked()).not.toContain('The owner set the tone')
+  })
+
   it('writes in the style the owner chose, never without one (COPY-STYLE-001)', async () => {
     const style = writingStyle(copyStyle('bold')!.voice)!
     const call = async (b: LetterBrief) => {

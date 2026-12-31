@@ -127,7 +127,8 @@ const briefOf = (
   // PIC-23 part 3b: the founder's voice, when their emails show it.
   ...(store.founderVoice ? { voice: store.founderVoice } : {}),
   ...(store.writingStyle ? { style: store.writingStyle } : {}),
-  ...(store.letter ? { choice: store.letter } : {})
+  ...(store.letter ? { choice: store.letter } : {}),
+  ...(store.tone ? { tone: store.tone } : {})
 })
 
 /** Why a planned kind became no kind, in the owner's words (DST-PIC #24). */

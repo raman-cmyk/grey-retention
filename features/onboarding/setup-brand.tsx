@@ -203,6 +203,8 @@ export function LookStep({
             <div className={styles.inner}>
               <ColorsEditor
                 colors={known.colors}
+                found={known.siteColors}
+                main={known.mainColor}
                 revision={known.colorsRevision ?? 0}
                 editable={can('colors')}
               />
