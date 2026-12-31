@@ -490,6 +490,21 @@ export const promptGuides: Record<string, PromptGuide> = {
     'features/popups/edit-action.ts',
     'features/popups/chat-facts.ts'
   ),
+  'popup-from-picture': guide(
+    'When the owner clicks “Make it mine” in “Seen one you like?” on the Popups page, with a picture of a popup or a link to one (POP-FROM-001).',
+    [
+      'His screenshot, or up to three pictures the linked page names for sharing, drawn again as JPEG',
+      'The brand’s name and the one offer its new popups give, or none',
+      'The published popup styles: title, what they are and their kind',
+      'Brand book and learned rules'
+    ],
+    'Whether a popup is in the picture, its arrangement (first page, nearest style, photo place, alignment, shapes, tone), new words and, for a quiz, new questions. The owner gets a normal draft in the editor.',
+    'Runs through the versioned agent runtime and the budget ledger with the server’s own client, capped at 45 seconds. The answer is only choices from fixed lists and short words: no markup, picture, colour or link of the other brand is used. Code picks the style, uses the brand’s own colours, logo and photos, adds the offer itself, and drops any word that names a percent, money, a gift, a deadline or a link. Without an AI that sees pictures the window says so.',
+    'features/popups/from-agent.ts',
+    'features/popups/from-apply.ts',
+    'features/popups/from-source.ts',
+    'features/popups/from-action.ts'
+  ),
   'popup-photo-ranker': guide(
     'Once when the owner chooses a popup style (“Use this”), after the popup’s top candidate photos were checked on the spot, when two or more are clean and a vision model is set up (POP-IMG-101).',
     [

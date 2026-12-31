@@ -1,5 +1,5 @@
 import type { BrandPopup } from './data'
-import { areaWords } from './experiment'
+import { areaLabel } from './experiment'
 
 /**
  * GROS-SMART-006/007: a popup's facts in the same words for its page, its
@@ -40,8 +40,7 @@ export const cut = (text: string, max: number) =>
 export const percent = (part: number, of: number) =>
   `${Math.round((part / of) * 1000) / 10}%`
 
-export const areaName = (key: string) =>
-  areaWords[key as keyof typeof areaWords] ?? 'A change'
+export const areaName = areaLabel
 
 /** Visitors and sign-ups; no rate when a count is missing. */
 export const signUps = (views: number, submissions: number) => ({

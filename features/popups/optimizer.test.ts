@@ -5,12 +5,14 @@ const mocks = vi.hoisted(() => ({
   compiled: null as unknown,
   tables: {} as Record<string, Record<string, unknown>[]>,
   resting: {} as Record<string, string>,
-  readFails: false
+  readFails: false,
+  given: null as unknown
 }))
 // The workers' reads (service-only database functions), from the fake tables.
 vi.mock('./data', async (original) => ({
   ...(await original<typeof import('./data')>()),
   readBrandInputs: mocks.brand,
+  approvedCodesOrNull: async () => mocks.given,
   listLivePopups: async (_db: unknown, after: string | null) =>
     after
       ? []
@@ -94,6 +96,7 @@ function fakeDb(tables: Record<string, Row[]>, counts: Row = {}) {
   mocks.tables = tables
   const rpc = vi.fn(async (fn: string, args: Row) => {
     if (fn === 'popup_test_counts') return { data: counts, error: null }
+    if (fn === 'finish_popup_offer_test') return { data: true, error: null }
     if (fn === 'finish_popup_test') return { data: true, error: null }
     if (fn === 'start_popup_test') return { data: 'new-test', error: null }
     return { data: null, error: null, args }
@@ -155,6 +158,77 @@ beforeEach(() => {
   mocks.compiled = game
   mocks.resting = {}
   mocks.readFails = false
+})
+
+/** POP-OFFER-TEST-001: decided here, never published here. */
+describe('a test of two offers', () => {
+  const second = '00000000-0000-4000-8000-00000000c015'
+  const offerTest = (extra: Row = {}) =>
+    runningTest({
+      area: 'offer',
+      change: {},
+      offers: {
+        a: { label: '20% off', reward: { codeId: 'x' }, showCode: true },
+        b: { label: '15% off', reward: { codeId: second }, showCode: true }
+      },
+      ...extra
+    })
+  const run = async (counts: Row, popup: Row = {}, test: Row = {}) => {
+    const { db, rpc } = fakeDb(
+      {
+        popup_tests: [offerTest(test)],
+        brand_popups: [popupRow(popup)],
+        tenants: [{ id: tenant, name: 'Sample Store', timezone: 'UTC' }]
+      },
+      counts
+    )
+    const result = await runPopupOptimizer(db, {
+      deadline: Date.now() + 10_000,
+      now
+    })
+    expect(rpc.mock.calls.some((c) => c[0] === 'finish_popup_test')).toBe(false)
+    expect(result.promoted).toBe(0)
+    return rpc.mock.calls.find((c) => c[0] === 'finish_popup_offer_test')?.[1]
+  }
+  const clear = { viewsA: 700, signupsA: 30, viewsB: 700, signupsB: 60 }
+  beforeEach(() => {
+    mocks.given = {
+      codes: [{ id: second, code: 'SAVE15', percent: 15 }],
+      offers: [],
+      maxDiscountPercent: 20
+    }
+  })
+  it('ends with an answer and leaves the popup as it is', async () => {
+    expect(await run(clear)).toMatchObject({
+      status: 'won',
+      reason: '15% off got more sign-ups.'
+    })
+    expect(await run({ ...clear, signupsA: 60, signupsB: 30 })).toMatchObject({
+      status: 'lost',
+      reason: '20% off got more sign-ups.'
+    })
+  })
+  it('goes on without enough visitors, also with a saved draft or turned off', async () => {
+    const few = { viewsA: 200, signupsA: 9, viewsB: 200, signupsB: 9 }
+    expect(await run(few)).toBeUndefined()
+    expect(await run(few, { revision: 5 })).toBeUndefined()
+    expect(await run(few, { status: 'paused' })).toBeUndefined()
+  })
+  it('stops when the live popup changed, or the second offer ended', async () => {
+    expect(await run(clear, { published_revision: 5 })).toMatchObject({
+      status: 'stopped'
+    })
+    mocks.given = { codes: [], offers: [], maxDiscountPercent: 20 }
+    expect(await run(clear)).toMatchObject({
+      status: 'stopped',
+      reason: expect.stringContaining('15% off ended')
+    })
+    // Not known now: never a reason to stop.
+    mocks.given = null
+    expect(
+      await run({ viewsA: 200, signupsA: 9, viewsB: 200, signupsB: 9 })
+    ).toBeUndefined()
+  })
 })
 
 describe('the self-optimizing loop (POP-AUTO-103)', () => {

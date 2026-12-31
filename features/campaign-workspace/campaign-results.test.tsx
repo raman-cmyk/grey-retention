@@ -8,6 +8,9 @@ const mocks = vi.hoisted(() => ({
   campaignPageData: vi.fn()
 }))
 
+vi.mock('@/features/campaign-workspace/plan-approval-actions', () => ({
+  approvePlan: vi.fn()
+}))
 vi.mock('@/features/auth/application/request-context', () => ({
   requireRequestContext: mocks.requestContext
 }))

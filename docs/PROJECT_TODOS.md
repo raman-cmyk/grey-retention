@@ -580,3 +580,5 @@ Approved: selected designs can become drafts immediately. Make changes opens the
 Superseded the same day by GROS-INS-013 (below). Approved owner decision: Competitors opens every Observer-approved Exemplary brand, independent of follows or niche. Keep Observer as the quality gate and collect new messages automatically. Implementation and verification: [GROS-INS-ALL](handoffs/GROS-INS-ALL.md). Release pending.
 
 - 30 Dec 2026 (GROS-INS-013, review). Owner, after seeing that page: "Dont show all exemplary brands just connect competitors". This replaces the decision above. Competitors opens on the brands the store follows; the "All Exemplary brands" tab is gone. Your niche and GROS best picks stay.
+
+- 30 Dec 2026 (AUTO-PROMPT-001, review). Owner, on Autopilot: "we will need an autopilot prompter ... its own area of itself where we can prompt maybe different industries and even prompt different strategies for campaigns". Read as an area for the GROS team in the admin, not for stores. Implemented as Admin, Autopilot; Autopilot's planner (its own task) reads it. Not tried with live AI.

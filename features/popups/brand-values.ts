@@ -2,6 +2,7 @@ import type { Route } from 'next'
 import { clampTokens, type SiteTokens } from '@/features/design-engine/tokens'
 import type { CompiledTemplate } from './compile'
 import { contrast, luminance } from './contrast'
+import { opensOnEmail } from './look'
 import { cleanPhoto, type PhotoCheck } from './photo-check'
 import {
   cleanOrigin,
@@ -529,9 +530,26 @@ export function applyBrandStyle(
   if (current.sources.privacyUrl)
     sources.privacyUrl = current.sources.privacyUrl
   else delete sources.privacyUrl
+  // POP-FROM-001: a first page with the email field on it keeps its words;
+  // the general sign-up line belongs to a later page.
+  const opening = opensOnEmail(current)
+    ? {
+        signupHeading: current.values.signupHeading,
+        signupBody: current.values.signupBody
+      }
+    : {}
+  if (opensOnEmail(current)) {
+    for (const slot of ['signupHeading', 'signupBody'] as const)
+      if (current.sources[slot]) sources[slot] = current.sources[slot]
+      else delete sources[slot]
+  }
   return {
     ...current,
-    values: { ...fresh.values, privacyUrl: current.values.privacyUrl },
+    values: {
+      ...fresh.values,
+      ...opening,
+      privacyUrl: current.values.privacyUrl
+    },
     sources,
     fontFaces: fresh.fontFaces,
     design: fresh.design
