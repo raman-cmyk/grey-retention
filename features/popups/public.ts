@@ -78,7 +78,12 @@ type Challenger = {
   groups?: Payload['groups']
   versions?: Versions
 }
-type RunningTest = { id: string; challenger: Challenger } | null
+type RunningTest = {
+  id: string
+  challenger: Challenger
+  /** The owner's test of two offers (POP-OFFER-TEST-001). */
+  offer?: boolean
+} | null
 
 async function published(db: Rpc, id: string) {
   const { data, error } = await db.rpc('popup_public_config', { public_id: id })
@@ -108,6 +113,8 @@ export function testForStorefront(p: Payload, test: RunningTest | undefined) {
     return null
   return {
     id: test.id,
+    // Whoever already saw this popup's offer never gets another one.
+    ...(test.offer ? { fresh: true } : {}),
     b: {
       document: popupDocument(c.markup, c.styles),
       display: c.display ?? p.display,
@@ -524,6 +531,37 @@ export async function popupSignup(
       origin,
       body: { error: 'Text messages are not offered here' }
     }
+  // POP-OFFER-TEST-001: what this visitor's side of an offer test was shown,
+  // also when the test just ended. Unknown is never answered with another
+  // offer than the one on his screen.
+  let shown = null as { reward: Reward | null; showCode: boolean } | null
+  // GROS's own running test changes no offer: nothing to ask.
+  const sameOffer = found.test?.id === s.test && found.test?.offer !== true
+  if (s.test && s.arm && !sameOffer) {
+    const promise = await db.rpc('popup_offer_test_promise', {
+      public_id: id,
+      test: s.test,
+      arm: s.arm
+    })
+    if (promise.error) {
+      logger.warn('popups.test_offer_unread', { code: promise.error.code })
+      return {
+        status: 503,
+        origin,
+        body: {
+          error: 'We could not save your sign-up just now. Please try again.'
+        }
+      }
+    }
+    // The second offer ended or went above the owner's limit meanwhile.
+    if ((promise.data as { gone?: boolean } | null)?.gone)
+      return {
+        status: 409,
+        origin,
+        body: { error: 'This offer is no longer available.' }
+      }
+    shown = promise.data as typeof shown
+  }
   const email = s.email.toLowerCase()
   const answers = keptAnswers(p.questions, s.answers)
   const { data, error } = await db.rpc('record_popup_signup', {
@@ -568,7 +606,7 @@ export async function popupSignup(
   // One offer per email address: what this sign-up was promised is kept, and
   // the same address later gets that one again, whatever it saw.
   const seen = s.group ? p.groups?.[s.group] : undefined
-  const reward = seen ? seen.reward : p.reward
+  const reward = seen ? seen.reward : shown ? shown.reward : p.reward
   let promised: Promised | null = reward
     ? {
         group: seen ? s.group! : 'new',
@@ -576,7 +614,7 @@ export async function popupSignup(
         code: reward.code
       }
     : null
-  if (p.groups && promised) {
+  if (saved.new ? (p.groups || shown) && promised : true) {
     const kept = await db.rpc('keep_popup_signup_offer', {
       signup: saved.id,
       offer: promised
@@ -585,6 +623,12 @@ export async function popupSignup(
       logger.warn('popups.signup_offer_not_kept', { code: kept.error.code })
     const first = promisedShape.safeParse(kept.data)
     if (first.success) promised = first.data
+    // An address from before offers were kept: the popup's own offer, never
+    // a second one from a test.
+    else if (!saved.new && shown)
+      promised = p.reward
+        ? { group: 'new', label: p.reward.label ?? null, code: p.reward.code }
+        : null
   }
   let state: 'received' | 'requested' | 'duplicate' = saved.new
     ? 'received'
@@ -676,7 +720,9 @@ export async function popupSignup(
     body: {
       ok: true,
       state,
-      code: p.success?.showCode === false ? null : (promised?.code ?? null),
+      code: (shown && !seen ? shown.showCode : p.success?.showCode !== false)
+        ? (promised?.code ?? null)
+        : null,
       doubleOptIn: state === 'requested' && p.list?.optIn === 'double'
     }
   }

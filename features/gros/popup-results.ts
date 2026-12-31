@@ -277,7 +277,13 @@ function testsOf(tests: Test[] | null, date: (at: string) => string) {
   if (!tests) return { tests: unknown }
   if (!tests.length) return {}
   const running = tests.find((t) => t.status === 'running')
-  const won = tests.filter((t) => t.status === 'won').slice(0, 3)
+  // A better offer is only an answer: the owner chooses, GROS keeps nothing.
+  const won = tests
+    .filter((t) => t.status === 'won' && t.area !== 'offer')
+    .slice(0, 3)
+  const offers = tests
+    .filter((t) => t.area === 'offer' && t.status !== 'running')
+    .slice(0, 3)
   return {
     ...(running
       ? {
@@ -293,6 +299,20 @@ function testsOf(tests: Test[] | null, date: (at: string) => string) {
           tests_won: won.map((t) => ({
             what: areaName(t.area),
             change: cut(t.summary ?? '', 160),
+            ended: t.ended_at ? date(t.ended_at) : null
+          }))
+        }
+      : {}),
+    ...(offers.length
+      ? {
+          offers_tested: offers.map((t) => ({
+            what: cut(t.summary ?? '', 200),
+            result:
+              t.status === 'won'
+                ? 'the first one named got more sign-ups; the popup keeps its offer until he changes it'
+                : t.status === 'lost'
+                  ? 'the first one named did not do better'
+                  : 'stopped without an answer',
             ended: t.ended_at ? date(t.ended_at) : null
           }))
         }

@@ -3,11 +3,13 @@
 import { usePressed } from '@/components/ui/use-pressed'
 import { useEffect, useMemo, useRef, useState, useTransition } from 'react'
 import { Button } from '@/components/gros/button'
+import type { Route } from 'next'
 import { useRouter } from 'next/navigation'
 import { ArrowLeft, ChevronDown, Ellipsis, Pause, Play } from 'lucide-react'
 import { PopupChat, type PopupChatHandle, type ChatTool } from './editor-chat'
 import { ChatPhotoPicker } from './chat-photo-picker'
 import { PopupOptimization } from './editor-optimization'
+import { OfferTestEntry } from './offer-test/entry'
 import { OfferChooser } from './offer-chooser'
 import { approvedOfferIds, changeOffer } from './offer-pick'
 import {
@@ -987,6 +989,21 @@ function PopupDraftEditor({ view }: { view: PopupEditorView }) {
                 </div>
               </div>
             )}
+            {!readOnly && live ? (
+              <OfferTestEntry
+                popupId={popup.id}
+                offer={content.offer}
+                test={view.offerTest}
+                live={live}
+                dirty={dirty || unpublished}
+                disabled={pending}
+                onOpen={() =>
+                  router.push(`/popups/${popup.id}/offer-test` as Route, {
+                    scroll: false
+                  })
+                }
+              />
+            ) : null}
             <div className={styles.panelBody}>
               {panel !== 'chat' ? (
                 <button
