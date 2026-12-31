@@ -730,13 +730,14 @@ describe('Campaigns workspace', () => {
     )
     const dialog = screen.getByRole('dialog', { name: 'Send an email' })
     await tellGros(dialog, 'something nice, can you make a code?')
-    expect(
-      await within(dialog).findByRole('button', { name: 'Choose it myself' })
-    ).toBeVisible()
+    // The answer first: while GROS thinks, another button has the same name.
     expect(
       await within(dialog).findByText('I can’t make the code.', {
         exact: false
       })
+    ).toBeVisible()
+    expect(
+      await within(dialog).findByRole('button', { name: 'Choose it myself' })
     ).toBeVisible()
     // GROS's own words are the question now.
     expect(dialog).not.toHaveTextContent('What do you want to send?')
