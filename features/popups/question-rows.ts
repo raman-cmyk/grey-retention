@@ -99,6 +99,9 @@ export function openRows(popupId: string, questions: readonly Question[]) {
   const was = kept.get(popupId)
   return {
     key,
-    rows: was?.key === key ? was.rows : questions.map((q) => newRow(q))
+    rows:
+      was?.key === key
+        ? was.rows
+        : questions.map((q, i) => ({ ...newRow(q), id: -(i + 1) }))
   }
 }

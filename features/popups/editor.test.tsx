@@ -1319,10 +1319,12 @@ describe('undo, redo and saving (POP-EDIT-001)', () => {
     mocks.save.mockReturnValue(new Promise((done) => (finish = done)))
     render(<PopupEditor view={view()} />)
     key('s')
+    await act(async () => void (await new Promise((r) => setTimeout(r, 5))))
     expect(mocks.save).not.toHaveBeenCalled()
     rename('Kept name')
     key('s')
     key('s')
+    await waitFor(() => expect(mocks.save).toHaveBeenCalled())
     save()
     expect(screen.getByRole('button', { name: 'Save' })).toHaveAttribute(
       'aria-busy',
@@ -1335,6 +1337,65 @@ describe('undo, redo and saving (POP-EDIT-001)', () => {
     // Undo still works after a save.
     undo()
     expect(screen.getByText('Unsaved changes')).toBeVisible()
+  })
+  it('tidies the address he is typing before Ctrl+S saves it', async () => {
+    mocks.save.mockResolvedValue({ revision: 2 })
+    render(<PopupEditor view={view()} />)
+    openPart('Rules')
+    const field = screen.getByLabelText('Privacy link')
+    field.focus()
+    fireEvent.change(field, { target: { value: 'meadow.example/privacy' } })
+    key('s')
+    await waitFor(() => expect(mocks.save).toHaveBeenCalled())
+    expect(JSON.stringify(mocks.save.mock.calls[0])).toContain(
+      'https://meadow.example/privacy'
+    )
+    expect(field).toHaveFocus()
+  })
+  it('saves before it opens the test of two offers, and stays when it cannot', async () => {
+    const data = view()
+    data.popup.status = 'published'
+    data.popup.publishedRevision = 1
+    data.offerTest = { status: 'answer', words: '15% off did better' }
+    mocks.save.mockResolvedValueOnce({ error: 'Not saved.' })
+    render(<PopupEditor view={data} />)
+    rename('New name')
+    openPart('Offer')
+    const row = () => screen.getByRole('button', { name: /Offer test done/ })
+    fireEvent.click(row())
+    expect(await screen.findByText('Not saved.')).toBeVisible()
+    expect(mocks.push).not.toHaveBeenCalled()
+    mocks.save.mockResolvedValue({ revision: 2 })
+    await waitFor(() => expect(row()).toBeEnabled())
+    fireEvent.click(row())
+    await waitFor(() =>
+      expect(mocks.push).toHaveBeenCalledWith(
+        `/popups/${data.popup.id}/offer-test`,
+        { scroll: false }
+      )
+    )
+    expect(mocks.save).toHaveBeenLastCalledWith(
+      expect.objectContaining({ name: 'New name' })
+    )
+  })
+  it('opens what to fix on a live popup with no other change', () => {
+    const data = view()
+    data.popup.status = 'published'
+    data.popup.publishedRevision = 1
+    data.popup.content.offer = {
+      mode: 'code',
+      codeId: '00000000-0000-4000-8000-00000000c010',
+      code: 'GONE10',
+      percent: 10
+    } as typeof data.popup.content.offer
+    render(<PopupEditor view={data} />)
+    const fix = screen.getByRole('button', { name: /^Fix \d+ to go live/ })
+    expect(fix).toBeEnabled()
+    fireEvent.click(fix)
+    expect(screen.getByRole('tab', { name: 'Results' })).toHaveAttribute(
+      'aria-selected',
+      'false'
+    )
   })
   it('keeps what he types while a save runs', async () => {
     let finish: (value: unknown) => void = () => {}

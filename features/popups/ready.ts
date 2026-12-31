@@ -471,8 +471,8 @@ const stops: Record<
 }
 
 /**
- * Whatever else Go live would refuse is said here too, with its fix: the
- * button never ends in a refusal this screen did not show first.
+ * What the editor's own checks would still refuse is said here too, with
+ * its fix, so the button does not end in a refusal nobody saw coming.
  */
 function withBlockers(
   items: ReadyItem[],

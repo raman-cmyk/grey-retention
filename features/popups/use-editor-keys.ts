@@ -40,8 +40,14 @@ export function useEditorKeys(keys: {
       if (letter === 's' && !e.shiftKey) {
         // The browser's "save this page" is never what he means here.
         e.preventDefault()
-        if (!e.repeat && !document.querySelector('dialog[open]'))
-          now.current.save()
+        if (e.repeat || document.querySelector('dialog[open]')) return
+        // Leaving a field tidies it (adds https); a save from inside it must too.
+        const field = document.activeElement
+        if (textField(field)) {
+          field.blur()
+          field.focus({ preventScroll: true })
+        }
+        window.setTimeout(() => now.current.save(), 0)
         return
       }
       const undo = letter === 'z' && !e.shiftKey

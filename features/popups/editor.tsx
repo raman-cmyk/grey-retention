@@ -535,7 +535,7 @@ function PopupDraftEditor({
         type="button"
         className={shell.go}
         data-fix={stops.length > 0}
-        disabled={busy || (live && !dirty && !unpublished)}
+        disabled={busy || (live && !dirty && !unpublished && !stops.length)}
         {...working('live')}
         onClick={() =>
           stops.length
@@ -860,7 +860,12 @@ function PopupDraftEditor({
                             live={live}
                             dirty={dirty || unpublished}
                             disabled={pending}
-                            onOpen={() => go(`/popups/${popup.id}/offer-test`)}
+                            onOpen={() =>
+                              attempt(async () => {
+                                if (await savedFirst())
+                                  go(`/popups/${popup.id}/offer-test`)
+                              })
+                            }
                           />
                         )
                       }
