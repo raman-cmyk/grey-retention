@@ -58,7 +58,7 @@ const open = (slug: string, questions?: Question[]) => {
 const sql = readFileSync(
   join(
     process.cwd(),
-    'supabase/migrations/20261231235900_popup_library_more.sql'
+    'supabase/migrations/20270101000100_popup_library_more.sql'
   ),
   'utf8'
 )

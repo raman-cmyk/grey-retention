@@ -27,7 +27,7 @@
 
 ## Migration
 
-- `20261231235900_popup_library_more.sql`, data only: the 35 styles, sorted after the ones already there. They need this code to play, so both go out together.
+- `20270101000100_popup_library_more.sql`, data only: the 35 styles, sorted after the ones already there. They need this code to play, so both go out together.
 
 ## Tests
 
