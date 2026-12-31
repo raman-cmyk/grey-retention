@@ -273,7 +273,19 @@ test('Autopilot reads the past, goes through the drafts and then plans', async (
       .frameLocator('iframe')
       .getByRole('heading', { name: 'The apron is back' })
   ).toBeVisible()
-  if (process.env.AUTOPILOT_SHOTS) await page.waitForTimeout(1500)
+  if (process.env.AUTOPILOT_SHOTS) {
+    await autopilot.scrollIntoViewIfNeeded()
+    await page.waitForTimeout(1500)
+  }
+  // The email is on the left, the questions in a phone-width column beside it.
+  const email = (await autopilot
+    .getByRole('region', { name: 'The email' })
+    .boundingBox())!
+  const ask = (await autopilot
+    .getByRole('article', { name: 'The apron is back' })
+    .boundingBox())!
+  expect(ask.x).toBeGreaterThan(email.x + email.width)
+  expect(ask.width).toBeLessThan(400)
   await shot('1-first-draft')
   // He changes a design by talking to GROS, over the same page.
   await autopilot.getByRole('button', { name: 'Change it with GROS' }).click()

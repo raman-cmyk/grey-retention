@@ -1,10 +1,38 @@
 /* AUTOPILOT-001: the Autopilot part of the chat on Home. */
 .autopilot {
+  font-size: 15px;
+  line-height: 1.6;
+}
+.autopilot-chat {
   display: flex;
   flex-direction: column;
   gap: 24px;
-  font-size: 15px;
-  line-height: 1.6;
+}
+/* With an email on the left, this part of Home takes the whole card. */
+.gros-chat div:has(> .autopilot[data-draft]) {
+  max-width: none;
+}
+.autopilot[data-draft] {
+  height: clamp(480px, calc(100dvh - 190px), 860px);
+}
+.autopilot[data-draft] .autopilot-chat {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  /* Room for the focus ring of the buttons. */
+  padding: 4px;
+}
+.autopilot[data-draft] .autopilot-chat > * {
+  flex-shrink: 0;
+}
+.autopilot[data-draft] .autopilot-list li {
+  flex-wrap: wrap;
+  gap: 6px 14px;
+}
+.autopilot[data-draft] .autopilot-list li > span:first-of-type {
+  flex-basis: 100%;
+}
+.autopilot[data-draft] .autopilot-list li > span:not(:first-of-type) {
+  flex: 1;
 }
 .autopilot h2 {
   font-size: 20px;
@@ -38,17 +66,19 @@
 .autopilot-draft {
   gap: 16px;
 }
-.autopilot-draft > iframe {
+.autopilot iframe {
+  display: block;
   width: 100%;
-  height: min(520px, 60dvh);
+  height: 100%;
   border: 0;
   border-radius: 16px;
   background: var(--mist);
 }
 .autopilot-text {
-  max-height: min(520px, 60dvh);
-  overflow-y: auto;
-  padding: 24px;
+  max-width: 620px;
+  min-height: 100%;
+  margin-inline: auto;
+  padding: 32px;
   border-radius: 16px;
   background: var(--mist);
   white-space: pre-wrap;
