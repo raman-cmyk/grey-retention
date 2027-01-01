@@ -1,10 +1,12 @@
 'use server'
 
-import { cookies } from 'next/headers'
+import { randomUUID } from 'node:crypto'
+import { cookies, headers } from 'next/headers'
 import { redirect } from 'next/navigation'
 import type { Route } from 'next'
 import { z } from 'zod'
 import { clientEnvironment } from '@/lib/env/client'
+import { logger } from '@/lib/logger'
 import { createClient } from '@/lib/supabase/server'
 import {
   activeTenantCookieName,
@@ -15,7 +17,7 @@ import type {
   AuthSurface,
   WorkspaceActionState
 } from '../domain/types'
-import { safeNext } from '../domain/next'
+import { resetCookieName, safeNext } from '../domain/next'
 
 const credentialsSchema = z.object({
   email: z.email('Enter a valid email address.').trim().toLowerCase(),
@@ -45,7 +47,11 @@ const resetSchema = z
   })
 
 const workspaceSchema = z.object({
-  name: z.string().trim().min(2).max(120),
+  name: z
+    .string()
+    .trim()
+    .min(2, 'Enter your brand’s name, 2 to 120 letters.')
+    .max(120, 'Enter your brand’s name, 2 to 120 letters.'),
   slug: z
     .string()
     .trim()
@@ -80,8 +86,17 @@ const notReached: AuthActionState = {
   message: 'We could not reach the sign-in service. Try again in a few minutes.'
 }
 
-/** Where a sign-up email's link comes back to, so it also signs them in. */
-const confirmedUrl = `${clientEnvironment.NEXT_PUBLIC_APP_URL}/auth/callback`
+/**
+ * Where an email's link comes back to, so it also signs them in: the address
+ * they are on now, because only there is the other half of the link's code
+ * kept. Next refuses an action whose origin is not its own host, and
+ * Supabase only sends to the addresses it was given.
+ */
+async function callbackUrl() {
+  const origin = (await headers()).get('origin')
+  const here = origin && URL.canParse(origin) ? new URL(origin).origin : null
+  return `${here && here !== 'null' ? here : clientEnvironment.NEXT_PUBLIC_APP_URL}/auth/callback`
+}
 
 function unavailable(): AuthActionState {
   return {
@@ -108,6 +123,13 @@ export async function signIn(
   const { error } = await supabase.auth.signInWithPassword(parsed.data)
   if (tooMany(error)) return tooManyAttempts
   if (unreachable(error)) return notReached
+  // Supabase says this only when the password was right.
+  if (error?.code === 'email_not_confirmed')
+    return {
+      status: 'error',
+      message: 'Confirm your email first. Open the link we sent you.',
+      unconfirmed: parsed.data.email
+    }
   if (error) {
     return { status: 'error', message: 'Email or password is incorrect.' }
   }
@@ -157,16 +179,63 @@ export async function requestPasswordReset(
   const { error } = await supabase.auth.resetPasswordForEmail(
     parsed.data.email,
     {
-      redirectTo: `${clientEnvironment.NEXT_PUBLIC_APP_URL}/auth/callback?next=/reset-password`
+      redirectTo: `${await callbackUrl()}?next=/reset-password`
     }
   )
   if (tooMany(error)) return tooManyAttempts
   if (unreachable(error)) return notReached
   if (error)
     return { status: 'error', message: 'Reset request failed. Try again.' }
+  const cookieStore = await cookies()
+  cookieStore.set(resetCookieName, '1', {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: process.env.NODE_ENV === 'production',
+    path: '/auth/callback',
+    maxAge: 60 * 60
+  })
   return {
     status: 'success',
     message: 'If the account exists, a reset link is on its way.'
+  }
+}
+
+/**
+ * Why an account was not made, in words the person can act on. What is
+ * ours to fix (the email did not go out, sign-ups are off) is logged by its
+ * code only, never with the address.
+ */
+function signUpRefused(error: NonNullable<AuthError>): AuthActionState {
+  if (error.code === 'weak_password')
+    return {
+      status: 'error',
+      fieldErrors: {
+        password: ['Choose a stronger password: longer, with numbers.']
+      }
+    }
+  if (error.code === 'email_address_invalid')
+    return {
+      status: 'error',
+      fieldErrors: { email: ['This email address does not work. Check it.'] }
+    }
+  if (error.code === 'user_already_exists' || error.code === 'email_exists')
+    return {
+      status: 'error',
+      message: 'This email already has an account. Log in instead.'
+    }
+  logger.error('Sign-up refused', {
+    code: error.code ?? 'unknown',
+    status: error.status ?? 0
+  })
+  if (error.code === 'signup_disabled')
+    return {
+      status: 'error',
+      message: 'New accounts are closed right now. Write to us on Contact.'
+    }
+  return {
+    status: 'error',
+    message:
+      'We could not send your confirm email, so no account was made. Try again in a few minutes.'
   }
 }
 
@@ -180,20 +249,23 @@ export async function signUp(
   }
   const supabase = await createClient()
   if (!supabase) return unavailable()
-  const { error } = await supabase.auth.signUp({
+  const { data, error } = await supabase.auth.signUp({
     email: parsed.data.email,
     password: parsed.data.password,
     options: {
       data: { full_name: parsed.data.name },
-      emailRedirectTo: confirmedUrl
+      emailRedirectTo: await callbackUrl()
     }
   })
   if (tooMany(error)) return tooManyAttempts
   if (unreachable(error)) return notReached
-  if (error) return { status: 'error', message: 'Account creation failed.' }
+  if (error) return signUpRefused(error)
+  // Supabase set to ask for no confirmation signs the person in at once.
+  if (data.session) redirect('/onboarding' as Route)
   return {
     status: 'success',
-    message: 'Account created. Check your email to confirm access.'
+    message: 'Open the link we sent you to start.',
+    unconfirmed: parsed.data.email
   }
 }
 
@@ -218,7 +290,7 @@ export async function resendConfirmation(
   const { error } = await supabase.auth.resend({
     type: 'signup',
     email: parsed.data.email,
-    options: { emailRedirectTo: confirmedUrl }
+    options: { emailRedirectTo: await callbackUrl() }
   })
   if (tooMany(error))
     return {
@@ -290,28 +362,36 @@ export async function createWorkspace(
   _state: WorkspaceActionState,
   formData: FormData
 ): Promise<WorkspaceActionState> {
-  const parsed = workspaceSchema.safeParse(Object.fromEntries(formData))
+  const typed = Object.fromEntries(formData)
+  // The address GROS suggested, not one the person typed: a brand name that
+  // is taken, or has no plain letters in it, never stops a new client.
+  const suggested = typed.slugSuggested === '1'
+  const parsed = workspaceSchema.safeParse(
+    suggested && !typed.slug ? { ...typed, slug: 'store' } : typed
+  )
   if (!parsed.success) {
     return { status: 'error', fieldErrors: parsed.error.flatten().fieldErrors }
   }
   const supabase = await createClient()
   if (!supabase) return { status: 'error', message: unavailable().message }
-  const { data: tenantId, error } = await supabase.rpc(
-    'create_tenant_workspace',
-    {
+  const create = (slug: string) =>
+    supabase.rpc('create_tenant_workspace', {
       workspace_name: parsed.data.name,
-      workspace_slug: parsed.data.slug,
+      workspace_slug: slug,
       workspace_timezone: parsed.data.timezone
-    }
-  )
+    })
+  let { data: tenantId, error } = await create(parsed.data.slug)
+  if (suggested && error?.code === '23505')
+    ({ data: tenantId, error } = await create(
+      `${parsed.data.slug}-${randomUUID().slice(0, 8)}`
+    ))
   if (error || !tenantId) {
-    return {
-      status: 'error',
-      message:
-        error?.code === '23505'
-          ? 'That workspace URL is already taken.'
-          : 'Workspace could not be created.'
-    }
+    return error?.code === '23505'
+      ? {
+          status: 'error',
+          fieldErrors: { slug: ['That address is already taken.'] }
+        }
+      : { status: 'error', message: 'Workspace could not be created.' }
   }
   const cookieStore = await cookies()
   cookieStore.set(activeTenantCookieName, tenantId, {

@@ -7,6 +7,7 @@ import { initialAuthActionState } from '@/features/auth/domain/types'
 import { signUp } from '@/features/auth/presentation/actions'
 import { SentNotice } from '@/components/site/sent-notice'
 import { AuthFeedback } from './auth-feedback'
+import { ResendEmail } from './resend-email'
 
 /** Create an account (UI-AUTH): name, work email, password, one button.
  * An invite link fills in the address (TEAM-INVITE-001). */
@@ -17,7 +18,11 @@ export function SignupForm({ email }: { email?: string }) {
   )
   // SITE-002: once the email is on its way, say so in place of the form.
   if (state.status === 'success' && state.message)
-    return <SentNotice title="Check your email" message={state.message} />
+    return (
+      <SentNotice title="Check your email" message={state.message}>
+        <ResendEmail email={state.unconfirmed} shown />
+      </SentNotice>
+    )
   return (
     <form
       action={action}

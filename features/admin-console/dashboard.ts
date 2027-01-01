@@ -14,6 +14,8 @@ export type DashboardData = {
   usage: AiUsage | null
   /** Support questions still open. */
   openTickets: number | null
+  /** Messages from the website nobody answered yet. */
+  websiteMessages: number | null
   switches: LiveSwitch[]
   retirement: RetirementLine[]
 }
@@ -67,7 +69,8 @@ export function needsAttention(data: DashboardData, now: Date): Attention[] {
     data.klaviyo ? null : 'Klaviyo health',
     data.plans ? null : 'plans and billing',
     data.usage ? null : 'AI cost',
-    data.openTickets === null ? 'support' : null
+    data.openTickets === null ? 'support' : null,
+    data.websiteMessages === null ? 'website messages' : null
   ].filter((x) => x !== null)
   if (unread.length)
     out.push({
@@ -82,6 +85,13 @@ export function needsAttention(data: DashboardData, now: Date): Attention[] {
       title: 'Support',
       detail: `${data.openTickets} open ${data.openTickets === 1 ? 'question' : 'questions'}`,
       href: '/admin/operations'
+    })
+  if (data.websiteMessages)
+    out.push({
+      key: 'website',
+      title: 'Messages from the website',
+      detail: `${data.websiteMessages} to answer`,
+      href: '/admin/new-clients'
     })
   const cap = data.usage?.cap
   if (cap && cap.spentTodayMicro + cap.reservedTodayMicro >= cap.capMicro)

@@ -10,6 +10,8 @@ import { claudeClientId, mcpPath } from '@/features/client-design/oauth'
 import { createServiceClient } from '@/lib/supabase/service'
 import { designDb } from '@/features/client-design/store'
 import { stealEmailDesignSkillName } from '@/features/client-design/skill'
+import { skillHref } from '@/features/new-clients/skill-link'
+import { skillUploadedAt } from '@/features/new-clients/store'
 import { CopyButton } from './copy-button'
 
 export const metadata: Metadata = { title: 'Claude design connector' }
@@ -30,7 +32,7 @@ export default async function ClaudeSettings() {
     context.tenantRole === 'owner' && process.env.AUTH_MODE !== 'demo'
       ? createServiceClient()
       : null
-  const [connected, geminiBackgroundAvailable] = service
+  const [connected, geminiBackgroundAvailable, skill] = service
     ? await Promise.all([
         designDb(service)
           .from('client_design_credentials')
@@ -42,9 +44,10 @@ export default async function ClaudeSettings() {
           .order('last_seen_at', { ascending: false, nullsFirst: false })
           .limit(1)
           .maybeSingle(),
-        canGenerateClientBackground(service, context.tenantId)
+        canGenerateClientBackground(service, context.tenantId),
+        skillUploadedAt()
       ])
-    : [null, false]
+    : [null, false, null]
   const isOwner = context.tenantRole === 'owner'
   const credential = connected?.data
   const lastCheck = credential?.last_seen_at
@@ -159,6 +162,20 @@ export default async function ClaudeSettings() {
                   in Claude. In GROS, queue a reference and copy the Claude
                   prompt from the campaign.
                 </p>
+                {skill ? (
+                  <p className="mt-3 text-[var(--stone)]">
+                    Not in your Claude yet?{' '}
+                    <a
+                      href={skillHref}
+                      download
+                      className="font-semibold text-[var(--forest)] underline"
+                    >
+                      Download the skill
+                    </a>
+                    , then upload it in Claude under Settings, Capabilities,
+                    Skills.
+                  </p>
+                ) : null}
                 <ButtonLink
                   href="/plan"
                   label="Open Campaigns"

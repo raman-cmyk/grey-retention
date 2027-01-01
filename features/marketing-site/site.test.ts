@@ -37,6 +37,18 @@ describe('marketing website', () => {
     }
   })
 
+  it('sends an email link that came back to the home page on to sign in', async () => {
+    const redirects = await nextConfig.redirects!()
+    for (const key of ['code', 'error_code'])
+      expect(redirects).toContainEqual(
+        expect.objectContaining({
+          source: '/',
+          has: [{ type: 'query', key }],
+          destination: '/auth/callback'
+        })
+      )
+  })
+
   it('never shadows an app route', () => {
     for (const [source] of marketingPages)
       expect(appRoutes.has(source)).toBe(false)
@@ -106,8 +118,8 @@ describe('marketing website', () => {
       ...marketingPages.map(([source]) => source),
       ...pages.map((page) => `/${page}`)
     ]
-    for (const { source } of redirects)
-      for (const path of served)
+    for (const { source, has } of redirects)
+      for (const path of has ? [] : served)
         expect(matcher(source).test(path), `${source} catches ${path}`).toBe(
           false
         )

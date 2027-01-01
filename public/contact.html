@@ -86,7 +86,7 @@
         <div class="form-card rv">
           <h2 class="h3" style="font-size:28px">Send us a message</h2>
           <p class="muted" style="margin-top:6px">Tell us about your store and what you need</p>
-          <form class="form" id="contact-form" data-endpoint="" method="post" novalidate style="margin-top:28px">
+          <form class="form" id="contact-form" data-endpoint="/api/website-messages" data-kind="contact" method="post" novalidate style="margin-top:28px">
             <div class="field">
               <label for="c-name">Your name</label>
               <input class="in" id="c-name" name="name" type="text" autocomplete="name" data-rule="req" data-empty="Tell us your name" data-err="c-name-err" aria-describedby="c-name-err">
@@ -104,13 +104,17 @@
             </div>
             <div class="field">
               <label for="c-msg">Message</label>
-              <textarea class="in" id="c-msg" name="message" rows="5" data-rule="req" data-empty="Write a short message" data-err="c-msg-err" aria-describedby="c-msg-err"></textarea>
+              <textarea class="in" id="c-msg" name="message" maxlength="5000" rows="5" data-rule="req" data-empty="Write a short message" data-err="c-msg-err" aria-describedby="c-msg-err"></textarea>
               <p class="err" id="c-msg-err" hidden></p>
+            </div>
+            <div aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden">
+              <label for="c-extra">Leave this empty</label>
+              <input id="c-extra" name="gros_extra" type="text" tabindex="-1" autocomplete="off">
             </div>
             <button type="submit" class="btn btn-forest btn-lg btn-block">Send message</button>
             <div class="notice" role="status" tabindex="-1" hidden>
               <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#14401F" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM12 11v5M12 7.5h.01"/></svg>
-              <div><strong>Messages aren't connected on this preview yet</strong>Nothing was sent or saved.</div>
+              <div class="notice-text"></div>
             </div>
           </form>
         </div>
@@ -186,8 +190,7 @@
     addEventListener('resize', () => { if (innerWidth >= 960) setMenu(false); });
   }
 
-  // forms: there is no backend yet. Validate, then show an honest notice. Nothing is sent or saved.
-  // To connect: fill data-endpoint on the form and replace the marked line below with a real request.
+  // forms: check, send to GROS, then say what really happened.
   document.querySelectorAll('form[data-endpoint]').forEach((form) => {
     const notice = form.querySelector('.notice');
     const fields = Array.from(form.querySelectorAll('[data-rule]'));
@@ -221,8 +224,30 @@
         (first.dataset.rule === 'choice' ? first.querySelector('input') : first).focus();
         return;
       }
-      // CONNECT HERE: post new FormData(form) to form.dataset.endpoint, then show a real result.
-      if (notice) { notice.hidden = false; notice.focus(); }
+      const button = form.querySelector('[type=submit]');
+      if (button.getAttribute('aria-busy') === 'true') return;
+      const say = (title, text) => {
+        const box = notice.querySelector('.notice-text'), strong = document.createElement('strong');
+        strong.textContent = title;
+        box.replaceChildren(strong, text);
+        notice.hidden = false;
+        notice.focus();
+      };
+      const body = new URLSearchParams(new FormData(form));
+      body.set('kind', form.dataset.kind);
+      notice.hidden = true;
+      button.setAttribute('aria-busy', 'true');
+      fetch(form.dataset.endpoint, { method: 'POST', body })
+        .then((answer) => {
+          if (answer.ok) {
+            say('We got your message', 'We will write back to ' + body.get('email').trim() + '.');
+            form.reset();
+          } else if (answer.status === 429) say('Nothing was sent', 'Too many messages came in just now. Try again in an hour.');
+          else if (answer.status === 400) say('Nothing was sent', 'Check what you wrote, then try again.');
+          else say('Nothing was sent', 'Something went wrong on our side. Try again in a minute.');
+        })
+        .catch(() => say('Nothing was sent', 'Check your internet, then try again.'))
+        .finally(() => button.removeAttribute('aria-busy'));
     });
   });
 }

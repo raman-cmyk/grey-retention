@@ -26,6 +26,7 @@ import { applyCorrections, listCorrections } from './brand-book-corrections'
 import { brandTokens } from './brand-tokens'
 import { readSoldOutPromotions } from './choices'
 import type { SetupPlace } from './flow-model'
+import { skillUploadedAt } from '@/features/new-clients/store'
 import { setupRivals, type SetupRivals } from './rivals'
 
 /** The owner's own Claude: the address to add, and whether it came by. */
@@ -35,6 +36,8 @@ export type ClaudeLink = {
   connected: boolean
   /** When his Claude last asked GROS for work. */
   lastSeen: string | null
+  /** The design skill can be downloaded from GROS. */
+  skill?: boolean
 }
 
 export type CustomerLines = { who: string[]; love: string[]; worries: string[] }
@@ -80,18 +83,26 @@ async function claudeLink(
       ? createServiceClient()
       : null
   if (!service) return { url, connected: false, lastSeen: null }
-  const { data, error } = await designDb(service)
-    .from('client_design_credentials')
-    .select('last_seen_at,refresh_expires')
-    .eq('tenant_id', context.tenantId)
-    .eq('actor_id', context.userId)
-    .is('revoked_at', null)
-    .gt('refresh_expires', new Date().toISOString())
-    .order('last_seen_at', { ascending: false, nullsFirst: false })
-    .limit(1)
-    .maybeSingle()
+  const [{ data, error }, skill] = await Promise.all([
+    designDb(service)
+      .from('client_design_credentials')
+      .select('last_seen_at,refresh_expires')
+      .eq('tenant_id', context.tenantId)
+      .eq('actor_id', context.userId)
+      .is('revoked_at', null)
+      .gt('refresh_expires', new Date().toISOString())
+      .order('last_seen_at', { ascending: false, nullsFirst: false })
+      .limit(1)
+      .maybeSingle(),
+    skillUploadedAt()
+  ])
   if (error) throw error
-  return { url, connected: !!data, lastSeen: data?.last_seen_at ?? null }
+  return {
+    url,
+    connected: !!data,
+    lastSeen: data?.last_seen_at ?? null,
+    skill: !!skill
+  }
 }
 
 /** Who buys, what they want and what stops them, his corrections applied. */

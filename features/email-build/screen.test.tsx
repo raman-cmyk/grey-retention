@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 
 vi.mock('server-only', () => ({}))
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }) }))
@@ -84,6 +84,12 @@ describe('an email’s page (UI-EMAIL-b)', () => {
   })
 
   it('says in plain words what the owner did with the draft in Klaviyo (PICK-99)', () => {
+    // The year is said only when it is not this one.
+    vi.useFakeTimers({
+      toFake: ['Date'],
+      now: new Date('2026-11-15T12:00:00Z')
+    })
+    onTestFinished(() => void vi.useRealTimers())
     const state = (over: Record<string, unknown>) => ({
       status: 'scheduled' as const,
       edited: false,

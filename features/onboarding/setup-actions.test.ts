@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   reviews: vi.fn(),
   catalog: vi.fn(),
   history: vi.fn(),
+  readNow: vi.fn(),
   connectKlaviyo: vi.fn(),
   trackDomain: vi.fn(),
   hideBrand: vi.fn(),
@@ -34,6 +35,7 @@ vi.mock('./site/start', () => ({ startSiteReading: mocks.site }))
 vi.mock('./ads/start', () => ({ startAdsReading: mocks.ads }))
 vi.mock('./reviews/start', () => ({ startReviewsReading: mocks.reviews }))
 vi.mock('./catalog/start', () => ({ startCatalogReading: mocks.catalog }))
+vi.mock('./read-now', () => ({ readStoreSoon: mocks.readNow }))
 vi.mock('./history/start', () => ({ startHistoryReading: mocks.history }))
 vi.mock('@/features/connections/actions', () => ({
   connectKlaviyo: mocks.connectKlaviyo
@@ -195,6 +197,8 @@ describe('setup actions (UI-ONBb)', () => {
     ])
     for (const start of [mocks.site, mocks.ads, mocks.reviews])
       expect(start).toHaveBeenCalledWith(db, 'tenant-1')
+    // Read at once, not at the next scheduled run (ONB-CLIENT-001).
+    expect(mocks.readNow).toHaveBeenCalledOnce()
   })
 
   it('says what is wrong next to each field, and saves nothing', async () => {

@@ -35,6 +35,7 @@ import {
   websiteOf,
   type ConfirmedStep
 } from './flow-model'
+import { readStoreSoon } from './read-now'
 import { startReviewsReading } from './reviews/start'
 import { startSiteReading } from './site/start'
 import { copyStyle, copyStyleKeys } from '@/features/copy-styles/styles'
@@ -152,6 +153,7 @@ export async function saveStore(
     }
   // A reader that did not start shows on the study page, with Try again.
   await startReaders(session)
+  readStoreSoon()
   revalidatePath(setupPath)
   redirect(connectPath)
 }
@@ -491,6 +493,7 @@ export async function readStoreAgain(): Promise<SetupAnswer> {
     return {
       error: 'We could not start reading your store. Try again in a minute.'
     }
+  readStoreSoon()
   revalidatePath(setupPath)
   return {}
 }
@@ -514,6 +517,7 @@ export async function connectSetupKlaviyo(
     startCatalogReading(session.db, session.context.tenantId),
     startHistoryReading(session.db, session.context.tenantId)
   ])
+  readStoreSoon()
   revalidatePath(setupPath)
   redirect(connectPath)
 }

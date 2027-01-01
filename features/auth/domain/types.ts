@@ -34,6 +34,8 @@ export type AuthActionState = {
   fieldErrors?: Partial<
     Record<'name' | 'email' | 'password' | 'confirmation', string[]>
   >
+  /** The address still waiting to be confirmed: its email can go out again. */
+  unconfirmed?: string
 }
 
 export const initialAuthActionState: AuthActionState = { status: 'idle' }

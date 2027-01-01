@@ -7,7 +7,11 @@ const auth = {
   resetPasswordForEmail: vi.fn(),
   updateUser: vi.fn()
 }
-vi.mock('next/headers', () => ({ cookies: vi.fn() }))
+vi.mock('server-only', () => ({}))
+vi.mock('next/headers', () => ({
+  headers: async () => new Headers(),
+  cookies: vi.fn()
+}))
 vi.mock('next/navigation', () => ({ redirect: vi.fn() }))
 vi.mock('@/lib/supabase/server', () => ({
   createClient: async () => ({ auth })
@@ -83,8 +87,8 @@ describe('Supabase Auth’s own limits, said plainly', () => {
     expect((await tries['signing in']()).message).toBe(
       'Email or password is incorrect.'
     )
-    expect((await tries['signing up']()).message).toBe(
-      'Account creation failed.'
+    expect((await tries['signing up']()).message).toMatch(
+      /^We could not send your confirm email, so no account was made/
     )
     expect((await tries['asking for a reset link']()).message).toBe(
       'Reset request failed. Try again.'

@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import { SiteArt } from './site-chrome'
 
 /**
@@ -11,10 +11,13 @@ import { SiteArt } from './site-chrome'
  */
 export function SentNotice({
   title,
-  message
+  message,
+  children
 }: {
   title: string
   message: string
+  /** What to do when nothing arrives (send it again). */
+  children?: ReactNode
 }) {
   const heading = useRef<HTMLHeadingElement>(null)
   useEffect(() => {
@@ -36,6 +39,7 @@ export function SentNotice({
       <p className="type-caption text-[var(--stone)]">
         Nothing there in a few minutes? Check spam or promotions
       </p>
+      {children}
     </div>
   )
 }

@@ -1,0 +1,21 @@
+# ONB-CLIENT-001 — Ready for a new client
+
+- Status: review
+- Branch/worktree: `claude/project-thread-o28795`
+- Commit(s): see the pull request.
+- Owner request (31 Dec): sign up, onboarding and everything a new client needs must work now, without the paywall.
+- Delivered:
+  - Sign up says which address the confirm email went to and sends it again; a sign in before confirming offers the same. Refusals are said in plain words, and an email Supabase could not send is logged by code only.
+  - An email link Supabase returns to the bare home page (`/?code=`) goes on to `/auth/callback`. Before, the person was confirmed but never signed in. The return address is now the address they are on, and a reset link that comes back this way still opens the new password page.
+  - A store address that is taken, or a brand name without plain letters, no longer stops a new store.
+  - The website and reviews are read right after Save store, Connect Klaviyo and Read again (`readStoreSoon`, `after()`), not at the next scheduled run, which stays as the safety net.
+  - Owners download the design skill on setup's Connect Claude page and in Settings, Claude. It is off until a super admin uploads its zip in Admin, New clients; only the exact version GROS checks designs against is taken.
+  - Contact and Book a demo save their message; admins read and answer them in Admin, New clients, and the Dashboard counts the open ones.
+- Not built: a payment step (owner: skip the paywall), emails to the admins about a new message, and a page for the website's Preferences form (still a preview).
+- Changed contracts: `AuthActionState.unconfirmed`, `ClaudeLink.skill`, `DashboardData.websiteMessages`. `/setup` may run for 300 seconds.
+- Also fixed: three PICK-99 tests that failed from 1 January 2027, because they read the real year.
+- Migrations: `20270101000300_new_clients.sql` (`website_messages`, its commands, the private `claude-skills` bucket).
+- Verification run: see the pull request. Walked on the local stack with the confirm email on: sign up, send again, sign in before confirming, the link, a store, Connect, and the skill upload and download.
+- Known issues: the confirm email uses Supabase's own sender until the owner connects his own. Whether the skill is shared with clients is the owner's choice: nothing is shared until he uploads it. It must not be committed, since the repo is public. The generated database types on `main` are older than its migrations, so the new commands use `untyped`.
+- Next consumer: the owner uploads the skill and connects his own email sender.
+- Owned paths: `features/new-clients`, `app/(admin)/admin/new-clients`, `app/api/website-messages`, `app/api/v1/claude-skill`, `features/onboarding/read-now.ts`, `components/auth/resend-email.tsx`.

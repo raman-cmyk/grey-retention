@@ -38,6 +38,7 @@ describe('Workspace setup', () => {
       Intl.DateTimeFormat().resolvedOptions().timeZone
     )
     expect(form.get('slug')).toBe('wellness-team')
+    expect(form.get('slugSuggested')).toBeNull()
     expect(await screen.findByRole('alert')).toHaveTextContent('already taken')
     expect(
       screen.getByRole('textbox', { name: 'What is your brand called?' })
@@ -45,6 +46,21 @@ describe('Workspace setup', () => {
     expect(
       screen.getByText('Workspace details').closest('details')
     ).toHaveAttribute('open')
+  })
+
+  it('says the address was suggested when nobody typed one', async () => {
+    createWorkspace.mockResolvedValue({})
+    const user = userEvent.setup()
+    render(<WorkspaceForm />)
+    await user.type(
+      screen.getByRole('textbox', { name: 'What is your brand called?' }),
+      'Cedar Lane'
+    )
+    await user.click(screen.getByRole('button', { name: 'Create workspace' }))
+    await waitFor(() => expect(createWorkspace).toHaveBeenCalledOnce())
+    const form = createWorkspace.mock.calls[0][1] as FormData
+    expect(form.get('slug')).toBe('cedar-lane')
+    expect(form.get('slugSuggested')).toBe('1')
   })
 })
 

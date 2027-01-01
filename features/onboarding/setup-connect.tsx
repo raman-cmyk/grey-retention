@@ -7,6 +7,7 @@ import {
   claudeUrl,
   stealEmailDesignSkillName
 } from '@/features/client-design/skill'
+import { skillHref } from '@/features/new-clients/skill-link'
 import { KeyForm } from '@/features/settings/shopify-card'
 import { KeepFresh } from '@/features/strategy/refresh'
 import type { SetupView } from './flow'
@@ -355,9 +356,20 @@ export function ClaudeStep({
               <div>
                 <h2>Add the GROS skill</h2>
                 <p className={styles.note}>
-                  Switch on {stealEmailDesignSkillName} in Claude under Skills
+                  {claude.skill
+                    ? 'Download it. In Claude, open Settings, Capabilities, then Skills, and upload the file'
+                    : `Switch on ${stealEmailDesignSkillName} in Claude under Skills`}
                 </p>
               </div>
+              {claude.skill ? (
+                <a
+                  href={skillHref}
+                  download
+                  className={buttonClasses('outline', 'row')}
+                >
+                  Download skill
+                </a>
+              ) : null}
             </div>
           </li>
           <li>
@@ -508,7 +520,7 @@ export function LearnStep({
           </li>
         </ul>
       </Panel>
-      {running ? <KeepFresh /> : null}
+      {running ? <KeepFresh tries={100} /> : null}
       <PageEnd>
         <ButtonLink href={setupPath()} label="See what we found" />
       </PageEnd>

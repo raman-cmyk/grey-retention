@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { resolveRequestContext } from '@/features/auth/application/request-context'
-import { callbackNext } from '@/features/auth/domain/next'
+import { callbackNext, resetCookieName } from '@/features/auth/domain/next'
 import { setupLanding } from '@/features/onboarding/landing'
 import { createClient } from '@/lib/supabase/server'
 
@@ -8,7 +8,11 @@ export async function GET(request: NextRequest) {
   const code = request.nextUrl.searchParams.get('code')
   // The same check as sign in's `next` (UI-AUTH): `/\host` and `//host`
   // never leave the app.
-  const next = callbackNext(request.nextUrl.searchParams.get('next'))
+  const resetting = request.cookies.has(resetCookieName)
+  const next = callbackNext(
+    request.nextUrl.searchParams.get('next') ??
+      (resetting ? '/reset-password' : null)
+  )
 
   if (code) {
     const supabase = await createClient()
@@ -16,6 +20,11 @@ export async function GET(request: NextRequest) {
       ? await supabase.auth.exchangeCodeForSession(code)
       : { error: new Error('Authentication unavailable') }
     if (!error) {
+      if (next === '/reset-password') {
+        const answer = NextResponse.redirect(new URL(next, request.url))
+        answer.cookies.delete({ name: resetCookieName, path: '/auth/callback' })
+        return answer
+      }
       if (next === '/home') {
         const { data } = await supabase!.rpc('resolve_client_context', {
           requested_tenant_id: undefined
