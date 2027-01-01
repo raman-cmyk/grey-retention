@@ -8,7 +8,7 @@ import {
   initialAuthActionState,
   type AuthSurface
 } from '@/features/auth/domain/types'
-import { signIn } from '@/features/auth/presentation/actions'
+import { signInForm } from '@/features/auth/presentation/actions'
 import { AuthFeedback, AuthTitle } from './auth-feedback'
 import { ResendEmail } from './resend-email'
 
@@ -40,7 +40,7 @@ export function SignInPanel({
   next?: string | null
 }) {
   const [state, formAction, pending] = useActionState(
-    signIn.bind(null, surface),
+    signInForm,
     initialAuthActionState
   )
   return (
@@ -52,6 +52,7 @@ export function SignInPanel({
         aria-busy={pending}
         className="flex w-full flex-col items-start gap-[var(--space-5)]"
       >
+        <input type="hidden" name="surface" value={surface} />
         {next ? <input type="hidden" name="next" value={next} /> : null}
         <div className="flex w-full flex-col gap-[var(--space-4)]">
           <Field

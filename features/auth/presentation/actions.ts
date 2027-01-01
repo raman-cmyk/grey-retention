@@ -158,6 +158,21 @@ export async function signIn(
   )
 }
 
+/**
+ * The sign-in form's own action. The surface is a field of the form and not
+ * an argument bound to `signIn`: with a bound argument, a form sent before
+ * the page's JavaScript had loaded never got an answer.
+ */
+export async function signInForm(
+  state: AuthActionState,
+  formData: FormData
+): Promise<AuthActionState> {
+  const surface = z
+    .enum(['client', 'admin', 'designer'])
+    .safeParse(formData.get('surface'))
+  return signIn(surface.success ? surface.data : 'client', state, formData)
+}
+
 export async function signOut() {
   const supabase = await createClient()
   if (supabase) await supabase.auth.signOut()

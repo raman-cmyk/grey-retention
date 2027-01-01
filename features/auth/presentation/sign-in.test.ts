@@ -33,7 +33,7 @@ vi.mock('@/features/onboarding/landing', () => ({
   setupLanding: (context: unknown) => setupLanding(context)
 }))
 
-import { signIn } from './actions'
+import { signIn, signInForm } from './actions'
 
 const idle = { status: 'idle' as const }
 const form = (next?: string) => {
@@ -117,4 +117,14 @@ describe('signing in after the session ran out', () => {
     rpc.mockRejectedValue(new Error('offline'))
     expect(await landsOn('admin', form())).toBe('/admin/dashboard')
   })
+})
+
+it('the form says which sign in it is, and is the client’s otherwise', async () => {
+  const to = async (surface: string) => {
+    const data = form()
+    data.set('surface', surface)
+    return signInForm(idle, data).catch((error: Redirected) => error.to)
+  }
+  expect(await to('admin')).toBe('/admin/dashboard')
+  expect(await to('nonsense')).toBe('/home')
 })
