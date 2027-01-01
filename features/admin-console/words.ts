@@ -170,6 +170,8 @@ export function auditWords(
       return `Put the Autopilot prompt ${String(detail.name ?? who)} back to its original`
     case 'autopilot_prompt_deleted':
       return `Deleted the Autopilot prompt ${String(detail.name ?? who)}`
+    case 'claude_skill_uploaded':
+      return 'Uploaded the design skill new clients download'
     case 'user_switched_on':
       return `Switched on the account ${who}`
     default:

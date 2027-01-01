@@ -228,6 +228,9 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:48px;cursor:poin
 .pw{position:relative}
 .pw .in{padding-right:84px}
 .pw button{position:absolute;right:8px;top:8px;min-width:60px;height:38px;padding:0 12px;border:0;border-radius:var(--pill);background:var(--white);color:var(--forest);font-size:15px;font-weight:600;cursor:pointer}
+.btn[aria-busy=true]{pointer-events:none}
+.btn[aria-busy=true]::after{content:"";width:18px;height:18px;margin-left:10px;border:2.5px solid currentColor;border-right-color:transparent;border-radius:50%;animation:turn .8s linear infinite}
+@keyframes turn{to{transform:rotate(360deg)}}
 .notice{display:flex;align-items:flex-start;gap:12px;padding:16px 18px;border-radius:var(--r18);background:var(--lime-soft);color:var(--forest);font-size:16px;line-height:1.4;animation:pop .5s var(--spring) both}
 .notice strong{display:block;font-size:17px;font-weight:600}
 .notice:focus{outline:none}

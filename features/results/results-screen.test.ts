@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { ResultLine } from './read-model'
 import { money, percent, resultEmail, resultsScreen } from './results-screen'
 import { loadResultsScreen } from './results-screen-load'
@@ -221,6 +221,12 @@ describe('the Results page (UI-RES-a)', () => {
   })
 
   it('says when Klaviyo will send a scheduled email, in store time, and an edited draft (PICK-99)', () => {
+    // The year is said only when it is not this one.
+    vi.useFakeTimers({
+      toFake: ['Date'],
+      now: new Date('2026-11-15T12:00:00Z')
+    })
+    onTestFinished(() => void vi.useRealTimers())
     expect(
       resultEmail(
         line({

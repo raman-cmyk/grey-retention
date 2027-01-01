@@ -54,6 +54,12 @@ export function safeNext(surface: AuthSurface, value: unknown): string | null {
 }
 
 /**
+ * Set while a person waits for a reset link: when Supabase sends the link
+ * back without the page GROS asked for, they still get to choose a password.
+ */
+export const resetCookieName = 'gros_reset'
+
+/**
  * Where an email link's callback (`/auth/callback?next=`) leads after the
  * code is exchanged (UI-AUTH): the reset-password page a reset email names,
  * or a client page `safeNext` accepts (the email-change link's

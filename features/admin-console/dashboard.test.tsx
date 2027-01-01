@@ -107,6 +107,7 @@ const data = (over: Partial<DashboardData> = {}): DashboardData => ({
     byAgent: []
   },
   openTickets: 0,
+  websiteMessages: 0,
   switches: [{ label: 'Real AI', state: 'off', detail: 'Off' }],
   retirement: [],
   ...over
@@ -146,6 +147,7 @@ describe('the admin Dashboard (ADM-DASH-001)', () => {
   it('puts the platform first, then one row per store with every problem', () => {
     show({
       openTickets: 1,
+      websiteMessages: 2,
       switches: [
         { label: 'Competitor inbox', state: 'attention', detail: 'Not working' }
       ],
@@ -170,6 +172,7 @@ describe('the admin Dashboard (ADM-DASH-001)', () => {
     })
     expect(attention()).toEqual([
       ['Support1 open question', '/admin/operations'],
+      ['Messages from the website2 to answer', '/admin/new-clients'],
       ['Competitor inboxNot working', '/admin/operations'],
       [
         'Store 12 drafts refused by Klaviyo · Payment is past due · Out of credits',

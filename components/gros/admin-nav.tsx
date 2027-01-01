@@ -18,6 +18,7 @@ import {
   PlugZap,
   ScrollText,
   ShieldCheck,
+  UserPlus,
   Users,
   Workflow,
   Wrench,
@@ -67,6 +68,12 @@ export const adminNavGroups = [
         label: 'Stores',
         href: '/admin/clients',
         icon: Building2
+      },
+      {
+        key: 'new-clients',
+        label: 'New clients',
+        href: '/admin/new-clients' as Route,
+        icon: UserPlus
       },
       { key: 'users', label: 'Users', href: '/admin/users', icon: Users },
       {

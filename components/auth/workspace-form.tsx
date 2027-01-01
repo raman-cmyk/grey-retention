@@ -48,6 +48,9 @@ export function WorkspaceForm() {
       aria-busy={pending}
       className="flex w-full flex-col items-start gap-[var(--space-5)]"
     >
+      {customSlug === null ? (
+        <input type="hidden" name="slugSuggested" value="1" />
+      ) : null}
       <div className="flex w-full flex-col gap-[var(--space-4)]">
         <Field
           label="What is your brand called?"

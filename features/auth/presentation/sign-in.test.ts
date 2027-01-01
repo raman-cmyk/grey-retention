@@ -11,7 +11,11 @@ class Redirected extends Error {
     super(to)
   }
 }
-vi.mock('next/headers', () => ({ cookies: vi.fn() }))
+vi.mock('server-only', () => ({}))
+vi.mock('next/headers', () => ({
+  headers: async () => new Headers(),
+  cookies: vi.fn()
+}))
 vi.mock('next/navigation', () => ({
   redirect: (to: string) => {
     throw new Redirected(to)

@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 const actions = vi.hoisted(() => ({
   signIn: vi.fn(),
   signUp: vi.fn(),
+  resendConfirmation: vi.fn(),
   requestPasswordReset: vi.fn(),
   updatePassword: vi.fn()
 }))
@@ -91,7 +92,12 @@ describe('Account forms (UI-AUTH)', () => {
   it('signs up with name, work email and password, and says what happens next', async () => {
     actions.signUp.mockResolvedValueOnce({
       status: 'success',
-      message: 'Account created. Check your email to confirm access.'
+      message: 'Open the link we sent you to start.',
+      unconfirmed: 'sam@cedarlane.example'
+    })
+    actions.resendConfirmation.mockResolvedValueOnce({
+      status: 'success',
+      message: 'A new email is on its way.'
     })
     const user = userEvent.setup()
     render(<SignupForm />)
@@ -103,7 +109,7 @@ describe('Account forms (UI-AUTH)', () => {
     await user.type(screen.getByLabelText('Password'), 'a-long-password')
     await user.click(screen.getByRole('button', { name: 'Create account' }))
     expect(await screen.findByRole('status')).toHaveTextContent(
-      'Check your email to confirm access.'
+      'Open the link we sent you to start.'
     )
     // SITE-002: the form gives way to the notice, and focus moves to it.
     const heading = screen.getByRole('heading', { name: 'Check your email' })
@@ -111,6 +117,29 @@ describe('Account forms (UI-AUTH)', () => {
     expect(screen.queryByRole('button', { name: 'Create account' })).toBeNull()
     const form = actions.signUp.mock.calls[0][1] as FormData
     expect(form.get('email')).toBe('sam@cedarlane.example')
+    // ONB-CLIENT-001: the address is shown, and the email can be sent again.
+    expect(screen.getByText('sam@cedarlane.example')).toBeVisible()
+    await user.click(screen.getByRole('button', { name: 'Send it again' }))
+    expect(await screen.findByText('A new email is on its way.')).toBeVisible()
+    const again = actions.resendConfirmation.mock.calls[0][1] as FormData
+    expect(again.get('email')).toBe('sam@cedarlane.example')
+  })
+
+  it('offers the confirm email again when a sign in is refused for it', async () => {
+    actions.signIn.mockResolvedValueOnce({
+      status: 'error',
+      message: 'Confirm your email first. Open the link we sent you.',
+      unconfirmed: 'sam@cedarlane.example'
+    })
+    const user = userEvent.setup()
+    render(<SignInPanel title="Welcome back" surface="client" />)
+    expect(screen.queryByRole('button', { name: 'Send it again' })).toBeNull()
+    await user.type(screen.getByLabelText('Email'), 'sam@cedarlane.example')
+    await user.type(screen.getByLabelText('Password'), 'a-long-password')
+    await user.click(screen.getByRole('button', { name: 'Sign in' }))
+    expect(
+      await screen.findByRole('button', { name: 'Send it again' })
+    ).toBeVisible()
   })
 
   it('fills in the address an invite link brings', () => {

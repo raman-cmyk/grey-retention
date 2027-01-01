@@ -7,6 +7,8 @@ import { setupExtras } from '@/features/onboarding/setup-page'
 import { SetupScreen } from '@/features/onboarding/setup-screen'
 
 export const metadata: Metadata = { title: 'Set up your store' }
+/** Its actions read the store after they answer (`setupPageMs`). */
+export const maxDuration = 300
 
 /**
  * Onboarding (UI-ONBb..e): opens the step that is Now, or a done one asked

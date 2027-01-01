@@ -10,6 +10,7 @@ import {
 } from '@/features/auth/domain/types'
 import { signIn } from '@/features/auth/presentation/actions'
 import { AuthFeedback, AuthTitle } from './auth-feedback'
+import { ResendEmail } from './resend-email'
 
 /**
  * Sign in on the GROS focused shell (UI-AUTH): one title, the email and
@@ -79,6 +80,7 @@ export function SignInPanel({
         />
         <AuthFeedback state={state} />
       </form>
+      {state.unconfirmed ? <ResendEmail email={state.unconfirmed} /> : null}
       <div>
         <ButtonLink href={resetHref} label="Reset password" kind="quiet" />
       </div>

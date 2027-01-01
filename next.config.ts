@@ -163,6 +163,15 @@ const nextConfig: NextConfig = {
   // bookmarks and emails pointing at it) opens Home.
   async redirects() {
     return [
+      // ONB-CLIENT-001: when Supabase does not take the address GROS asked
+      // for, the link in its email comes back to the home page, where nothing
+      // used its code: the person was confirmed but never signed in.
+      ...['code', 'error_code'].map((key) => ({
+        source: '/',
+        has: [{ type: 'query' as const, key }],
+        destination: '/auth/callback',
+        permanent: false
+      })),
       { source: '/dashboard', destination: '/home', permanent: false },
       // UI-INSa: the old inspirations library is Inspiration now.
       {
