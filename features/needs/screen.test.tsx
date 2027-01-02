@@ -161,7 +161,7 @@ describe('What GROS needs (ONB-203)', () => {
 })
 
 describe('NeedsHomeCard (UI-BRAND-7)', () => {
-  it('shows at most six things that wait for this person, linked to Brand', () => {
+  it('shows at most three things that wait for this person, linked to Brand', () => {
     render(
       <NeedsHomeCard
         needs={needsOf({
@@ -175,7 +175,7 @@ describe('NeedsHomeCard (UI-BRAND-7)', () => {
       within(needs).getByRole('link', { name: /of 15 ready$/ })
     ).toHaveAttribute('href', '/brand#needs')
     expect(within(needs).getAllByRole('listitem')).toHaveLength(1)
-    expect(needs).toHaveTextContent('Until then: popups wait')
+    expect(needs).not.toHaveTextContent('Until then')
   })
 
   it('stays off Home when nothing waits for this person', () => {

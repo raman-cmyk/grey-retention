@@ -15,29 +15,13 @@ test('Home adapts to desktop and mobile viewports (UI-HOMEb)', async ({
 }) => {
   await login(page)
   await expect(
-    page.getByRole('heading', {
-      level: 2,
-      name: 'Let GROS run your campaigns'
-    })
+    page.getByRole('heading', { name: 'What should we work on?' })
   ).toBeVisible()
-  await expect(
-    page.getByRole('heading', { name: 'What can I help you do?' })
-  ).toBeVisible()
-  await expect(
-    page.getByRole('region', { name: 'Campaign results' })
-  ).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Last 30 days' })).toBeVisible()
   await expect(
     page.getByRole('heading', { name: 'Your next 15 days' })
   ).toHaveCount(0)
-  const setup = page.getByRole('button', { name: 'Put GROS to work' })
-  await setup.click()
-  const dialog = page.getByRole('dialog')
-  await expect(
-    dialog.getByRole('heading', { name: 'Which brand should GROS learn from?' })
-  ).toBeVisible()
-  await dialog.getByRole('button', { name: 'Cancel', exact: true }).click()
-  await expect(dialog).not.toBeVisible()
-  await expect(setup).toBeFocused()
+  await expect(page.getByRole('link', { name: 'See Autopilot' })).toBeVisible()
   // The GROS top bar wraps on a phone; nothing hides behind a menu button.
   await expect(
     page
@@ -59,7 +43,7 @@ test('authenticated identities remain separated by role surface', async ({
     {
       surface: 'client',
       path: '/home',
-      heading: 'Let GROS run your campaigns'
+      heading: 'What should we work on?'
     },
     {
       surface: 'admin',

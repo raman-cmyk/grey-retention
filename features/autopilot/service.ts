@@ -4,12 +4,21 @@ import type { ClientRequestContext } from '@/features/auth/domain/types'
 import { campaignMode } from '@/features/campaign-workspace/delivery-store'
 import { setupRowSchema } from '@/features/campaign-workspace/setup-contract'
 import { setupTable } from '@/features/campaign-workspace/setup-store'
+import {
+  buildReason,
+  worthAnotherTry
+} from '@/features/email-build/failure-words'
 import { draftCreationEnabled } from '@/features/gros/work-worker'
 import { runSchema } from './contracts'
 import { waitingDrafts } from './drafts'
 import { readItems, upcomingCards } from './gather'
 import { autopilotRpc, autopilotTable, type AutopilotDb } from './store'
-import { autopilotView, type AutopilotView } from './view'
+import {
+  autopilotView,
+  overdue,
+  type AutopilotView,
+  type PlanRun
+} from './view'
 
 /** The draft on his screen, so another one never takes its place. */
 const current = z.string().min(1).max(120).optional()
@@ -44,7 +53,7 @@ function refused(
   if (!error) return
   if (error.code === '23514')
     throw new AutopilotFailure(
-      'This is not a finished email yet, so it cannot go out. Keep the idea and I finish it.'
+      'This is not a finished email yet, so it cannot go out. I can make it new.'
     )
   if (error.code === 'PT409')
     throw new AutopilotFailure(
@@ -58,6 +67,18 @@ function refused(
     )
   throw new AutopilotFailure('Your answer was not saved. Try again.', 503)
 }
+
+const planRun = (
+  row: z.infer<typeof runSchema>,
+  timezone: string,
+  now = Date.now()
+): PlanRun => ({
+  plannedAt: row.planned_at,
+  nextAt: row.available_at ?? null,
+  working: !!row.lease_until && Date.parse(row.lease_until) > now,
+  timezone,
+  now
+})
 
 /** null: this store, or this person, has no Autopilot to show. */
 export async function readAutopilot(
@@ -89,7 +110,44 @@ export async function readAutopilot(
   ])
   if (run.error) throw new Error('autopilot_unreadable')
   if (!run.data) return null
-  const { state, study, problem } = runSchema.parse(run.data)
+  const row = runSchema.parse(run.data)
+  const { state, study, problem } = row
+  // The reason the worker saved, for the emails it could not make.
+  const failed = view.cards.filter(
+    (c) => c.state === 'failed' && c.href.startsWith('/plan/email/')
+  )
+  const builds = failed.length
+    ? ((
+        await db
+          .from('email_builds')
+          .select('id,run_id,slot,error_code,updated_at')
+          .eq('tenant_id', context.tenantId)
+          .eq('state', 'failed')
+          .order('created_at', { ascending: false })
+          .limit(300)
+      ).data ?? [])
+    : []
+  // GROS makes these again by himself, twice at most. One that waits longer
+  // than that takes was refused, so he hears about it.
+  const planned = new Set(
+    items.flatMap((i) => (i.answer === 'planned' ? [i.card_id] : []))
+  )
+  const soon = Date.now() - 2 * 3_600_000
+  const remaking = new Set(
+    builds
+      .filter(
+        (b) =>
+          state === 'running' &&
+          planned.has(b.id) &&
+          (worthAnotherTry as readonly (string | null)[]).includes(
+            b.error_code
+          ) &&
+          Date.parse(b.updated_at) > soon &&
+          builds.filter((o) => o.run_id === b.run_id && o.slot === b.slot)
+            .length < 3
+      )
+      .map((b) => b.id)
+  )
   const shown = autopilotView({
     state,
     study,
@@ -99,6 +157,11 @@ export async function readAutopilot(
     today,
     sendingOff: !draftCreationEnabled(),
     versions: versions.success ? versions.data : {},
+    run: planRun(row, context.timezone),
+    reasons: Object.fromEntries(
+      builds.map((b) => [b.id, buildReason(b.error_code)])
+    ),
+    remaking,
     current: onScreen
   })
   const { draft } = shown
@@ -136,6 +199,22 @@ export async function autopilotRequestService(
     throw new AutopilotFailure('Only the workspace owner runs Autopilot.', 403)
   const t = context.tenantId
   const rpc = autopilotRpc(db)
+  if (x.op === 'read') {
+    // The visit that plans may be late: his look at the page starts it. The
+    // claim in the database keeps it to one visit at a time.
+    const run = await autopilotTable(db, 'autopilot_runs')
+      .select('*')
+      .eq('tenant_id', t)
+      .maybeSingle()
+    const row = runSchema.safeParse(run.data)
+    if (
+      row.success &&
+      row.data.actor_id === context.userId &&
+      row.data.state !== 'reviewing' &&
+      overdue(planRun(row.data, context.timezone))
+    )
+      kick()
+  }
   if (x.op === 'answer') {
     refused(
       (

@@ -356,7 +356,7 @@ export function placePlan(
       if (keep)
         held.set(
           keep.id,
-          'I do not know which product it is about, or that product is sold out. Undo your answer, then change it with me or leave it to me.'
+          'I do not know which product it is about, or that product is sold out. Undo it, then tell me here which product it is about.'
         )
       continue
     }
@@ -383,7 +383,7 @@ export function placePlan(
       if (keep)
         held.set(
           keep.id,
-          'It promises a discount, and I have no code I can use for that day. Undo your answer, then change it with me or leave it to me.'
+          'It promises a discount, and I have no code I can use for that day. Undo it, then tell me here which code to use.'
         )
       continue
     }

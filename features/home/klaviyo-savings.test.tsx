@@ -54,10 +54,8 @@ describe('Home Klaviyo savings card (AUD-HOME-002)', () => {
     const card = screen.getByRole('region', { name: 'Lower your Klaviyo bill' })
     expect(card).toHaveTextContent('Save $40/month')
     expect(card).toHaveTextContent('3,120 profiles')
-    expect(card).toHaveTextContent(
-      'you need the 5,500-profile plan ($110) instead of 10,000 ($150)'
-    )
-    expect(card).toHaveTextContent('Klaviyo Email plan list prices.')
+    expect(card).toHaveTextContent('Without them your plan is $110, not $150')
+    expect(card).toHaveTextContent('at list prices')
     expect(
       screen.getByRole('button', { name: 'Review & suppress' })
     ).toBeVisible()
@@ -91,7 +89,7 @@ describe('Home Klaviyo savings card (AUD-HOME-002)', () => {
     render(<KlaviyoSavings owner view={view(bill({ planProfiles: 9_000 }))} />)
     const card = screen.getByRole('region', { name: 'Lower your Klaviyo bill' })
     expect(card).toHaveTextContent('3,120 profiles')
-    expect(card).toHaveTextContent('GROS cannot price your Klaviyo plan')
+    expect(card).toHaveTextContent('count in your Klaviyo plan')
     expect(card).not.toHaveTextContent('$')
   })
 

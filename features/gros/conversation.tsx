@@ -3,25 +3,21 @@
 import { NavigationLink as Link } from '@/components/gros/navigation-link'
 import type { Route } from 'next'
 import { useRouter } from 'next/navigation'
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { Modal } from '@/components/ui/modal'
-import { buttonClasses } from '@/components/gros/button'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Check, Copy, MessagesSquare, Plus } from 'lucide-react'
 import {
-  ChartNoAxesCombined,
-  Check,
-  Copy,
-  History,
-  Mail,
-  Plus,
-  Route as RouteIcon,
-  Users,
-  Search,
-  FileText,
-  X
-} from 'lucide-react'
-import { QuickStart } from '@/features/home/quick-start'
-import { useHomePrompt } from '@/features/home/prompt-context'
+  AutopilotAsk,
+  AutopilotComing,
+  AutopilotOpening,
+  AutopilotSwitch,
+  DraftPaper,
+  hasPaper,
+  PilotDone
+} from '@/features/autopilot/screen'
+import { rememberAsked, useAutopilot } from '@/features/autopilot/provider'
+import { autopilotContext } from '@/features/autopilot/view'
 import type { AskView } from './read-model'
+import { PastChats } from './past-chats'
 import { AnswerBody } from './answer-body'
 import { answerPlainText, readAnswer } from './answer'
 import { askAssistant } from './agent-action'
@@ -43,49 +39,11 @@ import { ChatSplit } from '@/components/ui/chat-split'
 import { newestPlans } from '@/features/campaign-workspace/plan-approval'
 
 type Ready = Extract<AskView, { kind: 'ready' }>
+/** One tap sends these, as if he typed them. */
 const starters = [
-  {
-    title: 'Find opportunities',
-    detail: 'Investigate what could improve retention.',
-    prompt:
-      'Analyze my account and identify the three strongest retention opportunities. Show your evidence and what we should do first.',
-    icon: Mail
-  },
-  {
-    title: 'Understand results',
-    detail: 'Ask a question and explore the numbers.',
-    prompt:
-      'Compare revenue and repeat purchases for the last two complete months. Explain how you calculated them.',
-    icon: ChartNoAxesCombined
-  },
-  {
-    title: 'Plan my campaigns',
-    detail: 'Turn brand context into the next 15 days.',
-    prompt:
-      'Draft a 15-day campaign plan for my brand using our products, approved offers and past performance.',
-    icon: RouteIcon
-  },
-  {
-    title: 'Write an email',
-    detail: 'Create a draft, then refine it together.',
-    prompt:
-      'Help me write an email for my brand. Look at our products and brand context, then propose a useful angle and draft the email.',
-    icon: FileText
-  },
-  {
-    title: 'Explore my audience',
-    detail: 'Understand customers and buying patterns.',
-    prompt:
-      'Which customer groups should we focus on for repeat purchases? Analyze the account and propose clear segment rules.',
-    icon: Users
-  },
-  {
-    title: 'Audit my flows',
-    detail: 'Find gaps and prioritize the next fixes.',
-    prompt:
-      'Review my active Klaviyo flows. Identify gaps and what we should investigate or improve first.',
-    icon: Search
-  }
+  'What should I send next?',
+  'Plan my next month',
+  'How did my last emails do?'
 ]
 
 function CopyAnswer({ body }: { body: string }) {
@@ -128,8 +86,7 @@ export function Conversation({
   intro,
   panel,
   panelLabel = 'Your work',
-  hold = false,
-  context: around
+  hold = false
 }: {
   view: Ready
   assistant: string
@@ -155,12 +112,11 @@ export function Conversation({
   panelLabel?: string
   /** Something in the panel is being saved: he can send right after. */
   hold?: boolean
-  /** What stands above the chat (Autopilot), sent along with each question. */
-  context?: string
 }) {
   const inRoom = panel !== undefined
   const basePath = home ? '/home' : '/gros'
-  const homePrompt = useHomePrompt()
+  // ASK-CHAT-001: only Home and Ask GROS are inside an Autopilot.
+  const autopilot = useAutopilot()
   const router = useRouter()
   const [historyOpen, setHistoryOpen] = useState(false)
   const [question, setQuestion] = useState(draft ?? '')
@@ -180,37 +136,17 @@ export function Conversation({
       !!turnId &&
       latestAnswer?.turn === turnId &&
       latestAnswer.body === 'Reading your question…')
-  const [pendingBrief, setPendingBrief] = useState<string | null>(null)
   const focusComposer = () => {
     document.getElementById('gros-message')?.focus()
     document
       .getElementById('gros-message')
       ?.scrollIntoView?.({ block: 'center', behavior: 'instant' })
   }
-  const chooseHomeBrief = useCallback(
-    (text: string) => {
-      if (question.trim() || files.length) {
-        setPendingBrief(text)
-        return
-      }
-      setQuestion(text)
-      focusComposer()
-    },
-    [question, files.length]
-  )
-  const appliedHomePrompt = useRef<{ text: string } | null>(null)
-  useEffect(() => {
-    if (
-      !home ||
-      !homePrompt?.request ||
-      working ||
-      appliedHomePrompt.current === homePrompt.request
-    )
-      return
-    appliedHomePrompt.current = homePrompt.request
-    chooseHomeBrief(homePrompt.request.text)
-    homePrompt.consume(homePrompt.request)
-  }, [home, homePrompt, working, chooseHomeBrief])
+  /** A suggestion goes after what he already wrote. */
+  function addWords(text: string) {
+    setQuestion((typed) => (typed.trim() ? `${typed.trim()}\n\n${text}` : text))
+    focusComposer()
+  }
   const [error, setError] = useState('')
   const [optimistic, setOptimistic] = useState<{
     /** The newest saved message when he asked. */
@@ -258,7 +194,7 @@ export function Conversation({
   const approvable = newestPlans(answers)
   // CHAT-ROOM-001: an email, a plan or saved work opens left of Ask GROS, the
   // newest one by itself. Autopilot (`intro`) and the windows bring their own.
-  const roomy = !embedded && !panel && !intro
+  const roomy = !embedded && !panel
   const big = roomy
     ? answers.flatMap((a) => besideItem(a.id, a.body) ?? [])
     : []
@@ -271,7 +207,20 @@ export function Conversation({
     picked?.newest === newestBig ? (picked?.message ?? null) : newestBig
   const shown = big.find((b) => b.message === shownBig)
   /** The messages scroll inside and the text bar is always in view. */
-  const filled = inRoom || (!embedded && !home) || !!shown
+  const filled = inRoom || !embedded
+  // The newest chat is where the work goes on: GROS asks his next question
+  // there and in a new chat, never under an old one.
+  const ahead =
+    !!autopilot &&
+    !embedded &&
+    !chat?.paged &&
+    !view.missing &&
+    (!chat || chat.id === view.chats[0]?.id)
+  /** GROS's question stands here, and nothing else covers its email. */
+  const facing = ahead && !shown
+  const paper = ahead && !shown && hasPaper(autopilot) ? autopilot : null
+  /** Something stands left of the chat. */
+  const beside = !!shown || !!paper
   const lastReply = lastReplyBody ? readAnswer(lastReplyBody) : null
   const suggestions =
     !working && !chat?.paged && lastReply?.campaignUi?.type !== 'choices'
@@ -400,10 +349,23 @@ export function Conversation({
     }
   }, [turnId, router])
   const newest = `${chat?.messages.length ?? 0}:${latestAnswer?.body.length ?? 0}:${optimistic ? 1 : 0}:${turnState?.body?.length ?? 0}`
+  // His next question, and what he did, are never below the edge.
+  const asked =
+    ahead && autopilot
+      ? [
+          autopilot.view.draft?.id,
+          autopilot.view.state,
+          !!autopilot.letter.letter,
+          autopilot.note,
+          autopilot.error,
+          ...Object.values(autopilot.runs).map((r) => r.state)
+        ].join(':')
+      : ''
+  const reads = !hasMessages && !autopilot?.view.draft
   useEffect(() => {
     const el = scroller.current
-    if (filled && el && !chat?.paged) el.scrollTop = el.scrollHeight
-  }, [filled, newest, chat?.paged])
+    if (filled && el && !chat?.paged && !reads) el.scrollTop = el.scrollHeight
+  }, [filled, newest, asked, reads, chat?.paged])
   useEffect(() => {
     if (optimistic && !filled)
       bottom.current?.scrollIntoView?.({ block: 'end', behavior: 'instant' })
@@ -420,6 +382,10 @@ export function Conversation({
     )
       return
     const text = (override ?? question).trim() || 'Analyze the attached files.'
+    const around =
+      autopilot && !embedded
+        ? autopilotContext(autopilot.view, facing)
+        : undefined
     const context = [choices, embedded?.context, around]
       .filter(Boolean)
       .join('\n\n')
@@ -441,7 +407,9 @@ export function Conversation({
     )
       request.current = { text, context, fileKey, id: crypto.randomUUID() }
     submitting.current = true
-    setQuestion('')
+    // A suggestion leaves the words he is still writing.
+    const typed = override === undefined
+    if (typed) setQuestion('')
     setWorking(true)
     setHistoryOpen(false)
     setError('')
@@ -462,11 +430,16 @@ export function Conversation({
       })
       if (!active.current) return
       if ('error' in result) {
-        setQuestion(text)
+        setQuestion((kept) => kept || text)
         setError(result.error)
         setOptimistic(null)
       } else {
-        setQuestion('')
+        if (around)
+          rememberAsked(result.turn, {
+            facing,
+            draft: (facing && autopilot?.view.draft?.id) || null,
+            version: (facing && autopilot?.view.draft?.version) || null
+          })
         setFiles([])
         setOptimistic({
           question: text,
@@ -494,7 +467,7 @@ export function Conversation({
         }
       }
     } catch {
-      setQuestion(text)
+      setQuestion((kept) => kept || text)
       setError('Your message could not be sent. Try again.')
       setOptimistic(null)
     } finally {
@@ -504,11 +477,9 @@ export function Conversation({
   }
 
   function replyFromAnswer(text: string) {
-    if (question.trim()) {
-      setPendingBrief(text)
-      return
-    }
-    void send(text)
+    // A new chat opens on a new page, where his unsent words would be gone.
+    if (!chat && question.trim()) addWords(text)
+    else void send(text)
   }
 
   function besideFor(message: string) {
@@ -522,6 +493,14 @@ export function Conversation({
       : undefined
   }
 
+  /** What GROS did with his message, under the reply to it. */
+  function done(turn: string | undefined, body: string, said = '') {
+    const order = autopilot && turn ? readAnswer(body)?.pilot : undefined
+    return order ? (
+      <PilotDone order={order} turn={turn!} said={said} facing={facing} />
+    ) : null
+  }
+
   function conversationHref(chatId: string, before?: number) {
     const base = embedded ? `${embedded.base}&` : `${basePath}?`
     return `${base}chat=${chatId}${before === undefined ? '' : `&before=${before}`}` as Route
@@ -529,84 +508,18 @@ export function Conversation({
 
   const room = (
     <div
-      className={`gros-chat relative flex overflow-clip bg-white text-[var(--ink)] ${inRoom ? 'gros-chat-room' : 'rounded-[20px]'} ${inRoom ? '' : embedded?.compact ? 'campaign-conversation' : home && !shown ? '!min-h-[430px]' : introIsStarting && !hasMessages ? '' : embedded ? 'min-h-[520px]' : 'h-[calc(100dvh-155px)] min-h-[420px]'}`}
+      className={`gros-chat relative flex overflow-clip bg-white text-[var(--ink)] ${inRoom ? 'gros-chat-room' : 'rounded-[20px]'} ${inRoom ? '' : embedded?.compact ? 'campaign-conversation' : introIsStarting && !hasMessages ? '' : embedded ? 'min-h-[520px]' : 'h-full min-h-[420px]'}`}
     >
-      <Modal
-        open={pendingBrief !== null}
-        title="Replace your current draft?"
-        cancelLabel="Keep my draft"
-        onClose={() => setPendingBrief(null)}
-        footer={
-          <button
-            type="button"
-            className={buttonClasses('main', 'row')}
-            onClick={() => {
-              if (pendingBrief === null) return
-              setQuestion(pendingBrief)
-              setPendingBrief(null)
-              requestAnimationFrame(focusComposer)
-            }}
-          >
-            Use new brief
-          </button>
-        }
-      >
-        <p className="text-sm leading-6 text-[var(--stone)]">
-          Your unsent text will be replaced by the new brief.
-          {files.length ? ' Your attached files will stay attached.' : ''}{' '}
-          Nothing is sent until you press Send.
-        </p>
-      </Modal>
-      {historyOpen ? (
-        <aside
-          aria-label="Chats"
-          className="absolute inset-y-0 left-0 z-30 max-h-[calc(100dvh-180px)] w-[min(280px,100%)] overflow-y-auto border-r border-[var(--line)] bg-[#fafbf7] px-4 py-5"
-        >
-          <div className="mb-5 flex items-center justify-between">
-            <h2 className="text-sm font-semibold">Recent chats</h2>
-            <button
-              type="button"
-              aria-label="Close history"
-              onClick={() => setHistoryOpen(false)}
-              className="rounded-lg p-1.5 hover:bg-[var(--mist)]"
-            >
-              <X size={16} />
-            </button>
-          </div>
-          <nav aria-label="Conversations">
-            <ul className="space-y-1">
-              {view.chats.map((c) => (
-                <li key={c.id}>
-                  <Link
-                    href={`${basePath}?chat=${c.id}` as Route}
-                    aria-current={chat?.id === c.id ? 'page' : undefined}
-                    className={`block rounded-xl px-3 py-3 hover:bg-[var(--mist)] ${chat?.id === c.id ? 'bg-[var(--lime-soft)]' : ''}`}
-                  >
-                    <span className="block truncate text-sm font-medium">
-                      {c.title}
-                    </span>
-                    <span className="mt-1 block text-[11px] text-[var(--stone)]">
-                      {c.shared ? 'Shared' : 'Private'} ·{' '}
-                      {c.mine ? 'Started by you' : 'Started by a teammate'}
-                    </span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </nav>
-          {!view.chats.length ? (
-            <p className="text-xs leading-5 text-[var(--stone)]">
-              Your conversations will appear here after your first message.
-            </p>
-          ) : null}
-          <Link
-            href={'/gros/work' as Route}
-            className="mt-6 block border-t border-[var(--line)] pt-5 text-sm font-semibold"
-          >
-            Saved work
-          </Link>
-        </aside>
-      ) : null}
+      {embedded ? null : (
+        <PastChats
+          chats={view.chats}
+          open={chat?.id}
+          base={basePath}
+          shown={historyOpen}
+          narrow={beside}
+          onClose={() => setHistoryOpen(false)}
+        />
+      )}
       <section
         aria-label={chat?.title ?? 'New conversation'}
         className={`flex min-w-0 flex-1 flex-col ${filled ? 'min-h-0' : ''}`}
@@ -616,25 +529,22 @@ export function Conversation({
             <div className="flex min-w-0 items-center gap-3">
               <button
                 type="button"
-                aria-label="Chat history"
                 aria-expanded={historyOpen}
                 onClick={() => setHistoryOpen(!historyOpen)}
-                className="rounded-lg p-2 text-[var(--stone)] hover:bg-[var(--mist)] focus-visible:outline-2 focus-visible:outline-[var(--forest)]"
+                className={`inline-flex shrink-0 items-center gap-2 rounded-lg px-2.5 py-2 text-sm font-medium hover:bg-[var(--mist)] focus-visible:outline-2 focus-visible:outline-[var(--forest)] ${beside ? '' : 'xl:hidden'}`}
               >
-                <History size={19} />
+                <MessagesSquare size={17} aria-hidden />
+                Past chats
               </button>
-              {chat ? (
+              {chat && !beside ? (
                 <div className="min-w-0">
                   <h2 className="truncate text-sm font-medium">{chat.title}</h2>
                 </div>
-              ) : (
-                <span className="text-sm font-semibold text-[var(--forest)]">
-                  Ask GROS
-                </span>
-              )}
+              ) : null}
             </div>
-            <div className="flex shrink-0 items-center gap-2">
-              {chat?.mine ? (
+            <div className="flex shrink-0 flex-wrap items-center justify-end gap-x-4 gap-y-1">
+              {beside ? null : <AutopilotSwitch />}
+              {chat?.mine && !beside ? (
                 <GrosButton
                   label={chat.shared ? 'Make private' : 'Share chat'}
                   kind="quiet"
@@ -665,12 +575,17 @@ export function Conversation({
                   request.current = null
                   setHistoryOpen(false)
                 }}
-                className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-2 text-xs font-medium hover:bg-[var(--mist)]"
+                className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-2 text-sm font-medium hover:bg-[var(--mist)]"
               >
                 <Plus size={15} aria-hidden />
                 New chat
               </Link>
             </div>
+          </div>
+        ) : null}
+        {beside && !embedded && autopilot ? (
+          <div className="px-5 pb-3">
+            <AutopilotSwitch />
           </div>
         ) : null}
         {intro ? (
@@ -709,12 +624,13 @@ export function Conversation({
           </div>
         ) : (
           <>
-            {!hasMessages && introIsStarting ? null : !hasMessages ? (
+            {!hasMessages && introIsStarting ? null : !hasMessages &&
+              !autopilot ? (
               <div
                 className={
                   embedded?.compact
                     ? 'campaign-conversation-opening'
-                    : `mx-auto flex w-full max-w-[840px] flex-1 flex-col px-6 sm:px-10 ${filled ? 'min-h-0 [justify-content:safe_center] overflow-y-auto pt-10 pb-12' : home && intro ? 'justify-end pt-2 pb-8' : 'justify-center pt-10 pb-12'}`
+                    : `mx-auto flex w-full max-w-[840px] flex-1 flex-col px-6 sm:px-10 ${filled ? 'min-h-0 [justify-content:safe_center] overflow-y-auto pt-10 pb-12' : 'justify-center pt-10 pb-12'}`
                 }
               >
                 {embedded?.compact ? (
@@ -757,17 +673,9 @@ export function Conversation({
                   </>
                 ) : (
                   <>
-                    {/* On Autopilot, GROS already speaks above. */}
-                    {home && intro ? null : (
-                      <>
-                        <h2 className="max-w-[640px] text-[clamp(28px,3vw,40px)] leading-[1.2] font-medium tracking-[-0.025em]">
-                          {embedded
-                            ? embedded.title
-                            : 'What can I help you do?'}
-                        </h2>
-                        <div className="mb-7" />
-                      </>
-                    )}
+                    <h2 className="mb-7 max-w-[640px] text-[clamp(28px,3vw,40px)] leading-[1.2] font-medium tracking-[-0.025em]">
+                      {embedded ? embedded.title : 'What should we work on?'}
+                    </h2>
                   </>
                 )}
                 <Composer
@@ -785,35 +693,14 @@ export function Conversation({
                     if (file) void upload(file)
                   }}
                 />
-                {home && intro ? null : home ? (
-                  <QuickStart onChoose={chooseHomeBrief} />
-                ) : !embedded ? (
-                  <div className="mt-6 grid gap-3 sm:grid-cols-3">
-                    {[starters[1]!, starters[3]!, starters[5]!].map(
-                      ({ icon: Icon, ...s }) => (
-                        <button
-                          type="button"
-                          key={s.title}
-                          onClick={() => {
-                            setQuestion(s.prompt)
-                            document.getElementById('gros-message')?.focus()
-                          }}
-                          className="group flex items-center gap-3 rounded-xl border border-[var(--line)] bg-[var(--mist)] px-4 py-3 text-left hover:bg-[var(--lime-soft)] focus-visible:outline-2 focus-visible:outline-[var(--forest)]"
-                        >
-                          <Icon
-                            aria-hidden
-                            size={20}
-                            strokeWidth={1.6}
-                            className="shrink-0 text-[var(--forest)]"
-                          />
-                          <span className="block text-sm font-medium">
-                            {s.title}
-                          </span>
-                        </button>
-                      )
-                    )}
-                  </div>
-                ) : null}
+                {embedded ? null : (
+                  <Suggestions
+                    label="Things you can ask"
+                    items={starters}
+                    disabled={working}
+                    onChoose={replyFromAnswer}
+                  />
+                )}
               </div>
             ) : (
               <>
@@ -827,7 +714,7 @@ export function Conversation({
                     className={
                       embedded?.compact
                         ? 'campaign-conversation-history'
-                        : `mx-auto w-full max-w-[840px] flex-1 pt-8 pb-6 ${shown ? 'px-5' : 'px-6 sm:px-10'}`
+                        : `mx-auto w-full max-w-[840px] flex-1 pt-4 pb-6 ${beside ? 'px-5' : 'px-6 sm:px-10'}`
                     }
                   >
                     {chat?.earlier !== null && chat?.earlier !== undefined ? (
@@ -843,10 +730,13 @@ export function Conversation({
                       className={
                         embedded?.compact
                           ? 'campaign-conversation-messages'
-                          : 'space-y-9'
+                          : 'space-y-8'
                       }
                     >
-                      {chat?.messages.map((m) => (
+                      {ahead && !hasMessages ? (
+                        <AutopilotOpening list={beside} />
+                      ) : null}
+                      {chat?.messages.map((m, i) => (
                         <li
                           key={m.id}
                           className={
@@ -865,7 +755,7 @@ export function Conversation({
                                 className={
                                   embedded?.compact
                                     ? 'sr-only'
-                                    : 'mb-3 text-xs font-semibold text-[var(--forest)]'
+                                    : 'mb-2 text-xs font-semibold text-[var(--forest)]'
                                 }
                               >
                                 {assistant}
@@ -911,6 +801,13 @@ export function Conversation({
                                         : m.body
                                     }
                                   />
+                                  {done(
+                                    m.turn,
+                                    m.turn === turnId && turnState?.body
+                                      ? turnState.body
+                                      : m.body,
+                                    chat.messages[i - 1]?.body
+                                  )}
                                 </>
                               )}
                             </>
@@ -953,7 +850,7 @@ export function Conversation({
                               className={
                                 embedded?.compact
                                   ? 'sr-only'
-                                  : 'mb-3 text-xs font-semibold text-[var(--forest)]'
+                                  : 'mb-2 text-xs font-semibold text-[var(--forest)]'
                               }
                             >
                               {assistant}
@@ -974,6 +871,11 @@ export function Conversation({
                                   replyDisabled={working}
                                 />
                                 <CopyAnswer body={optimistic.body} />
+                                {done(
+                                  turnId ?? undefined,
+                                  optimistic.body,
+                                  optimistic.question
+                                )}
                               </>
                             ) : (
                               <p
@@ -987,6 +889,7 @@ export function Conversation({
                           </li>
                         </>
                       ) : null}
+                      {ahead && !working ? <AutopilotAsk /> : null}
                     </ol>
                     {chat?.paged ? (
                       <Link
@@ -998,22 +901,11 @@ export function Conversation({
                     ) : null}
                     {proposals}
                     {suggestions.length ? (
-                      <div
-                        role="group"
-                        aria-label="Suggested follow-up messages"
-                        className="mt-4 flex flex-wrap gap-2"
-                      >
-                        {suggestions.map((text) => (
-                          <button
-                            key={text}
-                            type="button"
-                            className="rounded-full border border-[var(--line)] px-3 py-2 text-left text-sm font-medium hover:bg-[var(--mist)] focus-visible:outline-2 focus-visible:outline-[var(--forest)]"
-                            onClick={() => chooseHomeBrief(text)}
-                          >
-                            {text}
-                          </button>
-                        ))}
-                      </div>
+                      <Suggestions
+                        label="Suggested follow-up messages"
+                        items={suggestions}
+                        onChoose={replyFromAnswer}
+                      />
                     ) : null}
                   </div>
                 </div>
@@ -1022,7 +914,7 @@ export function Conversation({
                   className={
                     embedded?.compact
                       ? 'campaign-conversation-input campaign-modal-footer'
-                      : `bg-white pt-3 pb-5 ${shown ? 'px-4' : 'px-6 sm:px-10'} ${filled ? 'shrink-0' : 'sticky bottom-0 z-10'}`
+                      : `bg-white pt-3 pb-5 ${beside ? 'px-4' : 'px-6 sm:px-10'} ${filled ? 'shrink-0' : 'sticky bottom-0 z-10'}`
                   }
                 >
                   <div className="mx-auto w-full max-w-[760px]">
@@ -1059,35 +951,46 @@ export function Conversation({
       </section>
     </div>
   )
-  if (roomy)
+  if (roomy) {
+    const tall = home
+      ? 'h-[clamp(520px,calc(100dvh-170px),860px)]'
+      : 'h-[calc(100dvh-155px)] min-h-[420px]'
+    // What goes out next stands beside the chat, not in it.
+    const coming = !beside && autopilot?.view.upcoming.length ? autopilot : null
     return (
       <div
-        className={
-          home && !shown ? undefined : 'h-[calc(100dvh-155px)] min-h-[420px]'
-        }
+        className={`grid gap-[var(--space-5)] ${coming ? 'xl:grid-cols-[minmax(0,1fr)_320px]' : ''}`}
       >
-        <ChatSplit
-          wide
-          chat={room}
-          panelLabel="Your work"
-          panel={
-            shown ? (
-              <BesidePanel
-                item={shown}
-                chat={
-                  view.owner && !chat?.paged && approvable.has(shown.message)
-                    ? chat?.id
-                    : undefined
-                }
-                working={working || !!chat?.paged}
-                onReply={replyFromAnswer}
-                onClose={() => setPicked({ newest: newestBig, message: null })}
-              />
-            ) : null
-          }
-        />
+        <div className={`min-w-0 ${tall}`}>
+          <ChatSplit
+            wide
+            chat={room}
+            panelLabel={paper ? 'The email' : 'Your work'}
+            panel={
+              paper ? (
+                <DraftPaper pilot={paper} />
+              ) : shown ? (
+                <BesidePanel
+                  item={shown}
+                  chat={
+                    view.owner && !chat?.paged && approvable.has(shown.message)
+                      ? chat?.id
+                      : undefined
+                  }
+                  working={working || !!chat?.paged}
+                  onReply={replyFromAnswer}
+                  onClose={() =>
+                    setPicked({ newest: newestBig, message: null })
+                  }
+                />
+              ) : null
+            }
+          />
+        </div>
+        {coming ? <AutopilotComing className={tall} /> : null}
       </div>
     )
+  }
   if (!panel) return room
   const arriving = !!optimistic && chat?.messages.at(-1)?.id === optimistic.last
   return (
@@ -1100,6 +1003,39 @@ export function Conversation({
       panel={panel(working || arriving)}
       panelLabel={panelLabel}
     />
+  )
+}
+
+/** Short sentences he can send with one tap. */
+function Suggestions({
+  label,
+  items,
+  disabled = false,
+  onChoose
+}: {
+  label: string
+  items: readonly string[]
+  disabled?: boolean
+  onChoose: (text: string) => void
+}) {
+  return (
+    <div
+      role="group"
+      aria-label={label}
+      className="mt-5 flex flex-wrap gap-x-5 gap-y-2"
+    >
+      {items.map((text) => (
+        <button
+          key={text}
+          type="button"
+          disabled={disabled}
+          className="text-left text-sm font-medium text-[var(--forest)] underline underline-offset-4 hover:no-underline focus-visible:outline-2 focus-visible:outline-[var(--forest)]"
+          onClick={() => onChoose(text)}
+        >
+          {text}
+        </button>
+      ))}
+    </div>
   )
 }
 

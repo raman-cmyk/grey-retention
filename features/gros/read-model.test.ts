@@ -67,6 +67,7 @@ const conversation = (id: string, over: Record<string, unknown> = {}) => ({
   id,
   title: `Chat ${id.slice(-1)}`,
   visibility: 'private',
+  created_at: '2026-11-01T12:00:00Z',
   creator_id: 'user-1',
   ...over
 })

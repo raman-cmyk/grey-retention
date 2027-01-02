@@ -78,7 +78,10 @@ export const runSchema = z.object({
   study: z.unknown().nullable(),
   problem: z.string().nullable(),
   attempts: z.number().int(),
-  planned_at: z.string().nullable()
+  planned_at: z.string().nullable(),
+  /** When the worker may visit this store again. */
+  available_at: z.string().nullish(),
+  lease_until: z.string().nullish()
 })
 export const claimedRunSchema = runSchema.extend({
   lease_token: z.uuid(),

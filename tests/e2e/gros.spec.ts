@@ -240,7 +240,7 @@ test('Ask GROS saves open-ended questions and reports an unavailable model hones
   await newOwner(page, { prefix: 'gros', name: 'Assistant test studio' })
   await page.goto('/gros')
   await expect(
-    page.getByRole('heading', { name: 'What can I help you do?' })
+    page.getByRole('heading', { name: 'What should we work on?' })
   ).toBeVisible()
   await expect(page.getByLabel('Chat name', { exact: true })).toHaveCount(0)
   await expect(page.getByLabel('Campaign', { exact: true })).toHaveCount(0)

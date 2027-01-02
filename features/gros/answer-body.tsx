@@ -450,7 +450,9 @@ export function AnswerBody({
           <p className="mt-3">{answer.source}</p>
         </details>
       ) : null}
-      {!answer.work?.length ? (
+      {/* Without a source to name there is nothing to say about it. */}
+      {!answer.work?.length &&
+      !/^Based on this conversation/.test(answer.source) ? (
         <p className="mt-5 text-xs leading-5 text-[var(--stone)]">
           {answer.source}
         </p>

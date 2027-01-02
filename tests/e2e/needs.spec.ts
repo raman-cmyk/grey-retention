@@ -55,7 +55,7 @@ test('ONB-203 a new owner sees what is left, once, and checks again', async ({
   await expect(page.getByText(/^Checked\. \d+ needs? you\.$/)).toBeVisible()
   // Nothing that never worked is called stopped on Home.
   await page.goto('/home')
-  await expect(region(page, 'Campaign results')).toBeVisible()
+  await expect(region(page, 'Last 30 days')).toBeVisible()
   await expect(region(page, 'Klaviyo stopped working')).toHaveCount(0)
 })
 

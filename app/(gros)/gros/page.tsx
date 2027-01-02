@@ -4,6 +4,8 @@ import { requireRequestContext } from '@/features/auth/application/request-conte
 import { BrandNote } from '@/features/gros/brand-note'
 import { validDraft, validMessageCursor } from '@/features/gros/params'
 import { askReadModel } from '@/features/gros/read-model'
+import { readAutopilot } from '@/features/autopilot/service'
+import { createClient } from '@/lib/supabase/server'
 import { AskScreen } from '@/features/gros/screen'
 import { referenceCampaignQuestion } from '@/features/email-replica/assistant-context'
 import '@/app/styles/campaigns.css'
@@ -33,14 +35,17 @@ export default async function AskPage({
     requireRequestContext('client'),
     searchParams
   ])
-  const [view, campaignQuestion] = await Promise.all([
+  const db = await createClient()
+  const [view, campaignQuestion, autopilot] = await Promise.all([
     askReadModel(context, {
       chat: params.chat,
       before: validMessageCursor(params.before)
     }),
     !params.chat && params.campaign
       ? referenceCampaignQuestion(context, params.campaign, params.edit)
-      : undefined
+      : undefined,
+    // The chat opens without it when this cannot be read.
+    db ? readAutopilot(db, context).catch(() => null) : null
   ])
   const connectionWords: Record<string, string> = {
     'mcp-connected':
@@ -57,6 +62,7 @@ export default async function AskPage({
   return (
     <AskScreen
       view={view}
+      autopilot={autopilot}
       draft={
         params.chat ? undefined : (campaignQuestion ?? validDraft(params.ask))
       }

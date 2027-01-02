@@ -171,6 +171,22 @@ describe('one visit of Autopilot', () => {
     expect(m.make).toHaveBeenCalledTimes(1)
     expect(m.make.mock.calls[0]![2]).toBe(open)
   })
+  it('makes failed emails again, and goes on when it may not', async () => {
+    const calls = m.rpc.getMockImplementation()!
+    m.rpc.mockImplementation(async (name: string) =>
+      name === 'remake_autopilot_emails'
+        ? { data: null, error: { code: 'PT409' } }
+        : calls(name)
+    )
+    queue = [run({ planned_at: new Date().toISOString() })]
+    expect(await visit()).toEqual({ visited: 1, failed: 0 })
+    const { codes } = m.rpc.mock.calls.find(
+      ([n]) => n === 'remake_autopilot_emails'
+    )![1]
+    expect(codes).toContain('copy_failed')
+    expect(codes).not.toContain('day_passed')
+    expect(codes).not.toContain('klaviyo_auth')
+  })
   it('tells the owner what is missing', async () => {
     m.gather.mockRejectedValue(new NotReady('No product in stock.'))
     queue = [run()]

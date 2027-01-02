@@ -34,6 +34,7 @@ export const autopilotRpc = (db: AutopilotDb) =>
       | 'plan_autopilot_items'
       | 'start_autopilot_item'
       | 'settle_autopilot_item'
+      | 'remake_autopilot_emails'
       | 'autopilot_ready_cards',
     args: Record<string, Json | undefined>
   ) => PromiseLike<{

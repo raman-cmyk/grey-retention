@@ -36,8 +36,6 @@ import type { AskView, ChatProposal, OpenChat } from './read-model'
 import { askAssistant } from './agent-action'
 import { grosAction } from './actions'
 import { plainAnswer } from './gros-button'
-import { HomePromptProvider } from '@/features/home/prompt-context'
-import { useHomePrompt } from '@/features/home/prompt-context'
 import { AskContent, AskScreen } from './screen'
 import { Conversation } from './conversation'
 
@@ -142,7 +140,7 @@ describe('Conversational Ask GROS', () => {
       { scroll: false }
     )
   })
-  it('offers follow-up suggestions from the latest reply without sending them', async () => {
+  it('sends a follow-up suggestion of the latest reply with one tap and keeps his own words', async () => {
     const answer = (text: string, followUps: string[]) =>
       JSON.stringify({
         format: 'gros-answer-v1',
@@ -185,13 +183,17 @@ describe('Conversational Ask GROS', () => {
     expect(
       screen.queryByRole('button', { name: 'Open the old calendar' })
     ).not.toBeInTheDocument()
+    vi.mocked(askAssistant).mockResolvedValue({ chat: chatA, turn: 't2' })
+    await userEvent.type(screen.getByLabelText('Your question'), 'Later')
     await userEvent.click(
       screen.getByRole('button', { name: 'Compare the two segments' })
     )
-    expect(screen.getByLabelText('Your question')).toHaveValue(
-      'Compare the two segments'
+    await waitFor(() =>
+      expect(askAssistant).toHaveBeenCalledWith(
+        expect.objectContaining({ question: 'Compare the two segments' })
+      )
     )
-    expect(askAssistant).not.toHaveBeenCalled()
+    expect(screen.getByLabelText('Your question')).toHaveValue('Later')
   })
   it('keeps earlier and latest messages in the same campaign modal', () => {
     const view = ready({ open: open({ earlier: 101, paged: true }) })
@@ -364,26 +366,25 @@ describe('Conversational Ask GROS', () => {
   it('starts with a prompt and task starters without requiring a chat name or campaign', async () => {
     render(<AskScreen view={ready({ chats: [], open: null, campaigns: [] })} />)
     expect(
-      screen.getByRole('heading', { name: 'What can I help you do?' })
+      screen.getByRole('heading', { name: 'What should we work on?' })
     ).toBeInTheDocument()
     expect(screen.queryByLabelText('Chat name')).toBeNull()
     expect(screen.queryByLabelText('Request')).toBeNull()
     expect(screen.getByLabelText('Your question')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled()
+    vi.mocked(askAssistant).mockResolvedValue({ chat: chatA, turn: 't1' })
     await userEvent.click(
-      screen.getByRole('button', { name: /Understand results/ })
+      screen.getByRole('button', { name: 'Plan my next month' })
     )
-    expect(screen.getByLabelText('Your question')).toHaveValue(
-      'Compare revenue and repeat purchases for the last two complete months. Explain how you calculated them.'
+    // One tap sends it: no second press on Send.
+    await waitFor(() =>
+      expect(askAssistant).toHaveBeenCalledWith(
+        expect.objectContaining({ question: 'Plan my next month' })
+      )
     )
-    expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled()
   })
-  it('keeps history behind a button and preserves explicit sharing controls', async () => {
+  it('keeps past chats beside the chat and preserves explicit sharing controls', async () => {
     render(<AskScreen view={ready()} />)
-    expect(
-      screen.queryByRole('navigation', { name: 'Conversations' })
-    ).toBeNull()
-    await userEvent.click(screen.getByRole('button', { name: 'Chat history' }))
     const chats = within(
       screen.getByRole('navigation', { name: 'Conversations' })
     ).getAllByRole('link')
@@ -639,123 +640,18 @@ describe('Conversational Ask GROS', () => {
   })
 })
 
-function ChooseIdea() {
-  const prompt = useHomePrompt()
-  return (
-    <button
-      onClick={() => prompt?.choose('Draft an email from a verified review')}
-    >
-      Prepare a brief
-    </button>
-  )
-}
-
 describe('Ask GROS on Home', () => {
-  it('protects an unsent draft when a setup brief is chosen and only replaces on explicit choice', async () => {
-    render(
-      <HomePromptProvider>
-        <AskContent view={ready({ open: null })} home />
-        <ChooseIdea />
-      </HomePromptProvider>
-    )
-    const composer = screen.getByLabelText('Your question')
-    await userEvent.type(composer, 'Keep my unfinished email')
-    await userEvent.click(
-      screen.getByRole('button', { name: 'Prepare a brief' })
-    )
-    expect(composer).toHaveValue('Keep my unfinished email')
-    await userEvent.click(screen.getByRole('button', { name: 'Keep my draft' }))
-    expect(composer).toHaveValue('Keep my unfinished email')
-    await userEvent.click(
-      screen.getByRole('button', { name: 'Prepare a brief' })
-    )
-    await userEvent.click(screen.getByRole('button', { name: 'Use new brief' }))
-    expect(composer).toHaveValue('Draft an email from a verified review')
-    expect(askAssistant).not.toHaveBeenCalled()
-  })
-
-  it('brings a chosen idea into the composer without submitting it', async () => {
-    const rendered = render(
-      <HomePromptProvider>
-        <AskContent key="first" view={ready({ open: null })} home />
-        <ChooseIdea />
-      </HomePromptProvider>
-    )
-    await userEvent.click(
-      screen.getByRole('button', { name: 'Prepare a brief' })
-    )
-    expect(
-      (screen.getByLabelText('Your question') as HTMLTextAreaElement).value
-    ).toContain('verified review')
-    expect(screen.getByLabelText('Your question')).toHaveFocus()
-    expect(askAssistant).not.toHaveBeenCalled()
-    rendered.rerender(
-      <HomePromptProvider>
-        <AskContent key="new" view={ready({ open: null })} home />
-        <ChooseIdea />
-      </HomePromptProvider>
-    )
-    expect(screen.getByLabelText('Your question')).toHaveValue('')
-  })
-
-  it('protects a file-only draft and retains attachments when a new brief is explicitly accepted', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => ({
-        ok: true,
-        json: async () => ({
-          id: '00000000-0000-4000-8000-000000000110',
-          name: 'sales.csv',
-          mediaType: 'text/csv',
-          bytes: 7
-        })
-      }))
-    )
-    render(
-      <HomePromptProvider>
-        <AskContent view={ready({ open: null })} home />
-        <ChooseIdea />
-      </HomePromptProvider>
-    )
-    await userEvent.upload(
-      screen.getByLabelText('Choose attachments'),
-      new File(['a,b\n1,2'], 'sales.csv', { type: 'text/csv' })
-    )
-    await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled()
-    )
-    await userEvent.click(
-      screen.getByRole('button', { name: 'Prepare a brief' })
-    )
-    expect(screen.getByRole('dialog')).toHaveTextContent(
-      'Your attached files will stay attached.'
-    )
-    expect(screen.getByLabelText('Your question')).toHaveValue('')
-    await userEvent.click(screen.getByRole('button', { name: 'Use new brief' }))
-    expect(
-      screen.getByRole('list', { name: 'Attached files' })
-    ).toHaveTextContent('sales.csv')
-    expect(screen.getByLabelText('Your question')).toHaveValue(
-      'Draft an email from a verified review'
-    )
-    expect(askAssistant).not.toHaveBeenCalled()
-  })
-
-  it('protects a typed draft from the Home quick starters too', async () => {
+  it('keeps unsent words when he taps a suggestion in a new chat', async () => {
     render(<AskContent view={ready({ open: null })} home />)
     await userEvent.type(
       screen.getByLabelText('Your question'),
       'Still working on this'
     )
     await userEvent.click(
-      screen.getByRole('button', { name: 'Pick an email to send' })
+      screen.getByRole('button', { name: 'What should I send next?' })
     )
-    await userEvent.click(
-      screen.getByRole('button', { name: /Product spotlight/ })
-    )
-    await userEvent.click(screen.getByRole('button', { name: 'Keep my draft' }))
     expect(screen.getByLabelText('Your question')).toHaveValue(
-      'Still working on this'
+      'Still working on this\n\nWhat should I send next?'
     )
     expect(askAssistant).not.toHaveBeenCalled()
   })
@@ -779,7 +675,6 @@ describe('Ask GROS on Home', () => {
     expect(router.refresh).not.toHaveBeenCalled()
     cleanup()
     render(<AskContent view={ready()} home />)
-    await userEvent.click(screen.getByRole('button', { name: 'Chat history' }))
     expect(screen.getByRole('link', { name: /Team plan/ })).toHaveAttribute(
       'href',
       `/home?chat=${chatB}`
