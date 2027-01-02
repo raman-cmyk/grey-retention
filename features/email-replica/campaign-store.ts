@@ -37,6 +37,7 @@ export const campaignRpc = (db: CampaignDb) =>
       | 'edit_reference_campaign'
       | 'queue_reference_campaign'
       | 'retry_reference_campaign'
+      | 'retry_client_design_campaign'
       | 'accept_client_design'
       | 'queue_reference_pullback'
       | 'finish_reference_pullback',

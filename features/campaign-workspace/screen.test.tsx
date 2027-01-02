@@ -383,7 +383,8 @@ describe('Campaigns workspace', () => {
       expect(mocks.remove).toHaveBeenCalledWith({ op: 'seen', id: 'gone' })
     )
   })
-  it('opens a saved setup from its campaign row without a separate setups section', () => {
+  it('opens a saved setup from its campaign row without a separate setups section', async () => {
+    mocks.setupCall.mockResolvedValue({ setup: { input: {} } })
     const savedSetup = { ...data.cards[2]!, setupId: 'saved-setup' }
     render(
       <CampaignScreen
@@ -397,8 +398,10 @@ describe('Campaigns workspace', () => {
       screen.queryByRole('heading', { name: 'Your setups' })
     ).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: /Launch reminder/ }))
-    expect(mocks.setup).toHaveBeenLastCalledWith(
-      expect.objectContaining({ resume: 'saved-setup' })
+    await vi.waitFor(() =>
+      expect(mocks.setup).toHaveBeenLastCalledWith(
+        expect.objectContaining({ resume: 'saved-setup' })
+      )
     )
   })
   it('opens the full date from calendar overflow and shows sent results in the list', () => {
@@ -644,16 +647,16 @@ describe('Campaigns workspace', () => {
     expect(dialog).toHaveTextContent('What do you want to send?')
     expect(dialog).not.toHaveTextContent('Tallow Balm')
   })
-  it('opens a new chat after he closed one, also while the last email is being set up (GROS-ASK-006)', async () => {
+  it('closes and resumes the same email while a build runs, and isolates an explicit New email', async () => {
     mocks.setupCall.mockResolvedValue({
       options: {
         timezone: 'UTC',
-        products: [{ id: 'balm', title: 'Tallow Balm' }],
+        products: [],
         offers: [],
         audiences: [{ id: 'Engaged90', label: 'Engaged 90 days' }]
       }
     })
-    const openDay = {
+    const fetching = grosSays({
       text: 'An open day, lovely.',
       ui: {
         title: 'Open day',
@@ -661,8 +664,7 @@ describe('Campaigns workspace', () => {
         format: 'text',
         ask: []
       }
-    }
-    const fetching = grosSays(openDay, openDay)
+    })
     render(
       <CampaignScreen
         data={data}
@@ -671,54 +673,42 @@ describe('Campaigns workspace', () => {
       />
     )
     const dialog = screen.getByRole('dialog', { name: 'Send an email' })
-    const press = async (name: string) =>
-      fireEvent.click(await within(dialog).findByRole('button', { name }))
-    const reopen = async () => {
-      await press('Close campaign planner')
-      fireEvent.click(screen.getByRole('button', { name: /^New$/ }))
-      fireEvent.click(screen.getByRole('button', { name: 'Send an email' }))
-    }
     await tellGros(dialog, 'we open our doors')
-    expect(await within(dialog).findByText('Who gets it?')).toBeVisible()
-    // A click next to the window does not end the chat he is in.
-    fireEvent.click(dialog, { clientX: -5 })
-    expect(dialog).toHaveTextContent('we open our doors')
-    await reopen()
-    expect(dialog).toHaveTextContent('What do you want to send?')
-    expect(dialog).not.toHaveTextContent('we open our doors')
-    expect(
-      within(dialog).queryByRole('button', { name: 'Start over' })
-    ).toBeNull()
-
-    const reopenAfterFailure = async () => {
-      expect(dialog).toHaveTextContent('I could not finish this email.')
-      await press('Engaged 90 days')
-      const again = mocks.setup.mock.lastCall![0]
-      expect(again.guided.request).toBe(first.guided.request)
-      expect(again.seed.brief).toBe('We open our doors on January 16.')
-    }
-    await tellGros(dialog, 'we open our doors')
-    await press('Engaged 90 days')
+    fireEvent.click(
+      await within(dialog).findByRole('button', { name: 'Engaged 90 days' })
+    )
     fetching.mockRestore()
     const first = mocks.setup.mock.lastCall![0]
     act(() => first.guided.onBuilding(true))
-    await reopen()
-    expect(dialog).toHaveTextContent('Your last email is still being set up')
-    // It fails with nobody watching: his email is there once, to try again.
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: 'Close campaign planner' })
+    )
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Resume email: Open day' })
+    )
+    const resumed = mocks.setup.mock.lastCall![0]
+    expect(resumed.guided.request).toBe(first.guided.request)
+    expect(resumed.seed).toMatchObject({
+      brief: 'We open our doors on January 16.',
+      audience: 'Engaged90'
+    })
     act(() => first.guided.onBuilding(false))
-    await reopenAfterFailure()
-    act(() => mocks.setup.mock.lastCall![0].guided.onBuilding(true))
-    await reopen()
-    expect(dialog).toHaveTextContent('Your last email is still being set up')
+    expect(dialog).not.toHaveTextContent('choose who gets it')
     act(() => first.guided.onBuilt(false))
+    expect(mocks.setup.mock.lastCall![0].guided.request).toBe(
+      first.guided.request
+    )
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: 'Close campaign planner' })
+    )
+    fireEvent.click(screen.getByRole('button', { name: /^New$/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Send an email' }))
     expect(dialog).toHaveTextContent('What do you want to send?')
-    // What still comes in for the old email never lands in the new one.
     act(() => {
       first.guided.onSaved({ id: 'old' })
       first.guided.onInput({ ...first.seed, brief: 'Old words' })
       first.guided.onBuilding(false)
     })
-    expect(dialog).toHaveTextContent('What do you want to send?')
     expect(dialog).not.toHaveTextContent('Old words')
   })
   it('asks one question at a time while GROS finds out what he wants (GROS-ASK-006)', async () => {

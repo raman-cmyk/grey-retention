@@ -4,6 +4,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test'
 import { login } from './accounts'
 import { describeSegment, mockSegments } from './describe-segment'
 import { newOwner } from './new-owner'
+import type { SetupRow } from '@/features/campaign-workspace/setup-contract'
 
 // UI-MODAL-001: the owner never scrolls to find the main button of a window.
 const laptops = [
@@ -128,6 +129,8 @@ test('every step of the campaign windows shows its main button without scrolling
   ])
     expect(error).toBeNull()
   const setupCalls: string[] = []
+  const sessions = new Map<string, SetupRow & { request: string }>()
+  const jobs = new Map<string, SetupRow>()
   await page.route('**/api/v1/campaign-setups', async (route) => {
     const request = route.request().postDataJSON()
     setupCalls.push(request.op)
@@ -140,11 +143,68 @@ test('every step of the campaign windows shows its main button without scrolling
               id: `p${i}`,
               title: `Fixture balm ${i}`
             })),
-            audiences: [{ id: 'Engaged90', label: 'Engaged 90 days' }],
+            audiences: [
+              { id: 'Engaged90', label: 'Engaged 90 days' },
+              { id: 'NewSeg', label: 'Christmas buyers' }
+            ],
             offers: [{ code: 'SORRY10', percent: 10 }]
           }
         }
       })
+    if (request.op === 'recover')
+      return route.fulfill({
+        json: {
+          setup:
+            [...sessions.values()].find((s) => s.request === request.request) ??
+            null
+        }
+      })
+    if (request.op === 'save') {
+      const previous = request.id
+        ? sessions.get(request.id)
+        : [...sessions.values()].find((s) => s.request === request.request)
+      const row: SetupRow & { request: string } = {
+        id: previous?.id ?? randomUUID(),
+        revision: (previous?.revision ?? 0) + 1,
+        state: 'draft',
+        timezone: 'UTC',
+        input: request.input,
+        result: null,
+        request: request.request,
+        created_at: previous?.created_at ?? new Date().toISOString(),
+        updated_at: new Date().toISOString()
+      }
+      sessions.set(row.id, row)
+      return route.fulfill({ json: { setup: row } })
+    }
+    if (request.op === 'read')
+      return route.fulfill({ json: { setup: sessions.get(request.id) } })
+    if (request.op === 'preview')
+      return route.fulfill({
+        json: {
+          preview: {
+            timezone: 'UTC',
+            products: [],
+            audience: { id: 'Engaged90', label: 'Engaged 90 days' },
+            offer: null,
+            messages: [],
+            warnings: []
+          }
+        }
+      })
+    if (request.op === 'build') {
+      const row = sessions.get(request.id)!
+      if (row.state !== 'submitted') {
+        const job = randomUUID()
+        row.state = 'submitted'
+        row.result = {
+          jobs: [{ kind: 'reference', index: 0, id: job }],
+          plannedSms: 0
+        }
+        jobs.set(job, row)
+      }
+      return route.fulfill({ json: { setup: row, result: row.result } })
+    }
     // GROS-ASK-003: the words are made up here, no AI.
     if (request.op === 'letter')
       return route.fulfill({
@@ -168,6 +228,61 @@ test('every step of the campaign windows shows its main button without scrolling
         }
       })
     return route.abort()
+  })
+
+  let generationComplete = false
+  await page.route('**/api/v1/reference-campaigns', async (route) => {
+    const request = route.request().postDataJSON()
+    const row = jobs.get(request.input)
+    if (!row) return route.fallback()
+    return route.fulfill({
+      json: {
+        campaign: {
+          id: request.input,
+          revision: 1,
+          state: generationComplete ? 'ready' : 'generating',
+          progress: generationComplete
+            ? 'Your design is ready'
+            : 'Generating copy',
+          error: null,
+          timezone: row.timezone,
+          title: row.input.title,
+          journey: 'send',
+          ready: generationComplete,
+          edits: {
+            subject: generationComplete ? 'Your winter balm routine' : '',
+            preview: generationComplete ? 'Simple care for colder days' : '',
+            links: [],
+            date: row.input.date,
+            time: row.input.time,
+            audience: row.input.audience
+          },
+          reference: {
+            id: row.input.reference,
+            title: 'Selected fixture design',
+            brand: 'Fixture studio',
+            date: null,
+            html: '<p>Fixture design</p>',
+            image: null
+          },
+          image: null,
+          html: generationComplete
+            ? '<h1>Your winter balm routine</h1><p>Apply a thin layer before heading outdoors.</p>'
+            : null,
+          phone: null,
+          audiences: [{ id: row.input.audience, label: 'Confirmed audience' }],
+          sendAt: null,
+          schedulingEnabled: false,
+          klaviyoUrl: null,
+          canRetryGeneration: false,
+          canPullBack: false,
+          sectionLocations: [],
+          copyFields: [],
+          notes: [],
+          hasDesignEdits: false
+        }
+      }
+    })
   })
 
   await page.goto('/plan')
@@ -377,12 +492,20 @@ test('every step of the campaign windows shows its main button without scrolling
   await press('Use this date')
   await expect(dialog.getByRole('article').first()).toBeAttached()
   await seesCard('Use this design')
+  // Earlier answers remain editable until the design is chosen.
+  await press('Change: Which balms go on sale?')
+  await press('Fixture balm 2')
+  await press('Use these products')
   await dialog.getByRole('article').first().getByRole('button').first().click()
   await press('Use this design')
-  await expect(dialog.getByLabel('Brief')).toHaveValue('Lower prices all week.')
-  await seesCard('Design it right now')
-  // An earlier answer can change, and the rest of the chat stays.
-  // CHAT-ROOM-001: the email is big on the left, the chat a column beside it.
+  await expect(
+    dialog.getByRole('status').filter({ hasText: /^Generating copy$/ })
+  ).toBeVisible()
+  const saved = [...sessions.values()].find((s) => s.state === 'submitted')!
+  expect(saved.input.brief).toBe('Lower prices all week.')
+  expect(saved.input.productIds).toEqual(['p1', 'p2'])
+  expect(saved.input.offerCode).toBeNull()
+  expect(saved.input.audience).toBe('NewSeg')
   const email = dialog.getByRole('region', { name: 'Your email' }).first()
   const talk = dialog.getByRole('region', { name: 'Chat with GROS' })
   const [left, right] = [
@@ -391,18 +514,31 @@ test('every step of the campaign windows shows its main button without scrolling
   ]
   expect(left.x + left.width).toBeLessThan(right.x)
   expect(right.width).toBe(390)
-  await shot('chat-check')
-  await press('Change: Which balms go on sale?')
-  // It stays there while he answers again.
-  await expect(email).toBeVisible()
-  await shot('chat-change')
-  await press('Fixture balm 2')
-  await press('Use these products')
-  await expect(dialog.getByLabel('Brief')).toHaveValue('Lower prices all week.')
+  await shot('chat-generating')
+  const submissions = setupCalls.filter((op) => op === 'build').length
+  await page.reload()
   await expect(
-    dialog.getByText('Fixture balm 1, Fixture balm 2').first()
-  ).toBeAttached()
-  expect(setupCalls.every((op) => op === 'options')).toBe(true)
+    dialog.getByRole('status').filter({ hasText: /^Generating copy$/ })
+  ).toBeVisible()
+  expect(setupCalls.filter((op) => op === 'build')).toHaveLength(submissions)
+  await expect(dialog.getByRole('combobox', { name: 'Who' })).toHaveCount(0)
+  generationComplete = true
+  await page.reload()
+  await expect(
+    dialog
+      .frameLocator('iframe[title="Your email HTML"]')
+      .getByRole('heading', {
+        name: 'Your winter balm routine'
+      })
+  ).toBeVisible()
+  await expect(
+    dialog.getByText('Preview text: Simple care for colder days')
+  ).toBeVisible()
+  await expect(dialog.getByText('Edit', { exact: true })).toBeVisible()
+  await seesCard('Save draft')
+  await expect(page.locator('dialog[open]')).toHaveCount(1)
+  expect(setupCalls.filter((op) => op === 'build')).toHaveLength(submissions)
+  generationComplete = false
 
   // SEG-DESCRIBE-002: he names a group without a segment. GROS makes it by
   // itself and the chat goes on. GROS's answer is made up here.
@@ -451,7 +587,7 @@ test('every step of the campaign windows shows its main button without scrolling
     await page.screenshot({
       path: `${process.env.MODAL_SHOTS}/chat-written.png`
     })
-  expect(setupCalls).not.toContain('save')
+  expect(setupCalls).toContain('save')
   // GROS-ASK-006: closed and opened again is a new chat.
   await dialog.getByRole('button', { name: 'Close campaign planner' }).click()
   await page.getByRole('button', { name: 'New', exact: true }).click()
@@ -533,13 +669,16 @@ test('every step of the campaign windows shows its main button without scrolling
   await shot('chat-no-product-designs')
   await dialog.getByRole('article').first().getByRole('button').first().click()
   await press('Use this design')
-  await expect(dialog.getByLabel('Brief')).toHaveValue(/^20% off everything/)
-  await seesCard('Design it right now')
   await expect(
-    dialog.getByRole('button', { name: 'Design it right now' })
-  ).toBeEnabled()
-  await shot('chat-no-product-check')
-  expect(setupCalls).not.toContain('build')
+    dialog.getByRole('status').filter({ hasText: /^Generating copy$/ })
+  ).toBeVisible()
+  const noProduct = [...sessions.values()].find(
+    (s) => s.input.title === '20% off this weekend' && s.state === 'submitted'
+  )!
+  expect(noProduct.input.productIds).toEqual([])
+  expect(noProduct.input.brief).toMatch(/^20% off everything/)
+  await shot('chat-no-product-generating')
+  expect(setupCalls).toContain('build')
 
   await page.goto('/plan')
   await page

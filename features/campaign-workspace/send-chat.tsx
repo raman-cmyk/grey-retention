@@ -107,7 +107,7 @@ export type SendTalk = {
 /**
  * CAMP-SEND-001: "Send an email" is a chat with GROS. GROS asks one thing at
  * a time and every choice is a card in the chat; he can also just type. The
- * cards lead, so nothing is chosen, saved or shown as done before he says so.
+ * cards lead, so nothing is chosen or shown as confirmed before he says so.
  */
 export function SendChat({
   talk,
@@ -304,6 +304,9 @@ export function SendChat({
       ...answers,
       // The new code he spoke of is made, or he chose something else.
       ...(asking === 'offer' ? { newCode: undefined } : {}),
+      ...(asking === 'audience' && patch.audience !== answers.audience
+        ? { audienceRules: undefined }
+        : {}),
       ...patch
     })
     const settled = confirmed(
@@ -441,7 +444,7 @@ export function SendChat({
       const { who, not } = read.proposal
       settle.current(
         'audience',
-        { audience: made.id },
+        { audience: made.id, audienceRules: { who, not } },
         `I made “${made.label}” in Klaviyo: people who ${who.join(' and ')}${not.length ? `, but not people who ${not.join(' or ')}` : ''}.`
       )
     } else if (

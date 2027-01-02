@@ -29,6 +29,7 @@ vi.mock('@/features/holidays/key-dates', () => ({
   })
 }))
 import { campaignCalendar, campaignPageData } from './data'
+import { emptySend, sessionInput } from './send-session'
 import type { ClientRequestContext } from '@/features/auth/domain/types'
 const context: ClientRequestContext = {
   kind: 'client',
@@ -75,6 +76,82 @@ beforeEach(() => {
   })
 })
 describe('real campaign workspace reads', () => {
+  it('puts an unfinished email on its chosen date and makes the submitted job resume that same setup', async () => {
+    const request = '00000000-0000-4000-8000-000000000001'
+    const build = '00000000-0000-4000-8000-000000000002'
+    const input = sessionInput(
+      {
+        ...emptySend,
+        request,
+        answers: {
+          ...emptySend.answers,
+          title: 'Winter education',
+          message: 'Teach previous buyers their winter routine.',
+          date: '2027-01-12',
+          audience: 'PreviousBuyersWithoutRecentOrders',
+          offer: null
+        }
+      },
+      '2027-01-12'
+    )
+    mocks.rows.campaign_setups = [
+      {
+        id: 'saved-email',
+        state: 'draft',
+        input,
+        timezone: 'America/New_York',
+        result: null
+      }
+    ]
+    const unfinished = await campaignPageData(context, '2027-01')
+    expect(unfinished.cards).toContainEqual(
+      expect.objectContaining({
+        id: 'setup-saved-email',
+        date: '2027-01-12',
+        time: '10:00',
+        setupId: 'saved-email',
+        title: 'Winter education'
+      })
+    )
+    mocks.rows.campaign_setups = [
+      {
+        id: 'saved-email',
+        state: 'submitted',
+        input,
+        timezone: 'America/New_York',
+        result: {
+          jobs: [{ id: build, kind: 'email', index: 0 }],
+          plannedSms: 0
+        }
+      }
+    ]
+    mocks.rows.email_builds = [
+      {
+        id: build,
+        run_id: 'run',
+        slot: 0,
+        state: 'build_queued',
+        email: null,
+        sample_draft: false
+      }
+    ]
+    mocks.rows.strategy_runs = [
+      {
+        id: 'run',
+        plan: {
+          slots: [{ date: '2027-01-12', time: '10:00', title: input.title }]
+        }
+      }
+    ]
+    const submitted = await campaignPageData(context, '2027-01')
+    expect(submitted.cards.find((card) => card.id === build)).toMatchObject({
+      setupId: 'saved-email',
+      date: '2027-01-12'
+    })
+    expect(
+      submitted.cards.some((card) => card.id === 'setup-saved-email')
+    ).toBe(false)
+  })
   it('shows the short name of a text email that failed, never its whole brief (CAMP-NAME-001)', async () => {
     const brief =
       'Focus on keeping skincare simple for the new year. Invite readers to start with the basics.'

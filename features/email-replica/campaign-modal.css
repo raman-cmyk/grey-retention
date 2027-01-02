@@ -14,6 +14,24 @@
 .reference-campaign-modal::backdrop {
   background: #152c2480;
 }
+.campaign-generation-progress {
+  display: grid;
+  gap: 12px;
+  padding: 12px;
+}
+.campaign-generation-progress ul,
+.campaign-generation-progress ol {
+  display: grid;
+  gap: 8px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.campaign-generation-progress li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
 .reference-campaign-shell {
   padding: 24px;
 }
@@ -1462,5 +1480,88 @@
   }
   .reference-delivery-frame {
     height: 60dvh;
+  }
+}
+
+/* The creation workflow already owns its dialog and conversation column. */
+.reference-campaign-modal.reference-campaign-embedded {
+  width: 100%;
+  max-height: none;
+  margin: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.reference-creation {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: 100%;
+  min-width: 0;
+  padding: 12px;
+}
+.reference-creation h3 {
+  margin: 0;
+  font-size: 22px;
+}
+.reference-creation-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(220px, 280px);
+  gap: 16px;
+  min-width: 0;
+}
+.reference-creation-preview {
+  height: min(58dvh, 600px);
+  min-height: 320px;
+  min-width: 0;
+  overflow: auto;
+  background: var(--mist);
+}
+.reference-creation-preview
+  :is(.reference-html-preview, .reference-html-viewport) {
+  height: 100%;
+}
+.reference-creation-preview > img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.reference-creation-details {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  font-size: 14px;
+}
+.reference-creation-details :is(dl, dd, p) {
+  margin: 0;
+}
+.reference-creation-details dt,
+.reference-creation-details .reference-timezone {
+  color: var(--stone);
+}
+.reference-creation-details summary {
+  cursor: pointer;
+}
+.reference-creation-actions {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 0;
+  background: var(--white);
+}
+.reference-creation-actions .reference-campaign-actions {
+  flex-direction: row;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+@media (max-width: 800px) {
+  .reference-creation-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .reference-creation-preview {
+    height: 42dvh;
   }
 }

@@ -7,6 +7,29 @@ const model = {
   checkpoint: { replica: { inFlight: true } }
 }
 describe('explicit generation recovery eligibility', () => {
+  it('reoffers a failed Claude job while guarding active jobs and accepted or delivered drafts', () => {
+    const failed = {
+      ...model,
+      state: 'failed' as const,
+      checkpoint: { referenceEngine: 'client_claude' }
+    }
+    expect(canRetryCampaignGeneration(failed)).toBe(true)
+    expect(canRetryCampaignGeneration({ ...failed, state: 'generating' })).toBe(
+      false
+    )
+    for (const guard of [
+      { delivery: {} },
+      { scheduleStarted: true },
+      { pullbackStarted: true },
+      { ownerAccepted: true }
+    ])
+      expect(
+        canRetryCampaignGeneration({
+          ...failed,
+          checkpoint: { ...failed.checkpoint, ...guard }
+        })
+      ).toBe(false)
+  })
   it('allows a saved model-only result to be retried explicitly', () => {
     expect(canRetryCampaignGeneration(model)).toBe(true)
   })
