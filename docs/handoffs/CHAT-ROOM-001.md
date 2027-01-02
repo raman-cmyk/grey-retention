@@ -33,3 +33,38 @@
 - Plan my month and `features/gros/conversation.tsx`: the Plan my month redesign.
 - `features/autopilot/`: the Autopilot chat.
 - Every other chat: this task, part 2.
+
+## Part 4: nothing squeezes the chat (2 January 2027)
+
+The owner: "all the modals are suppressing the space which was meant for GROS".
+
+**Status:** built. No migration, no contract change, no new AI prompt.
+
+**Owned paths:** `features/email-replica/campaign-modal.tsx` and `.css`,
+`features/email-replica/design-conversation.tsx`,
+`features/campaign-workspace/screen.tsx` (place of the steps),
+`features/campaign-workspace/sequence-planner.tsx` (place of Next),
+`app/styles/campaign-modals.css`.
+
+- Build and Approve steps of a campaign design: the chat has the right column
+  alone, from under the title to the bottom. Who, When and Approve are one bar
+  under the emails, with notices and "Use this draft" above it. When opens
+  upwards.
+- The Claude help (Open in Claude, Copy prompt, Setup) is under the progress
+  of the design. The job number is no longer shown; it is in the prompt.
+- No original email to show, or its picture does not open: the build takes
+  that room, no empty third.
+- All progress steps stay in view on a small laptop; the placeholder shrinks.
+- While the email is built he can send a request. It is kept in the browser
+  (session storage) and asked once, as soon as the design can be changed.
+  Before, the chat invited him to write but Send did not work.
+- The steps are beside the title in Send an email and in the design window.
+- Launch a sequence: Next is under the plan, the chat has its column alone.
+
+Checked and left as they are, because nothing squeezes them: Plan a month,
+live flow chat, popup editor. Home and Ask GROS belong to ASK-CHAT-001.
+
+**Limits:** not tried with the live AI or a real Claude build. A request
+written while building is lost when he closes the browser tab. The blank
+original in the owner's picture could not be repeated here: an original whose
+own pictures do not load still shows as white.

@@ -1125,24 +1125,24 @@ export function SequencePlanner({
             </button>
           ) : null}
         </aside>
+        <footer className="sequence-footer campaign-modal-footer">
+          <button
+            type="button"
+            className="campaign-button"
+            disabled={
+              step === 'dates' || fixing
+                ? !live.length || open
+                : // He sees what GROS picks before he goes on.
+                  step === 'designs' && !found
+            }
+            onClick={() =>
+              go(fixing ? (hasDesigns ? 'designs' : 'review') : order[at + 1]!)
+            }
+          >
+            {fixing ? 'Done' : 'Next'}
+          </button>
+        </footer>
       </div>
-      <footer className="sequence-footer campaign-modal-footer">
-        <button
-          type="button"
-          className="campaign-button"
-          disabled={
-            step === 'dates' || fixing
-              ? !live.length || open
-              : // He sees what GROS picks before he goes on.
-                step === 'designs' && !found
-          }
-          onClick={() =>
-            go(fixing ? (hasDesigns ? 'designs' : 'review') : order[at + 1]!)
-          }
-        >
-          {fixing ? 'Done' : 'Next'}
-        </button>
-      </footer>
     </div>
   )
 }

@@ -27,11 +27,7 @@ import { NavigationLink as Link } from '@/components/gros/navigation-link'
 import { grosRoot } from '@/components/gros/font'
 import type { ReferenceCampaignView } from './campaign-actions'
 import { localTimeCandidates } from '@/lib/local-time'
-import {
-  runStealSkill,
-  stealClaudeUrl,
-  stealEmailDesignSkillName
-} from '@/features/client-design/skill'
+import { runStealSkill, stealClaudeUrl } from '@/features/client-design/skill'
 import { SegmentSelect } from '@/features/segments/segment-select'
 import { useMadeSegments } from '@/features/segments/segment-maker'
 import { GenerationSteps } from '@/features/campaign-workspace/generation-steps'
@@ -212,7 +208,8 @@ export function ReferenceCampaignModal({
   const [edits, setEdits] = useState<CampaignEdits>(initialEdits)
   const [statusError, setStatusError] = useState('')
   const [error, setError] = useState(''),
-    [notice, setNotice] = useState('')
+    [notice, setNotice] = useState(''),
+    [brokenImage, setBrokenImage] = useState<string | null>(null)
   const [busy, setBusy] = useState(false),
     [reviewRevision, setReviewRevision] = useState<number | null>(null),
     [selectedPhone, setPhone] = useState(false)
@@ -622,6 +619,10 @@ export function ReferenceCampaignModal({
     !!data &&
     !!edits.date &&
     localTimeCandidates(`${edits.date}T${edits.time}`, data.timezone).length > 1
+  // A picture that does not open never leaves an empty third of the window.
+  const originalImage =
+    data?.reference.image !== brokenImage ? data?.reference.image : null
+  const noOriginal = !!data && !originalImage && !data.reference.html
   const designPreview =
     data?.html && !(data.mobileOnly && resultImage && !data.hasDesignEdits) ? (
       <HtmlCampaignPreview html={data.html} phone={phone} />
@@ -992,6 +993,14 @@ export function ReferenceCampaignModal({
   const whenLabel = edits.date
     ? `${new Intl.DateTimeFormat('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' }).format(new Date(`${edits.date}T12:00:00Z`))} · ${edits.time}`
     : 'Choose a send time'
+  const schedulingNote =
+    !data?.schedulingEnabled && ready ? (
+      <p className="reference-muted">
+        {data?.klaviyoLocked
+          ? 'Scheduling is off: GROS is not allowed to change your Klaviyo yet.'
+          : 'Klaviyo scheduling is unavailable for this draft.'}
+      </p>
+    ) : null
   const approvalActions = (
     <div className="reference-campaign-actions">
       <button
@@ -1020,14 +1029,101 @@ export function ReferenceCampaignModal({
           Save draft
         </button>
       ) : null}
-      {!data?.schedulingEnabled && ready ? (
-        <p className="reference-muted">
-          {data?.klaviyoLocked
-            ? 'Scheduling is off: GROS is not allowed to change your Klaviyo yet.'
-            : 'Klaviyo scheduling is unavailable for this draft.'}
+      {campaignArtboard ? null : schedulingNote}
+    </div>
+  )
+  const claudeHelp =
+    data?.clientClaudeJobId &&
+    (!data.ready || (data.canAcceptDraft && !held)) ? (
+      <div className="reference-claude-help">
+        <a
+          className="reference-secondary"
+          href={stealClaudeUrl(data.clientClaudeJobId)}
+          target="_blank"
+          rel="noreferrer"
+        >
+          Open in Claude
+        </a>
+        <button
+          type="button"
+          onClick={() => {
+            void navigator.clipboard
+              .writeText(runStealSkill(data.clientClaudeJobId!))
+              .then(() => setNotice('Claude prompt copied'))
+              .catch(() =>
+                setNotice('Open Claude setup to copy the task prompt')
+              )
+          }}
+        >
+          Copy prompt
+        </button>
+        <a href="/settings/claude">Setup</a>
+      </div>
+    ) : null
+  const extras = (
+    <>
+      {data?.klaviyoUrl ? (
+        <a
+          href={data.klaviyoUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="reference-back"
+        >
+          Open in Klaviyo
+        </a>
+      ) : null}
+      {notice ? (
+        <p role="status" className="reference-saved">
+          <Check size={16} />
+          {notice}
         </p>
       ) : null}
-    </div>
+      {!campaignArtboard || designPreview ? claudeHelp : null}
+      {problem}
+      {data?.canAcceptDraft && active ? (
+        <p className="reference-muted">
+          Claude may still be improving this draft. Using it now stops that
+          work.
+        </p>
+      ) : null}
+      {data?.canAcceptDraft && active ? (
+        <button
+          type="button"
+          className="reference-secondary"
+          {...working('accept')}
+          disabled={busy}
+          onClick={async () => {
+            setBusy(true)
+            try {
+              const r = await campaignRequest('accept', {
+                id: data.id,
+                revision: data.revision
+              })
+              if ('error' in r) setError(r.error)
+              else {
+                setError('')
+                setData(r.campaign)
+                setNotice('Draft accepted. You can edit it now.')
+                setAttempt((a) => a + 1)
+              }
+            } catch {
+              setError('The draft could not be accepted. Try again.')
+            } finally {
+              setBusy(false)
+            }
+          }}
+        >
+          Use this draft
+        </button>
+      ) : null}
+      {data?.notes?.length ? (
+        <ul className="reference-save-note" aria-label="Phone check notes">
+          {data.notes.map((note) => (
+            <li key={note}>{note}</li>
+          ))}
+        </ul>
+      ) : null}
+    </>
   )
   const productParams = new URLSearchParams({ mode: 'single' })
   if (data?.reference.id) productParams.set('reference', data.reference.id)
@@ -1037,7 +1133,7 @@ export function ReferenceCampaignModal({
       key={data.id}
       id={data.id}
       revision={data.revision}
-      building={active}
+      building={active && !locked}
       editable={ready && !locked}
       busy={busy}
       suggest={async (instruction, history) => {
@@ -1113,6 +1209,59 @@ export function ReferenceCampaignModal({
         />
       </Frame>
     )
+  if (embedded && data)
+    return (
+      <section
+        className="reference-creation reference-campaign-embedded"
+        aria-label="Generated email"
+      >
+        <h3>{data.title ?? 'Your email'}</h3>
+        <div className="reference-creation-body">
+          <div className="reference-creation-preview">{designPreview}</div>
+          <section
+            className="reference-creation-details"
+            aria-label="Campaign settings"
+          >
+            <dl>
+              <dt>Subject</dt>
+              <dd>{edits.subject}</dd>
+            </dl>
+            <p>Preview text: {edits.preview || 'None'}</p>
+            <div>Audience{audienceField}</div>
+            {data.audienceRules ? (
+              <>
+                <p>{data.audienceRules.who.join(' and ')}</p>
+                {data.audienceRules.not.length ? (
+                  <p>Excludes: {data.audienceRules.not.join(' or ')}</p>
+                ) : null}
+              </>
+            ) : null}
+            <details>
+              <summary>{whenLabel}</summary>
+              {timingFields}
+            </details>
+            <p className="reference-timezone">{data.timezone}</p>
+            {ready && !locked ? (
+              <details>
+                <summary>Edit</summary>
+                {copyFields}
+                {sectionEditor}
+              </details>
+            ) : null}
+            <details>
+              <summary>Change the design with GROS</summary>
+              {chosenChat}
+            </details>
+            {extras}
+          </section>
+        </div>
+        <footer className="reference-creation-actions">
+          {schedulingNote}
+          {approvalActions}
+          {downloadButton}
+        </footer>
+      </section>
+    )
   return present(
     <Frame
       ref={embedded ? undefined : dialog}
@@ -1150,6 +1299,12 @@ export function ReferenceCampaignModal({
               <p>{data?.reference.title ?? 'Opening your selected design…'}</p>
             ) : null}
           </div>
+          {campaignArtboard && (data?.journey || data?.clientClaudeJobId) ? (
+            <StealSteps
+              journey={data.journey ?? 'steal'}
+              stage={(data.ready ? 4 : 3) + (data.journey === 'send' ? 1 : 0)}
+            />
+          ) : null}
           <div className="reference-header-actions">
             {!campaignArtboard ? downloadButton : null}
             <button
@@ -1162,27 +1317,22 @@ export function ReferenceCampaignModal({
             </button>
           </div>
         </header>
-        {!embedded &&
-        campaignArtboard &&
-        (data?.journey || data?.clientClaudeJobId) ? (
-          <StealSteps
-            journey={data.journey ?? 'steal'}
-            stage={(data.ready ? 4 : 3) + (data.journey === 'send' ? 1 : 0)}
-          />
-        ) : null}
-        {embedded && active ? (
-          <GenerationSteps
-            status={data?.progress ?? 'Opening saved generation'}
-          />
-        ) : null}
-        <div className="reference-campaign-body">
-          <section className="reference-source" aria-label="Selected design">
+        <div
+          className="reference-campaign-body"
+          data-single={campaignArtboard && noOriginal ? '' : undefined}
+        >
+          <section
+            className="reference-source"
+            aria-label="Selected design"
+            hidden={campaignArtboard && noOriginal}
+          >
             {!campaignArtboard ? <h3>Selected design</h3> : null}
             <div className="reference-design-scroll">
-              {data?.reference.image ? (
+              {originalImage ? (
                 <img
-                  src={data.reference.image}
+                  src={originalImage}
                   alt="Full selected reference design"
+                  onError={() => setBrokenImage(originalImage)}
                 />
               ) : data?.reference.html ? (
                 <HtmlCampaignPreview
@@ -1253,6 +1403,7 @@ export function ReferenceCampaignModal({
                         </li>
                       ))}
                     </ol>
+                    {campaignArtboard ? claudeHelp : null}
                   </div>
                 )}
               </div>
@@ -1303,60 +1454,45 @@ export function ReferenceCampaignModal({
               ) : null}
             </div>
           </section>
+          {campaignArtboard ? (
+            <footer className="reference-artboard-footer">
+              <div className="reference-artboard-notes">
+                {locked && active ? (
+                  <p role="status">{data?.progress}</p>
+                ) : null}
+                {schedulingNote}
+                {extras}
+              </div>
+              <div className="reference-artboard-bar">
+                <div className="reference-review-fields">
+                  <div className="reference-who">
+                    <span>Who</span>
+                    {audienceField}
+                  </div>
+                  <div className="reference-review-when">
+                    <span>When</span>
+                    <details>
+                      <summary>
+                        <span>{whenLabel}</span>
+                        <ChevronDown size={16} aria-hidden="true" />
+                      </summary>
+                      <div className="reference-review-timing">
+                        {timingFields}
+                      </div>
+                    </details>
+                  </div>
+                </div>
+                {approvalActions}
+              </div>
+            </footer>
+          ) : null}
           <div className="reference-campaign-side">
             <section
               className="reference-campaign-settings"
               aria-label="Campaign settings"
             >
               {campaignArtboard ? (
-                <>
-                  <div className="reference-review-fields">
-                    <div className="reference-who">
-                      <span>Who</span>
-                      {audienceField}
-                      {embedded && data?.audienceRules ? (
-                        <>
-                          <p>{data.audienceRules.who.join(' and ')}</p>
-                          {data.audienceRules.not.length ? (
-                            <p>
-                              Excludes: {data.audienceRules.not.join(' or ')}
-                            </p>
-                          ) : null}
-                        </>
-                      ) : null}
-                    </div>
-                    <div className="reference-review-when">
-                      <span>When</span>
-                      <details>
-                        <summary>
-                          <span>{whenLabel}</span>
-                          <ChevronDown size={16} aria-hidden="true" />
-                        </summary>
-                        <div className="reference-review-timing">
-                          {timingFields}
-                        </div>
-                      </details>
-                      {embedded ? (
-                        <p className="reference-timezone">{data?.timezone}</p>
-                      ) : null}
-                    </div>
-                  </div>
-                  {embedded && data?.ready ? (
-                    <>
-                      <p>Preview text: {edits.preview || 'None'}</p>
-                      {ready && !locked ? (
-                        <details>
-                          <summary>Edit</summary>
-                          {copyFields}
-                        </details>
-                      ) : null}
-                    </>
-                  ) : null}
-                  {chosenChat}
-                  {locked && active ? (
-                    <p role="status">{data?.progress}</p>
-                  ) : null}
-                </>
+                <>{chosenChat}</>
               ) : (
                 <>
                   {copyFields}
@@ -1388,111 +1524,13 @@ export function ReferenceCampaignModal({
                   ) : null}
                 </>
               )}
-              {data?.klaviyoUrl ? (
-                <a
-                  href={data.klaviyoUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="reference-back"
-                >
-                  Open in Klaviyo
-                </a>
-              ) : null}
-              {notice ? (
-                <p role="status" className="reference-saved">
-                  <Check size={16} />
-                  {notice}
-                </p>
-              ) : null}
-              {data?.clientClaudeJobId &&
-              (!data.ready || (data.canAcceptDraft && !held)) ? (
-                <div className="reference-save-note">
-                  <p>
-                    Use <code>{stealEmailDesignSkillName}</code> in Claude for
-                    job <code>{data.clientClaudeJobId}</code>.
-                  </p>
-                  <button
-                    type="button"
-                    className="button-link"
-                    onClick={() => {
-                      void navigator.clipboard
-                        .writeText(runStealSkill(data.clientClaudeJobId!))
-                        .then(() => setNotice('Claude prompt copied'))
-                        .catch(() =>
-                          setNotice('Open Claude setup to copy the task prompt')
-                        )
-                    }}
-                  >
-                    Copy Claude prompt
-                  </button>{' '}
-                  <a
-                    href={stealClaudeUrl(data.clientClaudeJobId)}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    Open in Claude
-                  </a>{' '}
-                  <a href="/settings/claude">Claude setup</a>
-                </div>
-              ) : null}
-              {problem}
-              {data?.canAcceptDraft && active ? (
-                <p className="reference-muted">
-                  Claude may still be improving this draft. Using it now stops
-                  that work.
-                </p>
-              ) : null}
-              {data?.canAcceptDraft && active ? (
-                <button
-                  type="button"
-                  className="reference-secondary"
-                  {...working('accept')}
-                  disabled={busy}
-                  onClick={async () => {
-                    setBusy(true)
-                    try {
-                      const r = await campaignRequest('accept', {
-                        id: data.id,
-                        revision: data.revision
-                      })
-                      if ('error' in r) setError(r.error)
-                      else {
-                        setError('')
-                        setData(r.campaign)
-                        setNotice('Draft accepted. You can edit it now.')
-                        setAttempt((a) => a + 1)
-                      }
-                    } catch {
-                      setError('The draft could not be accepted. Try again.')
-                    } finally {
-                      setBusy(false)
-                    }
-                  }}
-                >
-                  Use this draft
-                </button>
-              ) : null}
-              {data?.notes?.length ? (
-                <ul
-                  className="reference-save-note"
-                  aria-label="Phone check notes"
-                >
-                  {data.notes.map((note) => (
-                    <li key={note}>{note}</li>
-                  ))}
-                </ul>
-              ) : null}
+              {campaignArtboard ? null : extras}
               {ready && !campaignArtboard ? (
                 <p className="reference-save-note">
                   Your design is saved. Save draft to keep your campaign edits.
                 </p>
               ) : null}
             </section>
-            {campaignArtboard ? (
-              <footer className="reference-artboard-footer">
-                {approvalActions}
-              </footer>
-            ) : null}
           </div>
         </div>
       </div>

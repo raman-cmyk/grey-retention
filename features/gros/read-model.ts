@@ -13,12 +13,12 @@ import { mcpRpc } from './mcp-connection'
 import { publicFileSchema } from './file-store'
 import { z } from 'zod'
 import type { ChatAttachment } from './files'
-import { questionTitle, unpackQuestion } from './message-context'
+import { contextMark, questionTitle, unpackQuestion } from './message-context'
 
 /**
- * What Ask GROS shows (UI-ASK): the chats this member may see (their own
- * private ones and the workspace's shared ones; row level security decides
- * again), the open chat with a page of up to 100 messages, its exact
+ * What Ask GROS shows (UI-ASK): the chats held in Ask GROS that this member
+ * may see (their own private ones and the workspace's shared ones; row level
+ * security decides again), the open chat with a page of up to 100 messages, its exact
  * version-bound proposals, and the campaigns and subscribed references a
  * question can name. Nothing here changes data; `grosAction` does.
  */
@@ -119,6 +119,10 @@ const proposalTitles: Record<string, string> = {
   cancel: 'Cancellation',
   request_assignment: 'Assignment request'
 }
+
+/** Window chats are left out after the read, so more are read than shown. */
+const chatsRead = 500
+const chatsShown = 100
 
 const unreadReason =
   'We could not read your chats just now. They are safe. Try again in a minute.'
@@ -222,33 +226,53 @@ export async function askReadModel(
         return false
       }
     })()
-    const [chats, campaigns, selected, references] = await Promise.all([
-      db
-        .from('conversations')
-        .select('id,title,visibility,creator_id,created_at')
-        .eq('tenant_id', tenant)
-        .order('created_at', { ascending: false })
-        .limit(100),
-      db
-        .from('campaigns')
-        .select('id,title')
-        .eq('tenant_id', tenant)
-        .is('superseded_by_plan', null)
-        .order('created_at', { ascending: false })
-        .limit(25),
-      chatId
-        ? db
-            .from('conversations')
-            .select('id,title,visibility,creator_id,created_at')
-            .eq('tenant_id', tenant)
-            .eq('id', chatId)
-            .maybeSingle()
-        : Promise.resolve({ data: null, error: null }),
-      conversationReferenceChoices(db, tenant)
-    ])
+    const [chats, campaigns, selected, references, windows] = await Promise.all(
+      [
+        db
+          .from('conversations')
+          .select('id,title,visibility,creator_id,created_at')
+          .eq('tenant_id', tenant)
+          .order('created_at', { ascending: false })
+          .limit(chatsRead),
+        db
+          .from('campaigns')
+          .select('id,title')
+          .eq('tenant_id', tenant)
+          .is('superseded_by_plan', null)
+          .order('created_at', { ascending: false })
+          .limit(25),
+        chatId
+          ? db
+              .from('conversations')
+              .select('id,title,visibility,creator_id,created_at')
+              .eq('tenant_id', tenant)
+              .eq('id', chatId)
+              .maybeSingle()
+          : Promise.resolve({ data: null, error: null }),
+        conversationReferenceChoices(db, tenant),
+        // Chats a campaign window began (Plan my month, Send an email, a launch):
+        // their first question carries what stood in that window. They open from
+        // their campaign, so they are not among his talks with GROS. Ask GROS
+        // itself adds only Autopilot's words.
+        db
+          .from('chat_messages')
+          .select('conversation_id')
+          .eq('tenant_id', tenant)
+          .eq('message_index', 1)
+          .like('body', `%${contextMark}%`)
+          .not('body', 'like', '%Autopilot is on: you run his campaigns.%')
+          .not('body', 'like', '%The store is on Autopilot. This chat is%')
+          .order('created_at', { ascending: false })
+          .limit(1000)
+      ]
+    )
     if (chats.error || campaigns.error || selected.error || references.error)
       return { kind: 'unread', reason: unreadReason }
-    const list = (chats.data ?? []) as Conversation[]
+    // Unread: a chat too many is better than no chats.
+    const elsewhere = new Set(windows.data?.map((m) => m.conversation_id))
+    const list = ((chats.data ?? []) as Conversation[])
+      .filter((c) => !elsewhere.has(c.id))
+      .slice(0, chatsShown)
     const active = asked
       ? ((selected.data as Conversation | null) ?? null)
       : null

@@ -20,6 +20,33 @@
   padding-top: var(--modal-space);
   background: var(--white);
 }
+/* CHAT-ROOM-001: the steps sit beside the title, so the chat gets their line. */
+.campaign-dialog-header > .campaign-steal-steps {
+  flex: 1 0 auto;
+  flex-wrap: nowrap;
+  max-width: 640px;
+  margin-left: auto;
+  padding: 0;
+}
+.campaign-page
+  .campaign-dialog
+  .campaign-dialog-header:has(> .campaign-steal-steps) {
+  gap: 12px 32px;
+}
+@media (max-width: 1099px) {
+  .campaign-dialog-header:has(> .campaign-steal-steps) {
+    flex-wrap: wrap;
+  }
+  .campaign-dialog-header:has(> .campaign-steal-steps) > h2 {
+    flex: 1;
+  }
+  .campaign-dialog-header > .campaign-steal-steps {
+    order: 3;
+    flex: 1 0 100%;
+    flex-wrap: wrap;
+    max-width: none;
+  }
+}
 .campaign-page .campaign-dialog .campaign-modal-footer {
   position: sticky;
   bottom: 0;
@@ -324,7 +351,8 @@
   .campaign-page .campaign-sequence-dialog .sequence-body {
     flex: 1;
     min-height: 0;
-    grid-template-rows: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+    row-gap: 18px;
   }
   .campaign-sequence-dialog :is(.sequence-main, .sequence-summary) {
     min-height: 0;
@@ -352,12 +380,23 @@
       grid-template-columns: minmax(0, 1fr) 390px;
     }
     & .sequence-summary {
-      order: -1;
+      grid-area: 1 / 1;
+    }
+    /* Next is under the plan: the chat has its column alone. */
+    & .sequence-main {
+      grid-area: 1 / 2 / -1 / 3;
+      margin-bottom: var(--modal-space);
+    }
+    & .sequence-footer {
+      grid-area: 2 / 1;
     }
   }
   .campaign-page .campaign-sequence-dialog .sequence-footer {
     padding-top: 0;
   }
+}
+.sequence-body > .sequence-footer {
+  grid-column: 1 / -1;
 }
 .sequence-main .sequence-picker-controls .sequence-title {
   margin-right: auto;

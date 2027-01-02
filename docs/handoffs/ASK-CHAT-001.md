@@ -1,6 +1,6 @@
 # ASK-CHAT-001: Home and Ask GROS as one chat with the person who runs the campaigns
 
-Status: in review (2 January 2027). One migration: `20270102000200_autopilot_second_try.sql`.
+Status: merged in PR 1241 (2 January 2027); ASK-CHAT-002 below follows the owner's first look. One migration: `20270102000200_autopilot_second_try.sql`.
 
 ## What the owner asked (2 January 2027)
 
@@ -38,3 +38,10 @@ Status: in review (2 January 2027). One migration: `20270102000200_autopilot_sec
 - Not tried with live AI, a real Klaviyo or a real Claude design.
 - A design changes in its own editor; GROS opens it when he asks for a change.
 - Planned campaigns can be stopped by words, not moved.
+
+## ASK-CHAT-002 (2 January 2027, no migration)
+
+The owner, with a picture of the live Home: the calendar looks bad, and Past chats should show only the Autopilot chat and the like.
+
+- **Past chats:** Autopilot is the first one (the new chat with its steps). Below it only chats held in Ask GROS. Chats a campaign window began (Plan my month, Send an email, a launch) carry that window's words in their first question; `askReadModel` leaves those out. They still open from their campaign, and GROS still finds them when asked about earlier chats. Nothing is deleted.
+- **Coming up:** by week (`features/autopilot/weeks.ts`), the day as a calendar number on the left, the whole row opens the email, "Stop" shows on the row he points at.
