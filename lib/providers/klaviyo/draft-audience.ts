@@ -62,7 +62,8 @@ export async function assertDraftAudience(
   client: KlaviyoClient,
   campaign: string,
   message: string,
-  audience: string
+  audience: string,
+  excluded: readonly string[] = []
 ) {
   const campaignId = id.parse(campaign),
     messageId = id.parse(message),
@@ -111,7 +112,14 @@ export async function assertDraftAudience(
     result.data.relationships['campaign-messages'].data[0]!.id !== messageId ||
     definitions.length !== 1 ||
     !definitions[0]!.success ||
-    definitions[0]!.data.attributes.definition.included[0] !== audienceId
+    definitions[0]!.data.attributes.definition.included[0] !== audienceId ||
+    excluded.some(
+      (excludedId) =>
+        !definitions[0]!.success ||
+        !definitions[0]!.data.attributes.definition.excluded.includes(
+          excludedId
+        )
+    )
   )
     throw new Error(
       'The audience or campaign structure changed in Klaviyo. Review the current draft before scheduling.'

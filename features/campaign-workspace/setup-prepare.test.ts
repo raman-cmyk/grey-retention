@@ -403,3 +403,36 @@ describe('setup audience cache recovery', () => {
     expect(m.client).not.toHaveBeenCalled()
   })
 })
+
+it('previews a saved proposed audience without requiring or creating a provider segment', async () => {
+  m.audiences.mockResolvedValue([])
+  const proposal = {
+    words: 'mask customers without recent orders',
+    segment: {
+      name: 'Mask customers',
+      include: [
+        {
+          kind: 'bought_product' as const,
+          products: ['Clay Mask'],
+          withinDays: null
+        }
+      ],
+      exclude: [{ kind: 'purchased' as const, atLeast: 1, withinDays: 7 }]
+    }
+  }
+  expect(
+    await prepareSetup(
+      db,
+      'tenant',
+      'America/New_York',
+      {
+        ...input,
+        audience: 'gros:proposed-audience',
+        audienceProposal: proposal
+      },
+      now
+    )
+  ).toMatchObject({
+    audience: { id: 'gros:proposed-audience', label: 'Mask customers' }
+  })
+})

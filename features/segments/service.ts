@@ -4,6 +4,14 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { SupabaseBudgetLedger } from '@/features/ai/budget-ledger'
 import { chatAi } from '@/features/ai/chat'
 import type { ClientRequestContext } from '@/features/auth/domain/types'
+import { readPages } from '@/lib/providers/klaviyo/catalog'
+import { matchAudience, sameAudienceRules } from './audience-match'
+import { describedSegmentBody } from '@/lib/providers/klaviyo/described-segment'
+import {
+  audienceProposal,
+  proposedAudienceId,
+  type AudienceProposal
+} from './audience-proposal'
 import { segmentPeople } from '@/features/segments/people'
 import { liveSource } from '@/features/klaviyo-push/live'
 import { listCatalog } from '@/features/onboarding/catalog/read'
@@ -14,7 +22,6 @@ import {
   KlaviyoError,
   type KlaviyoClient
 } from '@/lib/providers/klaviyo/client'
-import { describedSegmentBody } from '@/lib/providers/klaviyo/described-segment'
 import { segmentCheckPath } from '@/lib/providers/klaviyo/savings'
 import type { Database, Json } from '@/lib/supabase/database.types'
 import {
@@ -40,6 +47,7 @@ const channel = z.enum(['email', 'sms'])
 const words = z.string().trim().min(3).max(500)
 export const segmentRequest = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('describe'), channel, words }),
+  z.strictObject({ op: z.literal('propose'), channel, words }),
   z.strictObject({
     op: z.literal('create'),
     channel,
@@ -51,9 +59,16 @@ export const segmentRequest = z.discriminatedUnion('op', [
     id: z.string().regex(/^[A-Za-z0-9]{1,32}$/)
   })
 ])
-export type MadeSegment = { id: string; label: string }
+export type MadeSegment = {
+  id: string
+  label: string
+  excluded?: string[]
+  proposal?: AudienceProposal
+  people?: number | null
+}
 export type SegmentAnswer =
   | { proposal: SegmentProposal }
+  | { proposed: MadeSegment; proposal: SegmentProposal }
   | { made: MadeSegment }
   | { people: number | null }
 
@@ -76,39 +91,47 @@ export const segmentProblem = (error: unknown) =>
         'Klaviyo did not accept this segment. Describe it another way.')
       : 'The segment could not be made. Try again.'
 
-/** A definition as Klaviyo gives it back equals the one it was sent. */
-const canonical = (value: unknown): unknown =>
-  Array.isArray(value)
-    ? value.every((v) => typeof v === 'string')
-      ? [...value].sort()
-      : value.map(canonical)
-    : typeof value === 'string' && /^\d{4}-\d\d-\d\dT/.test(value)
-      ? new Date(value).getTime()
-      : value && typeof value === 'object'
-        ? Object.fromEntries(
-            Object.entries(value)
-              .filter(([, v]) => v !== null && !(Array.isArray(v) && !v.length))
-              .sort(([a], [b]) => (a < b ? -1 : 1))
-              .map(([k, v]) => [k, canonical(v)])
-          )
-        : value
-const sameRules = (a: unknown, b: unknown) =>
-  JSON.stringify(canonical(a)) === JSON.stringify(canonical(b))
-
 const segmentId = z.string().regex(/^[A-Za-z0-9]{1,32}$/)
 const createdRow = z.object({ data: z.object({ id: segmentId }) })
-const namedRows = z.object({
-  data: z.array(
-    z.object({
-      id: segmentId,
-      attributes: z.object({
-        name: z.string(),
-        is_active: z.boolean().nullish(),
-        definition: z.unknown()
-      })
-    })
-  )
+const candidate = z.object({
+  id: segmentId,
+  attributes: z.object({
+    name: z.string(),
+    is_active: z.boolean().nullish(),
+    definition: z.unknown().refine((value) => {
+      if (!value || typeof value !== 'object' || Array.isArray(value))
+        return false
+      const groups = (value as Record<string, unknown>).condition_groups
+      return Array.isArray(groups) && groups.length > 0
+    }, 'Audience conditions are unavailable')
+  })
 })
+
+/** Every page is needed before concluding that no reusable audience exists. */
+async function existingAudiences(client: KlaviyoClient, deadline: number) {
+  const read = await readPages(
+    client,
+    '/api/segments?page[size]=100&fields[segment]=name,definition,is_active',
+    'segments:read',
+    50,
+    () => Date.now() < deadline,
+    (body) => {
+      const records: z.infer<typeof candidate>[] = []
+      let skipped = 0
+      for (const row of body.data) {
+        const parsed = candidate.safeParse(row)
+        if (parsed.success) records.push(parsed.data)
+        else skipped++
+      }
+      return { records, skipped }
+    }
+  )
+  if (!read.complete || read.skipped)
+    throw new SegmentProblem(
+      'Your existing audiences could not be checked completely. Try again before preparing this campaign.'
+    )
+  return read.records
+}
 
 const metricNames = {
   openedEmail: 'Opened Email',
@@ -196,7 +219,8 @@ async function create(
     channel: 'email' | 'sms'
     words: string
     segment: SegmentDefinition
-  }
+  },
+  campaignExclusions = false
 ): Promise<SegmentAnswer> {
   if (!client.createDescribedSegment)
     throw new SegmentProblem('Connect live Klaviyo first.')
@@ -221,53 +245,59 @@ async function create(
     throw new SegmentProblem(
       `Your Klaviyo has no “${missing.join('” or “')}” data yet, so it cannot find these people.`
     )
-  const { name } = checked.segment
-  for (let n = 1; n <= 5; n++) {
-    const segment = {
-      ...checked.segment,
-      name: n > 1 ? `${name} ${n}` : name
-    }
-    const input = {
-      channel: x.channel,
-      segment,
-      metrics,
-      timezone: ctx.timezone
-    }
-    // An earlier try whose answer was lost is found, never made twice.
-    const named = namedRows.parse(
-      await client.get(
-        `/api/segments?filter=${encodeURIComponent(`equals(name,"${segment.name}")`)}&fields[segment]=name,definition,is_active`,
-        'segments:read'
-      )
-    ).data
-    const rules = describedSegmentBody(input).data.attributes.definition
-    const same = named.find(
-      (s) =>
-        s.attributes.is_active !== false &&
-        sameRules(s.attributes.definition, rules)
-    )
-    if (named.length && !same) continue
-    const id =
-      same?.id ??
-      createdRow.parse(await client.createDescribedSegment(input)).data.id
-    const saved = await madeDb(db).rpc('save_described_segment', {
-      t: ctx.tenantId,
-      actor: ctx.userId,
-      p_segment: id,
-      p_name: segment.name,
-      p_channel: x.channel,
-      p_description: x.words,
-      p_definition: segment as unknown as Json
-    })
-    if (saved.error)
-      throw new SegmentProblem(
-        'Klaviyo made the segment, but GROS could not save it. Try again: GROS looks for that segment first.'
-      )
-    return { made: { id, label: segment.name } }
+  const candidates = await existingAudiences(client, deadline)
+  const input = {
+    channel: x.channel,
+    segment: checked.segment,
+    metrics,
+    timezone: ctx.timezone
   }
-  throw new SegmentProblem(
-    `Klaviyo already has several segments named “${name}”. Describe it with another name.`
-  )
+  const found = matchAudience(input, candidates)
+  const match = found?.excluded?.length && !campaignExclusions ? null : found
+  const name = checked.segment.name
+  // Same rules win regardless of their name. Only name collisions need a suffix.
+  const names = new Set(candidates.map((s) => s.attributes.name))
+  let label = match?.label ?? name
+  for (let n = 2; !match && names.has(label); n++)
+    label = `${name.slice(0, 55)} ${n}`
+  const id =
+    match?.id ??
+    createdRow.parse(
+      await client.createDescribedSegment({
+        ...input,
+        segment: { ...checked.segment, name: label }
+      })
+    ).data.id
+  const saved = await madeDb(db).rpc('save_described_segment', {
+    t: ctx.tenantId,
+    actor: ctx.userId,
+    p_segment: id,
+    p_name: (
+      candidates.find((s) => s.id === id)?.attributes.name ?? label
+    ).slice(0, 60),
+    p_channel: x.channel,
+    p_description: x.words,
+    p_definition: (match?.excluded
+      ? {
+          ...checked.segment,
+          include: checked.segment.include.filter(
+            (rule) => rule.kind !== 'not_purchased'
+          ),
+          exclude: []
+        }
+      : checked.segment) as unknown as Json
+  })
+  if (saved.error)
+    throw new SegmentProblem(
+      'The audience could not be saved in GROS. Try again: GROS checks existing audiences first.'
+    )
+  return {
+    made: {
+      id,
+      label,
+      ...(match?.excluded ? { excluded: match.excluded } : {})
+    }
+  }
 }
 
 /**
@@ -286,6 +316,78 @@ export async function segmentCall(
     throw new SegmentProblem('Only the workspace owner can make segments.')
   if (x.op === 'describe')
     return describe(ctx.tenantId, ctx.timezone, db, x, deps)
+  if (x.op === 'propose') {
+    const answer = await describe(ctx.tenantId, ctx.timezone, db, x, deps)
+    if (!('proposal' in answer))
+      throw new SegmentProblem('Describe this audience again.')
+    const proposal = { words: x.words, segment: answer.proposal.segment }
+    let match: ReturnType<typeof matchAudience> = null
+    let people: number | null = null
+    try {
+      const client = await (deps.connect ?? liveSource(db).client)(ctx.tenantId)
+      if (client) {
+        const deadline = Date.now() + 15000
+        const metrics = await findStoreMetrics(
+          client,
+          () => Date.now() < deadline
+        )
+        match = matchAudience(
+          {
+            channel: x.channel,
+            segment: proposal.segment,
+            metrics,
+            timezone: ctx.timezone
+          },
+          await existingAudiences(client, deadline)
+        )
+        // A base count minus an exclusion count is not verified membership.
+        if (match && !match.excluded?.length) {
+          const counted = await client.get(
+            segmentCheckPath(match.id),
+            'segments:read'
+          )
+          const fresh = z
+            .object({
+              data: z.object({
+                id: z.literal(match.id),
+                attributes: z.object({
+                  definition: z.unknown(),
+                  is_processing: z.literal(false)
+                })
+              })
+            })
+            .safeParse(counted)
+          // Count only the exact requested membership, with eligibility, on
+          // the same fresh response. Broader base counts are not estimates.
+          if (
+            fresh.success &&
+            sameAudienceRules(
+              fresh.data.data.attributes.definition,
+              describedSegmentBody({
+                channel: x.channel,
+                segment: proposal.segment,
+                metrics,
+                timezone: ctx.timezone
+              }).data.attributes.definition
+            )
+          )
+            people = segmentPeople(counted)
+        }
+      }
+    } catch {
+      /* Keep a proposal when the account cannot be verified; creation fails closed. */
+    }
+    return {
+      proposal: answer.proposal,
+      proposed: {
+        id: match?.id ?? proposedAudienceId,
+        label: match?.label ?? proposal.segment.name,
+        ...(match?.excluded ? { excluded: match.excluded } : {}),
+        proposal,
+        people
+      }
+    }
+  }
   const client = await (deps.connect ?? liveSource(db).client)(ctx.tenantId)
   if (!client) throw new SegmentProblem('Connect live Klaviyo first.')
   if (x.op === 'people')
@@ -295,4 +397,33 @@ export async function segmentCall(
       )
     }
   return create(ctx, db, client, x)
+}
+
+/** Only called after the setup service authenticates an owner-confirmed build.
+ * Preview/save/letter operations never call this function. No browser-supplied
+ * match, count or provider id is trusted: re-read the account and match rules. */
+export async function prepareCampaignAudience(
+  ctx: ClientRequestContext,
+  db: Db,
+  raw: AudienceProposal,
+  deps: SegmentDeps = {}
+): Promise<MadeSegment> {
+  if (ctx.tenantRole !== 'owner')
+    throw new SegmentProblem('Only the workspace owner can prepare audiences.')
+  const proposal = audienceProposal.parse(raw)
+  const client = await (deps.connect ?? liveSource(db).client)(ctx.tenantId)
+  if (!client) throw new SegmentProblem('Connect live Klaviyo first.')
+  const answer = await create(
+    ctx,
+    db,
+    client,
+    {
+      ...proposal,
+      channel: 'email'
+    },
+    true
+  )
+  if (!('made' in answer))
+    throw new SegmentProblem('The audience could not be prepared.')
+  return { ...answer.made, label: proposal.segment.name }
 }

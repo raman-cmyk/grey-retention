@@ -101,7 +101,11 @@ export const storedPlan = z.object({
           .nullable(),
         audience: z.object({
           id: z.string().max(120),
-          label: z.string().max(200)
+          label: z.string().max(200),
+          excluded: z
+            .array(z.string().regex(/^[A-Za-z0-9]{1,32}$/))
+            .max(5)
+            .optional()
         }),
         // D26: a text email's slot says so; a designed one has none.
         format: z.enum(emailFormats).optional(),

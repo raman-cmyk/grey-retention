@@ -15,7 +15,7 @@ import {
   klaviyoClient,
   type KlaviyoTransport
 } from '@/lib/providers/klaviyo/client'
-import { segmentCall, segmentProblem } from './service'
+import { segmentCall, segmentProblem, prepareCampaignAudience } from './service'
 
 const ctx = {
   kind: 'client',
@@ -57,10 +57,17 @@ const transport: KlaviyoTransport = async ({ method, url, body }) => {
     return ok(row)
   }
   if (at.pathname === '/api/segments') {
-    const name = at.searchParams.get('filter')!.slice(13, -2)
-    return ok(segments.filter((s) => s.attributes.name === name))
+    return ok(segments)
   }
-  return ok({ attributes: { is_processing: false, profile_count: 42 } })
+  const found = segments.find((s) => at.pathname.endsWith(`/${s.id}`))
+  return ok({
+    id: found?.id ?? 'Seg1',
+    attributes: {
+      ...found?.attributes,
+      is_processing: false,
+      profile_count: 42
+    }
+  })
 }
 const connect = async () => klaviyoClient('pk_' + 'a'.repeat(34), { transport })
 const create = (more: object = {}) =>
@@ -248,5 +255,176 @@ it('refuses a list too long to save before Klaviyo makes it', async () => {
       }
     })
   ).rejects.toThrow('too many products')
+  expect(posts).toBe(0)
+})
+
+it('reuses equivalent rules under a completely different name', async () => {
+  await create()
+  segments[0]!.attributes.name = 'Our loyal customers'
+  expect(await create()).toEqual({
+    made: { id: 'Seg1', label: 'Our loyal customers' }
+  })
+  expect(posts).toBe(1)
+})
+
+it('ten abandoned audience conversations create zero Klaviyo segments', async () => {
+  const ai = vi.fn(async () => ({
+    ok: true,
+    provider: 'anthropic',
+    content: {
+      name: 'Mask buyers',
+      include: [{ kind: 'bought_product', products: ['Clay Mask'] }],
+      exclude: [{ kind: 'purchased', at_least: 1, within_days: 7 }],
+      left_out: null
+    }
+  }))
+  for (let n = 0; n < 10; n++) {
+    const result = await segmentCall(
+      {
+        op: 'propose',
+        channel: 'email',
+        words: `Campaign idea ${n}: mask customers except orders in seven days`
+      },
+      ctx,
+      db,
+      { connect, ai: ai as never }
+    )
+    expect(result).toMatchObject({
+      proposed: {
+        id: 'gros:proposed-audience',
+        people: null,
+        proposal: { segment: { name: 'Mask buyers' } }
+      }
+    })
+  }
+  expect(ai).toHaveBeenCalledTimes(10)
+  expect(posts).toBe(0)
+  expect(segments).toHaveLength(0)
+  expect(rpc).not.toHaveBeenCalled()
+})
+
+it('refuses creation when any audience page is unreadable', async () => {
+  const bad = await connect()
+  const call = bad.get.bind(bad)
+  bad.get = async (path, scope) =>
+    path.startsWith('/api/segments?')
+      ? { data: [{ id: 'Bad' }], links: {} }
+      : call(path, scope)
+  await expect(
+    segmentCall(
+      {
+        op: 'create',
+        channel: 'email',
+        words: 'repeat buyers',
+        segment: {
+          name: 'Repeat',
+          include: [{ kind: 'purchased', atLeast: 2, withinDays: null }],
+          exclude: []
+        }
+      },
+      ctx,
+      db,
+      { connect: async () => bad }
+    )
+  ).rejects.toThrow('checked completely')
+  expect(posts).toBe(0)
+})
+
+it('five authorized ideas with equivalent conditions prepare only one segment', async () => {
+  for (let n = 0; n < 5; n++) {
+    const answer = await prepareCampaignAudience(
+      ctx,
+      db,
+      {
+        words: `campaign idea ${n} for buyers`,
+        segment: {
+          name: `Idea ${n}`,
+          include: [{ kind: 'purchased', atLeast: 2, withinDays: null }],
+          exclude: []
+        }
+      },
+      { connect }
+    )
+    expect(answer.id).toBe('Seg1')
+  }
+  expect(posts).toBe(1)
+})
+
+it('keeps exclusions on the prepared campaign instead of making a combined segment', async () => {
+  await create({
+    segment: {
+      name: 'Product buyers',
+      include: [
+        { kind: 'bought_product', products: ['Clay Mask'], withinDays: null }
+      ],
+      exclude: []
+    }
+  })
+  await create({
+    segment: {
+      name: 'Recent orders',
+      include: [{ kind: 'purchased', atLeast: 1, withinDays: 7 }],
+      exclude: []
+    }
+  })
+  const proposal = {
+    words: 'mask customers excluding orders in seven days',
+    segment: {
+      name: 'Campaign audience',
+      include: [
+        {
+          kind: 'bought_product' as const,
+          products: ['Clay Mask'],
+          withinDays: null
+        }
+      ],
+      exclude: [{ kind: 'purchased' as const, atLeast: 1, withinDays: 7 }]
+    }
+  }
+  expect(await prepareCampaignAudience(ctx, db, proposal, { connect })).toEqual(
+    { id: 'Seg1', label: 'Campaign audience', excluded: ['Seg2'] }
+  )
+  expect(posts).toBe(2)
+  // A standalone segment caller cannot silently drop campaign exclusions.
+  expect(await create({ segment: proposal.segment })).toMatchObject({
+    made: { id: 'Seg3' }
+  })
+  expect(posts).toBe(3)
+})
+
+it('reports an audience estimate only from verified matching conditions', async () => {
+  await create({
+    segment: {
+      name: 'Mask buyers',
+      include: [
+        { kind: 'bought_product', products: ['Clay Mask'], withinDays: null }
+      ],
+      exclude: []
+    }
+  })
+  posts = 0
+  const ai = vi.fn(async () => ({
+    ok: true,
+    provider: 'anthropic',
+    content: {
+      name: 'Another name',
+      include: [{ kind: 'bought_product', products: ['Clay Mask'] }],
+      exclude: [],
+      left_out: null
+    }
+  }))
+  const request = { op: 'propose', channel: 'email', words: 'mask customers' }
+  expect(
+    await segmentCall(request, ctx, db, { connect, ai: ai as never })
+  ).toMatchObject({ proposed: { id: 'Seg1', people: 42 } })
+  // A segment without the redundant eligibility condition can be reused for
+  // sending, but its raw count may include unsubscribed people.
+  const definition = segments[0]!.attributes.definition as {
+    condition_groups: unknown[]
+  }
+  definition.condition_groups.shift()
+  expect(
+    await segmentCall(request, ctx, db, { connect, ai: ai as never })
+  ).toMatchObject({ proposed: { id: 'Seg1', people: null } })
   expect(posts).toBe(0)
 })

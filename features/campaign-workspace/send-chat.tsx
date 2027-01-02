@@ -1,4 +1,5 @@
 'use client'
+import { audienceSentence } from '@/features/segments/audience-proposal'
 import { RuleOfferCard } from '@/features/brand-rules/offer-card'
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import type { Route } from 'next'
@@ -15,7 +16,6 @@ import {
   MakeHeardSegment,
   SegmentMaker,
   useMaking,
-  useSegmentPeople,
   type SegmentMaking
 } from '@/features/segments/segment-maker'
 import type { MadeSegment } from '@/features/segments/service'
@@ -184,26 +184,10 @@ export function SendChat({
   const [text, setText] = useState('')
   const [error, setError] = useState('')
   const [progress, setProgress] = useState('')
-  /** The segment made in this chat: its people are counted while he goes on. */
-  const [madeId, setMadeId] = useState<string>()
-  const people = useSegmentPeople(madeId)
-  /** A segment made here joins the choices and gets counted. */
-  const madeHere = (segment: MadeSegment) => {
-    setMadeId(segment.id)
-    setOptions((now) =>
-      now
-        ? {
-            ...now,
-            audiences: [
-              ...now.audiences.filter(({ id }) => id !== segment.id),
-              segment
-            ]
-          }
-        : now
-    )
-  }
-  /** Held here, not on the card: he can type or change while it runs. */
-  const making = useMaking('email', madeHere)
+  // Discussion only proposes an audience; it never changes the account or
+  // adds a synthetic audience to the store's shared segment list.
+  const making = useMaking('email', () => {}, true)
+  const people = making.made?.people
   const earlier = useRef(known)
   const told = useRef(onStore)
   useEffect(() => {
@@ -434,26 +418,26 @@ export function SendChat({
   useEffect(() => {
     const { made, read } = making
     if (!made || !read || thinking || locked) return
-    if (settled.current.chosen !== made.id) {
-      if (!store.audiences.some(({ id }) => id === made.id)) return
-      settled.current.chosen = made.id
+    if (settled.current.chosen !== read.text) {
+      if (!made.proposal && !store.audiences.some(({ id }) => id === made.id))
+        return
+      settled.current.chosen = read.text
       if (answers.audience || read.text !== heardWho) return
       const { who, not } = read.proposal
       settle.current(
         'audience',
-        { audience: made.id },
-        `I made “${made.label}” in Klaviyo: people who ${who.join(' and ')}${not.length ? `, but not people who ${not.join(' or ')}` : ''}.`
+        { audience: made.id, audienceProposal: made.proposal },
+        `${audienceSentence(who, not)}${made.people == null ? '' : ` Estimated audience: ${made.people.toLocaleString('en-US')} people.`}`
       )
     } else if (
       people === 0 &&
-      madeId === made.id &&
       answers.audience === made.id &&
-      settled.current.empty !== made.id
+      settled.current.empty !== read.text
     ) {
-      settled.current.empty = made.id
+      settled.current.empty = read.text
       change(() => ({
         step: 1,
-        answers: { ...answers, audience: '' },
+        answers: { ...answers, audience: '', audienceProposal: undefined },
         log: [
           ...reopened(log, 'audience'),
           {
@@ -754,12 +738,13 @@ export function SendChat({
         return answers.message.trim() || 'Nothing special'
       case 'audience':
         return `${
+          answers.audienceProposal?.segment.name ??
           options?.audiences.find(({ id }) => id === answers.audience)?.label ??
           asked ??
           answers.who ??
           'Your audience'
         }${
-          !madeId || madeId !== answers.audience || people == null
+          !making.made || making.made.id !== answers.audience || people == null
             ? ''
             : people === 0
               ? ' · nobody matches right now'
@@ -800,7 +785,13 @@ export function SendChat({
       asked={given.audience && !answers.audience ? asked : undefined}
       fixLink={fixLink}
       answer={(patch, note) => answer(question, patch, note)}
-      onMade={madeHere}
+      onMade={(segment) => {
+        if (segment.proposal)
+          answer('audience', {
+            audience: segment.id,
+            audienceProposal: segment.proposal
+          })
+      }}
       making={making}
       heard={making.read?.text === heardWho && !!making.made}
       make={() => void makeHeard(answers.who ?? '')}
@@ -1367,29 +1358,36 @@ function SendCard({
       <>
         {asked ? (
           <span role="alert">
-            “{asked}” is not one of your segments here. Describe it and GROS
-            makes it.
+            Describe “{asked}” to preview its audience conditions.
           </span>
         ) : null}
         {!asked && answers.who && !heard ? (
-          <MakeHeardSegment making={making} press={make} />
+          <MakeHeardSegment propose making={making} press={make} />
         ) : null}
         <Choices label="Audience">
           {options?.audiences.map(({ id, label }) => (
             <Choice
               key={id}
               on={answers.audience === id}
-              choose={() => answer({ audience: id })}
+              choose={() =>
+                answer({ audience: id, audienceProposal: undefined })
+              }
             >
               {label}
             </Choice>
           ))}
           <SegmentMaker
+            propose
             label="Describe a segment"
             start={asked ?? answers.who ?? ''}
             disabled={!!making.busy}
             onMade={onMade}
-            onDone={(segment) => answer({ audience: segment.id })}
+            onDone={(segment) =>
+              answer({
+                audience: segment.id,
+                audienceProposal: segment.proposal
+              })
+            }
           />
         </Choices>
         {options && !options.audiences.length ? (

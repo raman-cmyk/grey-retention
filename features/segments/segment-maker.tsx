@@ -58,7 +58,8 @@ export type SegmentMaking = ReturnType<typeof useMaking>
 /** GROS reads the words and makes the segment in Klaviyo. */
 export function useMaking(
   channel: SegmentChannel,
-  onMade: (segment: MadeSegment) => void
+  onMade: (segment: MadeSegment) => void,
+  propose = false
 ) {
   const [read, setRead] = useState<Read | null>(null)
   const [busy, setBusy] = useState<'reading' | 'making' | null>(null)
@@ -77,6 +78,17 @@ export function useMaking(
     setError('')
     setMade(null)
     try {
+      if (propose) {
+        const answer = await call<{
+          proposed: MadeSegment
+          proposal: SegmentProposal
+        }>({ op: 'propose', channel, words: said })
+        if (!open.current) return
+        setRead({ text: said, proposal: answer.proposal })
+        setMade(answer.proposed)
+        onMade(answer.proposed)
+        return
+      }
       // Kept for a second try, so the same words never make two segments.
       const proposal =
         read?.text === said
@@ -115,8 +127,10 @@ export function useMaking(
  */
 export function MakeHeardSegment({
   making,
-  press
+  press,
+  propose = false
 }: {
+  propose?: boolean
   making: Pick<SegmentMaking, 'busy' | 'error'>
   press: () => void
 }) {
@@ -130,7 +144,7 @@ export function MakeHeardSegment({
         onClick={press}
       >
         <Sparkles size={18} aria-hidden="true" />
-        Make this segment
+        {propose ? 'Preview this audience' : 'Make this segment'}
       </button>
       {making.error ? (
         <p role="alert" className={styles.error}>
@@ -165,8 +179,10 @@ export function SegmentMaker({
   label,
   disabled,
   onMade,
-  onDone
+  onDone,
+  propose = false
 }: {
+  propose?: boolean
   channel?: SegmentChannel
   /** What is already known about the people, to begin with. */
   start?: string
@@ -193,6 +209,7 @@ export function SegmentMaker({
       </button>
       {open ? (
         <MakerDialog
+          propose={propose}
           channel={channel}
           start={start}
           onMade={onMade}
@@ -209,8 +226,10 @@ function MakerDialog({
   start,
   onMade,
   onDone,
-  close
+  close,
+  propose = false
 }: {
+  propose?: boolean
   channel: SegmentChannel
   start: string
   onMade: (segment: MadeSegment) => void
@@ -220,7 +239,11 @@ function MakerDialog({
   const dialog = useRef<HTMLDialogElement>(null)
   const title = useId()
   const [text, setText] = useState(start.slice(0, 500))
-  const { read, busy, error, setError, made, make } = useMaking(channel, onMade)
+  const { read, busy, error, setError, made, make } = useMaking(
+    channel,
+    onMade,
+    propose
+  )
   useEffect(() => {
     const el = dialog.current
     const origin = document.activeElement as HTMLElement | null
@@ -230,7 +253,8 @@ function MakerDialog({
       origin?.focus()
     }
   }, [])
-  const people = useSegmentPeople(made?.id)
+  const counted = useSegmentPeople(propose ? undefined : made?.id)
+  const people = propose ? made?.people : counted
 
   const said = text.trim()
   function leave() {
@@ -251,7 +275,13 @@ function MakerDialog({
       }}
     >
       <header className={styles.header}>
-        <h2 id={title}>{made ? 'Segment ready' : 'Describe a segment'}</h2>
+        <h2 id={title}>
+          {made
+            ? propose
+              ? 'Proposed audience'
+              : 'Segment ready'
+            : 'Describe a segment'}
+        </h2>
         <button
           type="button"
           className={styles.close}
@@ -270,13 +300,17 @@ function MakerDialog({
           </p>
           {read ? <Rules proposal={read.proposal} /> : null}
           <p>
-            {people === undefined
-              ? 'It is in Klaviyo and chosen here. Counting the people…'
-              : people === null
-                ? 'It is in Klaviyo and chosen here. Klaviyo is still counting the people.'
-                : people === 0
-                  ? 'It is in Klaviyo, but nobody matches it right now. Choose another segment or describe it again.'
-                  : `It is in Klaviyo and chosen here. ${people.toLocaleString('en-US')} ${people === 1 ? 'person' : 'people'}.`}
+            {propose
+              ? people == null
+                ? 'Proposed for this campaign. Audience estimate unavailable.'
+                : `Estimated audience: ${people.toLocaleString('en-US')} people`
+              : people === undefined
+                ? 'It is in Klaviyo and chosen here. Counting the people…'
+                : people === null
+                  ? 'It is in Klaviyo and chosen here. Klaviyo is still counting the people.'
+                  : people === 0
+                    ? 'It is in Klaviyo, but nobody matches it right now. Choose another segment or describe it again.'
+                    : `It is in Klaviyo and chosen here. ${people.toLocaleString('en-US')} ${people === 1 ? 'person' : 'people'}.`}
           </p>
         </div>
       ) : (
@@ -325,7 +359,7 @@ function MakerDialog({
             aria-busy={!!busy}
             onClick={() => void make(said)}
           >
-            Make segment
+            {propose ? 'Preview audience' : 'Make segment'}
           </button>
         )}
       </footer>

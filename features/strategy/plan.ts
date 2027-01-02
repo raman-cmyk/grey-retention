@@ -344,7 +344,7 @@ export type PlannedSlot = {
   approvedAngle?: ApprovedAngle
   products: { id: string; title: string }[]
   offer: { id: string; code: string; percent: number } | null
-  audience: { id: string; label: string }
+  audience: { id: string; label: string; excluded?: string[] }
   /** D26: a text email; missing: a designed one. */
   format?: 'text'
   /** DST-PIC #24: a text email's kind; missing: a plain short note. */

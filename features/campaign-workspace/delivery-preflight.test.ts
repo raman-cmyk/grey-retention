@@ -119,7 +119,13 @@ describe('fresh generated-email delivery checks', () => {
   it('rechecks current content, provider recipient binding, window and links for an explicit new send time', async () => {
     const s = fixture()
     await buildDeliveryPreflight(s.db, s.job, client)
-    expect(m.audience).toHaveBeenCalledWith(client, 'C01', 'M01', 'Engaged90')
+    expect(m.audience).toHaveBeenCalledWith(
+      client,
+      'C01',
+      'M01',
+      'Engaged90',
+      undefined
+    )
     expect(m.window).toHaveBeenCalledWith(
       s.db,
       id,

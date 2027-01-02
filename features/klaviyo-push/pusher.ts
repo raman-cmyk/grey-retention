@@ -420,7 +420,11 @@ async function push(input: DraftInput, deps: Deps): Promise<DraftResult> {
   )
   // Checked before Klaviyo is called at all.
   if (input.sample) throw new Refused('sample_email', ['sample'])
-  if (!audienceOk(input.audienceId))
+  if (
+    !audienceOk(input.audienceId) ||
+    (input.excludedAudienceIds?.length ?? 0) > 5 ||
+    input.excludedAudienceIds?.some((id) => !audienceOk(id))
+  )
     throw new Refused('audience_not_in_klaviyo', ['audience'])
   // TXT-001e: a text email's design is its HTML and its plain text.
   const withText = input.text !== undefined
@@ -674,8 +678,12 @@ async function push(input: DraftInput, deps: Deps): Promise<DraftResult> {
   const wanted = madeAlone ? designs.slice(0, 1) : [...designs]
 
   // 1. The planned list or segment is in this account (before any write).
-  if (!p.campaignId && !(await audienceExists(client, input.audienceId)))
-    throw new Refused('audience_not_in_klaviyo', ['audience'])
+  if (!p.campaignId) {
+    for (const id of [input.audienceId, ...(input.excludedAudienceIds ?? [])]) {
+      if (!audienceOk(id) || !(await audienceExists(client, id)))
+        throw new Refused('audience_not_in_klaviyo', ['audience'])
+    }
+  }
 
   // 2. The pictures, into Klaviyo's library.
   let n = Object.keys(p.images).length
@@ -841,6 +849,7 @@ async function push(input: DraftInput, deps: Deps): Promise<DraftResult> {
         name: input.name,
         description: pushMark(ref.key),
         audienceId: input.audienceId,
+        excluded: input.excludedAudienceIds,
         timezone: await deps.source.timezone(input.tenantId)
       })
       await save({ campaignId, audienceId: input.audienceId })

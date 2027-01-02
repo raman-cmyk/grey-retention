@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('server-only', () => ({}))
 const m = vi.hoisted(() => ({
   own: vi.fn(),
+  audience: vi.fn(),
+  mode: vi.fn(),
   letter: vi.fn(),
   rpc: vi.fn(),
   prepare: vi.fn(),
@@ -21,6 +23,10 @@ vi.mock('@/features/angles/use', () => ({
 vi.mock('@/features/onboarding/catalog/read', () => ({
   listCatalog: m.catalog
 }))
+vi.mock('@/features/segments/service', () => ({
+  prepareCampaignAudience: m.audience
+}))
+vi.mock('./delivery-store', () => ({ campaignMode: m.mode }))
 vi.mock('./letter-preview', () => ({ previewLetter: m.letter }))
 vi.mock('./setup-store', () => ({ ownSetup: m.own, setupRpc: () => m.rpc }))
 vi.mock('./reference-layout', () => ({
@@ -80,6 +86,12 @@ beforeEach(() => {
   m.prepare.mockResolvedValue(preview)
   m.hasAngle.mockResolvedValue(false)
   deps.service.mockReturnValue(db)
+  m.mode.mockResolvedValue({ mode: 'manual' })
+  m.audience.mockResolvedValue({
+    id: 'ProductBuyers',
+    label: 'Customers',
+    excluded: ['RecentOrders']
+  })
 })
 describe('durable campaign setup service', () => {
   it('passes worker access for audience recovery only after resolving the owner tenant', async () => {
@@ -385,4 +397,95 @@ describe('durable campaign setup service', () => {
       }
     }
   )
+})
+
+it('keeps audience rules internal through save and preview, materializing only a confirmed build', async () => {
+  const proposal = {
+    words: 'mask buyers without recent orders',
+    segment: {
+      name: 'Mask buyers',
+      include: [
+        { kind: 'bought_product', products: ['Clay Mask'], withinDays: null }
+      ],
+      exclude: [{ kind: 'purchased', atLeast: 1, withinDays: 7 }]
+    }
+  }
+  m.own.mockResolvedValue({
+    ...row,
+    input: {
+      ...input,
+      audience: 'gros:proposed-audience',
+      audienceProposal: proposal
+    }
+  })
+  m.rpc.mockResolvedValueOnce({ data: id, error: null })
+  await campaignSetupRequest(
+    {
+      op: 'save',
+      request: foreign,
+      id: null,
+      revision: 0,
+      input: {
+        ...input,
+        audience: 'gros:proposed-audience',
+        audienceProposal: proposal
+      }
+    },
+    ctx,
+    db,
+    deps
+  )
+  expect(m.audience).not.toHaveBeenCalled()
+  await campaignSetupRequest({ op: 'preview', id, revision: 2 }, ctx, db, deps)
+  expect(m.audience).not.toHaveBeenCalled()
+  for (const raw of [
+    { op: 'build', id, revision: 2 },
+    { op: 'build', id, revision: 1, confirmed: true }
+  ])
+    await expect(campaignSetupRequest(raw, ctx, db, deps)).rejects.toThrow()
+  expect(m.audience).not.toHaveBeenCalled()
+  await campaignSetupRequest(
+    { op: 'build', id, revision: 2, confirmed: true },
+    ctx,
+    db,
+    deps
+  )
+  expect(m.audience).toHaveBeenCalledWith(ctx, db, proposal)
+  expect(m.rpc.mock.lastCall![1].prepared.preview.audience).toEqual({
+    id: 'ProductBuyers',
+    label: 'Customers',
+    excluded: ['RecentOrders']
+  })
+  expect(
+    m.rpc.mock.lastCall![1].prepared.plan.batches[0].plan.slots[0].audience
+      .excluded
+  ).toEqual(['RecentOrders'])
+})
+
+it('does not materialize an audience when campaign preparation is paused', async () => {
+  m.own.mockResolvedValue({
+    ...row,
+    input: {
+      ...input,
+      audienceProposal: {
+        words: 'repeat customers',
+        segment: {
+          name: 'Repeat',
+          include: [{ kind: 'purchased', atLeast: 2, withinDays: null }],
+          exclude: []
+        }
+      }
+    }
+  })
+  m.mode.mockResolvedValue({ mode: 'paused' })
+  await expect(
+    campaignSetupRequest(
+      { op: 'build', id, revision: 2, confirmed: true },
+      ctx,
+      db,
+      deps
+    )
+  ).rejects.toThrow('paused')
+  expect(m.audience).not.toHaveBeenCalled()
+  expect(m.rpc).not.toHaveBeenCalled()
 })

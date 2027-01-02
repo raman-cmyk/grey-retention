@@ -603,6 +603,9 @@ export async function runEmailBuilds(
           html: email.data.html,
           plannedSendAt: email.data.plannedSendAt,
           audienceId: email.data.audienceId,
+          ...(email.data.excludedAudienceIds
+            ? { excludedAudienceIds: email.data.excludedAudienceIds }
+            : {}),
           sample: email.data.sample,
           // EML-AB: both designs in one draft, half the audience each.
           ...(email.data.designA && email.data.approach === 'B'

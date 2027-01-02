@@ -100,7 +100,14 @@ export const plannedEmail = z.object({
   offer: z
     .object({ id: z.string(), code: z.string(), percent: z.number() })
     .nullable(),
-  audience: z.object({ id: z.string(), label: z.string() }),
+  audience: z.object({
+    id: z.string(),
+    label: z.string(),
+    excluded: z
+      .array(z.string().regex(/^[A-Za-z0-9]{1,32}$/))
+      .max(5)
+      .optional()
+  }),
   /**
    * D26 (TXT-001c): a designed email or a text email (a short letter).
    * Missing on slots planned before it: designed.
@@ -164,6 +171,10 @@ export const builtEmail = z.object({
   copy: z.enum(['written', 'plain']),
   plannedSendAt: z.string(),
   audienceId: z.string(),
+  excludedAudienceIds: z
+    .array(z.string().regex(/^[A-Za-z0-9]{1,32}$/))
+    .max(5)
+    .optional(),
   productIds: z.array(z.string()).max(12),
   code: z.string().nullable(),
   /**
@@ -1018,6 +1029,9 @@ export function designStep(
       copy: copy.written ? 'written' : 'plain',
       plannedSendAt: sendAt,
       audienceId: planned.audience.id,
+      ...(planned.audience.excluded
+        ? { excludedAudienceIds: planned.audience.excluded }
+        : {}),
       productIds: draft.productIds,
       code: draft.code,
       offer: shownOffer(draft.code, input.rules),

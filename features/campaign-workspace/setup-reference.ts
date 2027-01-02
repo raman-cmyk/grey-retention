@@ -19,7 +19,11 @@ export const setupReferenceSchema = z.object({
     })
     .nullable(),
   omitPrices: z.literal(true).optional(),
-  audience: z.object({ id: z.string().max(120), label: z.string() })
+  audience: z.object({
+    id: z.string().max(120),
+    label: z.string(),
+    excluded: z.array(z.string()).max(5).optional()
+  })
 })
 export function setupReference(checkpoint: Record<string, unknown>) {
   const parsed = setupReferenceSchema.safeParse(checkpoint.setup)

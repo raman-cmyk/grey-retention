@@ -5,6 +5,8 @@ import { storeCodes } from '@/features/shopify/make-code'
 import { liveSource } from '@/features/klaviyo-push/live'
 import { readSmsReadiness } from '@/lib/providers/klaviyo/sms-readiness'
 import 'server-only'
+import { prepareCampaignAudience } from '@/features/segments/service'
+import { campaignMode } from './delivery-store'
 import { campaignOpeningReference } from './reference-layout'
 import { z } from 'zod'
 import type { ClientRequestContext } from '@/features/auth/domain/types'
@@ -423,6 +425,27 @@ export async function campaignSetupRequest(
       'The background worker is unavailable. Your draft is saved.',
       503
     )
+  if (
+    row.input.audienceProposal &&
+    preview.messages.some((m) => !m.skipped && m.channel !== 'sms')
+  ) {
+    const mode = await campaignMode(db, t)
+    if (mode.mode === 'paused')
+      throw new SetupFailure(
+        'Campaigns are paused. Resume campaign preparation before creating an audience.',
+        409
+      )
+    // This is after owner, revision, draft state, confirmed build and all
+    // current setup checks. Discussion, letter previews and saves stop above.
+    preview = {
+      ...preview,
+      audience: await prepareCampaignAudience(
+        context,
+        service,
+        row.input.audienceProposal
+      )
+    }
+  }
   const plan = setupPlan(
     preview,
     row.input.brief,

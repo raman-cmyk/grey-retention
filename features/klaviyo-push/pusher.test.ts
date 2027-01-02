@@ -1856,3 +1856,35 @@ describe('PICK-99: what the results sync reads of the push’s record', () => {
     expect(pushRefusalWords.not_a_draft).toMatch(/GROS will not replace it/)
   })
 })
+
+describe('campaign audience exclusions', () => {
+  unlocked()
+  it('puts exclusions on this campaign without creating or editing any segment', async () => {
+    const { account, pusher } = setup()
+    account.audiences.add('RecentOrders')
+    const send = account.transport
+    const bodies: unknown[] = []
+    account.transport = async (request) => {
+      if (
+        request.method === 'POST' &&
+        new URL(request.url).pathname === '/api/campaigns'
+      )
+        bodies.push(JSON.parse(request.body!))
+      return send(request)
+    }
+    expect(
+      await pusher.createDraft(input({ excludedAudienceIds: ['RecentOrders'] }))
+    ).toMatchObject({ ok: true })
+    expect(JSON.stringify(bodies)).toContain('"excluded":["RecentOrders"]')
+    expect(
+      writes(account).every((path) => !path.includes('/api/segments'))
+    ).toBe(true)
+  })
+  it('refuses a missing exclusion before any provider write', async () => {
+    const { account, pusher } = setup()
+    expect(
+      await pusher.createDraft(input({ excludedAudienceIds: ['MissingGroup'] }))
+    ).toMatchObject({ ok: false, reason: 'audience_not_in_klaviyo' })
+    expect(writes(account)).toEqual([])
+  })
+})

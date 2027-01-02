@@ -207,6 +207,7 @@ export type SequenceSetupChoices = Pick<
   | 'productIds'
   | 'offerCode'
   | 'audience'
+  | 'audienceProposal'
   | 'skipped'
 >
 const stepNames: Record<Step, string> = {
@@ -574,6 +575,7 @@ export function SequencePlanner({
       answers: {
         ...fresh.answers,
         audience: t.answers.audience,
+        audienceProposal: t.answers.audienceProposal,
         productIds: t.answers.productIds,
         time: t.answers.time
       },
@@ -635,6 +637,7 @@ export function SequencePlanner({
         productIds: showsProducts ? answers.productIds : [],
         offerCode: answers.offer ?? null,
         audience: answers.audience,
+        audienceProposal: answers.audienceProposal,
         playbook: playbook.id,
         intensity,
         references: Object.fromEntries(

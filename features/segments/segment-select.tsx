@@ -1,4 +1,5 @@
 'use client'
+import type { AudienceProposal } from './audience-proposal'
 import type { ReactNode } from 'react'
 import { SegmentMaker } from './segment-maker'
 import styles from './segment-maker.module.css'
@@ -16,8 +17,10 @@ export function SegmentSelect({
   className,
   choose,
   onMade,
-  children
+  children,
+  propose = false
 }: {
+  propose?: boolean
   label: string
   segments: readonly MadeSegment[]
   value: string
@@ -27,7 +30,7 @@ export function SegmentSelect({
   required?: boolean
   disabled?: boolean
   className?: string
-  choose: (id: string) => void
+  choose: (id: string, proposal?: AudienceProposal) => void
   /** Puts the new segment in the window's list; it is chosen right after. */
   onMade: (segment: MadeSegment) => void
   /** Choices shown before the segments. */
@@ -52,11 +55,12 @@ export function SegmentSelect({
         ))}
       </select>
       <SegmentMaker
+        propose={propose}
         start={start}
         disabled={disabled}
         onMade={(segment) => {
           onMade(segment)
-          choose(segment.id)
+          choose(segment.id, segment.proposal)
         }}
       />
     </div>

@@ -849,6 +849,7 @@ export async function runReferenceCampaign(
         html: content.html,
         plannedSendAt: row.send_at!,
         audienceId: row.edits!.audience,
+        excludedAudienceIds: setupReference(cp)?.audience.excluded,
         sample: store.sample,
         lease: { build: row.id, token: row.lease_token! },
         contentChecked: true

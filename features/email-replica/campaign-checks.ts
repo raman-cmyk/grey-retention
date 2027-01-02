@@ -295,7 +295,8 @@ export async function schedulePreflight(
       client,
       delivery.campaignId,
       delivery.messageId,
-      row.edits!.audience
+      row.edits!.audience,
+      setupReference(row.checkpoint)?.audience.excluded
     )
   }
   const socials = claude ? await readBrandSocials(db, row.tenant_id) : []

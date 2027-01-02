@@ -1,3 +1,4 @@
+import type { AudienceProposal } from '@/features/segments/audience-proposal'
 import type { RuleOffer } from '@/features/brand-rules/words'
 import type { SetupInput } from './setup-contract'
 import type { AskAbout, HeardEmail } from './contracts'
@@ -55,6 +56,7 @@ export type SendAnswers = {
   /** OFFER-CODES-001: a new code he asked for, as the card starts with it. */
   newCode?: NewCodeStart
   audience: string
+  audienceProposal?: AudienceProposal
   message: string
   /** null: the day he opened the window on. */
   date: string | null
@@ -227,7 +229,7 @@ export function questionText(question: SendQuestion, answers: SendAnswers) {
         : defaultText[question]))
     : undefined
   if (question === 'audience' && answers.who && !answers.audience)
-    return `No segment matches “${answers.who}” yet. Shall I make it?`
+    return `I’ll check the existing audiences for “${answers.who}”.`
   return {
     topic: 'What do you want to send?',
     products:
@@ -247,7 +249,8 @@ export function questionText(question: SendQuestion, answers: SendAnswers) {
 }
 
 /** SEG-DESCRIBE-002: he named a group himself, so GROS makes its segment. */
-export const makingText = (who: string) => `Let me make a segment for “${who}”.`
+export const makingText = (who: string) =>
+  `I’ll check the existing audiences for “${who}”.`
 
 /** Whether an answer is good enough to go on. */
 export function isAnswered(question: SendQuestion, answers: SendAnswers) {
@@ -266,7 +269,7 @@ export function isAnswered(question: SendQuestion, answers: SendAnswers) {
       )
     case 'audience':
       // An idea's group has no segment yet: Check asks who gets it.
-      return !!answers.audience || (!!answers.who && !answers.sequence)
+      return !!answers.audience
     case 'date':
       return !!answers.date && !!answers.time
     // His answer goes to GROS, which then plans again.
@@ -452,10 +455,13 @@ export function applyHeard(
   const audience = heard.audience
     ? options.audiences.find((a) => same(a.label, heard.audience!))
     : undefined
-  if (audience) patch.audience = audience.id
-  else if (heard.who?.trim()) {
+  if (audience && !heard.who?.trim()) {
+    patch.audience = audience.id
+    patch.audienceProposal = undefined
+  } else if (heard.who?.trim()) {
     patch.who = heard.who.trim()
     patch.audience = ''
+    patch.audienceProposal = undefined
   }
   if (heard.date && heard.date >= today) patch.date = heard.date
   if (heard.time) patch.time = heard.time
@@ -687,9 +693,11 @@ export function usableAnswers(
   return {
     ...answers,
     productIds,
-    audience: options.audiences.some((a) => a.id === answers.audience)
-      ? answers.audience
-      : '',
+    audience:
+      answers.audienceProposal ||
+      options.audiences.some((a) => a.id === answers.audience)
+        ? answers.audience
+        : '',
     offer: lost ? undefined : answers.offer,
     // A code that is gone is asked about, never dropped.
     plan: lost ? withAsk(asked, 'offer').plan : asked.plan
@@ -743,6 +751,7 @@ export function sendSeed(
     productIds: answers.productIds,
     offerCode: answers.offer ?? null,
     audience: answers.audience,
+    audienceProposal: answers.audienceProposal,
     ...(answers.date ? { date: answers.date } : {}),
     time: answers.time,
     channel: answers.channel,
@@ -768,6 +777,7 @@ export function answersFrom(
     productIds: input.productIds,
     offer: input.offerCode,
     audience: input.audience,
+    audienceProposal: input.audienceProposal,
     date: input.date,
     time: input.time,
     channel: input.channel === 'email_text' ? 'email_text' : 'email_design',

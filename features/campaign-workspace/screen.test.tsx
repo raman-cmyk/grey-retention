@@ -849,22 +849,27 @@ describe('Campaigns workspace', () => {
       .mockImplementation(async (url, init) => {
         if (String(url).endsWith('/campaign-segments')) {
           const { op, words } = JSON.parse(String(init?.body))
-          if (op === 'describe') described.push(words)
-          return Response.json(
-            op === 'describe'
-              ? {
-                  proposal: {
-                    segment: { name: 'Late orders', include: [], exclude: [] },
-                    who: ['placed an order on or after December 20, 2026'],
-                    not: []
-                  }
-                }
-              : op === 'create' && down
-                ? ((down = false), { error: 'Klaviyo did not answer.' })
-                : op === 'create'
-                  ? { made: { id: 'Late1', label: 'Late orders' } }
-                  : { people: 214 }
-          )
+          if (op === 'propose') described.push(words)
+          if (down) {
+            down = false
+            return Response.json({ error: 'Klaviyo did not answer.' })
+          }
+          return Response.json({
+            proposal: {
+              segment: { name: 'Late orders', include: [], exclude: [] },
+              who: ['placed an order on or after December 20, 2026'],
+              not: []
+            },
+            proposed: {
+              id: 'gros:proposed-audience',
+              label: 'Late orders',
+              people: null,
+              proposal: {
+                words,
+                segment: { name: 'Late orders', include: [], exclude: [] }
+              }
+            }
+          })
         }
         return Response.json({
           id: 'turn-1',
@@ -939,13 +944,15 @@ describe('Campaigns workspace', () => {
         await within(dialog).findByText('Klaviyo did not answer.')
       ).toBeVisible()
       expect(dialog).toHaveTextContent(
-        'No segment matches “Bought between December 20 and 27, 2026” yet.'
+        'I’ll check the existing audiences for “Bought between December 20 and 27, 2026”.'
       )
-      await press('Make this segment')
-      expect(described).toEqual(['Bought between December 20 and 27, 2026'])
+      await press('Preview this audience')
+      expect(described).toEqual(
+        Array(2).fill('Bought between December 20 and 27, 2026')
+      )
       await vi.waitFor(() =>
         expect(dialog).toHaveTextContent(
-          'I made “Late orders” in Klaviyo: people who placed an order on or after December 20, 2026.'
+          "I'll target people who placed an order on or after December 20, 2026."
         )
       )
       // What he said himself is a list, not questions he never got.
@@ -957,7 +964,8 @@ describe('Campaigns workspace', () => {
       expect(mocks.setup.mock.lastCall![0].seed).toMatchObject({
         title: 'Sorry for late Christmas orders',
         brief: 'Your order can take until Friday, January 8.',
-        audience: 'Late1',
+        audience: 'gros:proposed-audience',
+        audienceProposal: { words: 'Bought between December 20 and 27, 2026' },
         channel: 'email_text',
         productIds: [],
         offerCode: 'WINTER10',
@@ -966,19 +974,17 @@ describe('Campaigns workspace', () => {
       // A look at the designs never forces a product on his message.
       act(() => mocks.setup.mock.lastCall![0].guided.toDesigns())
       expect(dialog).not.toHaveTextContent('Which products should it show?')
-      expect(
-        await within(dialog).findByText(/Late orders · 214 people/)
-      ).toBeVisible()
+      expect(await within(dialog).findByText('Late orders')).toBeVisible()
       // Change shows the choices; it never makes the segment again.
       await press('Change: Goes to')
       expect(
         await within(dialog).findByRole('button', { name: 'Engaged 90 days' })
       ).toBeVisible()
       expect(
-        within(dialog).queryByRole('button', { name: 'Make this segment' })
+        within(dialog).queryByRole('button', { name: 'Preview this audience' })
       ).toBeNull()
-      expect(described).toHaveLength(1)
-      await press('Late orders')
+      expect(described).toHaveLength(2)
+      await press('Engaged 90 days')
       await press('Send a text email, without a design')
       expect(mocks.setup.mock.lastCall![0].seed).toMatchObject({
         channel: 'email_text',
@@ -1096,7 +1102,7 @@ describe('Campaigns workspace', () => {
       fetching.mockRestore()
     }
   })
-  it('makes his segment once while he types on, and asks again when it is empty', async () => {
+  it('previews his audience once while he types on, and asks again when it is empty', async () => {
     mocks.setupCall.mockResolvedValue({
       options: {
         timezone: 'UTC',
@@ -1130,20 +1136,23 @@ describe('Campaigns workspace', () => {
         if (String(url).endsWith('/campaign-segments')) {
           const { op } = JSON.parse(String(init?.body))
           calls.push(op)
-          if (op === 'create') await waiting
-          return Response.json(
-            op === 'describe'
-              ? {
-                  proposal: {
-                    segment: { name: 'Late orders', include: [], exclude: [] },
-                    who: ['placed an order on or after December 20, 2026'],
-                    not: []
-                  }
-                }
-              : op === 'create'
-                ? { made: { id: 'Late1', label: 'Late orders' } }
-                : { people: 0 }
-          )
+          if (op === 'propose') await waiting
+          return Response.json({
+            proposal: {
+              segment: { name: 'Late orders', include: [], exclude: [] },
+              who: ['placed an order on or after December 20, 2026'],
+              not: []
+            },
+            proposed: {
+              id: 'gros:proposed-audience',
+              label: 'Late orders',
+              people: 0,
+              proposal: {
+                words: 'Ordered on or after December 20, 2026',
+                segment: { name: 'Late orders', include: [], exclude: [] }
+              }
+            }
+          })
         }
         const first = String(url).endsWith('turn-1')
         return Response.json({
@@ -1189,14 +1198,18 @@ describe('Campaigns workspace', () => {
       }
       await say('sorry to those who bought from the 20th')
       expect(
-        await within(dialog).findByRole('button', { name: 'Make this segment' })
+        await within(dialog).findByRole('button', {
+          name: 'Preview this audience'
+        })
       ).toHaveAttribute('aria-busy', 'true')
-      await vi.waitFor(() => expect(calls).toContain('create'))
+      await vi.waitFor(() => expect(calls).toContain('propose'))
       await say('send it at nine')
       expect(await within(dialog).findByText('At nine.')).toBeVisible()
       made()
       expect(
-        await within(dialog).findByText(/I made “Late orders” in Klaviyo/)
+        await within(dialog).findByText(
+          /I'll target people who placed an order/
+        )
       ).toBeVisible()
       expect(
         await within(dialog).findByText(/Nobody matches “Late orders”/)
@@ -1204,7 +1217,7 @@ describe('Campaigns workspace', () => {
       expect(
         within(dialog).getByRole('button', { name: 'Engaged 90 days' })
       ).toBeVisible()
-      expect(calls).toEqual(['describe', 'create', 'people'])
+      expect(calls).toEqual(['propose'])
     } finally {
       fetching.mockRestore()
     }

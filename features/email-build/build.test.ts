@@ -738,3 +738,22 @@ describe('a send time that has passed (REL-DAT)', () => {
     expect(await at(sendAt)).toEqual({ ok: false, code: 'send_time_passed' })
   })
 })
+
+it('retains campaign exclusions from the plan through the built email', async () => {
+  const { result } = await build(
+    planned({
+      audience: {
+        id: 'sample-engaged',
+        label: 'Buyers',
+        excluded: ['RecentOrders']
+      }
+    })
+  )
+  expect(result).toMatchObject({
+    ok: true,
+    email: {
+      audienceId: 'sample-engaged',
+      excludedAudienceIds: ['RecentOrders']
+    }
+  })
+})

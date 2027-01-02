@@ -7,9 +7,32 @@ export async function mockSegments(page: Page) {
   await page.route('**/api/v1/campaign-segments', (route) => {
     const request = route.request().postDataJSON()
     asked.push(request)
-    if (request.op === 'describe')
+    if (request.op === 'describe' || request.op === 'propose')
       return route.fulfill({
         json: {
+          ...(request.op === 'propose'
+            ? {
+                proposed: {
+                  id: 'gros:proposed-audience',
+                  label: name,
+                  people: null,
+                  proposal: {
+                    words: request.words,
+                    segment: {
+                      name,
+                      include: [
+                        {
+                          kind: 'purchased_between',
+                          from: '2026-12-20',
+                          to: '2026-12-27'
+                        }
+                      ],
+                      exclude: [{ kind: 'country', countries: ['CA'] }]
+                    }
+                  }
+                }
+              }
+            : {}),
           proposal: {
             segment: {
               name,
@@ -50,6 +73,7 @@ export async function describeSegment(
   }
   await from.getByRole('button', { name: 'Describe a segment' }).click()
   const box = page.getByRole('dialog', { name: 'Describe a segment' })
+  await expect(box).toBeVisible()
   const seen = async (dialog: Locator, name: string) => {
     for (const size of [
       { width: 1280, height: 620 },
@@ -62,15 +86,24 @@ export async function describeSegment(
         ).toBeInViewport({ ratio: 1 })
     }
   }
-  await seen(box, 'Make segment')
+  const preview =
+    (await box
+      .getByRole('button', { name: 'Preview audience', exact: true })
+      .count()) > 0
+  const submit = preview ? 'Preview audience' : 'Make segment'
+  await seen(box, submit)
   await shot('describe')
   await box
     .getByLabel('Describe the people')
     .fill('Everyone who bought during Christmas, but not in Canada')
   await shot('typed')
-  await box.getByRole('button', { name: 'Make segment' }).click()
-  const ready = page.getByRole('dialog', { name: 'Segment ready' })
-  await expect(ready.getByText(/1,240 people/)).toBeVisible()
+  await box.getByRole('button', { name: submit }).click()
+  const ready = page.getByRole('dialog', {
+    name: preview ? 'Proposed audience' : 'Segment ready'
+  })
+  await expect(
+    ready.getByText(preview ? /Audience estimate unavailable/ : /1,240 people/)
+  ).toBeVisible()
   await expect(ready.getByText('live in Canada')).toBeVisible()
   await seen(ready, 'Done')
   await shot('ready')

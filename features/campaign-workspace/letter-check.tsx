@@ -1,4 +1,5 @@
 'use client'
+import { campaignAudienceOptions } from '@/features/segments/audience-proposal'
 import { usePressed } from '@/components/ui/use-pressed'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { SegmentSelect } from '@/features/segments/segment-select'
@@ -137,13 +138,16 @@ export function LetterCheck({
         <div className="campaign-compact-row">
           <span>Who</span>
           <SegmentSelect
+            propose
             label="Who"
             required
-            segments={options.audiences}
+            segments={campaignAudienceOptions(options.audiences, input)}
             value={input.audience}
             empty="Choose who gets it"
             start={start}
-            choose={(audience) => change({ audience })}
+            choose={(audience, audienceProposal) =>
+              change({ audience, audienceProposal })
+            }
             onMade={onMade}
           />
         </div>

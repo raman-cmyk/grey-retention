@@ -225,7 +225,7 @@ describe('the brief of one email', () => {
     const answers = keepIdea(noAnswers, heard.answers)
     expect(nextQuestion(heard.log, answers)).toBe('audience')
     expect(questionText('audience', answers)).toBe(
-      'No segment matches “Bought between December 20 and 27, 2026” yet. Shall I make it?'
+      'I’ll check the existing audiences for “Bought between December 20 and 27, 2026”.'
     )
     const done = { ...answers, audience: 'Engaged90', date: '2026-12-30' }
     expect(sendSeed(done, products, null)).toMatchObject({
@@ -820,4 +820,23 @@ describe('any campaign', () => {
     const after = hear(lost, { title: 'Hello', ask: [] }, log)
     expect(nextQuestion(after.log, after.answers)).toBe('offer')
   })
+})
+
+it('checks actual conditions when GROS also names a plausible existing segment', () => {
+  const heard = applyHeard(
+    noAnswers,
+    [{ from: 'you', text: 'mask customers, excluding recent orders' }],
+    {
+      ...quiet,
+      audience: 'Engaged 90 days',
+      who: 'Mask buyers excluding anyone who ordered in the last seven days'
+    },
+    store,
+    '2027-01-02',
+    true
+  )
+  expect(heard.answers.audience).toBe('')
+  expect(heard.answers.who).toBe(
+    'Mask buyers excluding anyone who ordered in the last seven days'
+  )
 })

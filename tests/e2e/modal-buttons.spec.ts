@@ -407,7 +407,7 @@ test('every step of the campaign windows shows its main button without scrolling
   // SEG-DESCRIBE-002: he names a group without a segment. GROS makes it by
   // itself and the chat goes on. GROS's answer is made up here.
   answer = {
-    text: 'Got it: you want to say sorry to everyone who ordered from December 20 on, because their orders can take until January 15. Let me make a segment for them, and I’ll write it as a plain text email, that feels more personal than a design.',
+    text: 'Got it: you want to say sorry to everyone who ordered from December 20 on, because their orders can take until January 15. I’ll target those customers, and I’ll write it as a plain text email, that feels more personal than a design.',
     ui: {
       title: 'Sorry for late orders',
       message: 'We are sorry: your order is running late.',
@@ -430,9 +430,9 @@ test('every step of the campaign windows shows its main button without scrolling
     .getByLabel('Message to GROS')
     .fill('an apology to those who bought from the 20th')
   await press('Send')
-  await expect(dialog.getByText(/I made “Christmas buyers”/)).toBeVisible()
+  await expect(dialog.getByText(/I'll target people who/)).toBeVisible()
   await expect(
-    dialog.getByText('Christmas buyers · 1,240 people')
+    dialog.getByText('Christmas buyers', { exact: true }).first()
   ).toBeAttached()
   await expect(
     dialog.getByText('Do you want to give them a discount', { exact: false })

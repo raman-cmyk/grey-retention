@@ -1,4 +1,5 @@
 'use client'
+import { campaignAudienceOptions } from '@/features/segments/audience-proposal'
 
 import { usePressed } from '@/components/ui/use-pressed'
 import { useState, type ReactNode } from 'react'
@@ -255,11 +256,14 @@ export function StealCheck({
           <div className="campaign-steal-who">
             <strong>Who</strong>
             <SegmentSelect
+              propose
               label="Who"
-              segments={options.audiences}
+              segments={campaignAudienceOptions(options.audiences, input)}
               value={input.audience}
               empty="Choose an engaged audience"
-              choose={(audience) => change({ audience })}
+              choose={(audience, audienceProposal) =>
+                change({ audience, audienceProposal })
+              }
               onMade={onMade}
             />
           </div>

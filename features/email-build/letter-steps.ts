@@ -396,6 +396,9 @@ export function letterDesignStep(input: {
       copy: copy.written ? 'written' : 'plain',
       plannedSendAt: input.sendAt,
       audienceId: input.planned.audience.id,
+      ...(input.planned.audience.excluded
+        ? { excludedAudienceIds: input.planned.audience.excluded }
+        : {}),
       productIds: copy.productIds,
       code,
       offer: shownOffer(code, input.rules),

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { audienceProposal } from '@/features/segments/audience-proposal'
 import { resolveLocalTime } from '@/lib/local-time'
 import { addDays, findPlaybook, touchpointsFor } from './playbooks'
 import { campaignFormats } from './contracts'
@@ -23,6 +24,7 @@ export const setupInputSchema = z
     intensity: z.enum(['light', 'balanced', 'aggressive']),
     productIds: z.array(z.string().min(1).max(120)).max(3),
     audience: z.string().max(120),
+    audienceProposal: audienceProposal.optional(),
     offerCode: z.string().max(40).nullable(),
     referenceOffer: z.literal('none').optional(),
     /** GROS-ASK-001: he sends customers his own words (an apology, a thank-you). */
@@ -188,7 +190,7 @@ export type SetupPreview = {
   timezone: string
   messages: SetupMessage[]
   products: { id: string; title: string }[]
-  audience: { id: string; label: string }
+  audience: { id: string; label: string; excluded?: string[] }
   offer: { id: string; code: string; percent: number } | null
   warnings: string[]
 }

@@ -36,6 +36,7 @@ export type DraftInput = {
   plannedSendAt: string
   /** The plan's audience, by our id (lane B maps it to a Klaviyo segment). */
   audienceId: string
+  excludedAudienceIds?: string[]
   /** Built from the sample store: never for a real Klaviyo account. */
   sample: boolean
   /**

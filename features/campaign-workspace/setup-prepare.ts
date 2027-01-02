@@ -1,6 +1,9 @@
 import { ownNumbers } from '@/features/copy-qa/check'
 import { localTimeCandidates } from '@/lib/local-time'
 import 'server-only'
+import { proposedAudienceId } from '@/features/segments/audience-proposal'
+import { safeSegment } from '@/features/segments/describe'
+import { checkSegment } from '@/features/segments/rules'
 import { smallPhoto } from './sequence-cards'
 import { listCatalog } from '@/features/onboarding/catalog/read'
 import { ownStoreSource } from '@/features/onboarding/store-source'
@@ -196,8 +199,13 @@ export async function prepareSetup(
       )
     return product
   })
+  const proposed = input.audienceProposal
+  if (proposed && !checkSegment(safeSegment(proposed.segment, 'email')).ok)
+    throw new Error('Describe the campaign audience again before continuing.')
   const audience = hasEmail
-    ? options.audiences.find((a) => a.id === input.audience)
+    ? proposed
+      ? { id: proposedAudienceId, label: proposed.segment.name }
+      : options.audiences.find((a) => a.id === input.audience)
     : { id: '', label: 'Choose a verified SMS segment before Klaviyo export' }
   if (!audience)
     throw new Error(

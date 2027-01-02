@@ -132,7 +132,8 @@ export async function buildDeliveryPreflight(
     client,
     job.campaign_id,
     job.message_id,
-    email.audienceId
+    email.audienceId,
+    email.excludedAudienceIds
   )
   await checkSendWindow(
     db,

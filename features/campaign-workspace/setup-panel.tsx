@@ -1,4 +1,7 @@
 'use client'
+import { campaignAudienceOptions } from '@/features/segments/audience-proposal'
+import { ruleWords } from '@/features/segments/rules'
+import { audienceSentence } from '@/features/segments/audience-proposal'
 import { usePressed } from '@/components/ui/use-pressed'
 import { Check, Sparkles } from 'lucide-react'
 import { SmsDraftEditor } from './sms-draft-editor'
@@ -119,6 +122,7 @@ export function CampaignSetupPanel({
     : (opening.audience?.rule ?? group)
   const [options, setOptions] = useState<Options | null>(null)
   const addSegment = (segment: MadeSegment) =>
+    !segment.proposal &&
     setOptions((now) =>
       now
         ? {
@@ -719,15 +723,33 @@ export function CampaignSetupPanel({
                   <div className="campaign-compact-row">
                     <span>Who</span>
                     <SegmentSelect
+                      propose
                       label="Who"
                       required
-                      segments={options.audiences}
+                      segments={campaignAudienceOptions(
+                        options.audiences,
+                        input
+                      )}
                       value={input.audience}
                       empty="Choose an engaged audience"
                       start={groupWords}
-                      choose={(audience) => change({ audience })}
+                      choose={(audience, audienceProposal) =>
+                        change({ audience, audienceProposal })
+                      }
                       onMade={addSegment}
                     />
+                    {input.audienceProposal ? (
+                      <p>
+                        {audienceSentence(
+                          input.audienceProposal.segment.include.map((rule) =>
+                            ruleWords(rule)
+                          ),
+                          input.audienceProposal.segment.exclude.map((rule) =>
+                            ruleWords(rule)
+                          )
+                        )}
+                      </p>
+                    ) : null}
                   </div>
                 ) : (
                   <p className="campaign-compact-row">
@@ -1087,16 +1109,31 @@ export function CampaignSetupPanel({
                 <div className="campaign-setup-who">
                   Who
                   <SegmentSelect
+                    propose
                     label="Who"
                     className="campaign-input"
                     required
-                    segments={options.audiences}
+                    segments={campaignAudienceOptions(options.audiences, input)}
                     value={input.audience}
                     empty="Choose an audience"
                     start={groupWords}
-                    choose={(audience) => change({ audience })}
+                    choose={(audience, audienceProposal) =>
+                      change({ audience, audienceProposal })
+                    }
                     onMade={addSegment}
                   />
+                  {input.audienceProposal ? (
+                    <p>
+                      {audienceSentence(
+                        input.audienceProposal.segment.include.map((rule) =>
+                          ruleWords(rule)
+                        ),
+                        input.audienceProposal.segment.exclude.map((rule) =>
+                          ruleWords(rule)
+                        )
+                      )}
+                    </p>
+                  ) : null}
                 </div>
               ) : (
                 <p>

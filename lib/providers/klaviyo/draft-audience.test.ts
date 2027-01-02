@@ -78,3 +78,16 @@ describe('fresh provider audience binding', () => {
     ).resolves.toBeUndefined()
   })
 })
+
+it('refuses to schedule a reused base audience if its campaign exclusion disappeared', async () => {
+  await expect(
+    assertDraftAudience(client(fixture()), 'C01', 'M01', 'Engaged90', [
+      'RecentBuyers'
+    ])
+  ).rejects.toThrow('audience')
+  const b = fixture()
+  b.included[0]!.attributes.definition.excluded = ['RecentBuyers']
+  await expect(
+    assertDraftAudience(client(b), 'C01', 'M01', 'Engaged90', ['RecentBuyers'])
+  ).resolves.toBeUndefined()
+})
