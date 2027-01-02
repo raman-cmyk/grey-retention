@@ -156,6 +156,7 @@
   padding-left: 4px;
   min-width: 0;
 }
+.reference-review-timing label,
 .reference-campaign-settings label,
 .reference-campaign-settings .reference-who {
   font-size: 13px;
@@ -164,6 +165,7 @@
   flex-direction: column;
   gap: 7px;
 }
+.reference-review-timing input,
 .reference-campaign-settings input,
 .reference-campaign-settings textarea,
 .reference-campaign-settings select {
@@ -180,6 +182,7 @@
   color: var(--forest);
   box-sizing: border-box;
 }
+.reference-review-timing input:disabled,
 .reference-campaign-settings input:disabled,
 .reference-campaign-settings textarea:disabled,
 .reference-campaign-settings select:disabled {
@@ -401,6 +404,26 @@
 .reference-save-note {
   margin-top: auto;
 }
+.reference-claude-help {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px 16px;
+  font-size: 13px;
+}
+.reference-claude-help > :not(.reference-secondary) {
+  color: var(--forest);
+  font-weight: 600;
+  cursor: pointer;
+}
+.reference-claude-help .reference-secondary {
+  background: var(--white);
+  border: 1px solid var(--line);
+  width: auto;
+  min-height: 40px;
+  padding-inline: 18px;
+}
 .reference-campaign-modal :focus-visible {
   outline: 2px solid var(--forest);
   outline-offset: 3px;
@@ -523,7 +546,7 @@
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 390px);
   /* The designs take all the height their captions leave. The first row is
      shared, so both emails always have the same height. */
-  grid-template-rows: minmax(160px, 1fr) auto;
+  grid-template-rows: minmax(160px, 1fr) auto auto;
   gap: 8px 16px;
   min-height: 0;
   padding: 0 0 4px 4px;
@@ -537,8 +560,37 @@
   grid-template-rows: subgrid;
   grid-template-columns: minmax(0, 1fr);
 }
+.reference-campaign-artboard .reference-source[hidden] {
+  display: none;
+}
+[data-single] > .reference-result {
+  grid-column: 1 / span 2;
+}
 .reference-campaign-side {
   display: contents;
+}
+/* While it builds, every step of the progress is in view: the placeholder
+   gives way first. */
+.reference-campaign-artboard .reference-render-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  height: 100%;
+  padding: 18px;
+}
+.reference-campaign-artboard .reference-render-state > * {
+  flex: none;
+  margin: 0;
+}
+.reference-campaign-artboard .reference-render-placeholder {
+  flex: 0 1 230px;
+  min-height: 0;
+  max-width: 320px;
+  overflow: hidden;
+}
+.reference-campaign-artboard .reference-render-state ol {
+  gap: 7px;
 }
 .reference-campaign-artboard .reference-design-frame {
   position: relative;
@@ -652,6 +704,9 @@
   border-radius: 12px;
 }
 .reference-artboard-caption {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
   padding: 0 2px;
   color: var(--stone);
   font-size: 14px;
@@ -659,9 +714,6 @@
 .reference-artboard-caption strong {
   color: var(--ink);
   font-weight: 650;
-}
-.reference-artboard-caption p {
-  margin-top: 4px;
 }
 .reference-campaign-artboard .reference-campaign-settings {
   padding-left: 12px;
@@ -691,7 +743,40 @@
   padding: 0;
 }
 .reference-artboard-footer {
-  flex-shrink: 0;
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  background: var(--white);
+}
+.reference-artboard-notes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  max-height: 112px;
+  overflow-y: auto;
+  font-size: 13px;
+}
+.reference-artboard-notes > * {
+  margin: 0;
+}
+.reference-artboard-notes > .reference-error {
+  flex: 1 1 100%;
+}
+.reference-artboard-notes > .reference-secondary {
+  width: auto;
+  min-height: 40px;
+  padding-inline: 18px;
+}
+.reference-artboard-notes:empty {
+  display: none;
+}
+.reference-artboard-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
 }
 .reference-artboard-footer .reference-campaign-actions {
   display: flex;
@@ -700,35 +785,30 @@
   flex-wrap: wrap;
   gap: 8px;
 }
-.reference-artboard-footer .reference-campaign-actions .reference-muted {
-  flex: 1;
-  min-width: 0;
-  margin: 0;
-}
 .reference-artboard-footer
   .reference-campaign-actions
   :is(.reference-primary, .reference-secondary) {
   width: auto;
-  min-height: 52px;
+  min-height: 48px;
   padding-inline: 24px;
 }
+/* Who and When sit under the emails, so the chat has its column alone. */
 .reference-review-fields {
-  display: grid;
-  gap: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
 }
-.reference-review-fields > :is(label, .reference-who, .reference-review-when) {
-  display: grid;
-  align-items: start;
-  grid-template-columns: 72px minmax(0, 1fr);
-  gap: 12px;
+.reference-review-fields > :is(.reference-who, .reference-review-when) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
   color: var(--stone);
   font-size: 14px;
   font-weight: 550;
 }
-.reference-review-fields
-  > :is(label, .reference-who, .reference-review-when)
-  > span {
-  padding-block: 13px;
+.reference-review-when details {
+  position: relative;
 }
 .reference-review-fields select,
 .reference-review-when summary {
@@ -749,8 +829,21 @@
   justify-content: space-between;
   gap: 8px;
 }
+.reference-review-fields select {
+  max-width: 210px;
+}
+/* Opens upwards, over the emails. */
 .reference-review-timing {
-  margin-top: 8px;
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 0;
+  z-index: 3;
+  width: 320px;
+  max-width: calc(100vw - 48px);
+  padding: 4px 16px 16px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--white);
 }
 .reference-design-chat {
   flex: 1;
@@ -759,10 +852,6 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
-}
-.reference-design-chat h3 {
-  font-size: 17px;
-  padding-inline: 4px;
 }
 .reference-chat-transcript {
   flex: 1;
@@ -807,21 +896,14 @@
 .reference-chat-ideas {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-  max-width: 340px;
+  gap: 6px;
 }
 .reference-chat-ideas button {
-  min-height: 38px;
-  padding-inline: 15px;
+  min-height: 36px;
+  padding-inline: 11px;
   border-radius: 999px;
   background: var(--mist);
   font-size: 14px;
-}
-.reference-chat-hint {
-  margin: 0;
-  padding-inline: 4px;
-  font-size: 13px;
-  color: var(--stone);
 }
 @media (min-width: 801px) {
   .reference-campaign-artboard .reference-campaign-shell {
@@ -831,13 +913,23 @@
     flex: 1;
     container-type: size;
   }
-  /* Settings and Approve beside the emails. This column stays in view when
-     long email text makes the window scroll. */
+  /* The bar with Who, When and Approve is under the emails; the chat has the
+     whole column beside them. Both stay in view when long email text makes
+     the window scroll. */
+  .reference-artboard-footer {
+    position: sticky;
+    bottom: -4px;
+    z-index: 2;
+    grid-row: 3;
+    grid-column: 1 / span 2;
+    padding-block: 4px;
+  }
   .reference-campaign-artboard .reference-campaign-side {
     position: sticky;
     top: 0;
     display: flex;
     grid-row: 1 / -1;
+    grid-column: 3;
     flex-direction: column;
     align-self: start;
     gap: 18px;
@@ -850,9 +942,6 @@
     overflow-y: auto;
     overscroll-behavior: contain;
   }
-  .reference-review-fields {
-    flex-shrink: 0;
-  }
   .reference-design-chat {
     min-height: 0;
   }
@@ -860,16 +949,39 @@
     max-height: none;
   }
 }
-@media (max-height: 850px) and (min-width: 801px) {
-  .reference-chat-transcript {
-    min-height: 74px;
+/* The steps beside the title: one line more for the emails and the chat. */
+@media (min-width: 1100px) {
+  .reference-campaign-artboard .reference-campaign-header {
+    gap: 32px;
   }
-  .reference-chat-ideas {
-    max-width: none;
+  .reference-campaign-artboard .reference-campaign-header h2 {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
-  .reference-campaign-artboard .reference-campaign-side,
-  .reference-review-fields {
-    gap: 8px;
+  .reference-campaign-artboard .reference-campaign-header > :first-child {
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+  .reference-campaign-artboard .campaign-steal-steps {
+    flex: 1 0 auto;
+    flex-wrap: nowrap;
+    max-width: 640px;
+    margin-left: auto;
+    padding: 0;
+  }
+}
+@media (max-width: 1099px) {
+  .reference-campaign-artboard .reference-campaign-header {
+    flex-wrap: wrap;
+  }
+  .reference-campaign-artboard .reference-campaign-header > :first-child {
+    flex: 1;
+    min-width: 0;
+  }
+  .reference-campaign-artboard .campaign-steal-steps {
+    order: 3;
+    flex-basis: 100%;
   }
 }
 .reference-artboard-section-dialog {
@@ -1056,7 +1168,7 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .reference-campaign-artboard .reference-campaign-settings {
-    grid-row: 3;
+    grid-row: 4;
     grid-column: 1 / -1;
     padding-left: 0;
   }
@@ -1064,10 +1176,9 @@
     position: sticky;
     bottom: -4px;
     z-index: 2;
-    grid-row: 4;
+    grid-row: 3;
     grid-column: 1 / -1;
     padding-top: 8px;
-    background: var(--white);
   }
   .reference-artboard-section-grid {
     grid-template-columns: minmax(125px, 0.6fr) minmax(0, 1fr);

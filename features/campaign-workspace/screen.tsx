@@ -1402,6 +1402,21 @@ export function CampaignScreen({
                       }
                     />
                   ) : null}
+                  {sending ||
+                  (opening.mode === 'single' && !direct && !pickReference) ? (
+                    <StealSteps
+                      stage={
+                        !sending
+                          ? 1
+                          : (sendAnswers.channel === 'email_text' &&
+                            send.step === 3
+                              ? 2
+                              : send.step) + (send.built ? 1 : 0)
+                      }
+                      journey="send"
+                      text={sending && sendAnswers.channel === 'email_text'}
+                    />
+                  ) : null}
                   <button
                     type="button"
                     className="campaign-icon-button"
@@ -1420,20 +1435,6 @@ export function CampaignScreen({
                   date={opening.date}
                   value={holidayOffer}
                   onChange={setHolidayOffer}
-                />
-              ) : null}
-              {sending ||
-              (opening.mode === 'single' && !direct && !pickReference) ? (
-                <StealSteps
-                  stage={
-                    !sending
-                      ? 1
-                      : (sendAnswers.channel === 'email_text' && send.step === 3
-                          ? 2
-                          : send.step) + (send.built ? 1 : 0)
-                  }
-                  journey="send"
-                  text={sending && sendAnswers.channel === 'email_text'}
                 />
               ) : null}
               {data.owner &&

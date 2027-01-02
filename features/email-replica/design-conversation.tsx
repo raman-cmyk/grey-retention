@@ -30,6 +30,14 @@ function readHistory(id: string): DesignMessage[] {
   return []
 }
 
+function readWaiting(id: string) {
+  try {
+    return sessionStorage.getItem(`gros-design-waiting:${id}`) ?? ''
+  } catch {
+    return ''
+  }
+}
+
 const ideas = [
   { label: 'Shorter copy', text: 'Make the email copy shorter.' },
   { label: 'Swap a product', text: 'Help me swap a product.' },
@@ -71,6 +79,9 @@ export function DesignConversation({
   const [instruction, setInstruction] = useState('')
   const [working, setWorking] = useState(false)
   const [error, setError] = useState('')
+  // What he asks while the email is still being built waits for the design.
+  const [waiting, setWaiting] = useState(() => readWaiting(id))
+  const canAsk = editable || building
   const input = useRef<HTMLTextAreaElement>(null)
   const transcript = useRef<HTMLDivElement>(null)
   const sending = useRef(false)
@@ -85,15 +96,37 @@ export function DesignConversation({
     if (log) log.scrollTop = log.scrollHeight
   }, [id, messages, working, pending])
 
-  async function send() {
+  const room = 400 - (waiting ? waiting.length + 1 : 0)
+  function keep(words: string) {
+    setWaiting(words)
+    try {
+      sessionStorage.setItem(`gros-design-waiting:${id}`, words)
+    } catch {}
+  }
+  function send() {
     const question = instruction.trim()
-    if (!editable || !question || busy || sending.current) return
-    sending.current = true
+    if (!canAsk || !question || busy || sending.current) return
     setInstruction('')
     setError('')
+    setMessages((items) => [
+      ...items,
+      { role: 'user', text: question },
+      ...(editable
+        ? []
+        : [
+            {
+              role: 'assistant' as const,
+              text: 'Noted. I’ll do it when the email is ready.'
+            }
+          ])
+    ])
+    if (editable) void ask(question)
+    else keep(waiting ? `${waiting}\n${question}` : question)
+  }
+  async function ask(question: string) {
+    sending.current = true
     setPending(null)
     setWorking(true)
-    setMessages((items) => [...items, { role: 'user', text: question }])
     try {
       const result: DesignRevisionReply =
         question === ideas[1]!.text
@@ -122,15 +155,25 @@ export function DesignConversation({
     }
   }
 
-  // Once the owner has written, the conversation gets the heading's room.
+  const askRef = useRef(ask)
+  useEffect(() => {
+    askRef.current = ask
+  })
+  useEffect(() => {
+    if (!editable || !waiting || busy) return
+    const timer = window.setTimeout(() => {
+      if (sending.current) return
+      keep('')
+      void askRef.current(waiting)
+    }, 0)
+    return () => window.clearTimeout(timer)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editable, waiting, busy])
+
+  // The ideas are for an empty conversation.
   const started = messages.some(({ role }) => role === 'user')
   return (
     <section className="reference-design-chat" aria-label="Talk to GROS">
-      <h3 className={started ? 'sr-only' : undefined}>
-        {building
-          ? 'Want to change anything while it builds?'
-          : 'Want to change anything in the design?'}
-      </h3>
       <div
         className="reference-chat-transcript"
         role="log"
@@ -139,11 +182,28 @@ export function DesignConversation({
       >
         <p className="reference-chat-bubble">
           {building
-            ? 'Claude is building the email. You can write your changes here while it works.'
+            ? 'I’m building your email. Want to change anything?'
             : editable
-              ? 'Your email is ready. Tell me what you’d like to change.'
+              ? 'Your email is ready. Want to change anything?'
               : 'This email can’t be edited right now.'}
         </p>
+        {started ? null : (
+          <div className="reference-chat-ideas">
+            {ideas.map(({ label, text }) => (
+              <button
+                key={label}
+                type="button"
+                disabled={working || busy}
+                onClick={() => {
+                  setInstruction(text)
+                  input.current?.focus()
+                }}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
         {messages.map(({ role, text }, index) => (
           <p
             key={index}
@@ -239,40 +299,23 @@ export function DesignConversation({
           </p>
         ) : null}
       </div>
-      {started ? null : (
-        <div className="reference-chat-ideas">
-          {ideas.map(({ label, text }) => (
-            <button
-              key={label}
-              type="button"
-              disabled={working || busy}
-              onClick={() => {
-                setInstruction(text)
-                input.current?.focus()
-              }}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-      )}
       <ChatBar
         inputRef={input}
         label="Tell GROS what to change"
         sendLabel="Send to GROS"
         placeholder="Tell GROS what to change"
-        maxLength={400}
+        maxLength={editable ? 400 : Math.max(room, 1)}
         value={instruction}
         onChange={setInstruction}
-        onSend={() => void send()}
+        onSend={send}
         disabled={working}
-        canSend={editable && !!instruction.trim() && !busy}
+        canSend={
+          canAsk &&
+          !!instruction.trim() &&
+          !busy &&
+          (editable || instruction.trim().length <= room)
+        }
       />
-      {started ? null : (
-        <p className="reference-chat-hint">
-          Review GROS’s suggestions before applying them to your email.
-        </p>
-      )}
     </section>
   )
 }
