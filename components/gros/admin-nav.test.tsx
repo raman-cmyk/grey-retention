@@ -151,7 +151,18 @@ describe('what waits, and finding a page or store (ADM-MENU-001)', () => {
       'new-clients': 0,
       stores: [{ id: cedar, name: 'Cedar Lane Plans' }]
     })
+    // Enter with nothing typed must not leave the page.
+    const opened = vi.fn((e: Event) => e.preventDefault())
+    document.addEventListener('click', opened, { capture: true })
+    fireEvent.keyDown(box, { key: 'Enter' })
+    expect(opened).not.toHaveBeenCalled()
     fireEvent.change(box, { target: { value: 'plan' } })
+    fireEvent.keyDown(box, { key: 'Enter' })
+    expect(opened).toHaveBeenCalledTimes(1)
+    expect((opened.mock.calls[0]![0].target as Element).textContent).toBe(
+      'Plans and billingPage'
+    )
+    document.removeEventListener('click', opened, { capture: true })
     expect(screen.queryByRole('navigation', { name: 'Admin' })).toBeNull()
     expect(
       within(screen.getByRole('list', { name: 'Found' }))

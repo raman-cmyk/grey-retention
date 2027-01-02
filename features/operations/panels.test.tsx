@@ -230,6 +230,24 @@ describe('the support queue (UI-ADM)', () => {
       expect(form.querySelector(`input[name="${name}"]`)).toHaveValue(value)
   })
 
+  it('never makes a request Planned by itself: the store reads that as a promise', async () => {
+    database({
+      support_tickets: {
+        data: [{ ...tickets.data[0], kind: 'feedback' }],
+        error: null
+      },
+      support_messages: messages
+    })
+    render(await SupportPanel({}))
+    const after = screen.getByLabelText('After this reply')
+    expect(after).toHaveValue('open')
+    expect(
+      within(after)
+        .getAllByRole('option')
+        .map((o) => o.textContent)
+    ).toEqual(['Open', 'Planned', 'Done'])
+  })
+
   it('says when there are no threads, or when they cannot be read', async () => {
     database({ support_tickets: { data: [], error: null } })
     render(await SupportPanel({}))

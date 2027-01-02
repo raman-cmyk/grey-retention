@@ -42,8 +42,8 @@ const memberWords = new Map<string, Words>([
   ['reply_ticket', { invalid: 'Write your reply first.', done: 'Reply sent.' }]
 ])
 const adminWords: Words = {
-  invalid: 'Write your reply first.',
-  done: 'Reply sent. The store reads it in Settings, under Support.'
+  invalid: 'Write a reply of 1 to 5,000 characters.',
+  done: 'Reply sent. The store reads it in Settings.'
 }
 export async function operationAction(
   _: FormResult,

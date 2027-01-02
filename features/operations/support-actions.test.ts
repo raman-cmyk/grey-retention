@@ -100,7 +100,7 @@ describe('support on Settings (UI-SETd)', () => {
     expect(
       await operationAction({}, form({ ...reply, surface: 'admin' }))
     ).toEqual({
-      message: 'Reply sent. The store reads it in Settings, under Support.'
+      message: 'Reply sent. The store reads it in Settings.'
     })
     expect(rpc).toHaveBeenLastCalledWith('reply_support', {
       t: tenant,
@@ -116,7 +116,7 @@ describe('support on Settings (UI-SETd)', () => {
           form({ ...reply, surface: 'admin', body: ' ' })
         )
       ).error
-    ).toBe('Write your reply first.')
+    ).toBe('Write a reply of 1 to 5,000 characters.')
     rpc.mockResolvedValueOnce({ data: null, error: { code: '42501' } })
     expect(
       (await operationAction({}, form({ ...reply, surface: 'admin' }))).error

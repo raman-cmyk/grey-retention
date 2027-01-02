@@ -21,7 +21,14 @@ const ticketWords: Record<string, string> = {
   in_progress: 'In progress',
   closed: 'Closed'
 }
+/** A request's state as the store reads it: a reply can promise a plan. */
+const requestWords: Record<string, string> = {
+  in_progress: 'Planned',
+  closed: 'Done'
+}
 const ticketWord = (value: string) => ticketWords[value] ?? value
+const stateWord = (kind: string, state: string) =>
+  (kind === 'feedback' ? requestWords[state] : undefined) ?? ticketWord(state)
 const shown = 50
 
 /**
@@ -100,7 +107,7 @@ export async function SupportPanel({ closed = false }: { closed?: boolean }) {
                           {t.subject}
                         </h3>
                         <p className="type-caption text-[var(--stone)]">
-                          {ticketWord(t.kind)} · {ticketWord(t.state)} ·{' '}
+                          {ticketWord(t.kind)} · {stateWord(t.kind, t.state)} ·{' '}
                           <Link
                             href={`/admin/clients/${t.tenant_id}` as Route}
                             className="underline underline-offset-4"
@@ -170,11 +177,13 @@ export async function SupportPanel({ closed = false }: { closed?: boolean }) {
                           label="After this reply"
                           name="state"
                           defaultValue={
-                            t.state === 'open' ? 'in_progress' : t.state
+                            t.kind === 'support' && t.state === 'open'
+                              ? 'in_progress'
+                              : t.state
                           }
                           onTile
                           options={['open', 'in_progress', 'closed'].map(
-                            (s) => ({ value: s, label: ticketWord(s) })
+                            (s) => ({ value: s, label: stateWord(t.kind, s) })
                           )}
                         />
                       </div>

@@ -132,7 +132,7 @@ test('UC-18 team invitation audit, event and support response survive refresh', 
   // Support is a card on Settings (UI-SETd).
   await page.goto('/support')
   await expect(page).toHaveURL(/\/settings\?section=help#support$/)
-  const subject = `Synthetic support ${info.project.name}`
+  const subject = `Synthetic support ${info.project.name} ${Date.now().toString(36)}`
   await page
     .getByRole('navigation', { name: 'Settings sections' })
     .getByRole('link', { name: 'Help & feedback', exact: true })
@@ -210,6 +210,27 @@ test('UC-18 team invitation audit, event and support response survive refresh', 
     .click()
   await expect(support.getByText('Reply sent.')).toBeVisible()
   await expect(question).toContainText('Thanks, that answers it.')
+  await expect(question).toContainText('Open')
+  // GROS answers again and it stops waiting; the store's next message waits.
+  await page.context().clearCookies()
+  await login(page, 'admin')
+  await page.goto('/admin/support')
+  await thread.getByLabel('Your reply', { exact: true }).fill('Glad it works.')
+  await thread
+    .getByRole('button', { name: `Send reply: ${subject}`, exact: true })
+    .click()
+  await expect(thread).toContainText('Support · In progress')
+  await page.context().clearCookies()
+  await login(page)
+  await page.goto('/settings?section=help#support')
+  await expect(question).toContainText('Being looked at')
+  await question
+    .getByLabel(`Your reply to ${subject}`, { exact: true })
+    .fill('One more question.')
+  await question
+    .getByRole('button', { name: `Send reply: ${subject}`, exact: true })
+    .click()
+  await expect(question).toContainText('One more question.')
   await expect(question).toContainText('Open')
 })
 

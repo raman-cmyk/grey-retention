@@ -187,7 +187,7 @@ export function AdminFind({
           onChange={(e) => setTyped(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === 'Escape') setTyped('')
-            if (e.key === 'Enter')
+            if (e.key === 'Enter' && typed.trim())
               middle.current?.querySelector<HTMLElement>('ul a')?.click()
           }}
           className="type-caption h-9 w-full rounded-[var(--radius-md)] border-2 border-transparent bg-[var(--mist)] pr-[var(--space-2)] pl-9 text-[var(--ink)] placeholder:text-[var(--stone)] focus:border-[var(--forest)] focus:bg-[var(--white)] focus:outline-none"

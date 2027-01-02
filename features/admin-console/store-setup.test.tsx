@@ -117,7 +117,7 @@ describe('what a store still misses (ADM-MENU-001)', () => {
   it('says what each new store waits for, and leaves out ready and paused ones', () => {
     expect(nextForStore({ ...row, owner: null })).toBe('Add an owner')
     expect(nextForStore({ ...row, owner: null, ownerInvite: 'a@b.test' })).toBe(
-      'Owner accepts the invite'
+      'The owner to join'
     )
     expect(nextForStore({ ...row, klaviyo: 'active' })).toBe(
       'Finish onboarding'

@@ -134,8 +134,7 @@ export function StoreSetupCard({ steps }: { steps: SetupStep[] }) {
 
 /** The next thing a store waits for, from the list's own facts. */
 export function nextForStore(s: StoreRow): string {
-  if (!s.owner)
-    return s.ownerInvite ? 'Owner accepts the invite' : 'Add an owner'
+  if (!s.owner) return s.ownerInvite ? 'The owner to join' : 'Add an owner'
   if (s.klaviyo !== 'active') return 'Connect Klaviyo'
   return 'Finish onboarding'
 }

@@ -131,7 +131,8 @@ describe('Support on Settings (UI-SETd)', () => {
       id: answered.id,
       tenant,
       revision: '2',
-      state: 'in_progress',
+      // A reply waits for GROS again, also while it is being looked at.
+      state: 'open',
       body: ''
     })
     // A reply to a closed thread opens it again.
