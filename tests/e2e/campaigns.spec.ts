@@ -368,7 +368,8 @@ test('Campaigns keeps calendar context through reload, month planning and brand 
   await expect(
     page.getByRole('region', { name: 'Campaign list' })
   ).toBeVisible()
-  await page.getByRole('button', { name: 'Plan February', exact: true }).click()
+  await page.getByRole('button', { name: 'Plan my month', exact: true }).click()
+  await page.getByLabel('Month to plan').fill('2027-02')
   const monthly = page.getByRole('dialog', {
     name: 'Plan February 2027',
     exact: true

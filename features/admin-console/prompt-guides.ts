@@ -97,7 +97,8 @@ export const promptGuides: Record<string, PromptGuide> = {
       'Who the flow is for: what starts it, its filters, a message’s own filter and the question of each split',
       'What the live flow and each message did in the last 30 days: sent, clicked and sales, the same numbers as on the flow’s page; or why there are none',
       'The open email: its texts, pictures (alt text and file name), links and colors, each with a number',
-      'The owner’s hard rules (Brand, Do’s and don’ts) and the rules he turned down'
+      'The owner’s hard rules (Brand, Do’s and don’ts) and the rules he turned down',
+      'For monthly planning: the selected month or its remaining future days, the exact email count prorated from weekly frequency, mix, offers, key dates, products and notes. Keep those dates and count; explain any shortfall required by closed or occupied days, audience exposure or spacing rules.'
     ],
     'A short answer, and when the owner wants a change: typed changes to steps and numbered edits to the open email. Very rarely also a hard rule to offer, shown under the answer.',
     'Code checks every change before it is kept: the step or piece exists, the tags Klaviyo fills in stay the same, the unsubscribe link stays, a link is https, a wait is between 1 minute and 1 year. Changes wait in live_flow_drafts. Nothing reaches Klaviyo before the owner checks them and clicks Push. Without an answer (no AI, no credits, more than 75 seconds) nothing changes and the owner is told. The numbers are kept for an hour and the chat waits at most 5 seconds for them; without them GROS says so and gives none. Under 100 sent it says it is too early to tell.',

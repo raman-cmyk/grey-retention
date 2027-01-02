@@ -79,6 +79,7 @@ export async function approvePlan(
         answer = body(campaigns)
       }
     )
+  if (answer.length > 7900) return { error: 'This plan is too long to save.' }
   const saved = await db.rpc('save_gros_read_reply', {
     t: context.tenantId,
     chat,

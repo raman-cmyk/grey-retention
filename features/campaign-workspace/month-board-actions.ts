@@ -7,7 +7,7 @@ import { answerSchema } from '@/features/gros/answer'
 import { originalPreviewHtml } from '@/features/inbox/original-preview-html'
 import { createClient } from '@/lib/supabase/server'
 import { createServiceClient } from '@/lib/supabase/service'
-import { campaignPlanSchema } from './contracts'
+import { campaignPlanSchema, maxPlanCampaigns } from './contracts'
 import { searchLikeDesigns } from './design-search'
 import type { CampaignDesign } from './design-model'
 import { byDay, shorterPlan } from './month-board'
@@ -107,9 +107,9 @@ const pickSchema = z
           .strict()
       )
       .min(1)
-      .max(16),
+      .max(maxPlanCampaigns),
     /** Designs other emails of this plan already have. */
-    taken: z.array(z.uuid()).max(16)
+    taken: z.array(z.uuid()).max(maxPlanCampaigns)
   })
   .strict()
 

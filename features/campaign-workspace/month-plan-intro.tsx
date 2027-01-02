@@ -4,7 +4,8 @@ import { useContext, useEffect, useState } from 'react'
 import { Minus, Plus } from 'lucide-react'
 import { NavigationLink as Link } from '@/components/gros/navigation-link'
 import { CampaignReplyContext } from './reply-context'
-import { monthDays } from './contracts'
+import { monthValue } from './contracts'
+import { monthEmailCount, monthPlanningRange } from './month-planning'
 import { PlanChoice } from './month-choice'
 import { dateLabel, MonthDates, type KeyDate } from './month-dates'
 import {
@@ -75,20 +76,20 @@ const toggled = (list: string[], value: string, on: boolean) =>
 /** CAMP-MONTH-001: everything a month starts from, on one full page. */
 export function MonthPlanIntro({
   month,
+  changeMonth,
   today,
   holidays,
   owner
 }: {
   month: string
+  changeMonth: (month: string) => void
   today: string
   holidays: readonly { date: string; name: string }[]
   owner: boolean
 }) {
   const reply = useContext(CampaignReplyContext)
   const start = month + '-01'
-  const days = monthDays(month).filter((day) => day.current)
-  const end = days.at(-1)?.date ?? start
-  const from = start < today ? today : start
+  const { from, end, days: eligibleDays } = monthPlanningRange(month, today)
 
   const [cadence, setCadence] = useState(3)
   const [mix, setMix] = useState<Mix>(mixPresets[0]!.mix)
@@ -101,11 +102,7 @@ export function MonthPlanIntro({
   const [products, setProducts] = useState<string[]>([])
   const [again, setAgain] = useState<string[]>([])
   const [notes, setNotes] = useState('')
-  const [dates, setDates] = useState<KeyDate[]>(() =>
-    holidays
-      .filter(({ date }) => date >= from && date <= end)
-      .map(({ date, name }) => ({ date, name, on: true, own: false }))
-  )
+  const [dates, setDates] = useState<KeyDate[]>([])
   const [day, setDay] = useState<string | null>(null)
   const [dayName, setDayName] = useState('')
   useEffect(() => {
@@ -128,17 +125,36 @@ export function MonthPlanIntro({
     month: 'long',
     timeZone: 'UTC'
   }).format(new Date(start + 'T12:00:00Z'))
-  const eligibleDays = days.filter(({ date }) => date >= from).length
-  const sends = eligibleDays
-    ? Math.max(1, Math.min(16, Math.round((cadence * eligibleDays) / 7)))
-    : 0
+  const sends = monthEmailCount(cadence, eligibleDays)
+  // New months bring their own holidays; his choices override their defaults.
+  const visibleDates = [
+    ...new Map(
+      [
+        ...holidays.map(({ date, name }) => ({
+          date,
+          name,
+          on: true,
+          own: false
+        })),
+        ...dates
+      ].map((d) => [d.date + '\0' + d.name, d])
+    ).values()
+  ].filter((d) => d.date >= from && d.date <= end)
   const counts = mixCounts(mix, sends)
   const savedOffers = (options?.offers ?? [])
     .filter((o) => !o.expiresAt || o.expiresAt.slice(0, 10) >= from)
     .slice(0, 6)
   const winners = past && past !== 'failed' ? past.winners : []
 
+  function chooseMonth(next: string) {
+    if (monthValue(next, today) !== next || next < today.slice(0, 7)) return
+    setDay(null)
+    setDayName('')
+    changeMonth(next)
+  }
+
   function plan() {
+    if (!eligibleDays) return
     const line = (name: string, values: string[]) =>
       values.length ? [name + ': ' + values.join('; ')] : []
     // Typed but not added yet: it still counts.
@@ -157,7 +173,7 @@ export function MonthPlanIntro({
           ...(leftOffer ? [`${leftOffer}, not checked yet`] : [])
         ]),
         ...line('Key dates', [
-          ...dates.filter((d) => d.on).map((d) => `${d.date} ${d.name}`),
+          ...visibleDates.filter((d) => d.on).map((d) => `${d.date} ${d.name}`),
           ...(leftDay ? [leftDay] : [])
         ]),
         ...line(
@@ -183,6 +199,34 @@ export function MonthPlanIntro({
     <div className="month-plan">
       <div className="month-columns">
         <div>
+          <section aria-label="Planning period">
+            <h3>
+              <label htmlFor="month-to-plan">Month to plan</label>
+            </h3>
+            <div className="month-line">
+              <input
+                type="month"
+                id="month-to-plan"
+                min={today.slice(0, 7)}
+                max="2100-12"
+                value={month}
+                onChange={(event) => chooseMonth(event.target.value)}
+              />
+              <button
+                type="button"
+                className="campaign-text-button"
+                aria-pressed={month === today.slice(0, 7)}
+                onClick={() => chooseMonth(today.slice(0, 7))}
+              >
+                Plan remaining days
+              </button>
+            </div>
+            <p className="month-hint">
+              {eligibleDays
+                ? `${dateLabel(from)} – ${dateLabel(end)}`
+                : 'No remaining days in this month. Choose another month.'}
+            </p>
+          </section>
           <section aria-labelledby="month-cadence">
             <h3 id="month-cadence">Emails per week</h3>
             <div className="month-line">
@@ -202,7 +246,7 @@ export function MonthPlanIntro({
                   </button>
                 ))}
               </div>
-              <p>
+              <p aria-live="polite">
                 {sends} {sends === 1 ? 'email' : 'emails'} in {monthName}
               </p>
             </div>
@@ -319,8 +363,13 @@ export function MonthPlanIntro({
             <MonthDates
               month={month}
               from={from}
-              dates={dates}
-              change={setDates}
+              dates={visibleDates}
+              change={(next) =>
+                setDates((all) => [
+                  ...all.filter((d) => d.date < from || d.date > end),
+                  ...next
+                ])
+              }
               day={day}
               setDay={setDay}
               name={dayName}

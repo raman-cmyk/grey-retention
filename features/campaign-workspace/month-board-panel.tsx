@@ -5,6 +5,7 @@ import { Plus, X } from 'lucide-react'
 import { campaignIcon } from './chat-ui'
 import {
   campaignFormats,
+  maxPlanCampaigns,
   formatLabel,
   type CampaignCard,
   type CampaignPlan
@@ -230,7 +231,7 @@ export function MonthBoard({
           <button
             type="button"
             className="campaign-text-button"
-            disabled={locked || list.length >= 16}
+            disabled={locked || list.length >= maxPlanCampaigns}
             onClick={() => {
               const added = newPlanned(list, days, options)
               const next = byDay([...list, added])

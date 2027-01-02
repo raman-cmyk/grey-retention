@@ -1,5 +1,6 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import { calendarPlans } from './plan-approval'
+import { maxPlanCampaigns } from './contracts'
 
 const mocks = vi.hoisted(() => ({
   role: 'owner',
@@ -126,6 +127,61 @@ it('gives every email another design while there are enough', async () => {
   expect(found).toMatchObject({
     designs: { '0': { id }, '1': { id: other } }
   })
+})
+it.each([20, maxPlanCampaigns])(
+  'saves all %i emails and reads every design',
+  async (count) => {
+    const campaigns = Array.from({ length: count }, (_, i) => ({
+      ...input.plan.campaigns[0]!,
+      date: `2027-02-${String(i + 1).padStart(2, '0')}`,
+      title: `Email ${i + 1}`
+    }))
+    expect(
+      await saveMonthPlan({ ...input, plan: { ...input.plan, campaigns } })
+    ).toEqual({ saved: true })
+    expect(
+      JSON.parse(mocks.rpc.mock.calls[0]![1].answer).campaignUi.campaigns
+    ).toHaveLength(count)
+    mocks.search.mockResolvedValue({ items: [], error: null })
+    const found = await planDesigns({
+      items: campaigns.map((_, i) => ({
+        key: String(i),
+        reference: null,
+        words: 'sale'
+      })),
+      taken: Array.from({ length: count }, () => id)
+    })
+    expect(found).toHaveProperty('designs')
+    if ('designs' in found)
+      expect(Object.keys(found.designs)).toHaveLength(count)
+    expect(mocks.search).toHaveBeenCalledTimes(count)
+  }
+)
+it('keeps plan and design requests bounded', async () => {
+  expect(
+    await saveMonthPlan({
+      ...input,
+      plan: {
+        ...input.plan,
+        campaigns: Array.from(
+          { length: maxPlanCampaigns + 1 },
+          () => input.plan.campaigns[0]
+        )
+      }
+    })
+  ).toHaveProperty('error')
+  expect(
+    await planDesigns({
+      items: Array.from({ length: maxPlanCampaigns + 1 }, (_, i) => ({
+        key: String(i),
+        reference: null,
+        words: 'sale'
+      })),
+      taken: []
+    })
+  ).toHaveProperty('error')
+  expect(mocks.rpc).not.toHaveBeenCalled()
+  expect(mocks.search).not.toHaveBeenCalled()
 })
 it('says so when no design could be read', async () => {
   mocks.search.mockResolvedValue({ items: [], error: 'Down' })

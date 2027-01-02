@@ -50,7 +50,7 @@ export async function makePlanned(
   const request = await planRequest(chat, c)
   let setup: SetupRow
   try {
-    // The server takes ten new setups a minute; a month can have sixteen.
+    // The server takes ten new setups a minute; a month can need more.
     setup = (await whenFree(() => save(request), wait)).setup
   } catch (error) {
     if (statusOf(error) !== 409) throw error

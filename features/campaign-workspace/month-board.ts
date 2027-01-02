@@ -35,7 +35,9 @@ export function shorterPlan(
     (c) => ({ ...c, goal: c.goal.slice(0, 80) }),
     (c) => ({ ...c, design_words: c.design_words?.slice(0, 2) }),
     (c) => ({ ...c, products: c.products?.slice(0, 1) }),
-    (c) => ({ ...c, goal: c.goal.slice(0, 40), design_words: undefined })
+    (c) => ({ ...c, goal: c.goal.slice(0, 40), design_words: undefined }),
+    // A full five-per-week month still keeps every title, day and reference.
+    (c) => ({ ...c, goal: c.goal.slice(0, 20) })
   ]
   let now = campaigns
   for (const step of steps) {
