@@ -35,9 +35,23 @@ export const autopilotRpc = (db: AutopilotDb) =>
       | 'start_autopilot_item'
       | 'settle_autopilot_item'
       | 'remake_autopilot_emails'
+      | 'adjust_autopilot_plan'
+      | 'nudge_autopilot'
       | 'autopilot_ready_cards',
     args: Record<string, Json | undefined>
   ) => PromiseLike<{
     data: Json | null
     error: { code?: string; details?: string | null } | null
   }>
+
+/**
+ * AUTO-RELOOK-001: the owner changed a campaign by hand, so Autopilot looks
+ * again soon. Never in the way of his change: the next visit sees it anyway.
+ */
+export async function autopilotLooksAgain(db: AutopilotDb, tenant: string) {
+  try {
+    await autopilotRpc(db)('nudge_autopilot', { t: tenant })
+  } catch {
+    /* The scheduled visit finds the change. */
+  }
+}

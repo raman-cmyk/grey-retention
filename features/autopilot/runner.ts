@@ -16,7 +16,17 @@ import {
 import { waitingDrafts } from './drafts'
 import { gatherPlan, NotReady, readItems, upcomingCards } from './gather'
 import { makeItem } from './make'
-import { autopilotPlanner, ideasPlan, placePlan, type PlanInput } from './plan'
+import { giveWay, type Drop, type HandChange } from './hands'
+import {
+  autopilotPlanner,
+  ideasPlan,
+  offerGapDays,
+  placePlan,
+  takenBack,
+  withoutTaken,
+  type PlanInput
+} from './plan'
+import { readLook } from './relook'
 import { studyOf } from './study'
 import { autopilotRpc, type AutopilotDb } from './store'
 
@@ -64,15 +74,22 @@ async function planned(
       callerKey: 'autopilot-plan',
       ...agents
     })
-    if (answer.ok)
+    if (answer.ok) {
+      const drops = takenBack(answer.output, input)
       return {
-        ...placePlan(answer.output, input),
+        ...placePlan(answer.output, withoutTaken(input, drops)),
+        drops,
         version: `${agent.version}|${prompts.version}`
       }
+    }
     // Asked again on the next visit; then the store's own ideas do.
     if (run.attempts < 3) throw new Error(`planner_${answer.code}`)
   }
-  return { ...placePlan(ideasPlan(input), input), version: 'ideas' }
+  return {
+    ...placePlan(ideasPlan(input), input),
+    drops: [] as Drop[],
+    version: 'ideas'
+  }
 }
 
 async function study(db: AutopilotDb, run: ClaimedRun): Promise<Patch> {
@@ -115,14 +132,58 @@ async function work(
 ): Promise<Patch> {
   const due =
     !run.planned_at || Date.parse(run.planned_at) + planEvery < Date.now()
-  if (due) {
+  const items = await readItems(db, run.tenant_id)
+  // AUTO-RELOOK-001: what did he change by hand since the last visit?
+  const hands = await readLook(db, run, items).catch((e) => {
+    logger.warn('autopilot.look_failed', {
+      tenantId: run.tenant_id,
+      error: e instanceof Error ? e.message.slice(0, 80) : 'unknown'
+    })
+    return null
+  })
+  // Klaviyo still works on one of them: look when that is done.
+  const later = !!hands?.changes.length && hands.moving && !due
+  const changes: HandChange[] = later ? [] : (hands?.changes ?? [])
+  const saveLook = async (drops: Drop[]) => {
+    if (!hands || later) return
+    const r = await autopilotRpc(db)('adjust_autopilot_plan', {
+      t: run.tenant_id,
+      lease: run.lease_token,
+      look: {
+        ...hands.look,
+        ...(drops.length && hands.retry ? { retry: hands.retry } : {})
+      } as unknown as Json,
+      drops: drops as unknown as Json,
+      days: hands.days as unknown as Json,
+      ...(changes.length
+        ? { note: { changes: changes.slice(0, 20) } as unknown as Json }
+        : {})
+    })
+    if (!r.error) return
+    if (changes.length) throw new Error('autopilot_look_unsaved')
+    logger.warn('autopilot.look_unsaved', { tenantId: run.tenant_id })
+  }
+  if (due || changes.length) {
     const facts = studySchema.safeParse(run.study)
-    const { input, industry } = await gatherPlan(
-      db,
-      run,
-      await readItems(db, run.tenant_id),
-      facts.success ? facts.data : null
-    )
+    const gather = (drops: Drop[]) =>
+      gatherPlan(
+        db,
+        run,
+        items,
+        facts.success ? facts.data : null,
+        hands ? { look: hands.look, changes, drops } : undefined
+      )
+    let { input, industry } = await gather([])
+    const drops =
+      hands && changes.length
+        ? giveWay(hands.look, changes, {
+            today: hands.today,
+            weekly: input.weekly,
+            offerGap: offerGapDays,
+            sent: input.taken
+          })
+        : []
+    if (drops.length) ({ input, industry } = await gather(drops))
     let prompts: AutopilotPrompts & { version: string }
     try {
       prompts = await readAutopilotPrompts(db, {
@@ -135,9 +196,12 @@ async function work(
       prompts = noPrompts(industry.key, industry.words)
     }
     input.strategies = prompts.strategies
-    const plan = input.freeDays.length
-      ? await planned(db, run, input, prompts)
-      : { items: [], held: [], version: 'full' }
+    const plan =
+      input.freeDays.length || input.coming?.length
+        ? await planned(db, run, input, prompts)
+        : { items: [], held: [], drops: [] as Drop[], version: 'full' }
+    // First his changes, in one piece; then the plan that fits them.
+    await saveLook([...drops, ...plan.drops])
     const saved = await autopilotRpc(db)('plan_autopilot_items', {
       t: run.tenant_id,
       lease: run.lease_token,
@@ -146,7 +210,7 @@ async function work(
       version: plan.version
     })
     if (saved.error) throw new Error('autopilot_plan_unsaved')
-  }
+  } else await saveLook([])
   // An email that failed is made again here, twice at most; the email worker
   // does the work. Without room for it, he is asked as before.
   const remade = await autopilotRpc(db)('remake_autopilot_emails', {
@@ -178,7 +242,13 @@ async function work(
   return {
     problem: null,
     attempts: 0,
-    wait: left.length ? 0 : again ? 15 * minute : 30 * minute
+    wait: left.length
+      ? 0
+      : later
+        ? 5 * minute
+        : again
+          ? 15 * minute
+          : 30 * minute
   }
 }
 

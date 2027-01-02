@@ -29,6 +29,13 @@ import {
   type AutopilotItem,
   type ClaimedRun
 } from './contracts'
+import {
+  canGive,
+  hisDays,
+  type Drop,
+  type HandChange,
+  type Look
+} from './hands'
 import { planDays, type KeptDraft, type PlanInput } from './plan'
 import { autopilotTable, type AutopilotDb } from './store'
 
@@ -75,7 +82,9 @@ export const daysTaken = (
       c.state === 'sent' ||
       c.state === 'scheduled' ||
       answer === 'final' ||
-      answer === 'planned'
+      answer === 'planned' ||
+      // Taken out, and Klaviyo did not confirm it: it may still go.
+      (answer === 'replaced' && c.state === 'failed' && !!c.klaviyoCampaignId)
     return goes && c.date && c.channel !== 'sms' ? [c.date] : []
   })
 }
@@ -86,8 +95,18 @@ export async function gatherPlan(
   run: ClaimedRun,
   items: AutopilotItem[],
   study: PlanInput['study'],
+  /** AUTO-RELOOK-001: what the owner did by hand, and what gives way to it. */
+  hands: {
+    look: Look | null
+    changes: readonly HandChange[]
+    drops: readonly Drop[]
+  } = { look: null, changes: [], drops: [] },
   now = Date.now()
 ) {
+  const dropped = new Set(hands.drops.map((d) => d.item))
+  items = items.map((i) =>
+    dropped.has(i.id) ? { ...i, answer: 'replaced' as const } : i
+  )
   const t = run.tenant_id
   const who = {
     tenantId: t,
@@ -110,7 +129,19 @@ export async function gatherPlan(
     ])
   if (!saved?.live)
     throw new NotReady('I am still reading your past campaigns in Klaviyo.')
-  const { history } = saved
+  // A campaign with a card counts on the day of its card: Klaviyo was read
+  // earlier, so it may still hold one that was moved or taken out since.
+  const inKlaviyo = new Map(
+    view.cards.flatMap((c) =>
+      c.klaviyoCampaignId ? [[c.klaviyoCampaignId, c] as const] : []
+    )
+  )
+  const history = {
+    ...saved.history,
+    scheduled: saved.history.scheduled.filter(
+      (e) => !e.campaignId || !inKlaviyo.has(e.campaignId)
+    )
+  }
   const [closed, dates, findings, corrections] = await Promise.all([
     readClosedDays(db, t, today),
     planningKeyDates(db, {
@@ -136,12 +167,18 @@ export async function gatherPlan(
   if (!products.length)
     throw new NotReady('I found no product in stock to send about.')
   const by = new Map(items.map((i) => [i.card_id, i]))
+  const cards = view.cards.filter((c) => !dropped.has(by.get(c.id)?.id ?? ''))
+  // Made, and its card is there: the day on the card counts, he may move it.
+  const carded = (i: AutopilotItem) => !!i.card_id && byId.has(i.card_id)
   const byId = new Map(view.cards.map((c) => [c.id, c]))
   const taken = [
-    ...daysTaken(view.cards, items),
+    ...daysTaken(cards, items),
+    ...hisDays(hands.look),
     // Planned, not made yet.
     ...items.flatMap((i) =>
-      i.answer === 'planned' && i.state !== 'failed' && i.day ? [i.day] : []
+      i.answer === 'planned' && i.state !== 'failed' && i.day && !carded(i)
+        ? [i.day]
+        : []
     ),
     ...history.sent.map(
       (e) => sendParts(e.sentAt, e.strategy, history.timezone).date
@@ -154,10 +191,11 @@ export async function gatherPlan(
   const stopped = new Set(refused.map((i) => i.day))
   const coming = (dates?.dates ?? []).filter((d) => d.date >= today)
   const from = addDays(today, 2)
-  const freeDays = Array.from({ length: planDays }, (_, i) =>
+  const open = Array.from({ length: planDays }, (_, i) =>
     addDays(from, i)
-  ).filter((d) => !shut.has(d) && !taken.includes(d) && !stopped.has(d))
-  const live = view.cards.filter((c) => {
+  ).filter((d) => !shut.has(d) && !stopped.has(d))
+  const freeDays = open.filter((d) => !taken.includes(d))
+  const live = cards.filter((c) => {
     const answer = by.get(c.id)?.answer
     return (
       c.state === 'sent' ||
@@ -168,6 +206,35 @@ export async function gatherPlan(
   })
   const card = (i: AutopilotItem) => (i.card_id ? byId.get(i.card_id) : null)
   const input: PlanInput = {
+    changes: [...hands.changes],
+    // Only after a change of his may GROS take its own campaigns back.
+    coming: hands.changes.length
+      ? (hands.look?.entries ?? []).flatMap((e) => {
+          if (!canGive(e, today) || dropped.has(e.own!)) return []
+          const plan = items.find((i) => i.id === e.own)?.plan as {
+            productIds?: string[]
+            why?: string
+            keep?: string | null
+          } | null
+          // One he asked GROS to keep is his too.
+          if (plan?.keep) return []
+          return [
+            {
+              id: e.own!,
+              title: e.title,
+              date: e.day!,
+              productIds: plan?.productIds ?? [],
+              offer: e.offer,
+              why: plan?.why ?? '',
+              reusable:
+                open.includes(e.day!) &&
+                !hands.look!.entries.some(
+                  (o) => o !== e && o.claims && o.day === e.day
+                )
+            }
+          ]
+        })
+      : [],
     today,
     timezone: run.timezone,
     study,
@@ -201,7 +268,12 @@ export async function gatherPlan(
           ? [i.day]
           : []
       ),
-      ...history.scheduled.filter((e) => e.offer).map((e) => e.date),
+      ...saved.history.scheduled.flatMap((e) => {
+        if (!e.offer) return []
+        const card = e.campaignId ? inKlaviyo.get(e.campaignId) : undefined
+        if (!card) return [e.date]
+        return card.date && live.includes(card) ? [card.date] : []
+      }),
       ...history.sent
         .filter((e) => e.offer)
         .map((e) => sendParts(e.sentAt, e.strategy, history.timezone).date)

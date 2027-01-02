@@ -9,6 +9,7 @@ import { usePressed } from '@/components/ui/use-pressed'
 import { LetterPaper } from '@/features/campaign-workspace/letter-paper'
 import { ReferenceCampaignModal } from '@/features/email-replica/campaign-modal'
 import type { Step } from './process'
+import type { RelookView } from './view'
 import { plainYes, sends, type Pilot } from './pilot'
 import {
   shortWhen,
@@ -139,6 +140,53 @@ function Process({ steps }: { steps: readonly Step[] }) {
   )
 }
 
+const changeWords = {
+  added: 'You added',
+  moved: 'You moved',
+  removed: 'You took out',
+  edited: 'You changed'
+} as const
+const dayOnly = (day: string | null) => shortWhen({ date: day, time: null })
+
+/** AUTO-RELOOK-001: his changes by hand, and what GROS did about them. */
+function Relook({ relook }: { relook: RelookView }) {
+  const { changes, out, added } = relook
+  const [first] = changes
+  return (
+    <>
+      <p>
+        {changes.length === 1
+          ? `${changeWords[first!.kind]} “${first!.title}”.`
+          : `You made ${changes.length} changes.`}{' '}
+        {out.length || added.length
+          ? 'I changed my plan.'
+          : 'My plan still fits.'}
+      </p>
+      {out.length || added.length ? (
+        <ul className="autopilot-list" aria-label="What I changed">
+          {out.map((row) => (
+            <li key={`out-${row.title}-${row.day}`}>
+              <span>
+                <small>Out, {dayOnly(row.day)}</small>
+                <strong>{row.title}</strong>
+                {row.reason ? <small>{row.reason}</small> : null}
+              </span>
+            </li>
+          ))}
+          {added.map((row) => (
+            <li key={`new-${row.title}-${row.day}`}>
+              <span>
+                <small>New, {dayOnly(row.day)}</small>
+                <strong>{row.title}</strong>
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </>
+  )
+}
+
 /**
  * ASK-CHAT-001: what GROS shows first in a new chat: his five steps, and only
  * what he cannot do alone.
@@ -173,6 +221,11 @@ export function AutopilotOpening({
           <Process steps={view.steps} />
         </Says>
       )}
+      {view.relook && !going ? (
+        <Says>
+          <Relook relook={view.relook} />
+        </Says>
+      ) : null}
       {list && view.upcoming.length ? (
         <Says>
           <ComingList pilot={pilot} />

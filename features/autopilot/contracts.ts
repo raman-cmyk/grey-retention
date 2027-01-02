@@ -53,7 +53,15 @@ export type Planned = z.infer<typeof plannedSchema>
 /** A kept draft GROS cannot place without a word from the owner. */
 export type Held = { id: string; reason: string }
 
-export const answers = ['final', 'keep', 'gros', 'planned', 'stopped'] as const
+export const answers = [
+  'final',
+  'keep',
+  'gros',
+  'planned',
+  'stopped',
+  /** GROS took its own campaign out after a change of the owner. */
+  'replaced'
+] as const
 export const itemSchema = z.object({
   id: z.uuid(),
   source: z.enum(['draft', 'autopilot']),
@@ -65,11 +73,12 @@ export const itemSchema = z.object({
   day: z.string().nullable(),
   plan: z.unknown().nullable(),
   tries: z.number().int(),
+  created_at: z.string().optional(),
   error: z.string().nullable()
 })
 export type AutopilotItem = z.infer<typeof itemSchema>
 export const itemColumns =
-  'id,source,answer,state,card_id,title,wish,day,plan,tries,error'
+  'id,source,answer,state,card_id,title,wish,day,plan,tries,error,created_at'
 
 export const runSchema = z.object({
   tenant_id: z.uuid(),
@@ -81,7 +90,11 @@ export const runSchema = z.object({
   planned_at: z.string().nullable(),
   /** When the worker may visit this store again. */
   available_at: z.string().nullish(),
-  lease_until: z.string().nullish()
+  lease_until: z.string().nullish(),
+  /** The calendar at the last look, and what GROS did about his changes. */
+  started_at: z.string().nullish(),
+  seen: z.unknown().nullish(),
+  relook: z.unknown().nullish()
 })
 export const claimedRunSchema = runSchema.extend({
   lease_token: z.uuid(),

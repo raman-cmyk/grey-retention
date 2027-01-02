@@ -25,6 +25,7 @@ import { after } from 'next/server'
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 import { resolveRequestContext } from '@/features/auth/application/request-context'
+import { autopilotLooksAgain } from '@/features/autopilot/store'
 import { createClient } from '@/lib/supabase/server'
 import { createServiceClient } from '@/lib/supabase/service'
 import { SupabaseBudgetLedger } from '@/features/ai/budget-ledger'
@@ -498,6 +499,7 @@ export async function saveReferenceCampaign(input: unknown) {
       throw new Error(
         'This design changed or could not be saved. Reopen it to review the latest version.'
       )
+    await autopilotLooksAgain(db, context.tenantId)
     revalidatePath('/plan')
     return { campaign: await view(db, context.tenantId, context.userId, x.id) }
   } catch (e) {
@@ -766,6 +768,7 @@ export async function scheduleReferenceCampaign(input: unknown) {
           : 'The campaign changed. Reopen it before scheduling.'
       )
     kick(x.id)
+    await autopilotLooksAgain(db, context.tenantId)
     revalidatePath('/plan')
     return { campaign: await view(db, context.tenantId, context.userId, x.id) }
   } catch (e) {
@@ -843,6 +846,7 @@ export async function acceptClientDesign(input: unknown) {
       throw new Error(
         'This draft changed. Reopen it to see the latest version.'
       )
+    await autopilotLooksAgain(db, context.tenantId)
     revalidatePath('/plan')
     return { campaign: await view(db, context.tenantId, context.userId, x.id) }
   } catch (e) {
@@ -873,6 +877,7 @@ export async function pullBackReferenceCampaign(input: unknown) {
         'This campaign changed or cannot be pulled back. Reopen it before trying again.'
       )
     kick(x.id)
+    await autopilotLooksAgain(db, context.tenantId)
     revalidatePath('/plan')
     return { campaign: await view(db, context.tenantId, context.userId, x.id) }
   } catch (e) {

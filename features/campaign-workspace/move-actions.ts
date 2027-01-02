@@ -4,6 +4,7 @@ import { after } from 'next/server'
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 import { resolveRequestContext } from '@/features/auth/application/request-context'
+import { autopilotLooksAgain } from '@/features/autopilot/store'
 import { storeToday } from '@/features/strategy/load'
 import { createClient } from '@/lib/supabase/server'
 import { createServiceClient } from '@/lib/supabase/service'
@@ -35,7 +36,10 @@ export async function moveCampaignAction(
     })
     if (result.state === 'moving' && service)
       after(() => continueCampaignMove(service, result.move))
-    if (result.state !== 'confirm') revalidatePath('/plan')
+    if (result.state !== 'confirm') {
+      await autopilotLooksAgain(db, context.tenantId)
+      revalidatePath('/plan')
+    }
     return result
   } catch (error) {
     return { error: moveProblem(error) }

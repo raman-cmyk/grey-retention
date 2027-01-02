@@ -3,6 +3,7 @@ import { after, NextResponse, type NextRequest } from 'next/server'
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 import { resolveRequestContext } from '@/features/auth/application/request-context'
+import { autopilotLooksAgain } from '@/features/autopilot/store'
 import { sameGrosOrigin } from '@/features/gros/request-origin'
 import { createClient } from '@/lib/supabase/server'
 import { createServiceClient } from '@/lib/supabase/service'
@@ -87,6 +88,8 @@ export async function POST(request: NextRequest) {
       )
     )
       revalidatePath('/plan')
+    if ((raw as { op?: string } | null)?.op === 'build')
+      await autopilotLooksAgain(db, context.tenantId)
     return reply(result)
   } catch (e) {
     if (e instanceof SetupFailure)

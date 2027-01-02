@@ -3,6 +3,7 @@ import type { SetupInput } from '@/features/campaign-workspace/setup-contract'
 import { shortTitle } from '@/lib/plain-subject'
 import { plannedSchema, studySchema, type AutopilotItem } from './contracts'
 import { notFinalYet, waitingDrafts } from './drafts'
+import { relookSchema, type HandChange } from './hands'
 import { processSteps, type Step } from './process'
 
 /** The draft GROS asks about now. */
@@ -73,6 +74,14 @@ export type AutopilotView = {
   answers: AnswerView[]
   upcoming: UpcomingView[]
   sent: { title: string; date: string; result: string | null }[]
+  /** AUTO-RELOOK-001: what GROS did after his last changes by hand. */
+  relook?: RelookView | null
+}
+export type RelookView = {
+  changes: HandChange[]
+  out: { title: string; day: string | null; reason: string | null }[]
+  /** The campaigns that came in their place. */
+  added: { title: string; day: string | null }[]
 }
 
 const cardStatus = (card: CampaignCard) =>
@@ -161,6 +170,33 @@ function problemWords(problem: string | null, run: PlanRun | undefined) {
     : problem
 }
 
+/** Two days long: after that it is old news. */
+const relookFor = 48 * 3_600_000
+/** What is planned within this time after the look belongs to it. */
+const plannedWith = 30 * 60_000
+
+function relookOf(
+  saved: unknown,
+  items: readonly AutopilotItem[],
+  now: number
+): RelookView | null {
+  const read = relookSchema.safeParse(saved)
+  if (!read.success) return null
+  const { at, changes, out } = read.data
+  const from = Date.parse(at)
+  if (!changes.length || now - from > relookFor) return null
+  return {
+    changes: changes.map((c) => ({ ...c, title: shortTitle(c.title) })),
+    out: out.map((o) => ({ ...o, title: shortTitle(o.title) })),
+    added: items.flatMap((i) => {
+      const made = Date.parse(i.created_at ?? '')
+      return i.answer === 'planned' && made >= from && made - from < plannedWith
+        ? [{ title: shortTitle(i.title), day: i.day }]
+        : []
+    })
+  }
+}
+
 /** What the Autopilot chat shows, from the calendar and the saved answers. */
 export function autopilotView(input: {
   state: AutopilotView['state']
@@ -177,6 +213,8 @@ export function autopilotView(input: {
   remaking?: ReadonlySet<string>
   /** Where the worker stands with this store. */
   run?: PlanRun
+  /** The saved answer to his changes by hand. */
+  relook?: unknown
   /** The draft on his screen: it stays there until he answers. */
   current?: string | null
 }): AutopilotView {
@@ -222,12 +260,17 @@ export function autopilotView(input: {
     }),
     ...cards.flatMap((c): UpcomingView[] => {
       const item = goes.get(c.id)
+      // Taken out, and Klaviyo did not confirm it: he has to know.
+      const stillThere =
+        c.state === 'failed' &&
+        !!c.klaviyoCampaignId &&
+        items.some((i) => i.card_id === c.id && i.answer === 'replaced')
       const again = c.state === 'failed' && !!input.remaking?.has(c.id)
       if (
         c.channel === 'sms' ||
         c.state === 'sent' ||
         (c.date && c.date < today) ||
-        !(item || c.state === 'scheduled' || c.moving)
+        !(item || c.state === 'scheduled' || c.moving || stillThere)
       )
         return []
       return [
@@ -294,6 +337,10 @@ export function autopilotView(input: {
               byId.get(u.key)?.state === 'working' || input.remaking?.has(u.key)
           ))),
     sendingOff: input.sendingOff,
+    relook:
+      state === 'running' && input.run
+        ? relookOf(input.relook, items, input.run.now)
+        : null,
     draft: first
       ? {
           id: first.id,
@@ -385,6 +432,32 @@ export function autopilotContext(
           .slice(0, 8)
           .map((a) => `- ${a.answer} "${words(a.title, 80)}" id ${a.card}`)
           .join('\n')}`
+      : '',
+    view.relook
+      ? `After his own changes (${view.relook.changes
+          .slice(0, 5)
+          .map(
+            (c) =>
+              `${c.kind} "${words(c.title, 60)}"${c.day ? ` ${c.day}` : ''}`
+          )
+          .join('; ')}) you ${
+          view.relook.out.length || view.relook.added.length
+            ? `took out: ${
+                view.relook.out
+                  .slice(0, 5)
+                  .map(
+                    (o) =>
+                      `"${words(o.title, 60)}" ${o.day ?? ''} (${o.reason ?? ''})`
+                  )
+                  .join('; ') || 'nothing'
+              }; planned new: ${
+                view.relook.added
+                  .slice(0, 5)
+                  .map((a) => `"${words(a.title, 60)}" ${a.day ?? ''}`)
+                  .join('; ') || 'nothing'
+              }.`
+            : 'kept your plan as it was.'
+        }`
       : '',
     view.sent.length
       ? `Sent: ${view.sent.map((s) => `${s.date} "${words(s.title, 80)}"${s.result ? ` ${s.result}` : ''}`).join('; ')}`

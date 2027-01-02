@@ -4,6 +4,7 @@ import { addDays } from '@/features/strategy/pulse'
 import { developmentPolicy } from '@/features/workflow/domain/policy'
 import type { NextIdea } from '@/features/campaign-workspace/next-ideas'
 import type { Held, Planned, Study } from './contracts'
+import type { Drop, HandChange } from './hands'
 
 /**
  * AUTOPILOT-001: the campaigns Autopilot sends by itself. The planner agent
@@ -64,14 +65,38 @@ export type PlanInput = {
   strategies: { key: string; name: string; when: string }[]
   /** The store's own Claude can make designed emails. */
   designs: boolean
+  /** AUTO-RELOOK-001: what the owner did by hand since the last plan. */
+  changes?: HandChange[]
+  /** GROS's own campaigns it may still take back because of that. */
+  coming?: {
+    id: string
+    title: string
+    date: string
+    productIds: string[]
+    offer: boolean
+    why: string
+    /** Nothing else is on that day. */
+    reusable: boolean
+  }[]
 }
+/** More would be another plan, not an answer to his change. */
+export const maxTakenBack = 3
 
 const idList = { type: 'array', items: { type: 'string' } } as const
 const definition = {
   type: 'object',
   additionalProperties: false,
-  required: ['campaigns'],
+  required: ['campaigns', 'take_back'],
   properties: {
+    take_back: {
+      type: 'array',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['id', 'why'],
+        properties: { id: { type: 'string' }, why: { type: 'string' } }
+      }
+    },
     campaigns: {
       type: 'array',
       items: {
@@ -108,6 +133,10 @@ const definition = {
   }
 } as const
 export const planAnswer = z.object({
+  take_back: z
+    .array(z.object({ id: z.string(), why: z.string() }))
+    .max(20)
+    .optional(),
   campaigns: z
     .array(
       z.object({
@@ -139,6 +168,7 @@ How to plan:
 4. Give each campaign one clear reason to send it now: a key date, a product that is new or back, a best seller, a question customers have, an approved reason to buy, or something that worked before. Never repeat a recent campaign. The owner stopped the ones in "refused": never plan the same or a similar one.
 5. Vary them. Two emails in a row never have the same product and the same kind of message. Most emails sell without a discount.
 6. Send holiday and event emails before that day, never after it.
+7. "his_changes" is what the owner did by hand since your last plan: campaigns he added, moved, took out or edited. His campaigns always stay. Look at your whole plan again with them in it. "your_coming" are your own campaigns you may still take back: put the id in "take_back" only when his change makes it wrong now, for example the same product or message right next to his, or a follow-up to an email he took out. Then you may plan a better one, on that day too. When your plan still fits, take nothing back. At most three. "why" is one short sentence for the owner. When "his_changes" is empty, "take_back" is empty.
 
 What each campaign holds:
 - title: a short name the owner understands, under 80 characters.
@@ -153,7 +183,7 @@ What each campaign holds:
 
 export const autopilotPlannerAgent = {
   name: 'autopilot-planner',
-  version: '2026-12-30.2',
+  version: '2027-01-02.1',
   purpose: 'plan',
   instructions: autopilotPlannerInstructions,
   task: (input: PlanInput) =>
@@ -183,6 +213,15 @@ export const autopilotPlannerAgent = {
       keep: input.keeps.map((k) => ({
         ...k,
         text: k.text?.slice(0, 700) ?? null
+      })),
+      his_changes: (input.changes ?? []).slice(0, 20),
+      your_coming: (input.coming ?? []).slice(0, 20).map((c) => ({
+        id: c.id,
+        title: c.title,
+        date: c.date,
+        product_ids: c.productIds,
+        offer: c.offer,
+        why: c.why
       })),
       left_to_you: input.left.slice(0, 20),
       ideas: input.ideas.map((i) => ({
@@ -266,6 +305,34 @@ function eventDay(text: string, near: string | null, input: PlanInput) {
       .sort()
       .at(-1) ?? null
   )
+}
+
+/** What the planner may really take back, each with its reason. */
+export const takenBack = (answer: PlanAnswer, input: PlanInput): Drop[] => {
+  const asked = new Map((answer.take_back ?? []).map((t) => [t.id, t.why]))
+  return (input.coming ?? [])
+    .filter((c) => asked.has(c.id))
+    .slice(0, maxTakenBack)
+    .map((c) => ({
+      item: c.id,
+      reason: clean(asked.get(c.id)!, 160) || 'It no longer fits'
+    }))
+}
+
+/** The same store with those campaigns out, so their days can be used. */
+export function withoutTaken(input: PlanInput, drops: readonly Drop[]) {
+  const out = (input.coming ?? []).filter((c) =>
+    drops.some((d) => d.item === c.id)
+  )
+  if (!out.length) return input
+  const free = out.filter((c) => c.reusable).map((c) => c.date)
+  const offers = out.filter((c) => c.offer).map((c) => c.date)
+  return {
+    ...input,
+    freeDays: [...new Set([...input.freeDays, ...free])].sort(),
+    taken: input.taken.filter((d) => !free.includes(d)),
+    offerDays: input.offerDays.filter((d) => !offers.includes(d))
+  }
 }
 
 /** Every campaign that may really go out; a wrong one is left out. */

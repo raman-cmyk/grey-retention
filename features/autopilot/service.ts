@@ -12,7 +12,12 @@ import { draftCreationEnabled } from '@/features/gros/work-worker'
 import { runSchema } from './contracts'
 import { waitingDrafts } from './drafts'
 import { readItems, upcomingCards } from './gather'
-import { autopilotRpc, autopilotTable, type AutopilotDb } from './store'
+import {
+  autopilotLooksAgain,
+  autopilotRpc,
+  autopilotTable,
+  type AutopilotDb
+} from './store'
 import {
   autopilotView,
   overdue,
@@ -158,6 +163,7 @@ export async function readAutopilot(
     sendingOff: !draftCreationEnabled(),
     versions: versions.success ? versions.data : {},
     run: planRun(row, context.timezone),
+    relook: row.relook,
     reasons: Object.fromEntries(
       builds.map((b) => [b.id, buildReason(b.error_code)])
     ),
@@ -250,8 +256,10 @@ export async function autopilotRequestService(
     )
     kick()
   }
-  if (x.op === 'stop')
+  if (x.op === 'stop') {
     refused((await rpc('stop_autopilot_item', { t, item: x.item })).error)
+    await autopilotLooksAgain(db, t)
+  }
   // An answer he takes back is asked again at once.
   const next = x.op === 'answer' && !x.choice ? x.card : x.current
   return { autopilot: await readAutopilot(db, context, next) }

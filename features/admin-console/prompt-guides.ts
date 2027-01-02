@@ -18,18 +18,21 @@ const guide = (
 
 export const promptGuides: Record<string, PromptGuide> = {
   'autopilot-planner': guide(
-    'When a store is on Autopilot, after the owner went through the drafts, and then once a day.',
+    'When a store is on Autopilot, after the owner went through the drafts, then once a day, and again soon after the owner adds, moves, takes out or edits a campaign by hand.',
     [
       'What past campaigns showed: best emails, best day, offers against no offers, emails a week',
       'The free days of the next 15 days (never a closed day or a day with an email)',
       'Products in stock with what is new or back, approved discount codes, engaged segments, key dates and approved reasons to buy',
       'Drafts the owner wants to keep with what they asked to change, drafts left to GROS, and the ideas the store’s own data supports',
-      'Campaigns sent or planned lately, so nothing is said twice'
+      'Campaigns sent or planned lately, so nothing is said twice',
+      'What the owner changed by hand since the last plan, and the coming campaigns of GROS it may take back because of that'
     ],
     'Campaigns with a title, a brief for the writer, day, design or text, products, code, segment, words that find a design, a reason for the owner and the strategy used.',
-    'The admin’s Autopilot prompts for the store’s industry and their strategies are added to every call. The brand book, with the do’s and don’ts, is added too. Code has the last word: it drops a campaign on a taken or closed day, above the weekly number, with a sold-out or unknown product, with a code that is not real, too high or expired, with a second offer in seven days, or that promises a discount without a code. Drafts the owner keeps are always planned. When the AI cannot answer three times, the plan is made from the store’s own ideas without AI.',
+    'The admin’s Autopilot prompts for the store’s industry and their strategies are added to every call. The brand book, with the do’s and don’ts, is added too. Code has the last word: it drops a campaign on a taken or closed day, above the weekly number, with a sold-out or unknown product, with a code that is not real, too high or expired, with a second offer in seven days, or that promises a discount without a code. Drafts the owner keeps are always planned. After a change by hand, code first takes out GROS campaigns on the same day, above the weekly number or with an offer too close to the owner’s; the planner may take back three more. Campaigns the owner made, moved or edited are never touched. When the AI cannot answer three times, the plan is made from the store’s own ideas without AI.',
     'features/autopilot/plan.ts',
     'features/autopilot/gather.ts',
+    'features/autopilot/hands.ts',
+    'features/autopilot/relook.ts',
     'features/autopilot/runner.ts',
     'features/autopilot-prompts/read.ts'
   ),

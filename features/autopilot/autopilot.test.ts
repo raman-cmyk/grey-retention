@@ -9,6 +9,8 @@ import {
   fitsWeek,
   ideasPlan,
   placePlan,
+  takenBack,
+  withoutTaken,
   type PlanAnswer,
   type PlanInput
 } from './plan'
@@ -601,5 +603,75 @@ describe('the study of past campaigns', () => {
   })
   it('starts from the brand when nothing was sent', () => {
     expect(studyWords(studyOf(history([])))).toHaveLength(1)
+  })
+})
+
+describe('the plan after a change by hand', () => {
+  const coming = (id: string, date: string, reusable = true) => ({
+    id,
+    title: id,
+    date,
+    productIds: ['p1'],
+    offer: false,
+    why: '',
+    reusable
+  })
+  it('takes back only its own, three at most', () => {
+    const x = input({
+      coming: ['a', 'b', 'c', 'd'].map((id, i) => coming(id, `2027-03-1${i}`))
+    })
+    const drops = takenBack(
+      {
+        campaigns: [],
+        take_back: ['his', 'a', 'b', 'c', 'd'].map((id) => ({ id, why: '' }))
+      },
+      x
+    )
+    expect(drops.map((d) => d.item)).toEqual(['a', 'b', 'c'])
+    expect(drops[0]!.reason).toBe('It no longer fits')
+  })
+  it('may use that day again, unless another email is on it', () => {
+    const x = input({
+      freeDays: ['2027-03-05'],
+      taken: ['2027-03-08', '2027-03-09'],
+      coming: [coming('a', '2027-03-08'), coming('b', '2027-03-09', false)]
+    })
+    const next = withoutTaken(x, [
+      { item: 'a', reason: '' },
+      { item: 'b', reason: '' }
+    ])
+    expect(next.freeDays).toEqual(['2027-03-05', '2027-03-08'])
+    expect(next.taken).toEqual(['2027-03-09'])
+  })
+  it('is told to the owner for two days', () => {
+    const at = '2027-03-01T10:00:00Z'
+    const shown = (now: string) =>
+      autopilotView({
+        state: 'running',
+        study: null,
+        problem: null,
+        cards: [],
+        items: [],
+        today,
+        sendingOff: false,
+        relook: {
+          at,
+          changes: [
+            { kind: 'moved', title: 'Sale', day: today, from: '2027-03-04' }
+          ],
+          out: []
+        },
+        run: {
+          plannedAt: at,
+          nextAt: null,
+          working: false,
+          timezone: 'UTC',
+          now: Date.parse(now)
+        }
+      })
+    const view = shown('2027-03-02T10:00:00Z')
+    expect(view.relook?.changes).toHaveLength(1)
+    expect(autopilotContext(view)).toContain('kept your plan')
+    expect(shown('2027-03-04T10:00:00Z').relook).toBeNull()
   })
 })

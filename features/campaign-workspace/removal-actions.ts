@@ -4,6 +4,7 @@ import { after } from 'next/server'
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 import { resolveRequestContext } from '@/features/auth/application/request-context'
+import { autopilotLooksAgain } from '@/features/autopilot/store'
 import { runFixtureJobs } from '@/features/integrations/worker'
 import { createClient } from '@/lib/supabase/server'
 import { createServiceClient } from '@/lib/supabase/service'
@@ -179,6 +180,7 @@ export async function campaignRemovalAction(
     const queued = await readRemoval(db, context.tenantId, card.id)
     if (queued.data) continueRemoval(queued.data)
   }
+  await autopilotLooksAgain(db, context.tenantId)
   revalidatePath('/plan')
   return { state: result.data }
 }
