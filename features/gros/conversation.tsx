@@ -517,6 +517,7 @@ export function Conversation({
           base={basePath}
           shown={historyOpen}
           narrow={beside}
+          autopilot={!!autopilot}
           onClose={() => setHistoryOpen(false)}
         />
       )}

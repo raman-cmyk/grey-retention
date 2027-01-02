@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import type { Route } from 'next'
-import { X } from 'lucide-react'
+import { Plane, X } from 'lucide-react'
 import { NavigationLink as Link } from '@/components/gros/navigation-link'
 import type { ChatItem } from './read-model'
 
@@ -19,6 +19,7 @@ export function PastChats({
   base,
   shown,
   narrow,
+  autopilot,
   onClose
 }: {
   chats: readonly ChatItem[]
@@ -29,6 +30,8 @@ export function PastChats({
   shown: boolean
   /** Something else needs the room. */
   narrow: boolean
+  /** The store is on Autopilot: its steps are the first chat. */
+  autopilot: boolean
   onClose: () => void
 }) {
   const [search, setSearch] = useState('')
@@ -83,6 +86,17 @@ export function PastChats({
         aria-label="Conversations"
         className="min-h-0 flex-1 overflow-y-auto px-2 pb-3"
       >
+        {autopilot ? (
+          <Link
+            href={base as Route}
+            onClick={onClose}
+            aria-current={open ? undefined : 'page'}
+            className={`mb-3 flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-semibold hover:bg-[var(--mist)] ${open ? '' : 'bg-[var(--lime-soft)]'}`}
+          >
+            <Plane size={16} aria-hidden />
+            Autopilot
+          </Link>
+        ) : null}
         {days.map((group, i) => (
           <section key={`${group.day}-${i}`} className="mb-3">
             {group.day ? (
@@ -112,7 +126,7 @@ export function PastChats({
             </ul>
           </section>
         ))}
-        {found.length ? null : (
+        {found.length || (autopilot && !words) ? null : (
           <p className="px-3 text-sm leading-6 text-[var(--stone)]">
             {words ? 'No chat with these words.' : 'Your chats show up here.'}
           </p>
