@@ -13,6 +13,7 @@ vi.mock('./store-control-actions', () => ({
   saveStoreLimits: vi.fn(),
   addStoreNote: vi.fn()
 }))
+vi.mock('./actions', () => ({ startSupport: vi.fn(), endSupport: vi.fn() }))
 import {
   StoreConnectionHealth,
   StoreJobs,
@@ -102,13 +103,24 @@ describe('client control centre', () => {
     expect(screen.getByRole('status')).toHaveTextContent('unavailable')
     expect(screen.queryByText('$0.00')).not.toBeInTheDocument()
   })
-  it('keeps workspace tools disabled without an existing membership or support visit', () => {
-    render(<StoreOverview controls={data} storeId={storeId} canOpen={false} />)
-    expect(screen.getByRole('button', { name: 'Brand info' })).toBeDisabled()
-    expect(
-      screen.getByRole('button', { name: 'Open workspace' })
-    ).toBeDisabled()
+  it('offers a support visit instead of dead buttons without a membership or visit', () => {
+    const tools = (canOpen: boolean, active: boolean) => (
+      <StoreOverview
+        controls={data}
+        storeId={storeId}
+        canOpen={canOpen}
+        active={active}
+      />
+    )
+    const page = render(tools(false, true))
+    expect(screen.queryByRole('button', { name: 'Brand info' })).toBeNull()
+    expect(screen.getByText('Open as support')).toBeVisible()
     expect(screen.getByText('Needs review')).toBeVisible()
+    page.rerender(tools(false, false))
+    expect(screen.queryByText('Open as support')).toBeNull()
+    expect(screen.getByText(/The store is paused/)).toBeVisible()
+    page.rerender(tools(true, true))
+    expect(screen.getByRole('button', { name: 'Brand info' })).toBeEnabled()
   })
   it('shows only scoped sanitized job facts and a failure reason', () => {
     render(<StoreJobs controls={data} />)

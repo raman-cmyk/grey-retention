@@ -84,7 +84,7 @@ export function needsAttention(data: DashboardData, now: Date): Attention[] {
       key: 'support',
       title: 'Support',
       detail: `${data.openTickets} open ${data.openTickets === 1 ? 'question' : 'questions'}`,
-      href: '/admin/operations'
+      href: '/admin/support'
     })
   if (data.websiteMessages)
     out.push({

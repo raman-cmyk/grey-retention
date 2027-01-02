@@ -94,14 +94,14 @@ describe('support on Settings (UI-SETd)', () => {
     )
   })
 
-  it('keeps the admins’ queue and other kinds on their old answers', async () => {
-    const old =
-      'Authorized operation persisted. External delivery and billing remain simulated.'
+  it('answers an admin’s reply in its own words, and takes no other kind from admins', async () => {
     auth.requireRequestContext.mockResolvedValue({ kind: 'admin' })
-    // An admin's reply in the support queue keeps its words.
+    // An admin's reply on Support has its own words.
     expect(
       await operationAction({}, form({ ...reply, surface: 'admin' }))
-    ).toEqual({ message: old })
+    ).toEqual({
+      message: 'Reply sent. The store reads it in Settings.'
+    })
     expect(rpc).toHaveBeenLastCalledWith('reply_support', {
       t: tenant,
       ticket,
@@ -116,29 +116,35 @@ describe('support on Settings (UI-SETd)', () => {
           form({ ...reply, surface: 'admin', body: ' ' })
         )
       ).error
-    ).toBe('Check the operation fields.')
+    ).toBe('Write a reply of 1 to 5,000 characters.')
     rpc.mockResolvedValueOnce({ data: null, error: { code: '42501' } })
     expect(
       (await operationAction({}, form({ ...reply, surface: 'admin' }))).error
-    ).toBe('Permission denied.')
-    // Another kind keeps its answer, and both pages still refresh.
+    ).toBe('This ticket is not open to you any more. Reload the page.')
+    // The store's Settings and the admin's Support both refresh.
     cache.revalidatePath.mockClear()
-    expect(
-      await operationAction(
-        {},
-        form({
-          surface: 'admin',
-          kind: 'define_package',
-          name: 'Starter',
-          allocation: '5000',
-          daily: '1000'
-        })
-      )
-    ).toEqual({ message: old })
+    await operationAction({}, form({ ...reply, surface: 'admin' }))
     expect(cache.revalidatePath.mock.calls.map(([path]) => path)).toEqual([
       '/settings',
-      '/admin/operations'
+      '/admin/support'
     ])
+    // The test package commands left the app with their forms.
+    rpc.mockClear()
+    expect(
+      (
+        await operationAction(
+          {},
+          form({
+            surface: 'admin',
+            kind: 'define_package',
+            name: 'Starter',
+            allocation: '5000',
+            daily: '1000'
+          })
+        )
+      ).error
+    ).toBeTruthy()
+    expect(rpc).not.toHaveBeenCalled()
     // A kind that is not a support one never takes their words.
     expect(
       (await operationAction({}, form({ surface: 'client', kind: 'toString' })))

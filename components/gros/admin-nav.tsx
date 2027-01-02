@@ -10,6 +10,7 @@ import {
   LayoutDashboard,
   LayoutGrid,
   LayoutTemplate,
+  LifeBuoy,
   Mail,
   LogOut,
   Palette,
@@ -27,6 +28,7 @@ import {
 import type { ReactNode } from 'react'
 import { signOut } from '@/features/auth/presentation/actions'
 import { cn } from '@/lib/utils'
+import { AdminFind, AdminNavCount } from './admin-nav-live'
 import { LoadingSignal } from './loading-signal'
 import { grosRoot } from './font'
 import { Mark } from './mark'
@@ -46,11 +48,15 @@ export type AdminNavItem = {
   href: Route
   icon: LucideIcon
 }
-export type AdminNavGroup = { label: string; items: AdminNavItem[] }
+export type AdminNavGroup = {
+  /** Empty: a group that needs no name (the Dashboard alone). */
+  label: string
+  items: AdminNavItem[]
+}
 
 export const adminNavGroups = [
   {
-    label: 'Overview',
+    label: '',
     items: [
       {
         key: 'dashboard',
@@ -74,6 +80,12 @@ export const adminNavGroups = [
         label: 'New clients',
         href: '/admin/new-clients' as Route,
         icon: UserPlus
+      },
+      {
+        key: 'support',
+        label: 'Support',
+        href: '/admin/support' as Route,
+        icon: LifeBuoy
       },
       { key: 'users', label: 'Users', href: '/admin/users', icon: Users },
       {
@@ -113,7 +125,7 @@ export const adminNavGroups = [
       },
       {
         key: 'templates',
-        label: 'Templates',
+        label: 'Email blocks',
         href: '/admin/templates',
         icon: LayoutTemplate
       },
@@ -189,8 +201,17 @@ export type AdminNavKey =
 /** Where Open workspace goes: the member's Home. */
 export const workspaceHref: Route = '/home'
 
+/** ADM-MENU-001: low rows, so the whole menu fits a laptop window. */
 const itemClass =
-  'type-body-strong flex h-[var(--control-sm)] items-center gap-[var(--space-3)] rounded-[var(--radius-pill)] px-[var(--space-4)]'
+  'type-caption flex h-9 items-center gap-[var(--space-3)] rounded-[var(--radius-md)] px-[var(--space-3)] lg:h-7'
+const quietItem =
+  'text-[var(--ink-soft)] hover:bg-[var(--mist)] hover:text-[var(--ink)]'
+const groupId = (label: string) => `admin-nav-${label.toLowerCase()}`
+const findable = adminNavItems.map(({ key, label, href }) => ({
+  key,
+  label,
+  href
+}))
 
 export function AdminSidebar({
   current,
@@ -201,71 +222,70 @@ export function AdminSidebar({
   member?: boolean
 }) {
   return (
-    <aside className="flex w-full flex-col gap-[var(--space-6)] bg-[var(--white)] px-[var(--space-4)] py-[var(--space-6)] lg:sticky lg:top-0 lg:h-dvh lg:w-[264px] lg:shrink-0 lg:overflow-y-auto">
-      <div className="flex items-center gap-[var(--space-3)] px-[var(--space-2)]">
-        <Mark size={40} decorative />
-        <p className="type-heading">GROS admin</p>
+    <aside className="flex w-full flex-col gap-[var(--space-2)] bg-[var(--white)] p-[var(--space-3)] lg:sticky lg:top-0 lg:h-dvh lg:w-[240px] lg:shrink-0">
+      <div className="flex items-center gap-[var(--space-2)] px-[var(--space-2)]">
+        <Mark size={36} decorative />
+        <p className="type-body-strong">GROS admin</p>
       </div>
-      <nav aria-label="Admin" className="flex flex-col gap-[var(--space-5)]">
-        {adminNavGroups.map((group) => (
-          <div key={group.label} className="flex flex-col gap-[var(--space-1)]">
-            <p
-              id={`admin-nav-${group.label.toLowerCase()}`}
-              className="type-caption px-[var(--space-4)] text-[var(--stone)]"
-            >
-              {group.label}
-            </p>
-            <ul
-              aria-labelledby={`admin-nav-${group.label.toLowerCase()}`}
-              className="flex flex-col gap-[var(--space-1)]"
-            >
-              {group.items.map((item) => {
-                const here = item.key === current
-                const Icon = item.icon
-                return (
-                  <li key={item.key}>
-                    <Link
-                      href={item.href}
-                      aria-current={here ? 'page' : undefined}
-                      className={cn(
-                        itemClass,
-                        here
-                          ? 'bg-[var(--lime)] text-[var(--forest)]'
-                          : 'text-[var(--stone)] hover:bg-[var(--mist)] hover:text-[var(--ink)]'
-                      )}
-                    >
-                      <Icon aria-hidden size={20} strokeWidth={2} />
-                      {item.label}
-                    </Link>
-                  </li>
-                )
-              })}
-            </ul>
-          </div>
-        ))}
-      </nav>
-      <div className="mt-auto flex flex-col gap-[var(--space-1)]">
+      <AdminFind pages={findable}>
+        <nav aria-label="Admin" className="flex flex-col gap-[var(--space-2)]">
+          {adminNavGroups.map((group) => (
+            <div key={group.label}>
+              {group.label ? (
+                <p
+                  id={groupId(group.label)}
+                  className="type-caption px-[var(--space-3)] text-[var(--stone)]"
+                >
+                  {group.label}
+                </p>
+              ) : null}
+              <ul
+                aria-labelledby={group.label ? groupId(group.label) : undefined}
+                className="flex flex-col"
+              >
+                {group.items.map((item) => {
+                  const here = item.key === current
+                  const Icon = item.icon
+                  return (
+                    <li key={item.key}>
+                      <Link
+                        href={item.href}
+                        aria-current={here ? 'page' : undefined}
+                        className={cn(
+                          itemClass,
+                          here
+                            ? 'bg-[var(--lime)] text-[var(--forest)]'
+                            : quietItem
+                        )}
+                      >
+                        <Icon aria-hidden size={16} strokeWidth={2} />
+                        {item.label}
+                        {item.key === 'support' ||
+                        item.key === 'new-clients' ? (
+                          <AdminNavCount area={item.key} />
+                        ) : null}
+                      </Link>
+                    </li>
+                  )
+                })}
+              </ul>
+            </div>
+          ))}
+        </nav>
+      </AdminFind>
+      <div className="flex items-center justify-between">
         {member ? (
-          <Link
-            href={workspaceHref}
-            className={cn(
-              itemClass,
-              'text-[var(--stone)] hover:bg-[var(--mist)] hover:text-[var(--ink)]'
-            )}
-          >
-            <LayoutGrid aria-hidden size={20} strokeWidth={2} />
+          <Link href={workspaceHref} className={cn(itemClass, quietItem)}>
+            <LayoutGrid aria-hidden size={16} strokeWidth={2} />
             Open workspace
           </Link>
         ) : null}
         <form action={signOut}>
           <button
             type="submit"
-            className={cn(
-              itemClass,
-              'w-full cursor-pointer text-[var(--stone)] hover:bg-[var(--mist)] hover:text-[var(--ink)]'
-            )}
+            className={cn(itemClass, quietItem, 'cursor-pointer')}
           >
-            <LogOut aria-hidden size={20} strokeWidth={2} />
+            <LogOut aria-hidden size={16} strokeWidth={2} />
             Log out
           </button>
         </form>

@@ -7,6 +7,7 @@ import { SelectField } from '@/features/admin/fields'
 import { addMember, changeInvite, changeMember, createStore } from './actions'
 import type { AdminStore, Plans, StoreRow, SupportVisits } from './data'
 import { StoreCreditsCard, StorePlanCard } from './plans-screen'
+import { StoreSetupCard, setupSteps } from './store-setup'
 import { SupportCard } from './support-screen'
 import { AdminTable, ClosedForm, NotOpened, Two, day, moment } from './ui'
 import { storeRoleLabel } from './words'
@@ -168,7 +169,15 @@ export function StoreScreen({
       </Card>
       <StoreNavigation storeId={s.id} section={section} />
       {section === 'overview' ? (
-        <StoreOverview controls={controls} storeId={s.id} canOpen={canOpen} />
+        <>
+          <StoreSetupCard steps={setupSteps(s, controls, health)} />
+          <StoreOverview
+            controls={controls}
+            storeId={s.id}
+            canOpen={canOpen}
+            active={s.status === 'active'}
+          />
+        </>
       ) : null}
       {section === 'billing' ? (
         <>

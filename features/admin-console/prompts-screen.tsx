@@ -11,7 +11,16 @@ import { dollars } from './money'
 import { CostAmount, costNotes } from './cost-amount'
 import type { AgentEntry, AgentStage } from './agents'
 import type { AiUsage, PromptVersions, Prompts } from './data'
-import { AdminTable, ClosedForm, NotOpened, Two, day, moment } from './ui'
+import {
+  AdminTable,
+  ClosedForm,
+  FilterLinks,
+  NotOpened,
+  SearchRow,
+  Two,
+  day,
+  moment
+} from './ui'
 
 /**
  * ADM-PROMPTS (owner pick 11): every GROS agent with its model tier and
@@ -167,18 +176,40 @@ export function PromptsScreen({
   const runs = new Map<string, AgentUse>(
     (usage?.byAgent ?? []).map((a) => [a.agent, a])
   )
+  const at = (s: string) => {
+    const params = new URLSearchParams({
+      ...(query ? { q: query } : {}),
+      ...(s ? { stage: s } : {})
+    }).toString()
+    return `/admin/prompts${params ? `?${params}` : ''}`
+  }
   const shownEntries = filterPromptEntries(entries, query, stage)
   return (
     <>
       <Card label="Prompt library">
         <div className="flex flex-col gap-[var(--space-6)]">
-          <div className="flex flex-col gap-[var(--space-1)]">
+          <div className="flex flex-col gap-[var(--space-4)]">
             <h2 className="sr-only">Prompt library</h2>
-            <p className="type-body text-[var(--stone)]">
-              Metered calls cover the last 30 days, all stores. Usage cost is
-              calculated from provider tokens; unconfirmed amounts and
-              unclassified history are separate. These are not provider
-              invoices.
+            <SearchRow
+              action="/admin/prompts"
+              label="Search prompts"
+              value={query}
+              placeholder="Copywriting, competitors, brand, QA…"
+              kept={{ stage }}
+            />
+            <FilterLinks
+              label="Workflow"
+              items={[
+                { label: 'All', href: at(''), here: !stage },
+                ...stages.map((s) => ({
+                  label: s,
+                  href: at(s),
+                  here: s === stage
+                }))
+              ]}
+            />
+            <p className="type-caption text-[var(--stone)]">
+              Calls and cost: the last 30 days, all stores.
               {prompts.super
                 ? ''
                 : ' Only a super admin can change instructions.'}
@@ -192,65 +223,14 @@ export function PromptsScreen({
               </p>
             ) : null}
           </div>
-          {usageAvailable && usage?.accounting ? (
-            <div className="grid gap-[var(--space-3)] md:grid-cols-3">
-              <Tile
-                label="Usage cost"
-                value={
-                  usage.accounting.knownCalls === 0 &&
-                  usage.accounting.calls > 0
-                    ? 'Unknown'
-                    : dollars(usage.accounting.usageMicro)
-                }
-              />
-              <Tile
-                label="Unconfirmed"
-                value={dollars(usage.accounting.estimatedMicro)}
-              />
-              <Tile
-                label="Unclassified history"
-                value={dollars(usage.accounting.unclassifiedMicro)}
-              />
-            </div>
-          ) : null}
-          <form
-            action="/admin/prompts"
-            method="get"
-            role="search"
-            aria-label="Search prompt library"
-            className="grid items-end gap-[var(--space-3)] md:grid-cols-[minmax(0,1fr)_260px_auto]"
-          >
-            <Field
-              label="Search prompts"
-              name="q"
-              placeholder="Copywriting, competitors, brand, QA…"
-              defaultValue={query}
-              maxLength={120}
-            />
-            <SelectField
-              label="Workflow"
-              name="stage"
-              defaultValue={stage}
-              options={[
-                { value: '', label: 'All workflows' },
-                ...stages.map((value) => ({ value, label: value }))
-              ]}
-            />
-            <button
-              type="submit"
-              className="type-body-strong h-[var(--control-sm)] rounded-[var(--radius-pill)] bg-[var(--forest)] px-[var(--space-6)] text-[var(--white)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--forest)]"
-            >
-              Search
-            </button>
-          </form>
-          {(query || stage) && (
+          {query && (
             <p className="type-caption text-[var(--stone)]">
-              {shownEntries.length} matching prompts.{' '}
+              {shownEntries.length} found for “{query}”.{' '}
               <Link
                 href="/admin/prompts"
                 className="text-[var(--forest)] underline"
               >
-                Clear filters
+                Show all
               </Link>
             </p>
           )}
@@ -267,12 +247,12 @@ export function PromptsScreen({
                   label={`${stage} agents`}
                   empty="No agents."
                   columns={[
-                    { label: 'Agent', width: 'minmax(0,3fr)' },
+                    { label: 'Agent', width: 'minmax(0,5fr)' },
                     { label: 'Tier', width: 'minmax(0,2fr)' },
                     { label: 'Instructions', width: 'minmax(0,2fr)' },
-                    { label: 'Metered calls' },
-                    { label: 'Usage cost', width: 'minmax(0,2fr)' },
-                    { label: '', width: '96px' }
+                    { label: 'Calls', width: '72px' },
+                    { label: 'Cost', width: 'minmax(0,1.5fr)' },
+                    { label: '', width: '56px' }
                   ]}
                   rows={shownEntries
                     .filter((e) => e.stage === stage)

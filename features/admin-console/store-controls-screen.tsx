@@ -10,6 +10,7 @@ import {
   openStoreTool,
   saveStoreLimits
 } from './store-control-actions'
+import { OpenAsSupport } from './support-screen'
 import { AdminTable, ClosedForm, day, moment } from './ui'
 import { dollars } from './ai-screen'
 import styles from './store-controls.module.css'
@@ -48,42 +49,47 @@ export function StoreNavigation({
 }
 export function StoreTools({
   storeId,
-  canOpen
+  canOpen,
+  active
 }: {
   storeId: string
   canOpen: boolean
+  active: boolean
 }) {
   return (
     <Card label="Workspace tools">
       <div className={styles.section}>
         <h2 className="type-heading">Workspace tools</h2>
-        <fieldset className={styles.tools} disabled={!canOpen}>
-          {(
-            [
-              ['home', 'Open workspace'],
-              ['brand', 'Brand info'],
-              ['images', 'Images'],
-              ['offers', 'Offers'],
-              ['campaigns', 'Campaigns'],
-              ['results', 'Results'],
-              ['popups', 'Popups']
-            ] as const
-          ).map(([tool, label]) => (
-            <ActionButton
-              key={tool}
-              action={openStoreTool}
-              label={label}
-              kind={tool === 'home' ? 'main' : 'outline'}
-              size="row"
-              fields={{ store: storeId, tool }}
-            />
-          ))}
-        </fieldset>
-        {!canOpen ? (
+        {canOpen ? (
+          <div className={styles.tools}>
+            {(
+              [
+                ['home', 'Open workspace'],
+                ['brand', 'Brand info'],
+                ['images', 'Images'],
+                ['offers', 'Offers'],
+                ['campaigns', 'Campaigns'],
+                ['results', 'Results'],
+                ['popups', 'Popups']
+              ] as const
+            ).map(([tool, label]) => (
+              <ActionButton
+                key={tool}
+                action={openStoreTool}
+                label={label}
+                kind={tool === 'home' ? 'main' : 'outline'}
+                size="row"
+                fields={{ store: storeId, tool }}
+              />
+            ))}
+          </div>
+        ) : active ? (
+          <OpenAsSupport store={storeId} />
+        ) : (
           <p className={styles.hint}>
-            Open a support visit under People to inspect this workspace.
+            The store is paused. Reopen it to open its workspace.
           </p>
-        ) : null}
+        )}
       </div>
     </Card>
   )
@@ -91,15 +97,17 @@ export function StoreTools({
 export function StoreOverview({
   controls,
   storeId,
-  canOpen
+  canOpen,
+  active
 }: {
   controls: StoreControls | null
   storeId: string
   canOpen: boolean
+  active: boolean
 }) {
   return (
     <>
-      <StoreTools storeId={storeId} canOpen={canOpen} />
+      <StoreTools storeId={storeId} canOpen={canOpen} active={active} />
       {controls ? (
         <Card label="Workspace snapshot">
           <div className={styles.section}>

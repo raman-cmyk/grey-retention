@@ -138,10 +138,7 @@ test('the admin visits a store as support and ends the visit', async ({
   test.skip(info.project.name.includes('mobile'), 'desktop admin only')
   await login(page, 'admin')
   await page.goto('/admin/clients/00000000-0000-4000-8000-000000000102')
-  await page
-    .getByRole('navigation', { name: 'Store sections' })
-    .getByRole('link', { name: 'People', exact: true })
-    .click()
+  // A visit starts on Overview (ADM-MENU-001) or under People.
   await page.getByText('Open as support').click()
   await page.getByLabel('Why (the store sees this)').fill('Check the drafts')
   await page.getByRole('button', { name: 'Open the store' }).click()
@@ -353,7 +350,7 @@ test('the super admin sees the email block library and retires a block', async (
   await login(page, 'admin')
   await page
     .getByRole('navigation', { name: 'Admin' })
-    .getByRole('link', { name: 'Templates', exact: true })
+    .getByRole('link', { name: 'Email blocks', exact: true })
     .click()
   await expect(
     page.getByRole('combobox', { name: 'Section category' })

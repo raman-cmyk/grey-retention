@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import { AdminPage } from '@/components/gros/admin-nav'
 import { readStores, readUsers } from '@/features/admin-console/data'
-import { UsersScreen } from '@/features/admin-console/users-screen'
+import { UsersScreen, userFilters } from '@/features/admin-console/users-screen'
 import { adminAlsoMember } from '@/features/auth/application/admin-member'
 import { requireRequestContext } from '@/features/auth/application/request-context'
 
@@ -11,10 +11,10 @@ export const metadata: Metadata = { title: 'Users' }
 export default async function AdminUsersPage({
   searchParams
 }: {
-  searchParams: Promise<{ q?: string | string[] }>
+  searchParams: Promise<{ q?: string | string[]; show?: string | string[] }>
 }) {
   const ctx = await requireRequestContext('admin')
-  const q = (await searchParams).q
+  const { q, show } = await searchParams
   const search = (typeof q === 'string' ? q : '').trim().slice(0, 200)
   const [users, stores, member] = await Promise.all([
     readUsers(search),
@@ -27,6 +27,7 @@ export default async function AdminUsersPage({
         users={users}
         stores={stores}
         search={search}
+        show={userFilters.find((f) => f.key === show)?.key}
         isSuper={ctx.adminRole === 'super_admin'}
         me={ctx.userId}
       />

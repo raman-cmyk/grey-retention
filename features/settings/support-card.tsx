@@ -74,11 +74,8 @@ export function SupportCard({
                           id: thread.id,
                           tenant: support.tenantId,
                           revision: String(thread.revision),
-                          // A reply reopens a closed thread, else keeps it.
-                          state:
-                            thread.status === 'done'
-                              ? 'open'
-                              : stateOf[thread.status]
+                          // A reply waits for GROS again, whatever it was.
+                          state: 'open'
                         }}
                       >
                         <TextBox
@@ -136,11 +133,6 @@ const stateWord: Record<RequestStatus, string> = {
   open: 'Open',
   planned: 'Being looked at',
   done: 'Closed'
-}
-const stateOf: Record<RequestStatus, string> = {
-  open: 'open',
-  planned: 'in_progress',
-  done: 'closed'
 }
 
 /**

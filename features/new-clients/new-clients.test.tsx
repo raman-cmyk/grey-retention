@@ -195,6 +195,7 @@ it('shows the admin who wrote, and keeps the upload to super admins', () => {
   }
   render(
     <NewClientsScreen
+      stores={[]}
       inbox={{ open: 1, messages: [message] }}
       skillSince={null}
       isSuper={false}

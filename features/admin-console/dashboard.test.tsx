@@ -171,7 +171,7 @@ describe('the admin Dashboard (ADM-DASH-001)', () => {
       }
     })
     expect(attention()).toEqual([
-      ['Support1 open question', '/admin/operations'],
+      ['Support1 open question', '/admin/support'],
       ['Messages from the website2 to answer', '/admin/new-clients'],
       ['Competitor inboxNot working', '/admin/operations'],
       [

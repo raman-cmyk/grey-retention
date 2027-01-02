@@ -7,24 +7,64 @@ import { NavigationLink as Link } from '@/components/gros/navigation-link'
 import { SelectField } from '@/features/admin/fields'
 import { addMember, setUserStatus } from './actions'
 import type { AuditRow, StoreRow, UserRow } from './data'
-import { AdminTable, ClosedForm, NotOpened, Two, day, moment } from './ui'
+import {
+  AdminTable,
+  ClosedForm,
+  FilterLinks,
+  NotOpened,
+  SearchRow,
+  Two,
+  day,
+  moment
+} from './ui'
 import { adminRoleLabel, auditWords, storeRoleLabel } from './words'
+
+/** Who needs a look: people who signed up and never got in come first. */
+export const userFilters = [
+  { key: 'all', label: 'Everyone', fits: () => true },
+  {
+    key: 'never',
+    label: 'Never signed in',
+    fits: (u: UserRow) => !u.lastSignIn
+  },
+  {
+    key: 'no-store',
+    label: 'No store',
+    fits: (u: UserRow) => !u.stores.length && !u.admin
+  },
+  {
+    key: 'off',
+    label: 'Switched off',
+    fits: (u: UserRow) => u.status === 'inactive'
+  }
+] as const
+export type UserFilter = (typeof userFilters)[number]['key']
 
 /** Users (ADM-CONSOLE item 3): anyone, their stores, add to a store. */
 export function UsersScreen({
   users,
   stores,
   search,
+  show = 'all',
   isSuper,
   me
 }: {
   users: UserRow[] | null
   stores: StoreRow[] | null
   search: string
+  show?: UserFilter
   isSuper: boolean
   me: string
 }) {
   if (!users) return <NotOpened what="Users" href="/admin/users" />
+  const filter = userFilters.find((f) => f.key === show) ?? userFilters[0]
+  const at = (key: UserFilter) => {
+    const params = new URLSearchParams({
+      ...(search ? { q: search } : {}),
+      ...(key === 'all' ? {} : { show: key })
+    }).toString()
+    return `/admin/users${params ? `?${params}` : ''}`
+  }
   const storeOptions = (stores ?? []).map((s) => ({
     value: s.id,
     label: s.name
@@ -32,25 +72,14 @@ export function UsersScreen({
   return (
     <Card label="Users">
       <div className="flex flex-col gap-[var(--space-6)]">
-        <div className="flex flex-wrap items-end justify-between gap-[var(--space-4)]">
-          <form
+        <div className="flex flex-wrap items-start justify-between gap-[var(--space-4)]">
+          <SearchRow
             action="/admin/users"
-            className="flex flex-wrap items-end gap-[var(--space-3)]"
-          >
-            <Field
-              label="Find a person by email or name"
-              name="q"
-              type="search"
-              defaultValue={search}
-              className="w-[360px] max-w-full"
-            />
-            <button
-              type="submit"
-              className="type-body-strong h-[var(--control-sm)] cursor-pointer rounded-[var(--radius-pill)] border-2 border-[var(--forest)] px-[var(--space-6)] text-[var(--forest)]"
-            >
-              Find
-            </button>
-          </form>
+            label="Find a person by email or name"
+            placeholder="Email or name"
+            value={search}
+            kept={{ show: show === 'all' ? '' : show }}
+          />
           {storeOptions.length ? (
             <ClosedForm label="Add someone to a store" kind="main">
               <ActionButton action={addMember} label="Add">
@@ -79,23 +108,35 @@ export function UsersScreen({
             </ClosedForm>
           ) : null}
         </div>
-        <p className="type-body text-[var(--stone)]">
-          {search
-            ? `${users.length} found for “${search}”`
-            : `The ${users.length} newest accounts`}
-        </p>
+        <FilterLinks
+          label="Which people"
+          items={userFilters.map((f) => ({
+            label: `${f.label} ${users.filter(f.fits).length}`,
+            href: at(f.key),
+            here: f.key === show
+          }))}
+        />
+        {users.length === 200 ? (
+          <p className="type-caption text-[var(--stone)]">
+            These are the 200 newest. Search to find anyone else.
+          </p>
+        ) : null}
         <ActionAnswers>
           <AdminTable
             label="Users"
-            empty="Nobody matches. Try part of the email."
+            empty={
+              users.length
+                ? 'Nobody here.'
+                : 'Nobody matches. Try part of the email.'
+            }
             columns={[
               { label: 'Person', width: 'minmax(0,2fr)' },
-              { label: 'Stores', width: 'minmax(0,3fr)' },
-              { label: 'Account' },
-              { label: 'Last sign-in' },
-              { label: '' }
+              { label: 'Stores', width: 'minmax(0,2fr)' },
+              { label: 'Account', width: 'minmax(0,2fr)' },
+              { label: 'Last sign-in', width: 'minmax(0,1fr)' },
+              { label: '', width: '110px' }
             ]}
-            rows={users.map((u) => ({
+            rows={users.filter(filter.fits).map((u) => ({
               key: u.id,
               cells: [
                 <Two
