@@ -4,9 +4,9 @@ select no_plan();
 select ok((select bool_and(relrowsecurity) from pg_class where oid in ('public.autopilot_runs'::regclass,'public.autopilot_items'::regclass)),'autopilot tables enforce RLS');
 select ok(not has_table_privilege('authenticated','public.autopilot_items','INSERT') and not has_table_privilege('authenticated','public.autopilot_items','UPDATE') and not has_table_privilege('authenticated','public.autopilot_runs','UPDATE'),'the browser cannot write an answer or a plan directly');
 select ok(not has_function_privilege('authenticated',f,'execute') and has_function_privilege('service_role',f,'execute'),f||' is for the worker only')
- from unnest(array['public.claim_autopilot_run(uuid)','public.save_autopilot_run(uuid,uuid,jsonb)','public.plan_autopilot_items(uuid,uuid,jsonb,text,jsonb)','public.start_autopilot_item(uuid,uuid,uuid,jsonb)','public.settle_autopilot_item(uuid,uuid,uuid,text,text)','public.autopilot_ready_cards(uuid,uuid)','public.remake_autopilot_emails(uuid,uuid,text[])']) f;
+ from unnest(array['public.claim_autopilot_run(uuid)','public.save_autopilot_run(uuid,uuid,jsonb)','public.plan_autopilot_items(uuid,uuid,jsonb,text,jsonb)','public.start_autopilot_item(uuid,uuid,uuid,jsonb)','public.settle_autopilot_item(uuid,uuid,uuid,text,text)','public.autopilot_ready_cards(uuid,uuid)','public.remake_autopilot_emails(uuid,uuid,text[])','public.adjust_autopilot_plan(uuid,uuid,jsonb,jsonb,jsonb,jsonb)']) f;
 select ok(not has_function_privilege('anon',f,'execute') and not has_function_privilege('service_role',f,'execute'),f||' is for the owner only')
- from unnest(array['public.answer_autopilot_draft(uuid,text,text,text,text,text)','public.finish_autopilot_review(uuid,jsonb)','public.stop_autopilot_item(uuid,uuid)']) f;
+ from unnest(array['public.answer_autopilot_draft(uuid,text,text,text,text,text)','public.finish_autopilot_review(uuid,jsonb)','public.stop_autopilot_item(uuid,uuid)','public.nudge_autopilot(uuid)']) f;
 
 -- A finished text email made before Autopilot was on.
 delete from public.campaign_controls where tenant_id='00000000-0000-4000-8000-000000000101';
@@ -215,5 +215,75 @@ delete from public.email_builds where run_id='00000000-0000-4000-8000-0000000099
 select pg_temp.worker();
 select is(pg_temp.remake(),0,'one he stopped is never made again');
 reset role;
+
+-- AUTO-RELOOK-001: after a change by hand GROS takes its own campaigns out.
+insert into public.strategy_runs(id,tenant_id,start_on,state,pulse,offer_pick,plan,created_by) values('00000000-0000-4000-8000-000000009940','00000000-0000-4000-8000-000000000101',current_date,'planned','{"offers":[]}','{"mode":"auto"}','{"slots":[{},{},{}]}','00000000-0000-4000-8000-000000000001');
+insert into public.email_builds(id,tenant_id,run_id,slot,state,step,sample_draft,email,klaviyo_campaign_id,created_by)
+ select ('00000000-0000-4000-8000-00000000994'||n)::uuid,'00000000-0000-4000-8000-000000000101','00000000-0000-4000-8000-000000009940',n-1,'drafted','push',false,jsonb_build_object('plannedSendAt',now()+interval '20 days','sample',false),'C94'||n,'00000000-0000-4000-8000-000000000001' from generate_series(1,3) n;
+insert into public.autopilot_items(tenant_id,actor_id,source,answer,state,card_id,title,day,plan)
+ select '00000000-0000-4000-8000-000000000101','00000000-0000-4000-8000-000000000001','autopilot','planned','made','00000000-0000-4000-8000-00000000994'||n,'Relook '||n,current_date+20+n,jsonb_build_object('date',current_date+20+n) from generate_series(1,3) n;
+insert into public.autopilot_items(tenant_id,actor_id,source,answer,state,title,day,plan) values('00000000-0000-4000-8000-000000000101','00000000-0000-4000-8000-000000000001','autopilot','planned','open','Relook 4',current_date+30,'{}');
+insert into public.build_delivery_jobs(tenant_id,actor_id,build_id,mode_revision,updated_at,send_at,timezone,campaign_id,message_id,snapshot_email,snapshot_push,state)
+ select '00000000-0000-4000-8000-000000000101','00000000-0000-4000-8000-000000000001',('00000000-0000-4000-8000-00000000994'||n)::uuid,1,now()-interval '1 day',case n when 1 then now()+interval '21 days' else now()+interval '1 hour' end,'UTC','C94'||n,'M94'||n,'{}','{}','scheduled' from generate_series(1,2) n;
+insert into public.campaign_list_removals(tenant_id,actor_id,card_id,kind,state) values('00000000-0000-4000-8000-000000000101','00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000009943','build','removed');
+create function pg_temp.item(name text) returns uuid language sql security definer as $$select id from public.autopilot_items where title=name$$;
+create function pg_temp.drops(variadic names text[]) returns jsonb language sql as $$select jsonb_agg(jsonb_build_object('item',pg_temp.item(n),'reason','Same day as your campaign')) from unnest(names) n$$;
+select pg_temp.worker();
+select throws_ok($$select public.adjust_autopilot_plan('00000000-0000-4000-8000-000000000101',gen_random_uuid(),'{}')$$,'PT409',null,'only the worker that holds the store changes the plan');
+select throws_ok($$select public.adjust_autopilot_plan('00000000-0000-4000-8000-000000000102',pg_temp.lease(),'{}')$$,null,null,'and never of another workspace');
+select is(jsonb_array_length(public.adjust_autopilot_plan('00000000-0000-4000-8000-000000000101',pg_temp.lease(),jsonb_build_object('run','r','retry',1,'entries',jsonb_build_array(jsonb_build_object('own',pg_temp.item('Relook 1'),'claims',true),jsonb_build_object('own',pg_temp.item('Relook 2'),'claims',true))),pg_temp.drops('Relook 1','Relook 2','Relook 3','Relook 4'),'[]','{"changes":[{}]}')),2,'it takes out what it may');
+select is((select string_agg(answer,',' order by title) from public.autopilot_items where title like 'Relook%'),'replaced,planned,stopped,replaced','one that goes out within the hour stays, one he deleted is stopped for good');
+reset role;
+select is((select intent||':'||state||':'||automation_hold from public.build_delivery_jobs where campaign_id='C941'),'pullback:queued:true','a scheduled one is pulled back from Klaviyo');
+select is((select state from public.build_delivery_jobs where campaign_id='C942'),'scheduled','the other one is left alone');
+select ok((select planned_at is null and seen->>'run'='r' and jsonb_array_length(relook->'out')=2 from public.autopilot_runs),'the look is kept and a new plan is due');
+select ok(not private.autopilot_allows('00000000-0000-4000-8000-000000000101','00000000-0000-4000-8000-000000009941'),'one taken out is never sent by itself');
+select is((select (seen->'entries'->0->>'claims')||','||(seen->'entries'->1->>'claims')||','||(seen ? 'retry')::text from public.autopilot_runs),'false,true,true','only what really went is marked out, and the rest is tried again');
+-- Its pull back failed before Klaviyo did anything: it is asked again.
+update public.build_delivery_jobs set state='blocked' where campaign_id='C941';
+-- He scheduled the other one himself.
+update public.build_delivery_jobs set mode_revision=null,send_at=now()+interval '9 days' where campaign_id='C942';
+select pg_temp.worker();
+select is(public.adjust_autopilot_plan('00000000-0000-4000-8000-000000000101',pg_temp.lease(),'{"entries":[]}',pg_temp.drops('Relook 2')),'[]'::jsonb,'one he scheduled himself is never pulled back');
+reset role;
+select is((select state from public.build_delivery_jobs where campaign_id='C941'),'queued','a failed pull back is tried again');
+update public.build_delivery_jobs set mode_revision=1,updated_at=now() where campaign_id='C942';
+select pg_temp.worker();
+select is(public.adjust_autopilot_plan('00000000-0000-4000-8000-000000000101',pg_temp.lease(),'{"entries":[]}',pg_temp.drops('Relook 2')),'[]'::jsonb,'nor one that changed during the visit');
+-- A design that Autopilot scheduled.
+reset role;
+update public.reference_campaigns set state='scheduled',send_at=now()+interval '9 days',updated_at=now()-interval '1 day',checkpoint=checkpoint||'{"autoModeRevision":1,"delivery":{"campaignId":"CD","messageId":"MD"}}' where id=(select id from design);
+insert into public.autopilot_items(tenant_id,actor_id,source,answer,state,card_id,title,day,plan) select '00000000-0000-4000-8000-000000000101','00000000-0000-4000-8000-000000000001','autopilot','planned','made',id::text,'Relook design',current_date+40,'{}' from design;
+select pg_temp.worker();
+select is(jsonb_array_length(public.adjust_autopilot_plan('00000000-0000-4000-8000-000000000101',pg_temp.lease(),'{"entries":[]}',pg_temp.drops('Relook design'))),1,'a scheduled design gives way too');
+reset role;
+select is((select state||(checkpoint->>'autopilotHold') from public.reference_campaigns where id=(select id from design)),'pulling_backtrue','through the same pull back');
+-- He moved a campaign of Autopilot: its day follows, and the old day is free.
+select pg_temp.worker();
+select public.adjust_autopilot_plan('00000000-0000-4000-8000-000000000101',pg_temp.lease(),'{"run":"r2"}','[]',jsonb_build_array(jsonb_build_object('item',pg_temp.item('Relook 2'),'day',current_date+30)));
+select is((select day||(plan->>'date') from public.autopilot_items where title='Relook 2'),(current_date+30)::text||(current_date+30)::text,'the plan knows the day he chose');
+select is((select relook->'changes' from public.autopilot_runs),'[{}]'::jsonb,'a look without a change keeps what GROS said before');
+reset role;
+-- Two of them changed places.
+insert into public.autopilot_items(tenant_id,actor_id,source,answer,state,card_id,title,day,plan) values('00000000-0000-4000-8000-000000000101','00000000-0000-4000-8000-000000000001','autopilot','planned','made','swap','Relook swap',current_date+31,'{}');
+select pg_temp.worker();
+select public.adjust_autopilot_plan('00000000-0000-4000-8000-000000000101',pg_temp.lease(),'{"entries":[]}','[]',jsonb_build_array(jsonb_build_object('item',pg_temp.item('Relook 2'),'day',current_date+31),jsonb_build_object('item',pg_temp.item('Relook swap'),'day',current_date+30)));
+select is((select string_agg((day-current_date)::text,',' order by title) from public.autopilot_items where title in ('Relook 2','Relook swap')),'31,30','also when two changed places');
+select public.adjust_autopilot_plan('00000000-0000-4000-8000-000000000101',pg_temp.lease(),'{"entries":[]}','[]',jsonb_build_array(jsonb_build_object('item',pg_temp.item('Relook swap'),'day',current_date+31)));
+select is((select day from public.autopilot_items where title='Relook swap'),current_date+30,'one moved onto a taken day waits for the next look');
+reset role;
+update public.autopilot_runs set available_at=now()+interval '1 day',problem=null;
+select pg_temp.act('00000000-0000-4000-8000-000000000005','authenticated');
+select throws_ok($$select public.nudge_autopilot('00000000-0000-4000-8000-000000000101')$$,'42501',null,'staff cannot wake it');
+select pg_temp.act('00000000-0000-4000-8000-000000000004','authenticated');
+select throws_ok($$select public.nudge_autopilot('00000000-0000-4000-8000-000000000101')$$,'42501',null,'another workspace cannot wake it');
+select pg_temp.owner();
+select public.nudge_autopilot('00000000-0000-4000-8000-000000000101');
+reset role;
+select ok((select available_at<=now()+interval '2 minutes' from public.autopilot_runs),'a change of the owner brings the next look forward');
+update public.autopilot_runs set planned_at=now();
+select pg_temp.worker();
+select public.save_autopilot_run('00000000-0000-4000-8000-000000000101',pg_temp.lease(),jsonb_build_object('available_at',now()+interval '1 hour'));
+select ok((select available_at<=now()+interval '2 minutes' from public.autopilot_runs),'also when he made it during a visit');
 select * from finish();
 rollback;

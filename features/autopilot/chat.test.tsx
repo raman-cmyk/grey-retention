@@ -337,3 +337,41 @@ describe('Autopilot in the chat', () => {
     expect(list).not.toHaveTextContent('designing')
   })
 })
+
+describe('after his own changes', () => {
+  const show = (relook: AutopilotView['relook']) =>
+    render(
+      <AutopilotProvider
+        view={view({ state: 'running', draft: null, waiting: 0, relook })}
+      >
+        <AutopilotOpening />
+      </AutopilotProvider>
+    )
+  const moved = {
+    kind: 'moved' as const,
+    title: 'Winter sale',
+    day: '2027-03-09',
+    from: '2027-03-08'
+  }
+  it('says what gave way and what came instead', () => {
+    show({
+      changes: [moved],
+      out: [
+        {
+          title: 'Cozy teas',
+          day: '2027-03-09',
+          reason: 'Same day as your campaign'
+        }
+      ],
+      added: [{ title: 'New mugs', day: '2027-03-12' }]
+    })
+    expect(screen.getByText(/You moved “Winter sale”/)).toBeVisible()
+    const list = screen.getByRole('list', { name: 'What I changed' })
+    expect(within(list).getByText('Cozy teas')).toBeVisible()
+    expect(within(list).getByText('New, Fri, Mar 12')).toBeVisible()
+  })
+  it('says so when the plan still fits', () => {
+    show({ changes: [moved], out: [], added: [] })
+    expect(screen.getByText(/My plan still fits/)).toBeVisible()
+  })
+})

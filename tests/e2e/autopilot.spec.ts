@@ -408,6 +408,69 @@ test('Autopilot reads the past, goes through the drafts and then plans', async (
   await expect(stop).toBeVisible({ timeout: 30_000 })
   await shot('3-coming')
 
+  // AUTO-RELOOK-001: he schedules a campaign by hand in Klaviyo, on a day
+  // where GROS has one. His stays, and the plan changes around it.
+  const clash = planned.find((i) => i.day > day(3))!
+  const history = await service
+    .from('klaviyo_history')
+    .select('snapshot')
+    .eq('tenant_id', tenant.id)
+    .single()
+  ok(
+    await service
+      .from('klaviyo_history')
+      .update({
+        snapshot: {
+          ...(history.data!.snapshot as object),
+          scheduled: [
+            {
+              id: 'HandMsg',
+              campaignId: 'HandCamp',
+              subject: 'Our studio sale',
+              sendAt: `${clash.day}T04:15:00Z`,
+              date: clash.day,
+              audienceIds: ['Engaged90'],
+              offer: false
+            }
+          ]
+        }
+      })
+      .eq('tenant_id', tenant.id)
+  )
+  // An answer about a draft starts the next visit at once.
+  const again = await page.request.post('/api/v1/autopilot', {
+    data: {
+      op: 'answer',
+      card: drafts.data![2]!.id,
+      title: 'Summer table ideas',
+      choice: 'keep',
+      wish: 'Make it about the Linen Tea Towel'
+    },
+    headers: { origin: new URL(page.url()).origin }
+  })
+  expect(again.ok()).toBe(true)
+  await expect
+    .poll(
+      async () =>
+        (
+          await service
+            .from('autopilot_items')
+            .select('title,day')
+            .eq('tenant_id', tenant.id)
+            .eq('answer', 'replaced')
+        ).data,
+      { timeout: 60_000 }
+    )
+    .toEqual([{ title: clash.title, day: clash.day }])
+  await page.reload()
+  await expect(autopilot).toContainText('You added “Our studio sale”.', {
+    timeout: 20_000
+  })
+  const changed = autopilot.getByRole('list', { name: 'What I changed' })
+  await expect(changed).toContainText(clash.title)
+  await expect(changed).toContainText('Same day as your campaign')
+  await shot('3b-after-his-change')
+
   // He stops one right there.
   await stop.click()
   await expect(stop).toHaveCount(0)

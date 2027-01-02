@@ -9,6 +9,7 @@ import { readBounded, BodyTooLarge } from '@/lib/providers/bounded-read'
 import { deliveryRequestService } from '@/features/campaign-workspace/delivery-service'
 import { runBuildDelivery } from '@/features/campaign-workspace/delivery-worker'
 import { runCampaignAutomation } from '@/features/campaign-workspace/automation'
+import { autopilotLooksAgain } from '@/features/autopilot/store'
 import { runAutopilot } from '@/features/autopilot/runner'
 import { campaignTable } from '@/features/email-replica/campaign-store'
 import { runReferenceCampaign } from '@/features/email-replica/campaign-worker'
@@ -71,6 +72,8 @@ export async function POST(request: NextRequest) {
           }).catch(() => undefined)
         })
     })
+    if (['schedule', 'pullback'].includes(raw?.op))
+      await autopilotLooksAgain(db, ctx.tenantId)
     return reply(result)
   } catch (e) {
     return reply(
