@@ -566,6 +566,27 @@ test('designed email review keeps the GROS conversation and edits in the Campaig
     await expect(
       dialog.getByRole('button', { name: 'Add a section' })
     ).toBeInViewport({ ratio: 1 })
+    // CHAT-ROOM-001: on a laptop the chat has its column alone, at full
+    // height; Who, When and Approve are under the emails.
+    const before = page.viewportSize()!
+    for (const size of [
+      { width: 1470, height: 717 },
+      { width: 1280, height: 620 }
+    ]) {
+      await page.setViewportSize(size)
+      const room = (await chat.boundingBox())!
+      const window = (await dialog.boundingBox())!
+      expect(room.height).toBeGreaterThan(window.height * 0.7)
+      for (const control of [
+        dialog.getByRole('combobox', { name: 'Audience' }),
+        dialog.getByRole('button', { name: 'Approve and schedule' })
+      ]) {
+        await expect(control).toBeInViewport({ ratio: 1 })
+        const box = (await control.boundingBox())!
+        expect(box.x + box.width).toBeLessThanOrEqual(room.x)
+      }
+    }
+    await page.setViewportSize(before)
   }
   await expect(
     dialog.getByRole('button', { name: 'Approve and schedule' })
