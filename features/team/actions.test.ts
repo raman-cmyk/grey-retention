@@ -5,8 +5,8 @@ vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }))
 const auth = vi.hoisted(() => ({ requireRequestContext: vi.fn() }))
 const supabase = vi.hoisted(() => ({ createClient: vi.fn() }))
 const env = vi.hoisted(() => ({ values: { AUTH_MODE: 'supabase' } }))
-const mail = vi.hoisted(() => ({ inviteMailer: vi.fn() }))
-vi.mock('@/lib/providers/invite-email', () => mail)
+const mail = vi.hoisted(() => ({ emailSender: vi.fn() }))
+vi.mock('@/lib/providers/email', () => mail)
 vi.mock('@/features/auth/application/request-context', () => auth)
 vi.mock('@/lib/supabase/server', () => supabase)
 vi.mock('@/lib/env/server', () => ({ getServerEnvironment: () => env.values }))
@@ -46,7 +46,7 @@ const signedInAs = (tenantRole: string) =>
 beforeEach(() => {
   env.values = { AUTH_MODE: 'supabase' }
   signedInAs('owner')
-  mail.inviteMailer.mockReturnValue(null)
+  mail.emailSender.mockReturnValue(null)
   rpc = vi.fn(async (name: string) => ({
     data: name === 'invite_team' ? invite : null,
     error: null
@@ -163,7 +163,7 @@ describe('emailing an invite (TEAM-INVITE-001)', () => {
   beforeEach(() => {
     count = 1
     send.mockReset().mockResolvedValue(true)
-    mail.inviteMailer.mockReturnValue({ send })
+    mail.emailSender.mockReturnValue({ send })
     const from = (table: string) => {
       const answer =
         table === 'tenant_invites'
@@ -194,9 +194,9 @@ describe('emailing an invite (TEAM-INVITE-001)', () => {
     )
     expect(send).toHaveBeenCalledWith({
       to: 'ana@example.com',
-      workspace: 'Cedar Lane',
-      role: 'Manager',
-      link: expect.stringMatching(/\/signup\?email=ana%40example\.com$/),
+      subject: 'You are invited to Cedar Lane on GROS',
+      html: expect.stringContaining('/signup?email=ana%40example.com"'),
+      text: expect.stringContaining('You are invited as Manager.'),
       idempotencyKey: `invite-${invite}-${Date.parse('2027-01-06T00:00:00Z')}`
     })
     expect((await resendInvite({}, form({ id: invite }))).message).toBe(

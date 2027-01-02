@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const rpc = vi.fn()
 const set = vi.fn()
 class Redirected extends Error {}
+vi.mock('@/features/gros-emails/send', () => ({}))
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }))
 vi.mock('next/headers', () => ({ cookies: async () => ({ set }) }))
 vi.mock('next/navigation', () => ({

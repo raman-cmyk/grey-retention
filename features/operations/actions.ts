@@ -8,6 +8,11 @@ import {
   requireRequestContext,
   activeTenantCookieName
 } from '@/features/auth/application/request-context'
+import {
+  emailAdmins,
+  emailSoon,
+  emailSupportAnswer
+} from '@/features/gros-emails/send'
 import { createClient } from '@/lib/supabase/server'
 // Team changes live in features/team (UIR-019).
 const schema = z.discriminatedUnion('kind', [
@@ -86,6 +91,20 @@ export async function operationAction(
       })
     if (r?.error) throw r.error
     for (const path of ['/settings', '/admin/support']) revalidatePath(path)
+    // EMAIL-SET-001: the person who asked is told of an admin's answer, and
+    // the admins of what a store writes.
+    if (ctx.kind === 'client')
+      emailSoon(() =>
+        emailAdmins({
+          from: 'store',
+          storeId: ctx.tenantId,
+          who: ctx.tenantName,
+          ...(x.kind === 'open_ticket' ? { about: x.subject } : {}),
+          message: x.body
+        })
+      )
+    else if (x.kind === 'reply_ticket')
+      emailSoon(() => emailSupportAnswer({ ticket: x.id, reply: x.body }))
     return {
       message:
         words?.done ??

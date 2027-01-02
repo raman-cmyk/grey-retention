@@ -14,6 +14,7 @@ import {
   Mail,
   LogOut,
   Palette,
+  MailCheck,
   MessageSquareCode,
   PanelTop,
   PlugZap,
@@ -146,6 +147,12 @@ export const adminNavGroups = [
         label: 'Autopilot',
         href: '/admin/autopilot',
         icon: Bot
+      },
+      {
+        key: 'gros-emails',
+        label: 'Emails from GROS',
+        href: '/admin/gros-emails' as Route,
+        icon: MailCheck
       },
       {
         key: 'prompts',

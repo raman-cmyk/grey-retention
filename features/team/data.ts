@@ -1,6 +1,6 @@
 import 'server-only'
 import { getServerEnvironment } from '@/lib/env/server'
-import { inviteMailer } from '@/lib/providers/invite-email'
+import { emailSender } from '@/lib/providers/email'
 import { createClient } from '@/lib/supabase/server'
 import {
   canManageTeam,
@@ -102,7 +102,7 @@ export async function teamPage(
     members: [],
     invites: [],
     events: [],
-    emailsInvites: inviteMailer() !== null,
+    emailsInvites: emailSender() !== null,
     now
   }
   if (getServerEnvironment().AUTH_MODE === 'demo')

@@ -92,6 +92,7 @@ describe('noticesReadModel (PICK-107)', () => {
       ],
       unread: 4,
       emailOn: true,
+      emailSends: false,
       owner: false
     })
     expect(filters).toContainEqual(['eq', 'notifications', 'tenant_id', tenant])

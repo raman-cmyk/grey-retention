@@ -39,6 +39,7 @@ describe('the admin sidebar (UI-ADM-2)', () => {
       ['Popups', '/admin/popups'],
       ['Sequence cards', '/admin/sequences'],
       ['Autopilot', '/admin/autopilot'],
+      ['Emails from GROS', '/admin/gros-emails'],
       ['Prompt library', '/admin/prompts'],
       ['Operations', '/admin/operations'],
       ['AI cost', '/admin/ai'],

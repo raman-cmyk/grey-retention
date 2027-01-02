@@ -16,11 +16,14 @@ import { onboardedStrategyData } from '@/features/onboarding/strategy-data'
 import { runEmailBuilds } from '@/features/email-build/worker'
 import { draftPusherFor } from '@/features/klaviyo-push/live'
 import { sendNoticeEmails } from '@/features/notifications/email'
-import { notificationMailer } from '@/lib/providers/notification-email'
+import { noticeMailer } from '@/features/gros-emails/notice-mailer'
 
 /** Time the sweep gives to plan steps before the workspace jobs. */
 const planBudgetMs = 5_000
 const emailBudgetMs = 5_000
+/** Notice emails (EMAIL-SET-001): none starts after this long. */
+const noticeBudgetMs = 5_000
+const noticesPerSweep = 10
 /** A live push inside this route takes at most this long (PSH-001)... */
 const cronPushBudgetMs = 25_000
 /**
@@ -127,16 +130,20 @@ export async function GET(request: NextRequest) {
       { status: 503, headers: noStore }
     )
   // PICK-107: notification emails, where the owner turned them on, behind
-  // the same dispatch gate as the workspace jobs. The
-  // mailer is the fake one (nothing is sent); each notice is claimed once.
-  const notices = await sendNoticeEmails(db, notificationMailer()).catch(
-    (error) => {
-      logger.error('Notification emails could not run', {
-        code: (error as { code?: string }).code ?? 'notice_email_error'
-      })
-      return { sent: 0 }
-    }
-  )
+  // the same dispatch gate as the workspace jobs; each notice is claimed
+  // once. At most ten in a few seconds of this sweep (EMAIL-SET-001); the
+  // mailer is the fake one (nothing is sent) until email sending is set up.
+  const notices = await sendNoticeEmails(
+    db,
+    noticeMailer(db),
+    noticesPerSweep,
+    Math.min(Date.now() + noticeBudgetMs, started + cronPushLatestMs)
+  ).catch((error) => {
+    logger.error('Notification emails could not run', {
+      code: (error as { code?: string }).code ?? 'notice_email_error'
+    })
+    return { sent: 0 }
+  })
   if (Date.now() - started > schedulerLatestMs) {
     logger.warn('Scheduled jobs left for the next run', {
       code: 'sweep_out_of_time'

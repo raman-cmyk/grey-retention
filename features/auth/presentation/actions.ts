@@ -6,6 +6,7 @@ import { redirect } from 'next/navigation'
 import type { Route } from 'next'
 import { z } from 'zod'
 import { clientEnvironment } from '@/lib/env/client'
+import { emailSoon, emailWelcome } from '@/features/gros-emails/send'
 import { logger } from '@/lib/logger'
 import { createClient } from '@/lib/supabase/server'
 import {
@@ -408,6 +409,17 @@ export async function createWorkspace(
         }
       : { status: 'error', message: 'Workspace could not be created.' }
   }
+  const storeId = tenantId
+  // EMAIL-SET-001: after the answer, so an email never holds up a new store.
+  emailSoon(async () => {
+    const { data } = await supabase.auth.getUser()
+    if (data.user?.email && data.user.email_confirmed_at)
+      await emailWelcome({
+        to: data.user.email,
+        store: parsed.data.name,
+        storeId
+      })
+  })
   const cookieStore = await cookies()
   cookieStore.set(activeTenantCookieName, tenantId, {
     httpOnly: true,

@@ -3,6 +3,7 @@ import {
   websiteMessageSchema
 } from '@/features/new-clients/website-message'
 import { saveWebsiteMessage } from '@/features/new-clients/store'
+import { emailAdmins, emailSoon } from '@/features/gros-emails/send'
 import { connection } from '@/features/popups/public'
 import { clientIp } from '@/features/popups/route-helpers'
 import { logger } from '@/lib/logger'
@@ -35,6 +36,15 @@ export async function POST(request: Request) {
     message.data,
     connection(clientIp(request), new Date())
   )
+  if (saved === 'saved')
+    emailSoon(() =>
+      emailAdmins({
+        from: message.data.kind,
+        who: message.data.name,
+        email: message.data.email,
+        message: message.data.message
+      })
+    )
   if (saved === 'busy') return answer(429, { saved: false })
   return saved === 'saved'
     ? answer(200, { saved: true })
