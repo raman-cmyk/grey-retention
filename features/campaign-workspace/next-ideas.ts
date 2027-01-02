@@ -77,6 +77,7 @@ export type IdeaInput = {
     | 'channel'
     | 'uses'
     | 'setupTitle'
+    | 'brief'
     | 'klaviyoStatus'
   >[]
   /** Scheduled in Klaviyo: their day and whether they speak of an offer. */
@@ -230,7 +231,7 @@ export function nextIdeas(input: IdeaInput): NextIdea[] {
     .filter((c) => c.klaviyoStatus !== 'cancelled')
     .map((c) => ({
       ...c,
-      text: [c.title, c.subject, c.setupTitle]
+      text: [c.title, c.subject, c.setupTitle, c.brief]
         .map((t) => clean(t ?? null))
         .join(' . ')
     }))

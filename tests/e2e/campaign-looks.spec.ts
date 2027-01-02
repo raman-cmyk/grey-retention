@@ -29,7 +29,13 @@ test('Text and designed emails look different in the list and on the calendar', 
     { id: 'LookTwo', name: 'A note from our founder', look: 'text', day: '09' },
     { id: 'LookThree', name: 'Gifts under $30', look: 'design', day: '14' },
     { id: 'LookFour', name: 'Why we stopped using dye', look: null, day: '17' },
-    { id: 'LookFive', name: 'One small favor', look: 'text', day: '23' }
+    { id: 'LookFive', name: 'One small favor', look: 'text', day: '23' },
+    {
+      id: 'LookSix',
+      name: 'Winter routine: keep it simple this winter with one balm for the face, the hands and the lips, and show people how little they need',
+      look: 'text',
+      day: '26'
+    }
   ]
   const job = await service
     .from('job_runs')
@@ -130,4 +136,12 @@ test('Text and designed emails look different in the list and on the calendar', 
       `${e.look ? said[e.look as keyof typeof said] : 'Email'} · Sent`
     )
   await shot('2-calendar')
+
+  // CAMP-NAME-001: a name as long as a brief never stretches its day.
+  const named = page.locator('.campaign-event-name')
+  await expect(named).toHaveCount(emails.length)
+  await expect(named.last()).toBeVisible()
+  for (const box of await named.all())
+    // Three lines of 14px at most.
+    expect((await box.boundingBox())!.height).toBeLessThanOrEqual(54)
 })

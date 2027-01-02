@@ -1070,7 +1070,12 @@ export function CampaignScreen({
                             >
                               <Icon size={15} aria-hidden="true" />
                               <span>
-                                {card.title}
+                                <span
+                                  className="campaign-event-name"
+                                  title={card.title}
+                                >
+                                  {card.title}
+                                </span>
                                 <small>
                                   {cardKind(card)} · {label}
                                   {detail ? ` · ${detail}` : ''}

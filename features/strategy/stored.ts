@@ -69,6 +69,8 @@ export const storedPlan = z.object({
         date: isoDate,
         time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
         emailType: z.enum(emailTypes),
+        // CAMP-NAME-001: the campaign's own short name, for the screens.
+        title: z.string().max(120).optional().catch(undefined),
         // GROS-ASK-004: a whole brief of his with its name and reason to buy.
         angle: z.string().min(1).max(1000),
         // ANGLE-002: the owner's approved angle (an odd one is none).

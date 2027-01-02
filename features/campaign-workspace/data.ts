@@ -20,6 +20,7 @@ import { builtEmail } from '@/features/email-build/build'
 import { htmlToText } from '@/features/email-generation/html'
 import { originalPreviewHtml } from '@/features/inbox/original-preview-html'
 import { localDateTime } from '@/lib/local-time'
+import { shortTitle } from '@/lib/plain-subject'
 import { mostClickedSection, numbers } from '@/features/results/read-model'
 import type { StoredClick, StoredResult } from '@/features/results/sync'
 import { workPreview } from './work-preview'
@@ -354,7 +355,8 @@ export async function campaignCalendar(
       id: b.id,
       title: email.success
         ? email.data.name
-        : (slot?.title ?? slot?.angle ?? 'Campaign in progress'),
+        : (slot?.title ?? shortTitle(slot?.angle ?? 'Campaign in progress')),
+      brief: email.success ? undefined : slot?.angle,
       channel:
         (email.success && email.data.text) || slot?.format === 'text'
           ? 'email_text'
@@ -451,6 +453,7 @@ export async function campaignCalendar(
           z.object({
             date: z.iso.date(),
             time: z.string(),
+            title: z.string().optional(),
             angle: z.string(),
             format: z.enum(['text', 'designed']).optional()
           })
@@ -463,7 +466,8 @@ export async function campaignCalendar(
       if (seen.has(`${runs.data![0]!.id}:${index}`)) continue
       cards.push({
         id: `strategy-${runs.data![0]!.id}-${index}`,
-        title: slot.angle,
+        title: slot.title ?? shortTitle(slot.angle),
+        brief: slot.angle,
         channel: slot.format === 'text' ? 'email_text' : 'email_design',
         state: 'draft',
         date: slot.date,
