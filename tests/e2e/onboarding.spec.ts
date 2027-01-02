@@ -106,10 +106,7 @@ test('a new owner creates a workspace and sets up the store to Home', async ({
     .click()
   await expect(page).toHaveURL(/\/home$/)
   await expect(
-    page.getByRole('heading', {
-      level: 2,
-      name: 'Let GROS run your campaigns'
-    })
+    page.getByRole('heading', { name: 'What should we work on?' })
   ).toBeVisible()
 
   // Finished: setup alone goes Home; a done step still opens, by its old
