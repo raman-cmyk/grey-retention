@@ -483,16 +483,19 @@ export const promptGuides: Record<string, PromptGuide> = {
     'features/popups/optimizer-ai.ts'
   ),
   'ab-test-ideas': guide(
-    'When the owner clicks Find the best test on A/B tests.',
+    'When the owner clicks Find the best test or Look again on A/B tests.',
     [
-      'The tests GROS can run now: the flow, both offers, or the first email’s subject, preview and words',
-      'Finished tests of the store and what they showed',
+      'The five live flows that sell most: people, orders, clicks and sales of the last 90 days, when each message goes out, and the words of the first email',
+      'The live popup’s visitors and sign-ups, and the other offers it may give',
+      'What the last campaigns did, with and without an offer',
+      'New flows that are not in Klaviyo yet, and finished tests',
       'Brand book and learned rules'
     ],
-    'Up to three tests, the most useful first, each with a short reason; for a subject test also the subject and preview of version B.',
-    'The options are worked out by code from ready flows and the store’s own codes within the max discount. An answer that names another option, a second test for one flow, or a number the email does not hold is dropped. Nothing starts until the owner makes the test.',
+    'Up to four tests in different places, the one that can move sales most first, each with a reason built on the store’s numbers.',
+    'Code makes every option and both versions, from real numbers and the store’s own codes within the max discount, and leaves out a test that could not end within twelve weeks. The AI chooses, ranks, explains, and may write another opening. An unknown option, a second test in one place, or a number, offer or promise the store does not have is dropped. GROS makes tests in new flows and popups; for live flows and campaigns the owner gets the steps in Klaviyo.',
     'features/ab-tests/ideas-agent.ts',
     'features/ab-tests/ideas.ts',
+    'features/ab-tests/places.ts',
     'features/ab-tests/actions.ts'
   ),
   'popup-optimization-preview': guide(

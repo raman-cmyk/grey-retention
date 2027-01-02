@@ -54,6 +54,11 @@ test('UC-11 paged GROS history retains old and newest messages after refresh', a
       exact: true
     })
   ).toHaveCount(0)
+  // The chat opens at its newest message once it is ready. A press before that
+  // makes the list jump, and the click lands beside the link.
+  await expect(
+    page.getByText('Original saved history reply 50', { exact: true })
+  ).toBeInViewport()
   await page
     .getByRole('link', { name: 'Show earlier messages', exact: true })
     .click()

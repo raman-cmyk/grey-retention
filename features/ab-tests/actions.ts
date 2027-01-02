@@ -11,8 +11,9 @@ import {
   SupabaseRunLog
 } from '@/features/agents/supabase-stores'
 import { SupabaseBudgetLedger } from '@/features/ai/budget-ledger'
-import { runAi } from '@/features/ai/run'
-import { aiSetup, cappedAiEnv } from '@/features/ai/setup'
+import { chatAi, claudeChatEnv } from '@/features/ai/chat'
+import { fits } from '@/features/ai/chat-rules'
+import { aiSetup } from '@/features/ai/setup'
 import { requireRequestContext } from '@/features/auth/application/request-context'
 import {
   builtFlow,
@@ -27,11 +28,14 @@ import { liveKlaviyoClient } from '@/features/popups/lists'
 import { createClient } from '@/lib/supabase/server'
 import { createServiceClient } from '@/lib/supabase/service'
 import { changeOf, versionB, type FlowChangeB } from './change'
-import { testChoices } from './choices'
+import { keptIdeas, testChoices } from './choices'
+import { flowMinGoals, flowMinPeople } from './fair'
 import { testHref } from './flow-tests'
-import { choiceOf, ideasFrom, optionsFor } from './ideas'
-import { testIdeasAgent } from './ideas-agent'
+import { choiceOf, ideasFrom, optionsFor, withUnread } from './ideas'
+import { ideasOutput, testIdeasAgent } from './ideas-agent'
 import { keepSide } from './keep'
+import { maxWeeks } from './places'
+import { partOf, readPlaces } from './places-read'
 import { readAbTests } from './read'
 import { codesProblem, flowCodes, flowTestRows, recordKept } from './store'
 
@@ -218,25 +222,51 @@ export async function keepFlowTestSide(
       }
 }
 
-/** One AI call at most this long. */
-const ideasMs = 40_000
+/** The whole answer, its second try included. */
+const ideasMs = 60_000
+/** All of it, under the page's `maxDuration`. */
+const wholeMs = 110_000
 
-/** The owner's "Find the best test": orders the tests GROS can run now. */
+/** The owner's "Find the best test": the tests most likely to sell more. */
 export async function findTestIdeas(): Promise<ActionResult> {
   const who = await owner()
   if ('error' in who) return who
+  const until = Date.now() + wholeMs
   const { context, db, service } = who
   const setup = aiSetup('plan')
-  if (!setup.ready || setup.provider === 'fake')
+  if (!claudeChatEnv() && (!setup.ready || setup.provider === 'fake'))
     return { error: 'The AI is not connected right now.' }
   try {
-    const [{ open }, { tests }] = await Promise.all([
-      testChoices(db, context.tenantId),
-      readAbTests(context, db)
+    const [drafts, { tests }, codes] = await Promise.all([
+      testChoices(db, context.tenantId).catch(() => null),
+      readAbTests(context, db),
+      flowCodes(service, context.tenantId)
     ])
-    const { input, meant } = optionsFor(open, tests)
-    if (!input.options.length)
-      return { error: 'No flow is ready for a test yet.' }
+    const { options, missing } = await readPlaces(
+      context,
+      db,
+      drafts?.open ?? [],
+      codes
+    )
+    const holes = [
+      ...missing,
+      ...(drafts ? [] : ['new flows']),
+      ...(codes ? [] : ['discount codes'])
+    ]
+    const unread = holes.length
+      ? `GROS could not read all of your ${new Intl.ListFormat('en').format(holes)} right now.`
+      : null
+    if (!options.length)
+      return unread
+        ? { error: `${unread} Try again in a minute.` }
+        : {
+            message: `Nothing to test yet. A fair test needs about ${flowMinPeople * 2} people and ${flowMinGoals} orders or clicks in ${maxWeeks} weeks.`
+          }
+    const { input, meant } = optionsFor(options, tests)
+    // The reads took too long: better said than cut off in the middle.
+    const aiMs = Math.min(ideasMs, until - Date.now())
+    if (aiMs < 20_000)
+      return { error: 'Klaviyo is slow right now. Try again in a minute.' }
     const result = await runAgent(testIdeasAgent, input, {
       tenantId: context.tenantId,
       industry: null,
@@ -244,9 +274,10 @@ export async function findTestIdeas(): Promise<ActionResult> {
       memory: new SupabaseMemoryStore(service),
       log: new SupabaseRunLog(service),
       ai: (call) =>
-        runAi(call, {
+        chatAi(call, {
           ledger: new SupabaseBudgetLedger(service),
-          env: cappedAiEnv(call.purpose, process.env, ideasMs)
+          timeoutMs: aiMs,
+          check: fits(ideasOutput)
         })
     })
     if (!result.ok || result.provider === 'fake')
@@ -256,17 +287,32 @@ export async function findTestIdeas(): Promise<ActionResult> {
             ? 'There are not enough GROS credits for this right now.'
             : 'GROS could not finish this. Try again.'
       }
-    const ideas = ideasFrom(result.output, meant, open)
+    const ideas = ideasFrom(result.output, meant)
+    // Every idea was dropped: the ones shown now are better than none.
+    if (!ideas.length && result.output.ideas.length)
+      return { error: 'GROS could not finish this. Try again.' }
+    const now = withUnread(
+      ideas,
+      unread ? ((await keptIdeas(db, context.tenantId))?.ideas ?? []) : [],
+      [
+        ...missing.map((part) => partOf[part]),
+        ...(drafts ? [] : ['draft' as const])
+      ]
+    )
+    // Nothing new, and not everything was read: what is kept stays.
+    if (unread && !ideas.length) return { error: `${unread} Try again soon.` }
     const saved = await untyped(service).rpc('save_ab_test_ideas', {
       t: context.tenantId,
-      new_ideas: ideas,
+      new_ideas: now,
       actor: context.userId
     })
     if (saved.error) return { error: 'GROS could not finish this. Try again.' }
     revalidatePath(testsHref)
-    return ideas.length
-      ? {}
-      : { message: 'GROS found no test worth running right now.' }
+    return unread
+      ? { message: `${unread} Look again later for the rest.` }
+      : ideas.length
+        ? {}
+        : { message: 'GROS found no test worth running right now.' }
   } catch {
     return { error: 'GROS could not finish this. Try again.' }
   }

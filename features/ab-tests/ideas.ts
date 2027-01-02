@@ -9,7 +9,14 @@ import {
   type Letter
 } from './change'
 import type { AbTest } from './contract'
-import type { IdeaInput, IdeaOption, IdeasOutput } from './ideas-agent'
+import { maxIdeas, type IdeaInput, type IdeasOutput } from './ideas-agent'
+import {
+  levers,
+  newGift,
+  newPromise,
+  type Place,
+  type PlaceOption
+} from './places'
 
 /** ABT-001: what can be tested now, and the ideas made from it. Pure. */
 export type TestableFlow = {
@@ -66,61 +73,34 @@ export function choiceOf(
   }
 }
 
-const readable = (html: string | null) =>
-  (html ?? '')
-    .replace(/<(style|head|title)\b[\s\S]*?<\/\1\s*>/gi, ' ')
-    .replace(/<!--[\s\S]*?-->/g, ' ')
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/\{[{%][\s\S]*?[%}]\}/g, ' ')
-    .replace(/&[a-z#0-9]+;/gi, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
-
-export type OptionTest = { flow: string; change: FlowChangeB | null }
-/** The options the AI may choose from, and what each one stands for. */
+/** What each option the AI may choose stands for. */
 export function optionsFor(
-  choices: readonly Choice[],
+  all: readonly PlaceOption[],
   tests: readonly AbTest[]
 ) {
-  const options: IdeaOption[] = []
-  const meant = new Map<string, OptionTest>()
-  const add = (o: Omit<IdeaOption, 'option'>, test: OptionTest) => {
-    const option = String(options.length + 1)
-    options.push({ option, ...o })
-    meant.set(option, test)
-  }
-  for (const { flow, offers, first } of choices) {
-    const about = {
-      flow: flow.name,
-      emails: flow.emails.filter((m) => m.channel !== 'text').length
-    }
-    for (const change of offers.slice(0, 2))
-      add(
-        {
-          kind: 'offer',
-          ...about,
-          now: offerWords(change.from),
-          other: offerWords(change.to)
-        },
-        { flow: flow.id, change }
-      )
-    if (first)
-      add(
-        {
-          kind: 'subject',
-          ...about,
-          now: first.subject,
-          other: null,
-          preview: first.preview,
-          about: readable(
-            flow.emails.find((m) => m.channel !== 'text')?.html ?? null
-          ).slice(0, 600)
-        },
-        { flow: flow.id, change: null }
-      )
-  }
+  const meant = new Map(all.map((o, i) => [String(i + 1), o]))
   const input: IdeaInput = {
-    options,
+    places: [...new Set(all.map((o) => o.place))].map((place) => ({
+      kind: place.source,
+      name: place.name,
+      numbers: place.facts,
+      messages: place.detail ?? [],
+      ...(place.words ? { first_email: place.words } : {}),
+      options: [...meant].flatMap(([option, o]) =>
+        o.place === place
+          ? [
+              {
+                option,
+                test: o.lever,
+                a: o.a,
+                b: o.b,
+                judged_by: o.goal,
+                ...(o.weeks ? { weeks_at_least: o.weeks } : {})
+              }
+            ]
+          : []
+      )
+    })),
     learned: tests
       .filter((t) => t.status === 'answer')
       .slice(0, 10)
@@ -133,83 +113,127 @@ export function optionsFor(
   return { input, meant }
 }
 
+/** `v` 2: the ideas from before had one small test and no numbers. */
 export const storedIdea = z.object({
-  flow: z.uuid(),
-  why: z.string().max(200),
-  kind: z.enum(['offer', 'subject']),
-  change: z.unknown()
+  v: z.literal(2),
+  source: z.enum(['draft', 'flow', 'popup', 'email']),
+  id: z.string().max(64),
+  place: z.string().max(200),
+  lever: z.enum(levers),
+  goal: z.enum(['orders', 'clicks', 'signups']),
+  a: z.string().max(400),
+  b: z.string().max(400),
+  why: z.string().max(300),
+  facts: z.array(z.string().max(300)).max(4),
+  weeks: z.int().nullable(),
+  sample: z.boolean(),
+  /** The code version B gives. */
+  code: z.string().max(40).nullable(),
+  /** The popup's other offer. */
+  offer: z.string().max(64).nullable()
 })
-export type StoredIdea = z.infer<typeof storedIdea>
-export type Idea = {
-  flow: string
-  flowName: string
-  why: string
-  change: FlowChangeB
-  sides: [string, string]
-}
+export type Idea = z.infer<typeof storedIdea>
+
+const numbers = (words: string) =>
+  (words.match(/\d+(?:[.,]\d+)*/g) ?? []).map((n) => n.replace(/,/g, ''))
 
 /** Only what code knows to be true is kept of the AI's answer. */
 export function ideasFrom(
   output: IdeasOutput,
-  meant: ReadonlyMap<string, OptionTest>,
-  choices: readonly Choice[]
-): StoredIdea[] {
-  const used = new Set<string>()
-  return output.ideas.flatMap((idea): StoredIdea[] => {
-    const option = meant.get(idea.option)
-    const choice = choices.find((c) => c.flow.id === option?.flow)
-    if (!option || !choice || used.has(option.flow)) return []
-    let change = option.change
-    if (!change) {
-      const known = `${choice.first?.subject} ${choice.first?.preview} ${readable(
-        choice.flow.emails.find((m) => m.channel !== 'text')?.html ?? null
-      )}`
-      const said = `${idea.subject ?? ''} ${idea.preview ?? ''}`
-      // A number the email does not hold would be made up.
-      const numbers = (words: string) => words.match(/\d+(?:[.,]\d+)*/g) ?? []
+  meant: ReadonlyMap<string, PlaceOption>
+): Idea[] {
+  const used = new Set<Place>()
+  return output.ideas
+    .flatMap((idea): Idea[] => {
+      const option = meant.get(idea.option)
+      // Two tests in one place cannot be told apart.
+      if (!option || used.has(option.place)) return []
+      const { place } = option
+      const b = option.b ?? idea.opening?.trim()
+      if (!b) return []
+      const known = [
+        ...place.facts,
+        ...(place.detail ?? []),
+        place.words ?? '',
+        option.a,
+        option.b ?? '',
+        String(option.weeks ?? '')
+      ].join(' ')
+      // A number that is not in the store's own would be made up.
       const held = new Set(numbers(known))
+      const said = option.b === null ? `${idea.why} ${b}` : idea.why
       if (numbers(said).some((n) => !held.has(n))) return []
-      change = changeOf('subject', {
-        subject: idea.subject ?? '',
-        preview: idea.preview ?? '',
-        was: choice.first?.subject ?? ''
-      })
-      if (!change || 'problem' in versionB(choice.flow.emails, change))
+      if (newGift(idea.why, known)) return []
+      if (
+        option.b === null &&
+        (/[{}<>]/.test(b) || newPromise(b, `${option.a} ${place.words ?? ''}`))
+      )
         return []
-    }
-    used.add(option.flow)
-    const { kind, ...rest } = change
-    return [{ flow: option.flow, why: idea.why, kind, change: rest }]
-  })
+      used.add(place)
+      return [
+        {
+          v: 2,
+          source: place.source,
+          id: place.id,
+          place: place.name,
+          lever: option.lever,
+          goal: option.goal,
+          a: option.a,
+          b,
+          why: idea.why,
+          facts: place.facts,
+          weeks: option.weeks,
+          sample: !!place.sample,
+          code: option.code ?? null,
+          offer: option.offer ?? null
+        }
+      ]
+    })
+    .slice(0, maxIdeas)
 }
 
-/** The kept ideas that can still be started, as the page shows them. */
-export function openIdeas(
-  stored: readonly StoredIdea[],
+/** What is true now, to check the kept ideas against. */
+export type Now = {
   choices: readonly Choice[]
-): Idea[] {
-  return stored.flatMap((idea) => {
-    const choice = choices.find((c) => c.flow.id === idea.flow)
-    const change = changeOf(idea.kind, idea.change)
-    if (!choice || !change) return []
-    if (change.kind === 'offer') {
-      const still = choice.offers.some(
-        (o) => o.from.code === change.from.code && o.to.code === change.to.code
-      )
-      if (!still) return []
-    } else if (!choice.first || choice.first.subject === change.subject)
-      return []
-    return [
-      {
-        flow: idea.flow,
-        flowName: choice.flow.name,
-        why: idea.why,
-        change,
-        sides:
-          change.kind === 'offer'
-            ? [offerWords(change.from), offerWords(change.to)]
-            : [choice.first!.subject, change.subject]
-      }
-    ]
-  })
+  /** The codes a flow may carry; null: not readable. */
+  codes: readonly DiscountCode[] | null
+  /** What can be tested in the popups now. */
+  popups: readonly PlaceOption[]
 }
+
+/** The kept ideas that can still be started. */
+export const openIdeas = (kept: readonly Idea[], now: Now): Idea[] =>
+  kept.filter((idea) => {
+    if (idea.source === 'popup')
+      return now.popups.some(
+        (o) => o.place.id === idea.id && o.offer === idea.offer
+      )
+    if (idea.source === 'draft')
+      return now.choices.some(
+        (c) =>
+          c.flow.id === idea.id &&
+          c.offers.some(
+            (o) => o.to.code === idea.code && offerWords(o.to) === idea.b
+          )
+      )
+    // A code that ended, or is above the max discount now.
+    return (
+      idea.code === null ||
+      !!now.codes?.some(
+        (c) => c.code === idea.code && idea.b.startsWith(offerWords(c))
+      )
+    )
+  })
+
+/** A place that could not be read now keeps the ideas it had. */
+export const withUnread = (
+  found: readonly Idea[],
+  kept: readonly Idea[],
+  unread: readonly Idea['source'][]
+): Idea[] =>
+  [...found, ...kept.filter((k) => unread.includes(k.source))]
+    .filter(
+      (idea, i, all) =>
+        all.findIndex((x) => x.source === idea.source && x.id === idea.id) === i
+    )
+    .slice(0, maxIdeas)

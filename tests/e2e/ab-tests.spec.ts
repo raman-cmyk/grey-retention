@@ -32,7 +32,7 @@ test('ABT-001 the owner tests one offer against another in a flow', async ({
   await expect(page.getByText('No tests yet.')).toBeVisible()
   await expect(
     page.getByRole('button', { name: 'Find the best test' })
-  ).toHaveCount(0)
+  ).toBeVisible()
 
   // Two codes in Settings.
   await page.goto('/settings')
@@ -109,6 +109,100 @@ test('ABT-001 the owner tests one offer against another in a flow', async ({
     emails.data as unknown as { campaign_id: string }[]
   ).entries())
     await ready(e.campaign_id, i)
+
+  // ABT-002: the kept ideas, best first, and how each one starts. The AI is
+  // not connected here, so they are written as GROS keeps them.
+  const idea = {
+    v: 2,
+    source: 'flow',
+    id: 'FlwCart',
+    place: 'Left a cart',
+    lever: 'timing',
+    goal: 'orders',
+    a: 'First email after 24 hours',
+    b: 'First email after 8 hours',
+    why: '4,812 people left a cart and 96 ordered, and the first email waits a whole day. If an earlier one sells more, every cart after that earns more.',
+    facts: ['Last 90 days: 4,812 people, 96 orders, $6,240'],
+    weeks: 6,
+    sample: false,
+    code: null,
+    offer: null
+  }
+  const kept = await service.rpc(
+    'save_ab_test_ideas' as never,
+    {
+      t: tenant.id,
+      actor,
+      new_ideas: [
+        idea,
+        {
+          ...idea,
+          source: 'draft',
+          id: flow,
+          place: 'Win back',
+          lever: 'offer',
+          a: '15% off (BACK15)',
+          b: '10% off (BACK10)',
+          why: 'This flow is new and has no numbers yet. You learn if the smaller discount brings back as many people and keeps more of every sale.',
+          facts: ['Not live yet, so it has no numbers'],
+          weeks: null,
+          code: 'BACK10'
+        },
+        {
+          ...idea,
+          source: 'email',
+          id: '',
+          place: 'your next campaign',
+          lever: 'letter',
+          a: 'A designed email',
+          b: 'A short plain letter from a person, without pictures',
+          why: 'Your emails without an offer already earn $0.31 per person. You learn if a simple letter sells as well, which is much faster to make.',
+          facts: [
+            'Your campaigns: usually 9,400 people, 212 clicks, 58 orders',
+            'With an offer: $0.34 per person. Without: $0.31'
+          ],
+          weeks: null
+        },
+        // Not offered any more: a popup that is gone, and a code that ended.
+        {
+          ...idea,
+          source: 'popup',
+          id: randomUUID(),
+          place: 'Old popup',
+          lever: 'offer',
+          offer: 'free-shipping'
+        },
+        {
+          ...idea,
+          id: 'FlwOld',
+          lever: 'offer',
+          b: '30% off (OLD30) in the last email',
+          code: 'OLD30'
+        }
+      ]
+    } as never
+  )
+  expect(kept.error).toBeNull()
+  await page.goto('/tests')
+  const ideas = page.getByRole('heading', { level: 3 })
+  await expect(ideas).toHaveText([
+    'Timing in Left a cart',
+    'Offer in Win back',
+    'Design or letter in your next campaign'
+  ])
+  await expect(
+    page.getByRole('link', { name: /^Open in Klaviyo: Timing/ })
+  ).toHaveAttribute('href', 'https://www.klaviyo.com/flow/FlwCart/edit')
+  await expect(
+    page.getByRole('button', { name: /^Make this test/ })
+  ).toBeVisible()
+  await page.getByText('How to set it up in Klaviyo').first().click()
+  await expect(
+    page.getByText('In Path #1, choose Random sample and set it to 50%.')
+  ).toBeVisible()
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)
+  ).toBe(false)
 
   // From the flow to its test.
   await page.goto(`/journey/built/${flow}`)

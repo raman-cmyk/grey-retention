@@ -1,9 +1,10 @@
 import 'server-only'
 import { z } from 'zod'
 import { builtFlow, builtFlows, type BuiltFlow } from '@/features/journey/built'
+import type { DiscountCode } from '@/features/offers/source'
 import { untyped } from '@/features/popups/data'
 import { createServiceClient } from '@/lib/supabase/service'
-import { choiceOf, storedIdea, type Choice, type StoredIdea } from './ideas'
+import { choiceOf, storedIdea, type Choice, type Idea } from './ideas'
 import { flowCodes, flowTestRows, type Db } from './store'
 
 /** Why a flow cannot get a test now, in the owner's words. */
@@ -16,6 +17,8 @@ export function notTestable(flow: BuiltFlow): string | null {
 }
 
 export type Choices = {
+  /** The codes a flow may carry; null: not readable. */
+  codes: DiscountCode[] | null
   open: Choice[]
   /** The other flows GROS built, and why not. */
   closed: { id: string; name: string; why: string; test?: string }[]
@@ -29,7 +32,7 @@ export async function testChoices(db: Db, tenantId: string): Promise<Choices> {
     flowTestRows(db, tenantId),
     service ? flowCodes(service, tenantId) : null
   ])
-  const out: Choices = { open: [], closed: [] }
+  const out: Choices = { codes, open: [], closed: [] }
   await Promise.all(
     flows.map(async (flow) => {
       const { id, name } = flow
@@ -54,17 +57,20 @@ export async function testChoices(db: Db, tenantId: string): Promise<Choices> {
   return out
 }
 
+const keptMs = 30 * 24 * 60 * 60_000
 export async function keptIdeas(
   db: Db,
   tenantId: string
-): Promise<{ ideas: StoredIdea[]; at: string } | null> {
+): Promise<{ ideas: Idea[]; at: string } | null> {
   const { data, error } = await untyped(db)
     .from('ab_test_ideas')
     .select('ideas,created_at')
     .eq('tenant_id', tenantId)
     .maybeSingle()
   const read = z.array(storedIdea).safeParse(data?.ideas)
-  return !error && read.success
+  // Numbers this old say nothing about today.
+  const old = Date.now() - Date.parse(String(data?.created_at)) > keptMs
+  return !error && read.success && !old
     ? { ideas: read.data, at: String(data?.created_at) }
     : null
 }

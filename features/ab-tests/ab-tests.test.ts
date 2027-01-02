@@ -15,7 +15,25 @@ import { readFlowDefinition } from '@/lib/providers/klaviyo/flow-definitions'
 import { journeyFlowBody } from '@/lib/providers/klaviyo/journey-flow'
 import { changeOf, codesIn, swapOffer, versionB, type Letter } from './change'
 import { judge, type SideCounts } from './fair'
-import { choiceOf, ideasFrom, openIdeas, optionsFor } from './ideas'
+import {
+  choiceOf,
+  ideasFrom,
+  openIdeas,
+  optionsFor,
+  storedIdea,
+  withUnread
+} from './ideas'
+import {
+  draftOptions,
+  emailOptions,
+  flowOptions,
+  otherWaits,
+  newPromise,
+  popupOptions,
+  stepsFor,
+  weeksFor,
+  type LiveFlow
+} from './places'
 import { keepSide } from './keep'
 import { asAbTest } from '@/features/popups/offer-test/read'
 import { campaignLine } from './read'
@@ -538,39 +556,342 @@ describe('the best thing to test', () => {
     ).toMatch(/no discount code/)
     expect(choiceOf(flow, null).noOffer).toMatch(/could not read/)
   })
-  const { input, meant } = optionsFor([choice], [])
-  const idea = (option: string, subject: string | null = null) => ({
-    option,
-    why: 'It shows whether less discount sells as well.',
-    subject,
-    preview: subject === null ? null : ''
+  const why = 'People leave here. You learn what brings them back.'
+  const answer = (...ideas: [string, string?, string?][]) => ({
+    ideas: ideas.map(([option, opening, reason]) => ({
+      option,
+      why: reason ?? why,
+      opening: opening ?? null
+    }))
+  })
+
+  const at = (sent: number, clicked: number, ordered: number) => ({
+    sent,
+    delivered: sent,
+    clicked,
+    ordered,
+    sales: ordered * 50
+  })
+  const mail = (id: string, next: string | null): FlowAction => ({
+    kind: 'message',
+    id,
+    channel: 'email',
+    status: 'live',
+    name: null,
+    filters: [],
+    subject: `Subject ${id}`,
+    preview: null,
+    body: null,
+    templateId: `T${id}`,
+    messageId: `M${id}`,
+    testing: false,
+    next
+  })
+  const pause = (id: string, hours: number, next: string): FlowAction => ({
+    kind: 'wait',
+    id,
+    hours,
+    exact: true,
+    backInStock: false,
+    next
+  })
+  const live = (over: Partial<LiveFlow> = {}): LiveFlow => ({
+    id: 'Flw1',
+    name: 'Left a cart',
+    flow: {
+      entry: 'w1',
+      actions: new Map(
+        [
+          pause('w1', 24, 'e1'),
+          mail('e1', 'w2'),
+          pause('w2', 24, 'e2'),
+          mail('e2', null)
+        ].map((a) => [a.id, a])
+      )
+    },
+    total: at(2000, 190, 80),
+    messages: new Map([
+      ['Me1', at(1100, 120, 50)],
+      ['Me2', at(900, 70, 30)]
+    ]),
+    html: new Map([
+      [
+        'e1',
+        `<img><img><img><p>Our balm calms dry skin in 24 hours</p><p>${'Made by hand in small lots. '.repeat(8)}</p>`
+      ],
+      ['e2', '<p>Still thinking?</p>']
+    ]),
+    currency: 'USD',
+    ...over
+  })
+  const levers = (flow: LiveFlow, some: typeof codes | null = codes) =>
+    flowOptions(flow, some).map((o) => `${o.lever}: ${o.b}`)
+
+  it('finds tests in a live flow, with its own numbers', () => {
+    expect(levers(live())).toEqual([
+      'offer: 10% off (BACK10) in the last email',
+      'offer: 15% off (BACK15) in the last email',
+      'timing: First email after 8 hours',
+      'timing: First email after 3 days',
+      'letter: A short plain letter from a person, without pictures',
+      'opening: null'
+    ])
+    const [first] = flowOptions(live(), codes)
+    expect(first!.place.facts).toEqual([
+      'Last 90 days: 1,100 people, 80 orders, $4,000'
+    ])
+    // 1,000 people in 90 days: thirteen weeks, so not within twelve.
+    expect(weeksFor(1000, 80)).toBeNull()
+  })
+  it('offers no test that could not end, or next to another one', () => {
+    const few = at(200, 20, 4)
+    expect(
+      levers(live({ total: few, messages: new Map([['Me1', few]]) }))
+    ).toEqual([])
+    const flow = live().flow
+    const testing = new Map(flow.actions).set('e1', {
+      ...(mail('e1', 'w2') as Extract<FlowAction, { kind: 'message' }>),
+      testing: true
+    })
+    expect(levers(live({ flow: { ...flow, actions: testing } }))).toEqual([])
+  })
+  it('says nothing about an offer in emails it could not read', () => {
+    const one = live({ html: new Map([['e1', '<p>Hi</p>']]) })
+    expect(levers(one).some((l) => l.startsWith('offer'))).toBe(false)
+    const hidden = live({
+      html: new Map([
+        ['e1', '<p>Take 30% off</p>'],
+        ['e2', '<p>Hi</p>']
+      ])
+    })
+    expect(levers(hidden).some((l) => l.startsWith('offer'))).toBe(false)
+    for (const said of [
+      '<p>Take $10 off with code SAVE10</p>',
+      '<p>Free shipping on us</p>',
+      '<img alt="15% OFF today">',
+      '<img src="offer.png">',
+      "<p>Yours: {% coupon_code 'Ten' %}</p>"
+    ])
+      expect(
+        levers(
+          live({
+            html: new Map([
+              ['e1', said],
+              ['e2', '<p>Hi</p>']
+            ])
+          })
+        ).some((l) => l.startsWith('offer')),
+        said
+      ).toBe(false)
+  })
+  it('counts only emails people get', () => {
+    const { flow } = live()
+    const off = (id: string, next: string | null) => ({
+      ...(mail(id, next) as Extract<FlowAction, { kind: 'message' }>),
+      status: 'draft' as const
+    })
+    // The first email is off: the wait before it is not the first wait.
+    const first = new Map(flow.actions).set('e1', off('e1', 'w2'))
+    expect(
+      levers(
+        live({
+          flow: { ...flow, actions: first },
+          messages: new Map([['Me2', at(2000, 200, 80)]])
+        })
+      ).some((l) => l.startsWith('timing'))
+    ).toBe(false)
+    const last = new Map(flow.actions).set('e2', off('e2', null))
+    expect(levers(live({ flow: { ...flow, actions: last } }))).toContain(
+      'more: The same email, and a second one a day later'
+    )
+  })
+  it('says from when older numbers are', () => {
+    const [old] = flowOptions(live({ until: 'Dec 27' }), codes)
+    expect(old!.place.facts[0]).toMatch(/^90 days until Dec 27: 1,100/)
+  })
+  it('on a flow with branches tests only its biggest email', () => {
+    const branched = live({
+      flow: {
+        entry: 's',
+        actions: new Map<string, FlowAction>([
+          [
+            's',
+            {
+              kind: 'split',
+              id: 's',
+              name: null,
+              rule: [[{ type: 'profile-property' }]],
+              ways: [
+                { key: 'yes', name: null, rule: null, rest: false, next: 'e1' },
+                { key: 'no', name: null, rule: null, rest: true, next: 'e2' }
+              ]
+            }
+          ],
+          ['e1', mail('e1', null)],
+          ['e2', mail('e2', null)]
+        ])
+      },
+      messages: new Map([
+        ['Me1', at(2000, 120, 50)],
+        ['Me2', at(900, 70, 30)]
+      ])
+    })
+    expect(flowOptions(branched, codes).map((o) => o.lever)).toEqual([
+      'letter',
+      'opening'
+    ])
+  })
+
+  const { input, meant } = optionsFor(
+    [
+      ...flowOptions(
+        live({ messages: new Map([['Me1', at(3000, 300, 90)]]) }),
+        codes
+      ),
+      ...draftOptions(choice)
+    ],
+    []
+  )
+  const optionOf = (lever: string, source = 'flow') =>
+    [...meant].find(
+      ([, o]) => o.lever === lever && o.place.source === source
+    )![0]
+  it('gives the AI each place once, with its numbers', () => {
+    expect(input.places.map((p) => [p.kind, p.name])).toEqual([
+      ['flow', 'Left a cart'],
+      ['draft', 'Win back']
+    ])
+    expect(input.places[0]!.numbers[0]).toContain('3,000 people')
+  })
+  it('proposes one test for one popup', () => {
+    const popup = optionsFor(
+      popupOptions({
+        id: 'p1',
+        name: 'Welcome popup',
+        views: 4000,
+        signups: 180,
+        offer: '10% off',
+        others: [
+          { id: 'o1', label: 'Free shipping' },
+          { id: 'o2', label: '15% off' }
+        ]
+      }),
+      []
+    )
+    expect(popup.input.places).toHaveLength(1)
+    expect(ideasFrom(answer(['1'], ['2']), popup.meant)).toMatchObject([
+      { source: 'popup', b: 'Free shipping', offer: 'o1' }
+    ])
   })
   it('drops what the AI made up', () => {
-    expect(input.options.map((o) => o.kind)).toEqual([
-      'offer',
-      'offer',
-      'subject'
-    ])
-    const of = (...ideas: ReturnType<typeof idea>[]) =>
-      ideasFrom({ ideas }, meant, [choice])
-    expect(of(idea('9'))).toEqual([])
-    expect(of(idea('3', 'Take 30% off today'))).toEqual([])
-    expect(of(idea('3', 'Free gift over $50'))).toEqual([])
-    expect(of(idea('3', 'Here is 5% off'))).toEqual([])
-    expect(of(idea('3', 'Hi {{ first_name }}'))).toEqual([])
-    // One test for each flow.
-    expect(of(idea('2'), idea('3', 'Did you forget us?'))).toHaveLength(1)
-    const [kept] = of(idea('2'))
-    expect(kept).toMatchObject({
-      kind: 'offer',
-      change: { to: { code: 'BACK10' } }
+    const of = (...ideas: [string, string?, string?][]) =>
+      ideasFrom(answer(...ideas), meant)
+    const opening = optionOf('opening')
+    expect(of(['99'])).toEqual([])
+    // A number nobody gave it, in the reason or the opening.
+    expect(of([optionOf('timing'), undefined, 'You lose 45% here.'])).toEqual(
+      []
+    )
+    expect(of([opening, 'Say it works in 12 hours'])).toEqual([])
+    expect(of([opening, 'Start with free shipping'])).toEqual([])
+    expect(of([opening, 'Hi {{ first_name }}'])).toEqual([])
+    expect(
+      of([optionOf('timing'), undefined, 'They also get free shipping here.'])
+    ).toEqual([])
+    expect(newPromise('Money off today', 'Cruelty-free, wash it off')).toBe(
+      true
+    )
+    expect(newPromise('Free shipping', 'Cruelty-free shipping box')).toBe(true)
+    expect(newPromise('Free shipping', 'Get free shipping now')).toBe(false)
+    expect(of([opening])).toEqual([])
+    expect(
+      of([opening, 'Start with dry skin calmed in 24 hours'])
+    ).toHaveLength(1)
+    // One test for each place.
+    expect(of([optionOf('timing')], [optionOf('letter')])).toHaveLength(1)
+    expect(
+      of([
+        optionOf('timing'),
+        undefined,
+        '3,000 people left a cart. You learn when to write.'
+      ])
+    ).toMatchObject([{ lever: 'timing', goal: 'orders', source: 'flow' }])
+  })
+  it('keeps an idea only while it can be started', () => {
+    const [draft] = ideasFrom(answer([optionOf('offer', 'draft')]), meant)
+    expect(draft).toMatchObject({ code: 'BIG25', b: '25% off (BIG25)' })
+    const now = { choices: [choice], codes, popups: [] }
+    expect(openIdeas([draft!], now)).toHaveLength(1)
+    const fewer = choiceOf(flow, codes.slice(0, 1))
+    expect(openIdeas([draft!], { ...now, choices: [fewer] })).toEqual([])
+    expect(openIdeas([draft!], { ...now, choices: [] })).toEqual([])
+    // A code above the max discount now, or codes that cannot be read.
+    const [offer] = ideasFrom(answer([optionOf('offer')]), meant)
+    expect(offer).toMatchObject({ source: 'flow', code: 'BACK10' })
+    expect(openIdeas([offer!], now)).toHaveLength(1)
+    expect(openIdeas([offer!], { ...now, codes: codes.slice(0, 1) })).toEqual(
+      []
+    )
+    expect(openIdeas([offer!], { ...now, codes: null })).toEqual([])
+    // A popup that is gone, off or testing has no options.
+    const popups = popupOptions({
+      id: 'p1',
+      name: 'Welcome popup',
+      views: 10,
+      signups: 1,
+      offer: '10% off',
+      others: [{ id: 'o1', label: 'Free shipping' }]
     })
-    expect(openIdeas([kept!], [choice])).toMatchObject([
-      { flowName: 'Win back', sides: ['15% off (BACK15)', '10% off (BACK10)'] }
+    const popup = { ...draft!, source: 'popup' as const, id: 'p1', offer: 'o1' }
+    expect(openIdeas([popup], { ...now, popups })).toHaveLength(1)
+    expect(openIdeas([popup], now)).toEqual([])
+    expect(openIdeas([{ ...popup, offer: 'o2' }], { ...now, popups })).toEqual(
+      []
+    )
+    // What could not be read now keeps its idea; the rest is replaced.
+    expect(withUnread([draft!], [offer!, popup], ['flow'])).toEqual([
+      draft,
+      offer
     ])
-    // The code is gone, or the flow has its test: no longer offered.
-    expect(openIdeas([kept!], [choiceOf(flow, codes.slice(0, 1))])).toEqual([])
-    expect(openIdeas([kept!], [])).toEqual([])
+    // The small ideas from before are not shown again.
+    expect(storedIdea.safeParse({ ...draft, v: undefined }).success).toBe(false)
+  })
+  it('tests a campaign only when it reaches enough people', () => {
+    const study = {
+      best: [],
+      offers: { share: 0.5, withOffer: 0.4, without: 0.2 },
+      currency: 'USD'
+    } as unknown as Parameters<typeof emailOptions>[0]['study']
+    const last = { study, recipients: 4000, clicks: 90, orders: 50 }
+    expect(emailOptions(last, codes)).toMatchObject([
+      {
+        lever: 'offer',
+        b: '10% off (BACK10)',
+        place: {
+          facts: [
+            'Your campaigns: usually 4,000 people, 90 clicks, 50 orders',
+            'With an offer: $0.40 per person. Without: $0.20'
+          ]
+        }
+      },
+      { lever: 'letter', goal: 'orders' }
+    ])
+    expect(emailOptions({ ...last, orders: 5 }, codes)).toMatchObject([
+      { lever: 'letter', goal: 'clicks' }
+    ])
+    expect(emailOptions({ ...last, recipients: 900 }, codes)).toEqual([])
+  })
+  it('tells the owner how to set it up only where GROS cannot', () => {
+    expect(stepsFor('draft', 'offer', 'orders', 'x')).toEqual([])
+    expect(stepsFor('popup', 'offer', 'signups', 'x')).toEqual([])
+    expect(
+      stepsFor('flow', 'timing', 'orders', 'First email after 1 hour')
+    ).toHaveLength(4)
+  })
+  it('waits that are close to the one now are no test', () => {
+    expect(otherWaits(0)).toEqual([])
+    expect(otherWaits(4)).toEqual([1, 12])
+    expect(otherWaits(90 * 24)).toEqual([60 * 24, 180 * 24])
   })
 })
 
