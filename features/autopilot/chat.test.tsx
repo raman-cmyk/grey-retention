@@ -333,6 +333,7 @@ describe('Autopilot in the chat', () => {
     ).toHaveTextContent('Its words did not pass the checks.')
     const list = screen.getByRole('region', { name: 'Coming up' })
     expect(within(list).getAllByRole('listitem')).toHaveLength(3)
+    expect(list).toHaveTextContent('Needs you')
     expect(list).not.toHaveTextContent('designing')
   })
 })

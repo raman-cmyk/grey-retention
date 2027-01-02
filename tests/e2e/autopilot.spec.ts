@@ -412,6 +412,15 @@ test('Autopilot reads the past, goes through the drafts and then plans', async (
   await stop.click()
   await expect(stop).toHaveCount(0)
 
+  // Plan my month begins its chat in its own window.
+  const month = await owner.rpc('begin_gros_turn', {
+    t: tenant.id,
+    request: crypto.randomUUID(),
+    question:
+      'Plan my campaigns for March\n\n⟦GROS context⟧\nHelp me plan campaigns for 2027-03.'
+  })
+  expect(month.error).toBeNull()
+
   // He types like to a person; the chat is then one of his past chats.
   await page.getByLabel('Your question').fill('How did the apron email do?')
   await page.getByRole('button', { name: 'Send', exact: true }).click()
@@ -422,6 +431,14 @@ test('Autopilot reads the past, goes through the drafts and then plans', async (
       .getByRole('navigation', { name: 'Conversations' })
       .getByRole('link', { name: 'How did the apron email do?' })
   ).toBeVisible()
+  // Autopilot is the first chat; one a campaign window began is not listed.
+  const talks = page.getByRole('navigation', { name: 'Conversations' })
+  await expect(talks.getByRole('link').first()).toHaveText('Autopilot')
+  await expect(talks.getByRole('link', { name: 'Autopilot' })).toHaveAttribute(
+    'aria-current',
+    'page'
+  )
+  await expect(talks.getByRole('link', { name: /Plan my camp/ })).toHaveCount(0)
   await shot('4-past-chats')
   if (process.env.AUTOPILOT_SHOTS) {
     await page.goto('/home')
