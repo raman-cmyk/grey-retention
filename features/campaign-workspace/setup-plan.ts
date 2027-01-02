@@ -49,6 +49,7 @@ export function setupPlan(
             date: m.date,
             time: m.time,
             emailType: preview.products.length ? 'launch' : 'reminder',
+            title: m.title,
             angle: [
               `${m.title}: ${m.goal}${m.goal === brief ? '' : `. ${brief}`}`,
               angles.get(m.index)?.words

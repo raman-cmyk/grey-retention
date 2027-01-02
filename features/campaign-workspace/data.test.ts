@@ -75,6 +75,44 @@ beforeEach(() => {
   })
 })
 describe('real campaign workspace reads', () => {
+  it('shows the short name of a text email that failed, never its whole brief (CAMP-NAME-001)', async () => {
+    const brief =
+      'Focus on keeping skincare simple for the new year. Invite readers to start with the basics.'
+    const slot = { date: '2026-12-18', time: '10:00', format: 'text' }
+    mocks.rows.strategy_runs = [
+      {
+        id: 'run',
+        plan: {
+          slots: [
+            { ...slot, angle: `New Year routine: ${brief}` },
+            { ...slot, title: 'Founder note', angle: `Founder note: ${brief}` }
+          ]
+        }
+      }
+    ]
+    mocks.rows.email_builds = [0, 1].map((n) => ({
+      id: `build-${n}`,
+      run_id: 'run',
+      slot: n,
+      state: 'failed',
+      email: null,
+      sample_draft: false
+    }))
+    const { cards } = await campaignPageData(context, '2026-12')
+    expect(cards.map((c) => c.title).sort()).toEqual([
+      'Founder note',
+      'New Year routine'
+    ])
+    // The window still tells what it is about.
+    expect(cards.every((c) => c.brief?.endsWith(brief))).toBe(true)
+
+    mocks.rows.email_builds = []
+    const planned = await campaignPageData(context, '2026-12')
+    expect(planned.cards.map((c) => c.title).sort()).toEqual([
+      'Founder note',
+      'New Year routine'
+    ])
+  })
   it('restores proposed dates and SMS copy from durable work without declaring them scheduled', async () => {
     mocks.rows.gros_work_items = [
       {

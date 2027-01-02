@@ -255,6 +255,9 @@ describe('durable campaign setup service', () => {
     expect(m.angles).not.toHaveBeenCalled()
     const plain = slots()
     expect(plain.some((s) => s.angle.includes('Reason to buy'))).toBe(false)
+    // CAMP-NAME-001: the calendar shows this name, never the whole brief.
+    const names = messages.map((x) => x.title)
+    expect(plain.every((s) => names.includes(s.title!))).toBe(true)
 
     m.hasAngle.mockResolvedValue(true)
     // The whole store, not only what this campaign is about.

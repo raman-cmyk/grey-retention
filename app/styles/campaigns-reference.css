@@ -303,6 +303,12 @@
   display: block;
   overflow-wrap: anywhere;
 }
+.campaign-page .campaign-event-name {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
 .campaign-page .campaign-calendar-event > svg {
   flex: none;
   margin-top: 1px;
