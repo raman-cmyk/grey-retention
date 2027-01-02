@@ -170,6 +170,8 @@ export type CampaignCard = {
   previewText?: string
   /** The name the owner gave it in its setup, when the subject is another. */
   setupTitle?: string
+  /** CAMP-NAME-001: what an email that is not written yet is about. */
+  brief?: string
   /** What GROS made it with, so an idea is not suggested again. */
   uses?: { productIds: string[]; offerCode: string | null }
   results?: {

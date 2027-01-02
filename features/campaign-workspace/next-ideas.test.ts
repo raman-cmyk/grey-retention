@@ -299,6 +299,28 @@ describe('what to send next', () => {
     expect(later!.date).toBe('2027-01-06')
   })
 
+  it('reads the whole brief of an email that is not written yet (CAMP-NAME-001)', () => {
+    const planned = (brief?: string) =>
+      only(
+        {
+          dates: [valentine],
+          cards: [
+            {
+              title: 'Winter routine',
+              subject: null,
+              date: '2027-01-04',
+              state: 'failed',
+              channel: 'email_text',
+              brief
+            }
+          ]
+        },
+        'date'
+      )
+    expect(planned()).toHaveLength(1)
+    expect(planned('Winter routine: gifts for Valentine’s Day')).toEqual([])
+  })
+
   it('says money only from enough similar emails, never from repeat orders', () => {
     const like = (revenuePerRecipient: number, i: number) =>
       mail({

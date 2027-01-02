@@ -63,8 +63,17 @@ export function CampaignWindow({
         </header>
         <div className="campaign-window-body">
           {card.state === 'sent' ? <SentCampaignDetails card={card} /> : null}
-          {card.subject || card.previewText || card.audienceLabel ? (
+          {card.subject ||
+          card.previewText ||
+          card.audienceLabel ||
+          (card.brief && card.brief !== card.title) ? (
             <dl className="campaign-window-facts">
+              {card.brief && card.brief !== card.title ? (
+                <div>
+                  <dt>About</dt>
+                  <dd>{card.brief}</dd>
+                </div>
+              ) : null}
               {card.subject ? (
                 <div>
                   <dt>Subject</dt>
