@@ -171,7 +171,6 @@ export function canRetryCampaignGeneration(
   }
 ) {
   if (
-    row.checkpoint.referenceEngine === 'client_claude' ||
     v9DesignBudgetStopped(row) ||
     (row.state === 'failed' &&
       row.checkpoint.referenceEngine === 'v9_html' &&
@@ -183,6 +182,12 @@ export function canRetryCampaignGeneration(
     row.checkpoint.scheduleStarted
   )
     return false
+  if (row.checkpoint.referenceEngine === 'client_claude')
+    return (
+      row.state === 'failed' &&
+      !row.checkpoint.ownerAccepted &&
+      !('pullbackStarted' in row.checkpoint)
+    )
   if (row.state === 'failed') return true
   return (
     row.state === 'unknown' &&

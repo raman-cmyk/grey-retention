@@ -102,6 +102,80 @@ beforeEach(() => {
   })
   vi.stubGlobal('fetch', m.fetch)
 })
+describe('embedded creation preview', () => {
+  it('keeps the completed email and its audience, date, preview text and actions inside the parent workflow', async () => {
+    saved = {
+      ...base,
+      journey: 'send',
+      edits: { ...base.edits, date: '2027-01-12' }
+    }
+    const host = render(
+      <section aria-label="Creation workflow">
+        <ReferenceCampaignModal
+          embedded
+          campaignId={id}
+          appearance="campaigns"
+          onClose={vi.fn()}
+        />
+      </section>
+    )
+    expect(screen.queryByText('Choose an engaged audience')).toBeNull()
+    expect(
+      await screen.findByText('Preview text: Made for your next day')
+    ).toBeVisible()
+    const workflow = screen.getByRole('region', { name: 'Creation workflow' })
+    expect(
+      workflow.querySelector('.reference-campaign-embedded')
+    ).not.toBeNull()
+    expect(
+      within(workflow).getByRole('button', { name: 'Save draft' })
+    ).toBeVisible()
+    expect(
+      within(workflow).getByText('Edit', { selector: 'summary' })
+    ).toBeVisible()
+    expect(
+      within(workflow).getByRole('button', { name: 'Approve and schedule' })
+    ).toBeVisible()
+    expect(within(workflow).getByLabelText('Audience')).toHaveValue('Engaged90')
+    expect(
+      within(workflow).getByRole('img', {
+        name: 'Your rendered brand email design'
+      })
+    ).toBeVisible()
+    expect(host.container.querySelector('dialog')).toBeNull()
+    expect(document.querySelectorAll('dialog')).toHaveLength(0)
+  })
+  it('retries the same failed generation from the embedded preview', async () => {
+    saved = {
+      ...base,
+      state: 'failed',
+      ready: false,
+      progress: 'Checking links failed',
+      error: 'A product link could not be checked.',
+      canRetryGeneration: true
+    }
+    render(
+      <ReferenceCampaignModal
+        embedded
+        campaignId={id}
+        appearance="campaigns"
+        onClose={vi.fn()}
+      />
+    )
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Retry generation' })
+    )
+    await waitFor(() =>
+      expect(m.fetch).toHaveBeenCalledWith(
+        '/api/v1/reference-campaigns',
+        expect.objectContaining({
+          body: JSON.stringify({ op: 'retry', input: { id, revision: 1 } })
+        })
+      )
+    )
+    expect(document.querySelectorAll('dialog')).toHaveLength(0)
+  })
+})
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()

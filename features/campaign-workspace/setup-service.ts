@@ -98,6 +98,7 @@ export const setupRequestSchema = z.discriminatedUnion('op', [
     .strict(),
   z.object({ op: z.literal('list') }).strict(),
   z.object({ op: z.literal('read'), id: z.uuid() }).strict(),
+  z.object({ op: z.literal('recover'), request: z.uuid() }).strict(),
   z
     .object({
       op: z.literal('save'),
@@ -217,6 +218,24 @@ export async function campaignSetupRequest(
     )
   const t = context.tenantId,
     actor = context.userId
+  if (x.op === 'recover') {
+    const recovered = await setupTable(db)
+      .select('id')
+      .eq('tenant_id', t)
+      .eq('actor_id', actor)
+      .eq('request_key', x.request)
+      .maybeSingle()
+    if (recovered.error)
+      throw new SetupFailure(
+        'Your saved email could not be read. Try again.',
+        503
+      )
+    return {
+      setup: recovered.data
+        ? await ownSetup(db, t, actor, recovered.data.id)
+        : null
+    }
+  }
   if (x.op === 'exportSms' || x.op === 'checkSmsExport') {
     try {
       return {

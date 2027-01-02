@@ -71,8 +71,6 @@ import { SequencePlanner } from './sequence-planner'
 import type { SetupInput, SetupRow } from './setup-contract'
 import {
   answersFrom,
-  fullLog,
-  reopened,
   keepIdea,
   asText,
   noAnswers,
@@ -81,6 +79,14 @@ import {
   type SendAnswers
 } from './send-brief'
 import { SendChat, type SendTalk } from './send-chat'
+import {
+  emptySend as newSend,
+  restoreSession,
+  sessionInput,
+  type SendSession as Send
+} from './send-session'
+import { useSendSession } from './use-send-session'
+import { setupCall } from './setup-client'
 import type { SetupProduct } from './setup-defaults'
 import {
   CampaignList,
@@ -105,60 +111,9 @@ const newChat: Extract<AskView, { kind: 'ready' }> = {
   campaigns: [],
   references: []
 }
-/** "Send an email": the chat, and the one campaign it makes. */
-type Send = SendTalk & {
-  /** The design he chose, kept while he changes an answer. */
-  design: string | null
-  /** One campaign however often he goes back: see `GuidedCheck`. */
-  request: string | null
-  row: SetupRow | null
-  /** The build started: closing the window ends this chat. */
-  built: boolean
-  /** Saving or building right now: nothing may change under it. */
-  building: boolean
-  /** Its set up failed while the window was closed: he sees it once. */
-  failed: boolean
-  /** Counts how often Check opened, so it always starts from his answers. */
-  check: number
-}
 const sendDialog = 'campaign-single-dialog campaign-send-dialog'
-const newSend: Send = {
-  step: 1,
-  answers: noAnswers,
-  products: [],
-  log: [],
-  chat: null,
-  ask: null,
-  design: null,
-  request: null,
-  row: null,
-  built: false,
-  building: false,
-  failed: false,
-  rewrite: null,
-  check: 0
-}
-/**
- * GROS-ASK-006: a closed chat is over, and the window always opens on a new
- * one. Only an email being set up right now stays until that is done.
- */
-const freshSend = (s: Send): Send =>
-  s.building ? { ...s, step: 2, beside: undefined, design: null } : newSend
-/** Nobody saw the error, so his email comes back once: one answer tries again. */
-const setupFailed = (s: Send): Send => ({
-  ...s,
-  building: false,
-  failed: true,
-  step: 1,
-  beside: undefined,
-  log: [
-    ...reopened(fullLog(s.log, s.answers), 'audience'),
-    {
-      from: 'gros',
-      text: 'I could not finish this email. Your answers are still here: choose who gets it, and I try again.'
-    }
-  ]
-})
+/** Closing hides the planner; Start over is the only way to discard its session. */
+const freshSend = (s: Send): Send => s
 const titles: Record<Mode, string> = {
   sequence: 'Launch a campaign sequence',
   single: 'Send an email',
@@ -299,6 +254,14 @@ export function CampaignScreen({
   }
   const [seed, setSeed] = useState(openingSeed)
   const [send, setSend] = useState(newSend)
+  const session = useSendSession({
+    send,
+    setSend,
+    scope: data.sessionScope,
+    date: opening?.date ?? data.today,
+    seed,
+    resume: initial?.setup
+  })
   const [newChoices, setNewChoices] = useState(false)
   /** "GROS suggests": opens above the calendar and pushes it down. */
   const [suggesting, setSuggesting] = useState(false)
@@ -358,6 +321,46 @@ export function CampaignScreen({
   const [holidayOffer, setHolidayOffer] = useState<OfferChoice | null>(null)
   const holiday = opening?.holiday ? holidayOn(opening.date) : ''
   const resumeSetup = opening?.setup
+  const [resumeError, setResumeError] = useState('')
+  const [readSession, setReadSession] = useState<string | null>(null)
+  const readingSession = !!resumeSetup && readSession !== resumeSetup
+  useEffect(() => {
+    if (!resumeSetup) return
+    let live = true
+    void setupCall<{
+      setup: SetupRow
+      reference?: { id: string; subject: string | null; html?: string } | null
+    }>({ op: 'read', id: resumeSetup })
+      .then(({ setup, reference }) => {
+        if (!live) return
+        const restored = restoreSession(setup)
+        if (!restored) return
+        setSend(restored)
+        setSeed(setup.input)
+        setDirect(false)
+        if (reference)
+          setChosenDesign({
+            ...reference,
+            subject: reference.subject ?? 'Saved design',
+            source: 'Saved design',
+            channel: 'email_design',
+            html: reference.html ?? '',
+            text: ''
+          })
+      })
+      .catch(() => {
+        if (live)
+          setResumeError(
+            'Your saved email could not be opened. Close and resume it to try again.'
+          )
+      })
+      .finally(() => {
+        if (live) setReadSession(resumeSetup)
+      })
+    return () => {
+      live = false
+    }
+  }, [resumeSetup])
   const incoming = initial ? openingQuery(initial) : ''
   const [route, setRoute] = useState({
     month: data.month,
@@ -388,7 +391,7 @@ export function CampaignScreen({
       setDirect(initiallyDirect)
       setChosenDesign(null)
       setSeed(openingSeed())
-      setSend(freshSend)
+      setSend(newSend)
       setSelected(null)
       setReferenceCampaign(null)
       setOpeningClaude(null)
@@ -430,7 +433,7 @@ export function CampaignScreen({
     opening?.mode === 'single' &&
     !opening.chat &&
     !opening.reference &&
-    !opening.setup &&
+    (!opening.setup || !!send.row?.input.conversation) &&
     !opening.gallery &&
     // An audience idea is no Klaviyo segment yet: the chat finds one.
     !(opening.audience && !opening.audience.segmentId) &&
@@ -460,6 +463,7 @@ export function CampaignScreen({
       return {
         ...s,
         ...patch,
+        request: s.request ?? crypto.randomUUID(),
         ...(patch.answers
           ? { answers: keepIdea(s.answers, patch.answers) }
           : {})
@@ -472,6 +476,7 @@ export function CampaignScreen({
       step: 2,
       beside: 2,
       design: null,
+      autoBuild: false,
       answers: { ...s.answers, channel: 'email_design' }
     }))
   }
@@ -488,6 +493,7 @@ export function CampaignScreen({
       answers,
       products,
       design: reference,
+      autoBuild: !!reference,
       request: s.request ?? crypto.randomUUID()
     }))
     setSeed(sendSeed(answers, products, reference))
@@ -586,8 +592,10 @@ export function CampaignScreen({
     setDesigning(false)
     setOpeningClaude(null)
     setDirect(false)
-    setSeed(undefined)
-    setChosenDesign(null)
+    if (!sending) {
+      setSeed(undefined)
+      setChosenDesign(null)
+    }
     setSequenceDesigns([])
     setSend(freshSend)
     setGalleryQuery('')
@@ -649,6 +657,8 @@ export function CampaignScreen({
     query = '',
     all = false
   ) {
+    session.clear()
+    setSend(newSend)
     setNewChoices(false)
     setSeed(undefined)
     setDirect(false)
@@ -771,7 +781,11 @@ export function CampaignScreen({
         )
       }
       resume={resumeSetup}
-      seed={seed}
+      seed={
+        sending && send.request && data.sessionScope
+          ? sessionInput({ ...send, answers: sendAnswers }, opening.date, seed)
+          : seed
+      }
       guided={
         sending && send.request
           ? {
@@ -782,21 +796,21 @@ export function CampaignScreen({
                 sendAnswers.title ??
                 sendTitle(sendAnswers.topic, input.productIds, products),
               toDesigns,
-              onInput: (input) =>
+              onInput: (input) => {
                 changeThis((s) =>
                   // It waits beside the chat: his answer there comes first.
                   s.step === 1
                     ? s
-                    : { ...s, answers: answersFrom(s.answers, input) }
-                ),
+                    : { ...s, input, answers: answersFrom(s.answers, input) }
+                )
+              },
+              persist: data.sessionScope
+                ? (input) => session.persist(input, send.request!)
+                : undefined,
+              autoBuild: !!send.autoBuild,
               onSaved: (row) => changeThis((s) => ({ ...s, row })),
               onBuilding: (building) => {
-                changeThis((s) =>
-                  // Not on Check any more: he closed the window meanwhile.
-                  building || s.step === 3 || s.built
-                    ? { ...s, building }
-                    : setupFailed(s)
-                )
+                changeThis((s) => ({ ...s, building }))
               },
               wait: !!send.ask,
               rewrite: send.rewrite,
@@ -804,9 +818,9 @@ export function CampaignScreen({
                 setSend((s) =>
                   s.rewrite?.id === id ? { ...s, rewrite: null } : s
                 ),
-              // Built after he closed the window: that chat is done.
-              onBuilt: (open) =>
-                changeThis((s) => (open ? { ...s, built: true } : newSend))
+              onBuilt: () => changeThis((s) => ({ ...s, built: true })),
+              onReady: () =>
+                changeThis((s) => (s.finished ? s : { ...s, finished: true }))
             }
           : undefined
       }
@@ -826,7 +840,7 @@ export function CampaignScreen({
       onDone={close}
       // In the chat the handoff is the next card, not another window.
       onClaudeOpening={sending ? undefined : setOpeningClaude}
-      onStealQueued={trackClaude}
+      onStealQueued={sending ? undefined : trackClaude}
     />
   ) : null
   const reviewable = monthCards.some(
@@ -837,6 +851,18 @@ export function CampaignScreen({
     <div className="campaign-page">
       <AppPage current="plan" title="Campaigns" hideHeading>
         <div className="campaign-workspace">
+          {send.request && (send.log.length > 0 || send.row) && !opening ? (
+            <button
+              className="campaign-text-button"
+              type="button"
+              onClick={() => {
+                setDirect(false)
+                open('single', send.answers.date ?? data.today)
+              }}
+            >
+              Resume email{send.answers.title ? `: ${send.answers.title}` : ''}
+            </button>
+          ) : null}
           {approveAngles || reviewable ? (
             <div className="campaign-review-entry">
               {approveAngles ? (
@@ -1430,7 +1456,8 @@ export function CampaignScreen({
                       ? 1
                       : (sendAnswers.channel === 'email_text' && send.step === 3
                           ? 2
-                          : send.step) + (send.built ? 1 : 0)
+                          : send.step) +
+                        (send.built ? (send.finished ? 2 : 1) : 0)
                   }
                   journey="send"
                   text={sending && sendAnswers.channel === 'email_text'}
@@ -1470,7 +1497,11 @@ export function CampaignScreen({
                   {sequence}
                 </div>
               ) : null}
-              {audienceProblem ? (
+              {readingSession || (sending && !session.ready) ? (
+                <LoadingSignal words="Opening your saved email" compact />
+              ) : resumeError ? (
+                <p role="alert">{resumeError}</p>
+              ) : audienceProblem ? (
                 <p role="alert" className="campaign-modal-error">
                   {audienceProblem}{' '}
                   <Link href="/audiences?tab=segments">Back to Audiences</Link>
@@ -1509,68 +1540,83 @@ export function CampaignScreen({
                   }}
                 />
               ) : sending ? (
-                <SendChat
-                  talk={send}
-                  answers={sendAnswers}
-                  today={data.today}
-                  asked={opening.audience?.name}
-                  change={changeSend}
-                  ready={(answers, products) => {
-                    if (answers.channel === 'email_text')
-                      checkSend(answers, products, null)
-                    else if (send.design)
-                      checkSend(answers, products, send.design)
-                    else
-                      setSend((s) => ({
-                        ...s,
-                        step: 2,
-                        beside: 2,
-                        answers,
-                        products
-                      }))
-                  }}
-                  design={
-                    [chosenDesign, ...data.references].find(
-                      (design) => design && design.id === send.design
-                    )?.subject ?? null
-                  }
-                  toDesigns={toDesigns}
-                  built={send.built}
-                  building={send.building}
-                  restart={() => {
-                    setChosenDesign(null)
-                    setSend(newSend)
-                  }}
-                  designs={
-                    <>
-                      <DesignFinder
-                        key={sendAnswers.holiday?.name ?? designsLike}
-                        gallery
-                        autoBrowse
-                        like={designsLike}
-                        holiday={sendAnswers.holiday?.name}
-                        holidayDate={sendAnswers.holiday?.date}
-                        action="Use this design"
-                        choose={(design) => {
-                          setChosenDesign(design)
-                          checkSend(sendAnswers, send.products, design.id)
-                        }}
-                      />
+                <>
+                  {session.error ? (
+                    <p role="alert">
+                      {session.error}{' '}
                       <button
                         type="button"
                         className="campaign-text-button"
-                        onClick={() =>
-                          checkSend(asText(sendAnswers), send.products, null)
-                        }
+                        onClick={session.retry}
                       >
-                        Send a text email, without a design
+                        Retry saving
                       </button>
-                    </>
-                  }
-                  check={
-                    send.step === 3 || send.beside === 3 ? setupPanel : null
-                  }
-                />
+                    </p>
+                  ) : null}
+                  <SendChat
+                    talk={send}
+                    answers={sendAnswers}
+                    today={data.today}
+                    asked={opening.audience?.name}
+                    change={changeSend}
+                    ready={(answers, products) => {
+                      if (answers.channel === 'email_text')
+                        checkSend(answers, products, null)
+                      else if (send.design)
+                        checkSend(answers, products, send.design)
+                      else
+                        setSend((s) => ({
+                          ...s,
+                          step: 2,
+                          beside: 2,
+                          answers,
+                          products
+                        }))
+                    }}
+                    design={
+                      [chosenDesign, ...data.references].find(
+                        (design) => design && design.id === send.design
+                      )?.subject ?? null
+                    }
+                    toDesigns={toDesigns}
+                    built={send.built}
+                    building={send.building}
+                    restart={() => {
+                      session.clear()
+                      setChosenDesign(null)
+                      setSend(newSend)
+                    }}
+                    designs={
+                      <>
+                        <DesignFinder
+                          key={sendAnswers.holiday?.name ?? designsLike}
+                          gallery
+                          autoBrowse
+                          like={designsLike}
+                          holiday={sendAnswers.holiday?.name}
+                          holidayDate={sendAnswers.holiday?.date}
+                          action="Use this design"
+                          choose={(design) => {
+                            setChosenDesign(design)
+                            checkSend(sendAnswers, send.products, design.id)
+                          }}
+                        />
+                        <button
+                          type="button"
+                          className="campaign-text-button"
+                          onClick={() =>
+                            checkSend(asText(sendAnswers), send.products, null)
+                          }
+                        >
+                          Send a text email, without a design
+                        </button>
+                      </>
+                    }
+                    check={
+                      send.step === 3 || send.beside === 3 ? setupPanel : null
+                    }
+                  />
+                </>
               ) : direct ? (
                 setupPanel
               ) : sequence && data.owner ? null : chat?.kind === 'unread' ? (

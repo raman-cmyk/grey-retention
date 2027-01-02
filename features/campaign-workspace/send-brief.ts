@@ -64,6 +64,8 @@ export type SendAnswers = {
   title?: string
   /** The group the idea is for, which is not a Klaviyo segment yet. */
   who?: string
+  /** Confirmed rules of the actual segment made for this email. */
+  audienceRules?: { who: string[]; not: string[] }
   /** GROS-ASK-003: the written text email he is reading. */
   letter?: Letter
   /** The day it is about: Pick a design opens on that day's designs. */
@@ -452,10 +454,13 @@ export function applyHeard(
   const audience = heard.audience
     ? options.audiences.find((a) => same(a.label, heard.audience!))
     : undefined
-  if (audience) patch.audience = audience.id
-  else if (heard.who?.trim()) {
+  if (audience) {
+    patch.audience = audience.id
+    if (audience.id !== answers.audience) patch.audienceRules = undefined
+  } else if (heard.who?.trim()) {
     patch.who = heard.who.trim()
     patch.audience = ''
+    patch.audienceRules = undefined
   }
   if (heard.date && heard.date >= today) patch.date = heard.date
   if (heard.time) patch.time = heard.time
@@ -768,6 +773,8 @@ export function answersFrom(
     productIds: input.productIds,
     offer: input.offerCode,
     audience: input.audience,
+    audienceRules:
+      input.audience === answers.audience ? answers.audienceRules : undefined,
     date: input.date,
     time: input.time,
     channel: input.channel === 'email_text' ? 'email_text' : 'email_design',

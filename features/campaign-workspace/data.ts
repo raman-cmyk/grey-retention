@@ -2,7 +2,11 @@ import { smsTable } from './sms-drafts'
 import { deliveryDb } from './delivery-store'
 import { deliveryStatus } from './delivery-status'
 import { setupTable } from './setup-store'
-import { setupInputSchema, setupMessages } from './setup-contract'
+import {
+  setupInputSchema,
+  setupMessages,
+  setupResultSchema
+} from './setup-contract'
 import { setupReference } from './setup-reference'
 import 'server-only'
 import { z } from 'zod'
@@ -75,7 +79,11 @@ export async function campaignPageData(
     today,
     month,
     timezone: context.timezone,
-    owner: context.tenantRole === 'owner'
+    owner: context.tenantRole === 'owner',
+    // Browser recovery must never cross a workspace or signed-in owner.
+    ...({ sessionScope: `${context.tenantId}:${context.userId}` } as {
+      sessionScope?: string
+    })
   }
   if (!db || process.env.AUTH_MODE === 'demo')
     return {
@@ -221,10 +229,10 @@ export async function campaignCalendar(
     readKlaviyoHistory(db, t).catch(() => null),
     privateWork
       ? setupTable(db)
-          .select('id,input,timezone')
+          .select('id,input,timezone,state,result')
           .eq('tenant_id', t)
           .eq('actor_id', context.userId)
-          .eq('state', 'submitted')
+          .in('state', ['draft', 'submitted'])
           .order('updated_at', { ascending: false })
           .limit(60)
       : null,
@@ -593,6 +601,30 @@ export async function campaignCalendar(
   for (const row of setups?.data ?? []) {
     const parsed = setupInputSchema.safeParse(row.input)
     if (!parsed.success) continue
+    if (row.state === 'submitted' && parsed.data.conversation) {
+      const result = setupResultSchema.safeParse(row.result)
+      for (const job of result.data?.jobs ?? []) {
+        const card = cards.find((card) => card.id === job.id)
+        if (card) card.setupId = row.id
+      }
+    }
+    if (row.state === 'draft') {
+      if (parsed.data.conversation)
+        cards.push({
+          id: `setup-${row.id}`,
+          title: parsed.data.title,
+          channel: parsed.data.channel,
+          state: 'draft',
+          date: parsed.data.date,
+          time: parsed.data.time,
+          subject: null,
+          html: null,
+          text: parsed.data.brief,
+          href: '/plan',
+          setupId: row.id
+        })
+      continue
+    }
     try {
       for (const message of setupMessages(
         parsed.data,
@@ -629,7 +661,9 @@ export async function campaignCalendar(
   const madeOf = new Set(
     (setups?.data ?? []).flatMap((row) => {
       const input = setupInputSchema.safeParse(row.input).data
-      return input?.mode === 'single' ? [`${input.date}|${input.title}`] : []
+      return row.state === 'submitted' && input?.mode === 'single'
+        ? [`${input.date}|${input.title}`]
+        : []
     })
   )
   // Every change of a plan is a new message: a busy month must not push the

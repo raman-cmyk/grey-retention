@@ -11,7 +11,8 @@ const m = vi.hoisted(() => ({
   hasAngle: vi.fn(),
   angles: vi.fn(),
   peek: vi.fn(),
-  catalog: vi.fn()
+  catalog: vi.fn(),
+  table: vi.fn()
 }))
 vi.mock('@/features/angles/use', () => ({
   hasApprovedAngle: m.hasAngle,
@@ -22,7 +23,11 @@ vi.mock('@/features/onboarding/catalog/read', () => ({
   listCatalog: m.catalog
 }))
 vi.mock('./letter-preview', () => ({ previewLetter: m.letter }))
-vi.mock('./setup-store', () => ({ ownSetup: m.own, setupRpc: () => m.rpc }))
+vi.mock('./setup-store', () => ({
+  ownSetup: m.own,
+  setupRpc: () => m.rpc,
+  setupTable: m.table
+}))
 vi.mock('./reference-layout', () => ({
   campaignOpeningReference: m.reference
 }))
@@ -82,6 +87,48 @@ beforeEach(() => {
   deps.service.mockReturnValue(db)
 })
 describe('durable campaign setup service', () => {
+  it('recovers only the signed-in owner’s request and never starts generation', async () => {
+    const query = {
+      select: vi.fn().mockReturnThis(),
+      eq: vi.fn().mockReturnThis(),
+      maybeSingle: vi.fn().mockResolvedValue({ data: { id }, error: null })
+    }
+    m.table.mockReturnValue(query)
+    expect(
+      await campaignSetupRequest(
+        { op: 'recover', request: foreign },
+        ctx,
+        db,
+        deps
+      )
+    ).toEqual({ setup: row })
+    expect(query.eq.mock.calls).toEqual([
+      ['tenant_id', ctx.tenantId],
+      ['actor_id', ctx.userId],
+      ['request_key', foreign]
+    ])
+    expect(m.own).toHaveBeenCalledWith(db, ctx.tenantId, ctx.userId, id)
+    expect(deps.kick).not.toHaveBeenCalled()
+    expect(deps.service).not.toHaveBeenCalled()
+    query.maybeSingle.mockResolvedValue({ data: null, error: null })
+    expect(
+      await campaignSetupRequest(
+        { op: 'recover', request: foreign },
+        ctx,
+        db,
+        deps
+      )
+    ).toEqual({ setup: null })
+    await expect(
+      campaignSetupRequest(
+        { op: 'recover', request: foreign },
+        { ...ctx, tenantRole: 'staff' },
+        db,
+        deps
+      )
+    ).rejects.toMatchObject({ status: 403 })
+    expect(m.table).toHaveBeenCalledTimes(2)
+  })
   it('passes worker access for audience recovery only after resolving the owner tenant', async () => {
     m.options.mockResolvedValue({ audiences: [] })
     await campaignSetupRequest({ op: 'options' }, ctx, db, deps)

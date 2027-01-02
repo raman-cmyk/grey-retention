@@ -3,6 +3,7 @@ import { resolveLocalTime } from '@/lib/local-time'
 import { addDays, findPlaybook, touchpointsFor } from './playbooks'
 import { campaignFormats } from './contracts'
 import { letterSchema } from '@/features/letter/letter'
+import { sendProgressSchema } from './send-progress'
 import type { NeedKey } from '@/features/needs/registry'
 
 const clock = z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/)
@@ -29,6 +30,8 @@ export const setupInputSchema = z
     messageOnly: z.literal(true).optional(),
     /** GROS-ASK-003: the text email he read: exactly this one is made. */
     letter: letterSchema.optional(),
+    /** Resumable Send an email conversation; never executed as a build plan. */
+    conversation: sendProgressSchema.optional(),
     reference: z.uuid().nullable(),
     references: z.record(z.string().regex(/^\d{1,2}$/), z.uuid()),
     skipped: z.array(z.number().int().min(0).max(19)).max(20)

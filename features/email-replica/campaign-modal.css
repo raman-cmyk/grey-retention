@@ -14,6 +14,24 @@
 .reference-campaign-modal::backdrop {
   background: #152c2480;
 }
+.campaign-generation-progress {
+  display: grid;
+  gap: 12px;
+  padding: 12px;
+}
+.campaign-generation-progress ul,
+.campaign-generation-progress ol {
+  display: grid;
+  gap: 8px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.campaign-generation-progress li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
 .reference-campaign-shell {
   padding: 24px;
 }
@@ -1351,5 +1369,76 @@
   }
   .reference-delivery-frame {
     height: 60dvh;
+  }
+}
+
+/* Reuse the editor within the creation panel, whose width is smaller than a dialog. */
+.reference-campaign-modal.reference-campaign-embedded {
+  width: 100%;
+  max-height: none;
+  margin: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.reference-campaign-modal.reference-campaign-embedded
+  .reference-campaign-shell {
+  max-height: none;
+  padding: 12px;
+}
+.reference-campaign-modal.reference-campaign-embedded .reference-campaign-body {
+  display: grid;
+  width: 100%;
+  grid-template-columns: minmax(0, 1fr) minmax(220px, 280px);
+  grid-template-rows: minmax(360px, 58dvh) auto;
+  gap: 16px;
+  min-height: 0;
+  padding: 0;
+  overflow: visible;
+}
+.reference-campaign-modal.reference-campaign-embedded .reference-source,
+.reference-campaign-modal.reference-campaign-embedded
+  .reference-header-actions {
+  display: none;
+}
+.reference-campaign-modal.reference-campaign-embedded .reference-result {
+  grid-column: 1;
+  grid-row: 1 / span 2;
+}
+.reference-campaign-modal.reference-campaign-embedded
+  .reference-campaign-settings {
+  grid-column: 2;
+  grid-row: 1;
+  min-width: 0;
+  padding-left: 0;
+  overflow-y: auto;
+}
+.reference-campaign-modal.reference-campaign-embedded
+  .reference-artboard-footer {
+  grid-column: 2;
+  grid-row: 2;
+  position: sticky;
+  bottom: 0;
+  padding: 8px 0;
+  background: var(--white);
+}
+@media (max-width: 800px) {
+  .reference-campaign-modal.reference-campaign-embedded
+    .reference-campaign-body {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(320px, 46dvh) auto auto;
+  }
+  .reference-campaign-modal.reference-campaign-embedded .reference-result {
+    grid-row: 1;
+  }
+  .reference-campaign-modal.reference-campaign-embedded
+    .reference-campaign-settings {
+    grid-column: 1;
+    grid-row: 2;
+    overflow: visible;
+  }
+  .reference-campaign-modal.reference-campaign-embedded
+    .reference-artboard-footer {
+    grid-column: 1;
+    grid-row: 3;
   }
 }

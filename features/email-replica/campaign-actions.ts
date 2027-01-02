@@ -11,6 +11,7 @@ import {
 } from '@/features/campaign-workspace/setup-reference'
 import { ownLinksIn } from '@/features/letter/own-links'
 import { setupTable } from '@/features/campaign-workspace/setup-store'
+import { setupInputSchema } from '@/features/campaign-workspace/setup-contract'
 import { clientDesignCutover } from '@/features/client-design/config'
 import { figmaTable } from '@/features/figma-design/jobs'
 import { nativeFigmaResultLink } from '@/features/figma-design/clone-result-link'
@@ -234,6 +235,8 @@ async function view(db: CampaignDb, tenant: string, actor: string, id: string) {
     )
   }
   const v9BudgetStopped = v9DesignBudgetStopped(row)
+  const audienceRules = setupInputSchema.safeParse(setupRecord?.data?.input)
+    .data?.conversation?.answers.audienceRules
   const delivery = deliveryProgress(row)
   return {
     ...preview,
@@ -272,6 +275,7 @@ async function view(db: CampaignDb, tenant: string, actor: string, id: string) {
     phone,
     audiences,
     ...(setup ? { plannedAudience: setup.audience } : {}),
+    ...(audienceRules ? { audienceRules } : {}),
     ready: !!row.draft,
     ...(row.draft ? { draftKey: designKey(row.draft.html) } : {}),
     title: setup?.title ?? row.draft?.subject ?? original?.subject ?? null,
@@ -803,11 +807,16 @@ export async function retryReferenceCampaign(input: unknown) {
       (row.state === 'unknown' && x.confirmNewAttempt !== true)
     )
       throw new Error('Check the saved campaign status before retrying.')
-    const r = await campaignRpc(db)('retry_reference_campaign', {
-      t: context.tenantId,
-      campaign: x.id,
-      expected: x.revision
-    })
+    const r = await campaignRpc(db)(
+      row.checkpoint.referenceEngine === 'client_claude'
+        ? 'retry_client_design_campaign'
+        : 'retry_reference_campaign',
+      {
+        t: context.tenantId,
+        campaign: x.id,
+        expected: x.revision
+      }
+    )
     if (r.error)
       throw new Error('This campaign needs a status check before retrying.')
     kick(x.id)

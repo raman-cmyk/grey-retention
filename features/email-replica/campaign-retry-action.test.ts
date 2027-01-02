@@ -59,6 +59,20 @@ beforeEach(() => {
   m.rpc.mockResolvedValue({ error: null })
 })
 describe('explicit owner model retry admission', () => {
+  it('requeues the same failed connector job through its owner-only command', async () => {
+    m.own.mockResolvedValue({
+      ...row,
+      state: 'failed',
+      checkpoint: { referenceEngine: 'client_claude' }
+    })
+    expect(await retryReferenceCampaign({ id, revision: 1 })).toHaveProperty(
+      'campaign'
+    )
+    expect(m.rpc).toHaveBeenCalledExactlyOnceWith(
+      'retry_client_design_campaign',
+      { t: id, campaign: id, expected: 1 }
+    )
+  })
   it('requires explicit acknowledgement before restarting an unknown model attempt', async () => {
     expect(await retryReferenceCampaign({ id, revision: 1 })).toHaveProperty(
       'error'

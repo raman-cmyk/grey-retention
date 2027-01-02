@@ -2,7 +2,14 @@
 /* eslint-disable @next/next/no-img-element */
 'use client'
 import { usePressed } from '@/components/ui/use-pressed'
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import {
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  useEffectEvent,
+  type ReactNode
+} from 'react'
 import {
   Check,
   ChevronDown,
@@ -27,6 +34,7 @@ import {
 } from '@/features/client-design/skill'
 import { SegmentSelect } from '@/features/segments/segment-select'
 import { useMadeSegments } from '@/features/segments/segment-maker'
+import { GenerationSteps } from '@/features/campaign-workspace/generation-steps'
 import { StealSteps } from '@/features/campaign-workspace/steal-flow'
 import { AddedSections, SectionEditor } from './section-editor'
 import { CampaignCopyEditor } from './copy-editor'
@@ -176,13 +184,18 @@ export function ReferenceCampaignModal({
   campaignId,
   onClose,
   onSwap,
-  appearance
+  appearance,
+  embedded = false,
+  onReady
 }: {
   referenceId?: string
   campaignId?: string
   onClose: () => void
   onSwap?: (edits: CampaignEdits, reference?: string) => void
   appearance?: 'campaigns'
+  /** Reuse the saved job and editor inside Send an email, without another dialog. */
+  embedded?: boolean
+  onReady?: () => void
 }) {
   const mounted = useSyncExternalStore(
     subscribeClient,
@@ -195,6 +208,7 @@ export function ReferenceCampaignModal({
   const hydrated = useRef(false)
   const draftCache = useRef<string | null>(null)
   const [data, setData] = useState<ReferenceCampaignView | null>(null)
+  const notifyReady = useEffectEvent(() => onReady?.())
   const [edits, setEdits] = useState<CampaignEdits>(initialEdits)
   const [statusError, setStatusError] = useState('')
   const [error, setError] = useState(''),
@@ -237,6 +251,7 @@ export function ReferenceCampaignModal({
           ? current
           : next
       )
+      if (next.state === 'ready') notifyReady()
       // A Claude draft can still be replaced until the owner accepts it, so its
       // text keeps following the saved version.
       const replaceable = !!next.canAcceptDraft && campaignIsActive(next.state)
@@ -683,12 +698,50 @@ export function ReferenceCampaignModal({
           >
             {state === 'unknown'
               ? 'Try again · uses GROS credits'
-              : 'Retry design'}
+              : embedded
+                ? 'Retry generation'
+                : 'Retry design'}
           </button>
         ) : null}
       </div>
     ) : null
   if (!portalHost) return null
+  if (embedded && !data)
+    return (
+      <section>
+        <GenerationSteps
+          status={statusError || error || 'Opening your saved generation'}
+          failed={!!(statusError || error)}
+        />
+        {statusError || error ? (
+          <button
+            type="button"
+            className="campaign-button"
+            onClick={() => setAttempt((a) => a + 1)}
+          >
+            Retry status
+          </button>
+        ) : null}
+      </section>
+    )
+  if (embedded && data && !data.ready)
+    return (
+      <section className="campaign-setup-body" aria-label="Email generation">
+        <p>
+          {data.state === 'failed' || data.state === 'unknown'
+            ? 'Generation could not finish. Your campaign choices are saved.'
+            : `I'm building your ${data.title ?? 'campaign'} email using ${data.reference.brand ? `${data.reference.brand} — ` : ''}${data.reference.title}.`}
+        </p>
+        <GenerationSteps
+          status={data.progress}
+          failed={data.state === 'failed' || data.state === 'unknown'}
+        />
+        {problem}
+      </section>
+    )
+  const Frame = embedded ? 'section' : 'dialog'
+  const present = (content: ReactNode) =>
+    embedded ? content : createPortal(content, portalHost)
   const sectionEditor =
     ready && data && !locked ? (
       <SectionEditor
@@ -956,7 +1009,7 @@ export function ReferenceCampaignModal({
       >
         {campaignArtboard ? 'Approve and schedule' : 'Review schedule'}
       </button>
-      {(ready && hasUnsavedEdits) || !campaignArtboard ? (
+      {(ready && (hasUnsavedEdits || embedded)) || !campaignArtboard ? (
         <button
           className="reference-secondary"
           type="button"
@@ -1025,17 +1078,19 @@ export function ReferenceCampaignModal({
             : 'sending'
       : null
   if (data && stage)
-    return createPortal(
-      <dialog
-        ref={dialog}
-        className={grosRoot('reference-campaign-modal reference-delivery')}
+    return present(
+      <Frame
+        ref={embedded ? undefined : dialog}
+        className={grosRoot(
+          `reference-campaign-modal reference-delivery ${embedded ? 'reference-campaign-embedded' : ''}`
+        )}
         aria-labelledby="reference-delivery-title"
         onCancel={(e) => {
           e.preventDefault()
           onClose()
         }}
         onClick={(e) => {
-          if (e.target === e.currentTarget) onClose()
+          if (!embedded && e.target === e.currentTarget) onClose()
         }}
       >
         <DeliveryView
@@ -1056,15 +1111,14 @@ export function ReferenceCampaignModal({
           schedule={() => void schedule()}
           pullBack={() => void pullback()}
         />
-      </dialog>,
-      portalHost
+      </Frame>
     )
-  return createPortal(
-    <dialog
-      ref={dialog}
+  return present(
+    <Frame
+      ref={embedded ? undefined : dialog}
       className={grosRoot(
         campaignArtboard
-          ? 'reference-campaign-modal reference-campaign-artboard'
+          ? `reference-campaign-modal reference-campaign-artboard ${embedded ? 'reference-campaign-embedded' : ''}`
           : 'reference-campaign-modal'
       )}
       aria-labelledby="reference-campaign-title"
@@ -1073,7 +1127,7 @@ export function ReferenceCampaignModal({
         onClose()
       }}
       onClick={(e) => {
-        if (e.target === e.currentTarget) onClose()
+        if (!embedded && e.target === e.currentTarget) onClose()
       }}
     >
       <div className="reference-campaign-shell">
@@ -1108,10 +1162,17 @@ export function ReferenceCampaignModal({
             </button>
           </div>
         </header>
-        {campaignArtboard && (data?.journey || data?.clientClaudeJobId) ? (
+        {!embedded &&
+        campaignArtboard &&
+        (data?.journey || data?.clientClaudeJobId) ? (
           <StealSteps
             journey={data.journey ?? 'steal'}
             stage={(data.ready ? 4 : 3) + (data.journey === 'send' ? 1 : 0)}
+          />
+        ) : null}
+        {embedded && active ? (
+          <GenerationSteps
+            status={data?.progress ?? 'Opening saved generation'}
           />
         ) : null}
         <div className="reference-campaign-body">
@@ -1211,10 +1272,11 @@ export function ReferenceCampaignModal({
                         <dt>Subject</dt>
                         <dd>{edits.subject}</dd>
                       </dl>
-                      {ready && !locked ? (
+                      {ready && !locked && !embedded ? (
                         <details className="reference-artboard-copy">
                           <summary aria-label="Edit subject, preview and links">
                             <Pencil size={15} aria-hidden="true" />
+                            {embedded ? 'Edit' : null}
                           </summary>
                           <div className="reference-artboard-copy-fields">
                             {previewControls}
@@ -1252,6 +1314,16 @@ export function ReferenceCampaignModal({
                     <div className="reference-who">
                       <span>Who</span>
                       {audienceField}
+                      {embedded && data?.audienceRules ? (
+                        <>
+                          <p>{data.audienceRules.who.join(' and ')}</p>
+                          {data.audienceRules.not.length ? (
+                            <p>
+                              Excludes: {data.audienceRules.not.join(' or ')}
+                            </p>
+                          ) : null}
+                        </>
+                      ) : null}
                     </div>
                     <div className="reference-review-when">
                       <span>When</span>
@@ -1264,8 +1336,22 @@ export function ReferenceCampaignModal({
                           {timingFields}
                         </div>
                       </details>
+                      {embedded ? (
+                        <p className="reference-timezone">{data?.timezone}</p>
+                      ) : null}
                     </div>
                   </div>
+                  {embedded && data?.ready ? (
+                    <>
+                      <p>Preview text: {edits.preview || 'None'}</p>
+                      {ready && !locked ? (
+                        <details>
+                          <summary>Edit</summary>
+                          {copyFields}
+                        </details>
+                      ) : null}
+                    </>
+                  ) : null}
                   {chosenChat}
                   {locked && active ? (
                     <p role="status">{data?.progress}</p>
@@ -1410,7 +1496,6 @@ export function ReferenceCampaignModal({
           </div>
         </div>
       </div>
-    </dialog>,
-    portalHost
+    </Frame>
   )
 }

@@ -14,6 +14,19 @@ import { CampaignSetupPanel } from './setup-panel'
 import { setupFixture } from '@/tests/fixtures/campaign-setup'
 const call = vi.hoisted(() => vi.fn())
 vi.mock('./setup-client', () => ({ setupCall: call }))
+vi.mock('@/features/email-replica/campaign-modal', () => ({
+  ReferenceCampaignModal: ({
+    campaignId,
+    embedded
+  }: {
+    campaignId: string
+    embedded?: boolean
+  }) => (
+    <section aria-label="Generated email" data-embedded={embedded}>
+      {campaignId}
+    </section>
+  )
+}))
 const id = '00000000-0000-4000-8000-000000000001'
 const row = {
   id,
@@ -61,6 +74,179 @@ beforeEach(() => {
 })
 afterEach(cleanup)
 describe('saved campaign setup journey', () => {
+  it('opens a submission recovered by the shared writer without previewing or building again', async () => {
+    const design = '33333333-3333-4333-8333-333333333333'
+    const result = {
+      jobs: [{ index: 0, kind: 'reference', id }],
+      plannedSms: 0
+    }
+    const persist = vi
+      .fn()
+      .mockResolvedValue({ ...row, state: 'submitted', result })
+    const guided = {
+      request: design,
+      row: null,
+      title: () => 'Winter education',
+      toDesigns: vi.fn(),
+      onInput: vi.fn(),
+      onSaved: vi.fn(),
+      onBuilt: vi.fn(),
+      onBuilding: vi.fn(),
+      wait: false,
+      rewrite: null,
+      onRewrite: vi.fn(),
+      autoBuild: true,
+      persist
+    }
+    render(
+      <CampaignSetupPanel
+        opening={{ mode: 'single', date: '2027-01-12' }}
+        today="2027-01-02"
+        references={[{ id: design, subject: 'Winter duo' }]}
+        seed={{ ...setupFixture, reference: design }}
+        guided={guided}
+        onDone={vi.fn()}
+      />
+    )
+    expect(
+      await screen.findByRole('region', { name: 'Generated email' })
+    ).toBeVisible()
+    expect(persist).toHaveBeenCalledOnce()
+    expect(
+      call.mock.calls.some(([x]) => x.op === 'build' || x.op === 'preview')
+    ).toBe(false)
+  })
+  it('starts generation after design selection in the same workflow with the confirmed selections', async () => {
+    const design = '33333333-3333-4333-8333-333333333333'
+    const result = {
+      jobs: [{ index: 0, kind: 'reference', id }],
+      plannedSms: 0
+    }
+    const done = vi.fn(),
+      track = vi.fn()
+    const opener = vi.spyOn(window, 'open')
+    call.mockImplementation(async (x) => {
+      if (x.op === 'options')
+        return {
+          options: {
+            timezone: 'America/New_York',
+            products: [{ id: 'one', title: 'Our product' }],
+            audiences: [
+              {
+                id: 'PreviousBuyersNoRecentOrders',
+                label: 'Previous buyers, excluding seven days'
+              }
+            ],
+            offers: []
+          }
+        }
+      if (x.op === 'save') return { setup: { ...row, input: x.input } }
+      if (x.op === 'preview') return { preview }
+      if (x.op === 'build') return { result }
+      throw new Error('Unexpected request')
+    })
+    const guided = {
+      request: design,
+      row: null,
+      title: () => 'Winter education',
+      toDesigns: vi.fn(),
+      onInput: vi.fn(),
+      onSaved: vi.fn(),
+      onBuilt: vi.fn(),
+      onBuilding: vi.fn(),
+      wait: false,
+      rewrite: null,
+      onRewrite: vi.fn(),
+      autoBuild: true
+    }
+    render(
+      <CampaignSetupPanel
+        opening={{ mode: 'single', date: '2027-01-12' }}
+        today="2027-01-02"
+        references={[{ id: design, subject: 'Winter duo' }]}
+        seed={{
+          ...setupFixture,
+          title: 'Winter education',
+          date: '2027-01-12',
+          time: '10:00',
+          audience: 'PreviousBuyersNoRecentOrders',
+          reference: design
+        }}
+        guided={guided}
+        onDone={done}
+        onStealQueued={track}
+      />
+    )
+    expect(
+      await screen.findByRole('region', { name: 'Generated email' })
+    ).toHaveAttribute('data-embedded', 'true')
+    expect(call.mock.calls.find(([x]) => x.op === 'save')?.[0]).toMatchObject({
+      request: design,
+      input: {
+        title: 'Winter education',
+        date: '2027-01-12',
+        time: '10:00',
+        audience: 'PreviousBuyersNoRecentOrders',
+        offerCode: null,
+        reference: design
+      }
+    })
+    expect(call.mock.calls.filter(([x]) => x.op === 'build')).toHaveLength(1)
+    expect(done).not.toHaveBeenCalled()
+    expect(track).not.toHaveBeenCalled()
+    expect(opener).not.toHaveBeenCalled()
+    opener.mockRestore()
+  })
+  it('recovers a lost build response on Retry generation without creating a second campaign', async () => {
+    const result = {
+      jobs: [{ index: 0, kind: 'reference', id }],
+      plannedSms: 0
+    }
+    const design = '33333333-3333-4333-8333-333333333333'
+    let accepted = false
+    const normal = call.getMockImplementation()!
+    call.mockImplementation(async (x) => {
+      if (x.op === 'build') {
+        accepted = true
+        throw new TypeError('Connection lost after submission')
+      }
+      if (x.op === 'read' && accepted)
+        return { setup: { ...row, state: 'submitted', result } }
+      return normal(x)
+    })
+    const guided = {
+      request: design,
+      row: null,
+      title: () => 'Winter education',
+      toDesigns: vi.fn(),
+      onInput: vi.fn(),
+      onSaved: vi.fn(),
+      onBuilt: vi.fn(),
+      onBuilding: vi.fn(),
+      wait: false,
+      rewrite: null,
+      onRewrite: vi.fn(),
+      autoBuild: true
+    }
+    render(
+      <CampaignSetupPanel
+        opening={{ mode: 'single', date: '2027-01-12' }}
+        today="2027-01-02"
+        references={[{ id: design, subject: 'Winter duo' }]}
+        seed={{ ...setupFixture, reference: design }}
+        guided={guided}
+        onDone={vi.fn()}
+      />
+    )
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Retry generation' })
+    )
+    expect(
+      await screen.findByRole('region', { name: 'Generated email' })
+    ).toBeVisible()
+    expect(call.mock.calls.filter(([x]) => x.op === 'save')).toHaveLength(1)
+    expect(call.mock.calls.filter(([x]) => x.op === 'build')).toHaveLength(1)
+  })
   it.each([
     ['names products picked in the planner', ['one'], false],
     ['asks again when a picked product is gone', ['gone'], true]

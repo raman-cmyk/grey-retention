@@ -41,6 +41,8 @@ import type { CampaignDesign } from './design-model'
 import { CampaignPreview } from './preview'
 import { StealCheck, StealHandoff } from './steal-flow'
 import { stealClaudeUrl } from '@/features/client-design/skill'
+import { GenerationSteps } from './generation-steps'
+import { ReferenceCampaignModal } from '@/features/email-replica/campaign-modal'
 import {
   defaultAudience,
   defaultProducts,
@@ -58,9 +60,8 @@ type Options = {
 }
 type Reference = { id: string; subject: string | null; html?: string }
 /**
- * CAMP-SEND-001: opened as the Check step of "Send an email". Nothing is
- * saved until the owner says build, and going back and forth between the
- * steps never makes a second campaign.
+ * Opened in the same Send an email session. Step autosaves and the build
+ * share one serialized writer, so moving or retrying never makes another campaign.
  */
 export type GuidedCheck = {
   request: string
@@ -82,6 +83,10 @@ export type GuidedCheck = {
   onRewrite: (id: string) => void
   /** `open`: this panel is still on screen. */
   onBuilt: (open: boolean) => void
+  /** Same serialized writer as the Describe and design steps. */
+  persist?: (input: SetupInput) => Promise<SetupRow>
+  autoBuild?: boolean
+  onReady?: () => void
 }
 export function CampaignSetupPanel({
   opening,
@@ -167,7 +172,11 @@ export function CampaignSetupPanel({
   const [immediate, setImmediate] = useState(false)
   const [productSearch, setProductSearch] = useState('')
   const [preview, setPreview] = useState<SetupPreview | null>(null)
-  const [result, setResult] = useState<SetupResult | null>(null)
+  const [result, setResult] = useState<SetupResult | null>(() =>
+    guided?.row?.state === 'submitted'
+      ? (guided.row.result as SetupResult)
+      : null
+  )
   const [busy, setBusy] = useState(true)
   const [loadAttempt, setLoadAttempt] = useState(0)
   const inFlight = useRef(false)
@@ -190,6 +199,7 @@ export function CampaignSetupPanel({
   const [browsing, setBrowsing] = useState(false)
   const [pickedDesign, setPickedDesign] = useState<CampaignDesign | null>(null)
   const initialReferences = useRef(references)
+  const guidedAtOpen = useRef(!!guided)
   // Stable across a failed save response; retrying never creates another setup.
   const request = useRef<string | null>(guided?.request ?? null)
   useEffect(() => {
@@ -231,23 +241,30 @@ export function CampaignSetupPanel({
           const subject =
             initialReferences.current.find((r) => r.id === opening.reference)
               ?.subject ?? 'Our products'
-          setInput((i) => ({
-            ...keepListed(i, loaded.products),
-            // A chosen group that is not a Klaviyo segment yet is never
-            // swapped for another audience without a word.
-            audience:
-              i.audience || (group ? '' : defaultAudience(loaded.audiences)),
-            ...(i.mode === 'steal'
-              ? {
-                  title:
-                    i.title === 'One message' ? subject.slice(0, 120) : i.title,
-                  brief: i.brief || referenceBrief,
-                  productIds: i.productIds.length
-                    ? i.productIds
-                    : defaultProducts(loaded.products, subject)
+          setInput((i) =>
+            guidedAtOpen.current
+              ? i
+              : {
+                  ...keepListed(i, loaded.products),
+                  // A chosen group that is not a Klaviyo segment yet is never
+                  // swapped for another audience without a word.
+                  audience:
+                    i.audience ||
+                    (group ? '' : defaultAudience(loaded.audiences)),
+                  ...(i.mode === 'steal'
+                    ? {
+                        title:
+                          i.title === 'One message'
+                            ? subject.slice(0, 120)
+                            : i.title,
+                        brief: i.brief || referenceBrief,
+                        productIds: i.productIds.length
+                          ? i.productIds
+                          : defaultProducts(loaded.products, subject)
+                      }
+                    : {})
                 }
-              : {})
-          }))
+          )
         }
       } catch (e) {
         if (live)
@@ -280,26 +297,50 @@ export function CampaignSetupPanel({
   const save = useCallback(
     async (review: boolean, intent?: 'scheduled' | 'now' | 'letter') => {
       if (busy || inFlight.current || (resume && !row)) return
-      const claude = intent === 'now' ? window.open('', '_blank') : null
+      const claude =
+        intent === 'now' && !guided ? window.open('', '_blank') : null
       if (claude) claude.opener = null
       inFlight.current = true
       setBusy(true)
       guided?.onBuilding(true)
       setError('')
       try {
+        if (intent && row) {
+          // The build may have committed before its response was lost. Look up
+          // that exact setup before attempting any save, preview or submission.
+          const recovered = await setupCall<{ setup: SetupRow }>({
+            op: 'read',
+            id: row.id
+          })
+          if (recovered.setup.state === 'submitted') {
+            setRow(recovered.setup)
+            setResult(recovered.setup.result as SetupResult)
+            guided?.onSaved(recovered.setup)
+            guided?.onBuilt(mounted.current)
+            return
+          }
+        }
         request.current ??= crypto.randomUUID()
-        const stored = await setupCall<{ setup: SetupRow }>({
-          op: 'save',
-          request: request.current,
-          id: row?.id ?? null,
-          revision: row?.revision ?? 0,
-          input: guided
-            ? { ...input, title: guided.title(input, options?.products ?? []) }
-            : input
-        })
+        const toSave = guided
+          ? { ...input, title: guided.title(input, options?.products ?? []) }
+          : input
+        const stored = guided?.persist
+          ? { setup: await guided.persist(toSave) }
+          : await setupCall<{ setup: SetupRow }>({
+              op: 'save',
+              request: request.current,
+              id: row?.id ?? null,
+              revision: row?.revision ?? 0,
+              input: toSave
+            })
         setRow(stored.setup)
         guided?.onSaved(stored.setup)
         setSaved(true)
+        if (stored.setup.state === 'submitted') {
+          setResult(stored.setup.result as SetupResult)
+          guided?.onBuilt(mounted.current)
+          return
+        }
         if (review) {
           const p = await setupCall<{ preview: SetupPreview }>({
             op: 'preview',
@@ -307,12 +348,19 @@ export function CampaignSetupPanel({
             revision: stored.setup.revision
           })
           if (intent) {
-            const answer = await setupCall<{ result: SetupResult }>({
+            const answer = await setupCall<{
+              result: SetupResult
+              setup?: SetupRow
+            }>({
               op: 'build',
               id: stored.setup.id,
               revision: stored.setup.revision,
               confirmed: true
             })
+            if (answer.setup) {
+              setRow(answer.setup)
+              guided?.onSaved(answer.setup)
+            }
             if (intent === 'letter') {
               guided?.onBuilt(mounted.current)
               setResult(answer.result)
@@ -367,6 +415,23 @@ export function CampaignSetupPanel({
       : resumedReference?.id === input.reference
         ? resumedReference
         : references.find((r) => r.id === input.reference)
+  // Choosing a design is the owner's generation request. The saved setup and
+  // its existing atomic build command retain one job through reload and retry.
+  const started = useRef(false)
+  useEffect(() => {
+    if (
+      !guided?.autoBuild ||
+      guided.wait ||
+      busy ||
+      !options ||
+      result ||
+      error ||
+      started.current
+    )
+      return
+    started.current = true
+    void save(true, 'scheduled')
+  }, [guided?.autoBuild, guided?.wait, busy, options, result, error, save])
   useEffect(() => {
     if (
       guided ||
@@ -496,7 +561,15 @@ export function CampaignSetupPanel({
     ? result?.jobs.find(({ kind }) => kind === 'reference')
     : null
   if (stealJob)
-    return (
+    return guided || row?.input.conversation ? (
+      <ReferenceCampaignModal
+        embedded
+        campaignId={stealJob.id}
+        appearance="campaigns"
+        onReady={guided?.onReady}
+        onClose={onDone}
+      />
+    ) : (
       <StealHandoff
         id={stealJob.id}
         journey={journey}
@@ -557,6 +630,49 @@ export function CampaignSetupPanel({
         <button className="campaign-button" type="button" onClick={onDone}>
           Open calendar
         </button>
+      </section>
+    )
+  if (guided?.autoBuild)
+    return (
+      <section className="campaign-setup-body" aria-label="Email generation">
+        <p role="status">
+          {error
+            ? 'Generation could not finish. Your brief and selections are saved.'
+            : `I'm building your ${input.title} email using ${selectedDesign?.subject ?? 'the selected design'}.`}
+        </p>
+        <GenerationSteps status="Starting generation" failed={!!error} />
+        {fix ? (
+          <SetupFix
+            {...fix}
+            input={input}
+            products={products}
+            saved={!!row}
+            change={change}
+            onClose={() => setFix({ ...fix, open: false })}
+          />
+        ) : null}
+        {error ? (
+          <>
+            <p role="alert">{error}</p>
+            <button
+              type="button"
+              className="campaign-button"
+              disabled={held}
+              aria-busy={busy}
+              onClick={() => void save(true, 'scheduled')}
+            >
+              Retry generation
+            </button>
+            <button
+              type="button"
+              className="campaign-text-button"
+              disabled={busy}
+              onClick={guided.toDesigns}
+            >
+              Edit campaign choices
+            </button>
+          </>
+        ) : null}
       </section>
     )
   return (
@@ -640,7 +756,7 @@ export function CampaignSetupPanel({
             </button>
           </div>
         </>
-      ) : options && referenceCheck ? (
+      ) : options && referenceCheck && !guided?.autoBuild ? (
         <StealCheck
           journey={journey}
           input={input}
