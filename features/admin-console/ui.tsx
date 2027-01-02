@@ -1,6 +1,7 @@
 import type { Route } from 'next'
 import { ButtonLink } from '@/components/gros/button'
 import { ErrorState } from '@/components/gros/states'
+import { NavigationLink } from '@/components/gros/navigation-link'
 import type { ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 
@@ -66,6 +67,78 @@ export function AdminTable({
         </div>
       ))}
     </div>
+  )
+}
+
+/** Links that choose what a list shows; the one in use is filled. */
+export function FilterLinks({
+  label,
+  items
+}: {
+  label: string
+  items: readonly { label: string; href: string; here: boolean }[]
+}) {
+  return (
+    <nav aria-label={label} className="flex flex-wrap gap-[var(--space-2)]">
+      {items.map((item) => (
+        <NavigationLink
+          key={item.href}
+          href={item.href as Route}
+          aria-current={item.here ? 'true' : undefined}
+          className={cn(
+            'type-label inline-flex h-9 items-center rounded-[var(--radius-pill)] px-[var(--space-4)]',
+            item.here
+              ? 'bg-[var(--forest)] text-[var(--white)]'
+              : 'bg-[var(--mist)] text-[var(--ink)] hover:bg-[var(--lime-soft)]'
+          )}
+        >
+          {item.label}
+        </NavigationLink>
+      ))}
+    </nav>
+  )
+}
+
+/** One line: a search box and its button. `kept` rides along unseen. */
+export function SearchRow({
+  action,
+  label,
+  value,
+  placeholder,
+  kept = {}
+}: {
+  action: string
+  label: string
+  value: string
+  placeholder?: string
+  kept?: Record<string, string>
+}) {
+  return (
+    <form
+      action={action}
+      role="search"
+      aria-label={label}
+      className="flex min-w-0 flex-1 gap-[var(--space-3)]"
+    >
+      {Object.entries(kept).map(([name, v]) =>
+        v ? <input key={name} type="hidden" name={name} value={v} /> : null
+      )}
+      <input
+        type="search"
+        name="q"
+        aria-label={label}
+        defaultValue={value}
+        placeholder={placeholder}
+        maxLength={120}
+        className={cn(selectClass, 'max-w-[560px] min-w-0 flex-1')}
+      />
+      <button
+        type="submit"
+        className="type-body-strong h-[var(--control-sm)] shrink-0 cursor-pointer rounded-[var(--radius-pill)] border-2 border-[var(--forest)] px-[var(--space-6)] text-[var(--forest)]"
+      >
+        Search
+      </button>
+    </form>
   )
 }
 

@@ -24,24 +24,14 @@ const schema = z.discriminatedUnion('kind', [
     revision: z.coerce.number().int().positive(),
     body: z.string().trim().min(1).max(5000),
     state: z.enum(['open', 'in_progress', 'closed'])
-  }),
-  z.object({
-    kind: z.literal('define_package'),
-    name: z.string().trim().min(2).max(200),
-    allocation: z.coerce.number().int().min(1000).max(1000000000),
-    daily: z.coerce.number().int().min(1000).max(1000000000)
-  }),
-  z.object({
-    kind: z.literal('assign_package'),
-    tenant: z.uuid(),
-    package: z.uuid()
   })
 ])
 /**
  * Plain words for a member's support question and reply on Settings
- * (UI-SETd). The admins' queue keeps its own answers.
+ * (UI-SETd), and for the admin's reply on Support (ADM-MENU-001).
  */
-const ticketWords = new Map<string, { invalid: string; done: string }>([
+type Words = { invalid: string; done: string }
+const memberWords = new Map<string, Words>([
   [
     'open_ticket',
     {
@@ -51,6 +41,10 @@ const ticketWords = new Map<string, { invalid: string; done: string }>([
   ],
   ['reply_ticket', { invalid: 'Write your reply first.', done: 'Reply sent.' }]
 ])
+const adminWords: Words = {
+  invalid: 'Write your reply first.',
+  done: 'Reply sent. The store reads it in Settings, under Support.'
+}
 export async function operationAction(
   _: FormResult,
   form: FormData
@@ -60,8 +54,8 @@ export async function operationAction(
     v = schema.safeParse(Object.fromEntries(form)),
     words =
       surface === 'client'
-        ? ticketWords.get(String(form.get('kind')))
-        : undefined
+        ? memberWords.get(String(form.get('kind')))
+        : adminWords
   if (!v.success)
     return { error: words?.invalid ?? 'Check the operation fields.' }
   const db = await createClient()
@@ -90,16 +84,8 @@ export async function operationAction(
         body: x.body,
         state: x.state
       })
-    if (x.kind === 'define_package')
-      r = await db.rpc('define_fixture_package', {
-        name: x.name,
-        allocation: x.allocation,
-        daily: x.daily
-      })
-    if (x.kind === 'assign_package')
-      r = await db.rpc('assign_fixture_package', { t, package: x.package })
     if (r?.error) throw r.error
-    for (const path of ['/settings', '/admin/operations']) revalidatePath(path)
+    for (const path of ['/settings', '/admin/support']) revalidatePath(path)
     return {
       message:
         words?.done ??

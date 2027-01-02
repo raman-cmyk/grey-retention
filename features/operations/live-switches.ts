@@ -21,6 +21,8 @@ export type LiveSwitch = {
   label: string
   /** on: live; off: fake or sample; attention: set, but it cannot work. */
   state: 'on' | 'off' | 'attention'
+  /** Set where the app cannot look: its state is not known. */
+  unseen?: true
   /** What it does now and, when off, what turns it on. Never a value. */
   detail: string
 }
@@ -357,6 +359,7 @@ export function liveSwitches(env: Env = process.env): LiveSwitch[] {
     {
       label: 'Background jobs',
       state: 'off',
+      unseen: true,
       detail:
         'Set in GitHub, not here: the repository variable SCHEDULED_JOBS_ENABLED=true runs reading, results and learning. The app cannot see it.'
     }

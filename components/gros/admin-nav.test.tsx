@@ -1,10 +1,18 @@
-import { cleanup, render, screen, within } from '@testing-library/react'
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within
+} from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('@/features/auth/presentation/actions', () => ({
   signOut: vi.fn(async () => undefined)
 }))
 import { AdminLoadingPage, AdminPage, AdminSidebar } from './admin-nav'
+import { AdminNavProvider, type AdminNavData } from './admin-nav-live'
 
 afterEach(cleanup)
 
@@ -20,13 +28,14 @@ describe('the admin sidebar (UI-ADM-2)', () => {
       ['Dashboard', '/admin/dashboard'],
       ['Stores', '/admin/clients'],
       ['New clients', '/admin/new-clients'],
+      ['Support', '/admin/support'],
       ['Users', '/admin/users'],
       ['Plans and billing', '/admin/plans'],
       ['Competitor inbox', '/admin/inbox'],
       ['Email library', '/admin/templates?view=email-library'],
       ['Design packs', '/admin/design-packs'],
       ['Flow templates', '/admin/flow-templates'],
-      ['Templates', '/admin/templates'],
+      ['Email blocks', '/admin/templates'],
       ['Popups', '/admin/popups'],
       ['Sequence cards', '/admin/sequences'],
       ['Autopilot', '/admin/autopilot'],
@@ -40,7 +49,7 @@ describe('the admin sidebar (UI-ADM-2)', () => {
     expect(
       nav.getAllByRole('list').map((l) => l.getAttribute('aria-labelledby'))
     ).toEqual([
-      'admin-nav-overview',
+      null,
       'admin-nav-customers',
       'admin-nav-content',
       'admin-nav-system'
@@ -105,5 +114,66 @@ describe('the admin sidebar (UI-ADM-2)', () => {
         { name: 'Operations' }
       )
     ).toHaveAttribute('aria-current', 'page')
+  })
+})
+
+describe('what waits, and finding a page or store (ADM-MENU-001)', () => {
+  const cedar = '00000000-0000-4000-8000-000000000101'
+  const open = async (data: AdminNavData) => {
+    await act(async () => {
+      render(
+        <AdminNavProvider data={Promise.resolve(data)}>
+          <AdminSidebar current="dashboard" />
+        </AdminNavProvider>
+      )
+    })
+    return screen.getByRole('searchbox', { name: 'Find a page or store' })
+  }
+
+  it('counts what waits, and shows nothing for none or a failed read', async () => {
+    await open({ support: 3, 'new-clients': 0, stores: [] })
+    expect(
+      screen.getByRole('link', { name: /^Support\s*3\s*waiting$/ })
+    ).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'New clients' })).toHaveTextContent(
+      /^New clients$/
+    )
+    cleanup()
+    await open({ support: null, 'new-clients': null, stores: null })
+    expect(screen.getByRole('link', { name: 'Support' })).toHaveTextContent(
+      /^Support$/
+    )
+  })
+
+  it('finds pages and stores by any part of the name, and Escape brings the menu back', async () => {
+    const box = await open({
+      support: 0,
+      'new-clients': 0,
+      stores: [{ id: cedar, name: 'Cedar Lane Plans' }]
+    })
+    fireEvent.change(box, { target: { value: 'plan' } })
+    expect(screen.queryByRole('navigation', { name: 'Admin' })).toBeNull()
+    expect(
+      within(screen.getByRole('list', { name: 'Found' }))
+        .getAllByRole('link')
+        .map((l) => l.getAttribute('href'))
+    ).toEqual(['/admin/plans', `/admin/clients/${cedar}`])
+    expect(
+      screen.getByRole('link', { name: 'Look for a person' })
+    ).toHaveAttribute('href', '/admin/users?q=plan')
+    fireEvent.change(box, { target: { value: 'zzz' } })
+    expect(
+      screen.getByText('No page or store has this name.')
+    ).toBeInTheDocument()
+    fireEvent.keyDown(box, { key: 'Escape' })
+    expect(
+      screen.getByRole('navigation', { name: 'Admin' })
+    ).toBeInTheDocument()
+  })
+
+  it('says when the stores could not be read', async () => {
+    const box = await open({ support: 0, 'new-clients': 0, stores: null })
+    fireEvent.change(box, { target: { value: 'cedar' } })
+    expect(screen.getByText('Stores could not be read.')).toBeInTheDocument()
   })
 })

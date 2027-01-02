@@ -9,6 +9,8 @@ import {
   moment,
   Two
 } from '@/features/admin-console/ui'
+import type { StoreRow } from '@/features/admin-console/data'
+import { StoresSettingUp } from '@/features/admin-console/store-setup'
 import { answerWebsiteMessage, uploadSkill } from './actions'
 import type { WebsiteMessages } from './store'
 
@@ -19,20 +21,23 @@ const timeWords: Record<string, string> = {
 }
 
 /**
- * ONB-CLIENT-001: who wrote to GROS on the website, and the design skill
+ * ONB-CLIENT-001: the stores still setting up, who wrote to GROS on the website, and the design skill
  * new clients download for their own Claude.
  */
 export function NewClientsScreen({
+  stores,
   inbox,
   skillSince,
   isSuper
 }: {
+  stores: StoreRow[] | null
   inbox: WebsiteMessages | null
   skillSince: string | null
   isSuper: boolean
 }) {
   return (
     <>
+      <StoresSettingUp stores={stores} />
       <Card label="Messages from the website">
         <div className="flex flex-col gap-[var(--space-6)]">
           <h2 className="type-heading">Messages from the website</h2>
@@ -42,9 +47,9 @@ export function NewClientsScreen({
               empty="Nobody has written yet. Contact and Book a demo messages come here."
               columns={[
                 { label: 'Who', width: 'minmax(0,2fr)' },
-                { label: 'What', width: 'minmax(0,3fr)' },
-                { label: 'When', width: 'minmax(0,1.2fr)' },
-                { label: 'Answer', width: 'minmax(0,1.5fr)' }
+                { label: 'What', width: 'minmax(0,2.5fr)' },
+                { label: 'When', width: 'minmax(0,1.4fr)' },
+                { label: 'Answer', width: '280px' }
               ]}
               rows={inbox.messages.map((m) => ({
                 key: m.id,

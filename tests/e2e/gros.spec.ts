@@ -155,8 +155,8 @@ test('UC-18 team invitation audit, event and support response survive refresh', 
   await expect(question).toContainText('Open')
   await page.context().clearCookies()
   await login(page, 'admin')
-  await page.goto('/admin/operations')
-  // UI-ADM: each thread is a tile in the GROS support queue.
+  await page.goto('/admin/support')
+  // ADM-MENU-001: each thread is a tile on the admin's Support page.
   const thread = page
     .getByRole('list', { name: 'Support threads' })
     .getByRole('listitem')
@@ -165,18 +165,22 @@ test('UC-18 team invitation audit, event and support response survive refresh', 
     })
     .first()
   await expect(thread).toContainText('Support · Open')
-  // Exact: the Save button's spoken label also says "thread reply".
   await thread
-    .getByLabel('Thread reply', { exact: true })
+    .getByLabel('Your reply', { exact: true })
     .fill('Original operator response; fixture outcome inspected.')
   await thread
-    .getByLabel('Ticket state', { exact: true })
+    .getByLabel('After this reply', { exact: true })
     .selectOption('closed')
   await thread
     .getByRole('button', {
-      name: `Save thread reply: ${subject}`,
+      name: `Send reply: ${subject}`,
       exact: true
     })
+    .click()
+  await expect(thread).toHaveCount(0)
+  await page
+    .getByRole('navigation', { name: 'Questions' })
+    .getByRole('link', { name: 'Closed' })
     .click()
   await expect(thread).toContainText('Support · Closed')
   await expect(

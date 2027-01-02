@@ -14,10 +14,10 @@ vi.mock('./actions', () => ({
   setUserStatus: vi.fn(),
   updateStore: vi.fn()
 }))
-import type { AdminTeam, StoreRow } from './data'
+import type { AdminTeam, StoreRow, UserRow } from './data'
 import { StoresScreen } from './stores-screen'
 import { TeamScreen } from './team-screen'
-import { LogScreen } from './users-screen'
+import { LogScreen, UsersScreen } from './users-screen'
 
 afterEach(cleanup)
 
@@ -138,5 +138,40 @@ describe('the admin log screen (ADM-CONSOLE)', () => {
     ).toBeInTheDocument()
     // Fewer than a page: no Older link.
     expect(screen.queryByRole('link', { name: 'Older' })).toBeNull()
+  })
+})
+
+describe('the users screen (ADM-MENU-001)', () => {
+  const user = (n: number, more: Partial<UserRow>): UserRow => ({
+    id: `00000000-0000-4000-8000-00000000000${n}`,
+    email: `p${n}@grey.test`,
+    name: '',
+    status: 'active',
+    verified: true,
+    createdAt: '2027-01-01T10:00:00Z',
+    lastSignIn: '2027-01-01T10:00:00Z',
+    admin: null,
+    stores: [],
+    ...more
+  })
+  it('counts who never signed in and lists only them when asked, keeping the search', () => {
+    render(
+      <UsersScreen
+        users={[user(1, {}), user(3, { lastSignIn: null })]}
+        stores={[]}
+        search="grey"
+        show="never"
+        isSuper={false}
+        me={me}
+      />
+    )
+    const never = screen.getByRole('link', { name: 'Never signed in 1' })
+    expect(never).toHaveAttribute('href', '/admin/users?q=grey&show=never')
+    expect(never).toHaveAttribute('aria-current', 'true')
+    const rows = within(
+      screen.getByRole('table', { name: 'Users' })
+    ).getAllByRole('row')
+    expect(rows).toHaveLength(2)
+    expect(rows[1]).toHaveTextContent('p3@grey.test')
   })
 })

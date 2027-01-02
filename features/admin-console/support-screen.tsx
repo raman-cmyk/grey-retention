@@ -6,6 +6,37 @@ import { endSupport, startSupport } from './actions'
 import type { SupportVisits } from './data'
 import { AdminTable, ClosedForm, Two, moment } from './ui'
 
+/** The closed form that starts a support visit, on Overview and People. */
+export function OpenAsSupport({ store }: { store: string }) {
+  return (
+    <ClosedForm label="Open as support" kind="main">
+      <ActionButton
+        action={startSupport}
+        label="Open the store"
+        fields={{ store }}
+      >
+        <SelectField
+          label="For"
+          name="hours"
+          defaultValue="1"
+          options={[
+            { value: '1', label: '1 hour' },
+            { value: '4', label: '4 hours' },
+            { value: '24', label: '24 hours' }
+          ]}
+        />
+        <Field
+          label="Why (the store sees this)"
+          name="reason"
+          required
+          minLength={3}
+          maxLength={300}
+        />
+      </ActionButton>
+    </ClosedForm>
+  )
+}
+
 /**
  * ADM-SUPPORT (owner pick 5): open the store as GROS support. The visit
  * acts as Staff, is shown to the store's owner and managers, ends by
@@ -40,31 +71,7 @@ export function SupportCard({
               fields={{ store }}
             />
           ) : active ? (
-            <ClosedForm label="Open as support" kind="main">
-              <ActionButton
-                action={startSupport}
-                label="Open the store"
-                fields={{ store }}
-              >
-                <SelectField
-                  label="For"
-                  name="hours"
-                  defaultValue="1"
-                  options={[
-                    { value: '1', label: '1 hour' },
-                    { value: '4', label: '4 hours' },
-                    { value: '24', label: '24 hours' }
-                  ]}
-                />
-                <Field
-                  label="Why (the store sees this)"
-                  name="reason"
-                  required
-                  minLength={3}
-                  maxLength={300}
-                />
-              </ActionButton>
-            </ClosedForm>
+            <OpenAsSupport store={store} />
           ) : (
             <p className="type-body text-[var(--stone)]">
               The store is paused. Reopen it to visit.
