@@ -20,12 +20,13 @@ import {
 import { offerLine } from './month-offer'
 import { MonthOffers, type AddedOffer, type SavedOffer } from './month-offers'
 import { MonthProducts } from './month-products'
-import type { PastWinner } from './month-service'
 import { setupCall } from './setup-client'
 import { setupProducts, type SetupProduct } from './setup-defaults'
+import { WinningIdeasChoice } from './winning-ideas'
+import { useWinningIdeas } from './winning-ideas-client'
+import { winningIdeaLines } from '@/features/winning-ideas/contract'
 
 type Options = { products: SetupProduct[]; offers: SavedOffer[] }
-type Winners = { connected: boolean; winners: PastWinner[] }
 
 export function MonthPlanSteps({ current }: { current: 1 | 2 | 3 }) {
   return (
@@ -42,29 +43,6 @@ export function MonthPlanSteps({ current }: { current: 1 | 2 | 3 }) {
       ))}
     </ol>
   )
-}
-
-function winnerDetail(w: PastWinner) {
-  const money =
-    w.revenue && w.currency
-      ? new Intl.NumberFormat('en-US', {
-          style: 'currency',
-          currency: w.currency,
-          maximumFractionDigits: 0
-        }).format(w.revenue)
-      : ''
-  return [
-    dateLabel(w.date),
-    w.orders
-      ? w.orders.toLocaleString('en-US') +
-        (w.orders === 1 ? ' order' : ' orders')
-      : w.clickRate
-        ? Math.round(w.clickRate * 1000) / 10 + '% clicked'
-        : '',
-    money
-  ]
-    .filter(Boolean)
-    .join(' · ')
 }
 
 const toggled = (list: string[], value: string, on: boolean) =>
@@ -94,7 +72,7 @@ export function MonthPlanIntro({
   const [mix, setMix] = useState<Mix>(mixPresets[0]!.mix)
   const [options, setOptions] = useState<Options | null>(null)
   const [optionsFailed, setOptionsFailed] = useState(false)
-  const [past, setPast] = useState<Winners | 'failed' | null>(null)
+  const winning = useWinningIdeas(month, owner)
   const [codes, setCodes] = useState<string[]>([])
   const [offers, setOffers] = useState<AddedOffer[]>([])
   const [offerWords, setOfferWords] = useState('')
@@ -115,10 +93,6 @@ export function MonthPlanIntro({
       ({ options }) => current && setOptions(options),
       () => current && setOptionsFailed(true)
     )
-    void setupCall<Winners>({ op: 'winners' }).then(
-      (read) => current && setPast(read),
-      () => current && setPast('failed')
-    )
     return () => {
       current = false
     }
@@ -136,7 +110,6 @@ export function MonthPlanIntro({
   const savedOffers = (options?.offers ?? [])
     .filter((o) => !o.expiresAt || o.expiresAt.slice(0, 10) >= from)
     .slice(0, 6)
-  const winners = past && past !== 'failed' ? past.winners : []
 
   function plan() {
     const line = (name: string, values: string[]) =>
@@ -166,12 +139,7 @@ export function MonthPlanIntro({
             .filter((p) => products.includes(p.id))
             .map((p) => p.title)
         ),
-        ...line(
-          'Past campaigns to revisit',
-          winners
-            .filter((w) => again.includes(w.id))
-            .map((w) => `${w.date} ${w.title}`)
-        ),
+        ...winningIdeaLines(winning.now?.ideas ?? [], again),
         ...line('Other notes', notes.trim() ? [notes.trim()] : []),
         'This is everything I set up. Read the rest from my store and make the complete plan now.'
       ].join('\n')
@@ -329,37 +297,14 @@ export function MonthPlanIntro({
           </section>
           {owner ? (
             <section aria-labelledby="month-winners">
-              <h3 id="month-winners">Send your winners again</h3>
-              {winners.length ? (
-                <div className="month-choices month-winners">
-                  {winners.map((w) => (
-                    <PlanChoice
-                      key={w.id}
-                      label={w.title}
-                      detail={winnerDetail(w)}
-                      on={again.includes(w.id)}
-                      change={(on) => setAgain((now) => toggled(now, w.id, on))}
-                    />
-                  ))}
-                </div>
-              ) : (
-                <p role="status" className="month-hint">
-                  {past === null ? (
-                    'Reading your past emails…'
-                  ) : past === 'failed' ? (
-                    'Your past emails could not be read just now.'
-                  ) : past.connected ? (
-                    'No email of the last year has orders or clicks yet.'
-                  ) : (
-                    <>
-                      Your best past emails show here once Klaviyo is read.{' '}
-                      <Link href="/settings?section=connections">
-                        Open connections
-                      </Link>
-                    </>
-                  )}
-                </p>
-              )}
+              <h3 id="month-winners">Winning ideas to build on</h3>
+              <WinningIdeasChoice
+                monthName={monthName}
+                read={winning.now}
+                again={winning.again}
+                picked={again}
+                pick={(id, on) => setAgain((now) => toggled(now, id, on))}
+              />
             </section>
           ) : null}
           <section>

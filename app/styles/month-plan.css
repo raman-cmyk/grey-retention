@@ -265,6 +265,11 @@
 .month-winners {
   flex-direction: column;
 }
+.month-again {
+  color: var(--forest);
+  font-weight: 600;
+  text-decoration: underline;
+}
 
 /* One line to add something: an offer, a date, a product. */
 .month-add {

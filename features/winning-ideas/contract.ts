@@ -85,30 +85,58 @@ const needsRule: Record<IdeaNeeds, string> = {
     'Only when an offer of this month really ends, on its last day; otherwise skip it.'
 }
 
-/** What GROS reads about the ideas the owner picked. */
+/** Whole words: the text that goes to GROS with a month has a limit. */
+const brief = (text: string, max: number) => {
+  if (text.length <= max) return text
+  const cut = text.slice(0, max)
+  return cut.slice(0, Math.max(cut.lastIndexOf(' '), max / 2)).trim() + '…'
+}
+
+/**
+ * What GROS reads about the winning ideas. The ones the owner picked are to
+ * be made; without a pick, all that fit are offered in short and GROS
+ * chooses.
+ */
 export function winningIdeaLines(
   ideas: readonly WinningIdea[],
   picked: readonly string[]
 ): string[] {
-  const chosen = fitting(ideas).filter((i) => picked.includes(i.id))
-  if (!chosen.length) return []
+  const fit = fitting(ideas)
+  const chosen = fit.filter((i) => picked.includes(i.id))
+  const never =
+    'Each is a new email with its own new title. Never bring back an old email, its name, code, price, date or event.'
+  if (!chosen.length)
+    return fit.length
+      ? [
+          `Winning ideas from his best past emails. Use the ones that make this month better. ${never}`,
+          ...fit.map(({ idea, element }) =>
+            [
+              `- ${idea.title}: ${idea.how}.`,
+              `What worked: ${element}.`,
+              needsRule[idea.needs]
+            ]
+              .filter(Boolean)
+              .join(' ')
+          )
+        ]
+      : []
   return [
-    'Winning ideas to build on, each as a new email with its own new title. Never bring back an old email, its name, code, price, date or event:',
+    `Winning ideas he picked: plan every one. ${never}`,
     ...chosen.map(({ idea, ...was }) =>
       [
-        `- ${idea.title}: ${idea.how}`,
+        `- ${idea.title}: ${idea.how}.`,
         idea.event && `For: ${idea.event}.`,
         idea.product && `Product: ${idea.product}.`,
-        `Keep what worked: ${was.element}. Angle: ${was.angle}.`,
-        was.layout && `Layout: ${was.layout}.`,
-        was.structure && `Story: ${was.structure}.`,
-        was.cta && `Button: ${was.cta}.`,
-        was.audience?.length && `It went to: ${was.audience.join(', ')}.`,
+        `What worked: ${was.element}. Angle: ${brief(was.angle, 120)}.`,
+        was.layout && `Layout: ${brief(was.layout, 120)}.`,
+        was.structure && `Story: ${brief(was.structure, 120)}.`,
+        was.cta && `Button: ${brief(was.cta, 80)}.`,
+        was.audience?.length &&
+          `It went to: ${brief(was.audience.join(', '), 80)}.`,
         needsRule[idea.needs]
       ]
         .filter(Boolean)
         .join(' ')
-        .replace(/\.{2,}/g, '.')
     )
   ]
 }

@@ -337,5 +337,21 @@ it('tells GROS what to keep and never the old email', async () => {
   expect(lines).toContain('Hidden discount to find')
   expect(lines).toContain('Only with an offer')
   expect(lines).not.toMatch(/santa|gift guide/i)
-  expect(winningIdeaLines(made.ideas, [])).toEqual([])
+  // Nothing picked: GROS gets all that fit and chooses.
+  const all = winningIdeaLines(made.ideas, []).join('\n')
+  expect(all).toContain('Valentine’s offer hunt')
+  expect(all).toContain('Valentine’s gift guide')
+  expect(all).not.toMatch(/santa/i)
+  expect(winningIdeaLines([], [])).toEqual([])
+  // The longest answer still leaves room for the rest of his set up.
+  const long = made.ideas.map((i) => ({
+    ...i,
+    angle: 'word '.repeat(40),
+    layout: 'word '.repeat(60),
+    structure: 'word '.repeat(60),
+    cta: 'word '.repeat(40)
+  }))
+  expect(winningIdeaLines(long, ['A', 'B']).join('\n').length).toBeLessThan(
+    1700
+  )
 })

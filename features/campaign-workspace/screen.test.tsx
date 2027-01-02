@@ -193,7 +193,8 @@ beforeEach(() => {
   mocks.designs.mockResolvedValue({ found: [], pack: null })
   mocks.search.mockResolvedValue({ items: [], error: null })
   mocks.setupCall.mockResolvedValue({
-    winners: [],
+    state: 'ready',
+    ideas: [],
     connected: true,
     options: {
       timezone: 'UTC',

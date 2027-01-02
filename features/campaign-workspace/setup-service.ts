@@ -37,12 +37,11 @@ import { previewLetter } from './letter-preview'
 import { letterSchema } from '@/features/letter/letter'
 import { makeWinningIdeas } from '@/features/winning-ideas/make'
 import { readWinningIdeas } from '@/features/winning-ideas/read'
-import { MonthProblem, readMonthOffer, readPastWinners } from './month-service'
+import { MonthProblem, readMonthOffer } from './month-service'
 
 export const setupRequestSchema = z.discriminatedUnion('op', [
   z.object({ op: z.literal('options') }).strict(),
   // CAMP-MONTH-001: what "Plan my month" starts from.
-  z.object({ op: z.literal('winners') }).strict(),
   // WIN-IDEAS-001: new ideas for that month, made when they are not there yet.
   z
     .object({
@@ -262,7 +261,6 @@ export async function campaignSetupRequest(
       }
     return { sms: await readSmsReadiness(client) }
   }
-  if (x.op === 'winners') return readPastWinners(db, t)
   if (x.op === 'winningIdeas') {
     const ready = await readWinningIdeas(db, t, x.month)
     if (ready.state !== 'waiting') return ready

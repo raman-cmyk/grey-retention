@@ -5,7 +5,6 @@ import { runAi } from '@/features/ai/run'
 import { discountCap } from '@/features/offers/cap'
 import { SupabaseOfferSource } from '@/features/offers/source'
 import type { HistorySnapshot } from '@/features/onboarding/history/facts'
-import { readKlaviyoHistory } from '@/features/onboarding/history/read'
 import { storeCodes } from '@/features/shopify/make-code'
 import { testCode } from '@/features/shopify/test-code'
 import { localDateTime } from '@/lib/local-time'
@@ -160,12 +159,4 @@ export function pastWinners(
     revenuePerRecipient: e.revenuePerRecipient,
     currency: history.currency
   }))
-}
-
-/** `connected` is false when Klaviyo was never read. */
-export async function readPastWinners(db: Db, tenantId: string) {
-  const stored = await readKlaviyoHistory(db, tenantId)
-  return stored?.live
-    ? { connected: true, winners: pastWinners(stored.history) }
-    : { connected: false, winners: [] }
 }

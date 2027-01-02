@@ -139,19 +139,59 @@ test('CAMP-MONTH-001 from set up to a design for every email of the month', asyn
           offers: [{ code: 'WINTER15', percent: 15 }]
         }
       }),
-      winners: () => ({
-        winners: [
-          {
-            id: 'w1',
-            title: 'Autumn linen drop',
-            date: `${Number(month.slice(0, 4)) - 1}-10-12`,
-            orders: 84,
-            revenue: 6120,
+      winningIdeas: () => ({
+        state: 'ready',
+        ideas: [
+          [
+            'Valentine’s offer hunt',
+            'Santa hid the code',
+            'offer',
+            'Readers look for the offer hidden in the email'
+          ],
+          [
+            'Valentine’s gift guide',
+            'Early Black Friday Gift Finder',
+            'nothing',
+            'Helps readers pick linen for the person they love'
+          ],
+          [
+            'A gift for someone special',
+            'POV you bought it for your mom',
+            'nothing',
+            'Shows the moment the gift is opened'
+          ],
+          [
+            'Last hours reminder',
+            'Cyber Monday Evening Reminder',
+            'deadline',
+            'One short reminder on the last day of the offer'
+          ]
+        ].map(([title, old, needs, how], index) => ({
+          id: `w${index}`,
+          from: {
+            title: old,
+            date: `${Number(month.slice(0, 4)) - 1}-${['12-10', '11-20', '12-05', '11-30'][index]}`,
+            orders: 184 - 30 * index,
+            revenue: 9120 - 1400 * index,
+            revenuePerRecipient: 0.4,
             clickRate: 0.03,
             currency: 'USD'
+          },
+          element: 'Something to find',
+          angle: 'Finding it feels like a game',
+          layout: null,
+          structure: null,
+          cta: null,
+          audience: null,
+          needs,
+          idea: {
+            title,
+            how,
+            event: null,
+            product: null,
+            needs
           }
-        ],
-        state: 'ready'
+        }))
       }),
       monthOffer: () => ({
         offer: {
@@ -216,7 +256,19 @@ test('CAMP-MONTH-001 from set up to a design for every email of the month', asyn
   await page.getByRole('button', { name: 'Plan February', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: /^Plan February/ })
   const close = dialog.getByRole('button', { name: 'Close campaign planner' })
-  await expect(dialog.getByText('Autumn linen drop')).toBeVisible()
+  // WIN-IDEAS-001: a past winner is a new idea, never the old email again.
+  await dialog
+    .locator('label', { hasText: 'Valentine’s offer hunt' })
+    .click({ timeout: 10_000 })
+  await expect(
+    dialog.getByRole('checkbox', { name: /^Valentine’s offer hunt/ })
+  ).toBeChecked()
+  await expect(dialog.getByText('Winning ideas to build on')).toBeVisible()
+  await expect(dialog.getByText(/Needs an offer$/)).toBeVisible()
+  await dialog
+    .locator('label', { hasText: 'Last hours reminder' })
+    .scrollIntoViewIfNeeded()
+  await shot('winning-ideas')
   await expect(dialog.getByText(/Nothing sends/)).toHaveCount(0)
   await dialog
     .getByLabel('Add an offer')
@@ -232,6 +284,16 @@ test('CAMP-MONTH-001 from set up to a design for every email of the month', asyn
     .click()
   await expect(page).toHaveURL(/chat=[0-9a-f-]+/)
   const chat = new URL(page.url()).searchParams.get('chat')!
+  // GROS gets the new idea and what worked, never the name of the old email.
+  const asked = await service
+    .from('chat_messages')
+    .select('body')
+    .eq('conversation_id', chat)
+    .eq('role', 'user')
+  expect(asked.error).toBeNull()
+  expect(asked.data![0]!.body).toContain('- Valentine’s offer hunt:')
+  expect(asked.data![0]!.body).toContain('What worked: Something to find')
+  expect(asked.data![0]!.body).not.toContain('Santa')
   // GROS's plan is written by the test: no live AI here.
   const written = await service
     .from('chat_messages')

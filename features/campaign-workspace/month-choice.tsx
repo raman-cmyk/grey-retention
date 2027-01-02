@@ -4,6 +4,7 @@ import { Check } from 'lucide-react'
 export function PlanChoice({
   label,
   detail,
+  note,
   image,
   on,
   disabled,
@@ -11,6 +12,8 @@ export function PlanChoice({
 }: {
   label: string
   detail?: string
+  /** A second small line. */
+  note?: string
   image?: string
   on: boolean
   disabled?: boolean
@@ -20,7 +23,7 @@ export function PlanChoice({
     <label className="month-choice">
       <input
         type="checkbox"
-        aria-label={detail ? label + ', ' + detail : label}
+        aria-label={[label, detail, note].filter(Boolean).join(', ')}
         checked={on}
         disabled={disabled}
         onChange={(event) => change(event.target.checked)}
@@ -36,6 +39,7 @@ export function PlanChoice({
       <span>
         {label}
         {detail ? <small>{detail}</small> : null}
+        {note ? <small>{note}</small> : null}
       </span>
     </label>
   )
