@@ -185,3 +185,73 @@ li.autopilot + li.autopilot {
 li.autopilot + li.autopilot > p:first-child:not([role]) {
   display: none;
 }
+
+/* Coming up: a calendar read from top to bottom, one week after the other. */
+.coming-week + .coming-week {
+  margin-top: 20px;
+}
+.coming-week h3 {
+  padding: 0 12px 6px;
+  color: var(--stone);
+  font-size: 13px;
+  font-weight: 500;
+}
+.coming-week li {
+  position: relative;
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr);
+  align-items: center;
+  gap: 14px;
+  padding: 8px 12px;
+  border-radius: 14px;
+}
+.coming-week li:is(:hover, :focus-within) {
+  background: var(--mist);
+}
+.coming-week time {
+  display: grid;
+  line-height: 1.2;
+}
+.coming-week time span {
+  color: var(--stone);
+  font-size: 12px;
+}
+.coming-week time b {
+  font-size: 20px;
+  font-weight: 600;
+}
+.coming-week :is(a, strong) {
+  display: block;
+  font-weight: 600;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+/* The whole row opens the email. */
+.coming-week a::after {
+  position: absolute;
+  inset: 0;
+  border-radius: 14px;
+  content: '';
+}
+.coming-week a:focus-visible {
+  outline: none;
+}
+.coming-week a:focus-visible::after {
+  outline: 2px solid var(--forest);
+  outline-offset: -2px;
+}
+/* The word comes with the row he points at; a touch screen always has it. */
+/* On the small line, so a long name keeps the whole width. */
+.coming-stop {
+  position: absolute;
+  right: 8px;
+  bottom: 4px;
+  padding: 4px;
+}
+@media (hover: hover) {
+  .coming-week
+    li:not(:hover, :focus-within)
+    .coming-stop:not([aria-busy='true']) {
+    opacity: 0;
+  }
+}

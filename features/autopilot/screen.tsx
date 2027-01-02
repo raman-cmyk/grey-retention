@@ -10,6 +10,7 @@ import { LetterPaper } from '@/features/campaign-workspace/letter-paper'
 import { ReferenceCampaignModal } from '@/features/email-replica/campaign-modal'
 import type { Step } from './process'
 import type { RelookView } from './view'
+import { comingWeeks } from './weeks'
 import { plainYes, sends, type Pilot } from './pilot'
 import {
   shortWhen,
@@ -77,6 +78,74 @@ function ComingList({ pilot }: { pilot: Autopilot }) {
   )
 }
 
+const utc = (date: string) => new Date(`${date}T12:00:00Z`)
+const part = (date: string, options: Intl.DateTimeFormatOptions) =>
+  utc(date).toLocaleDateString('en-US', { ...options, timeZone: 'UTC' })
+
+/** What goes out, week by week: the day stands left, the email beside it. */
+function ComingCalendar({ pilot }: { pilot: Autopilot }) {
+  const { view, busy } = pilot
+  const working = usePressed(busy)
+  return (
+    <>
+      {comingWeeks(view.upcoming, view.today).map((week) => (
+        <section key={week.label} className="coming-week">
+          <h3>{week.label}</h3>
+          <ul>
+            {week.rows.map((row) => (
+              <li key={row.key}>
+                {row.date ? (
+                  <time dateTime={row.date}>
+                    <span>{part(row.date, { weekday: 'short' })}</span>
+                    <b>{part(row.date, { day: 'numeric' })}</b>
+                  </time>
+                ) : (
+                  <span />
+                )}
+                <div>
+                  {row.href ? (
+                    <Link href={row.href as Route}>{row.title}</Link>
+                  ) : (
+                    <strong>{row.title}</strong>
+                  )}
+                  {row.problem ? (
+                    <small className="autopilot-problem">Needs you</small>
+                  ) : (
+                    <small>
+                      {[
+                        row.time,
+                        row.status === 'Scheduled'
+                          ? 'Scheduled'
+                          : row.ready
+                            ? 'Ready'
+                            : row.format
+                      ]
+                        .filter(Boolean)
+                        .join(', ')}
+                    </small>
+                  )}
+                </div>
+                {row.stop ? (
+                  <button
+                    type="button"
+                    className="autopilot-word autopilot-quiet coming-stop"
+                    aria-label={`Do not send ${row.title}`}
+                    disabled={busy}
+                    {...working(row.key)}
+                    onClick={() => pilot.attempt(() => pilot.stop(row.key)!)}
+                  >
+                    Stop
+                  </button>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+    </>
+  )
+}
+
 /** What goes out next, beside the chat. */
 export function AutopilotComing({ className }: { className?: string }) {
   const pilot = useAutopilot()
@@ -86,17 +155,17 @@ export function AutopilotComing({ className }: { className?: string }) {
       aria-label="Coming up"
       className={`autopilot flex flex-col rounded-[20px] bg-white ${className ?? ''}`}
     >
-      <div className="flex min-h-16 items-center justify-between gap-3 px-6">
+      <div className="flex min-h-16 items-center justify-between gap-3 pr-3.5 pl-6">
         <h2 className="text-sm font-semibold">Coming up</h2>
         <Link
           href={'/plan' as Route}
-          className="text-sm font-medium underline underline-offset-4"
+          className="rounded-lg px-2.5 py-2 text-sm font-medium hover:bg-[var(--mist)]"
         >
-          Calendar
+          Open calendar
         </Link>
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-6">
-        <ComingList pilot={pilot} />
+      <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-4">
+        <ComingCalendar pilot={pilot} />
       </div>
     </section>
   )

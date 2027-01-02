@@ -1,4 +1,5 @@
-const separator = '\n\n⟦GROS context⟧\n'
+export const contextMark = '⟦GROS context⟧'
+const separator = `\n\n${contextMark}\n`
 export const questionLimit = 5000
 
 /** The existing turn RPC stores one string. Keep the human message first,

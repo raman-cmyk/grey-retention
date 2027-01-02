@@ -34,6 +34,7 @@ type Call = { table: string; steps: unknown[][] }
 /** A member's client that records each read and answers per table. */
 function database(answers: Record<string, Answer | Answer[]>) {
   const calls: Call[] = []
+  const windows: Call[] = []
   const take = (table: string) => {
     const a = answers[table]
     return Array.isArray(a) ? a.shift()! : a!
@@ -50,17 +51,23 @@ function database(answers: Record<string, Answer | Answer[]>) {
         eq: step('eq'),
         is: step('is'),
         lt: step('lt'),
+        like: step('like'),
+        not: step('not'),
         order: step('order'),
         limit: async (n: number) => (
           call.steps.push(['limit', n]),
-          take(table)
+          // The chats a campaign window began are a read of their own.
+          call.steps.some(([name]) => name === 'like')
+            ? (windows.push(...calls.splice(calls.indexOf(call), 1)),
+              answers.windows ?? { data: [], error: null })
+            : take(table)
         ),
         maybeSingle: async () => (call.steps.push(['maybeSingle']), take(table))
       }
       return chain
     }
   }
-  return { db, calls }
+  return { db, calls, windows }
 }
 
 const conversation = (id: string, over: Record<string, unknown> = {}) => ({
@@ -114,6 +121,22 @@ describe('askReadModel (UI-ASK)', () => {
     )
     finishReferences({ data: [], error: null })
     expect(await reading).toMatchObject({ kind: 'ready', mcpConnected: true })
+  })
+
+  it('lists only chats held in Ask GROS', async () => {
+    const { db, windows } = database({
+      conversations: {
+        data: [conversation(chatA), conversation(chatB)],
+        error: null
+      },
+      campaigns: { data: [], error: null },
+      windows: { data: [{ conversation_id: chatA }], error: null }
+    })
+    mocks.createClient.mockResolvedValue(db)
+    const view = await askReadModel(context, {}, now)
+    expect(view).toMatchObject({ kind: 'ready', chats: [{ id: chatB }] })
+    expect(windows[0]!.steps).toContainEqual(['eq', 'tenant_id', 'tenant-1'])
+    expect(windows[0]!.steps).toContainEqual(['eq', 'message_index', 1])
   })
 
   it('keeps chats available when connection readiness cannot be read', async () => {
