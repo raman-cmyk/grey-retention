@@ -1,4 +1,5 @@
 import { hiddenChars } from '@/features/assembly/assemble'
+import { withoutFooter } from '@/features/brand-footer/render'
 import {
   mask,
   phrase,
@@ -207,12 +208,15 @@ export function replyToProblem(replyTo: string | null | undefined) {
   return null
 }
 
-/** A drawn letter with a picture other than its small logo. */
+/**
+ * A drawn letter with a picture other than its small logo. The footer the
+ * owner chose is his, with his logo in it: it is not part of the letter.
+ */
 export function letterHtmlProblems(
   html: string,
   opts: { logo: boolean; photo?: boolean }
 ) {
-  const pictures = (html.match(/<img\b/gi) ?? []).length
+  const pictures = (withoutFooter(html).match(/<img\b/gi) ?? []).length
   return pictures > (opts.logo ? 1 : 0) + (opts.photo ? 1 : 0)
     ? [
         opts.photo

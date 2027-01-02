@@ -8,6 +8,7 @@ import { memoryFallbackLog } from '@/features/fallback/log'
 import { plainFooterTags } from '@/features/letter/render'
 import { voiceExcerpt } from '@/features/letter/voice/excerpt'
 import { founderVoice } from '@/features/letter/voice/profile'
+import { footerLogo, footerStyles } from '@/features/brand-footer/render'
 import { buildEmail, builtEmail, type PlannedEmail } from './build'
 import { letterSchema } from '@/features/letter/letter'
 import {
@@ -568,6 +569,27 @@ describe('a text email in Create email (TXT-001c)', () => {
       agent: 'email-checks',
       reasonCode: 'hard_check_links'
     })
+    // AUTO-STUCK-001: the owner's footer has the logo too, so the whole email
+    // shows it twice. Every footer he can choose passes, with its logo drawn.
+    const logo = 'https://cedar-lane.example/logo.png?v=1&width=500'
+    for (const { key } of footerStyles) {
+      const own = {
+        ...s,
+        brand: {
+          ...s.brand,
+          logo,
+          logoOnDark: logo,
+          footer: { style: key, socials: [] }
+        }
+      }
+      const { result, fallbacks } = await design({ store: own })
+      expect([key, fallbacks.entries()]).toEqual([key, []])
+      expect(result).toMatchObject({ ok: true, done: 'design' })
+      const { html } = (result as unknown as { email: { html: string } }).email
+      expect(html.match(/<img\b/g)).toHaveLength(
+        footerLogo(key, own.brand) ? 2 : 1
+      )
+    }
     // The slot switched to a designed email since the first step.
     const designed: PlannedEmail = { ...planned }
     delete designed.format
