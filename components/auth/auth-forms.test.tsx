@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const actions = vi.hoisted(() => ({
-  signIn: vi.fn(),
+  signInForm: vi.fn(),
   signUp: vi.fn(),
   resendConfirmation: vi.fn(),
   requestPasswordReset: vi.fn(),
@@ -58,7 +58,7 @@ describe('Sign in (UI-AUTH)', () => {
   })
 
   it('sends the surface, shows field errors under their field and the answer under the button', async () => {
-    actions.signIn
+    actions.signInForm
       .mockResolvedValueOnce({
         status: 'error',
         fieldErrors: { email: ['Enter a valid email.'] }
@@ -75,7 +75,8 @@ describe('Sign in (UI-AUTH)', () => {
     const email = await screen.findByLabelText('Email')
     await waitFor(() => expect(email).toHaveAttribute('aria-invalid', 'true'))
     expect(email).toHaveAccessibleDescription('Enter a valid email.')
-    expect(actions.signIn.mock.calls[0][0]).toBe('admin')
+    const sent = actions.signInForm.mock.calls[0][1] as FormData
+    expect(sent.get('surface')).toBe('admin')
     await user.clear(screen.getByLabelText('Email'))
     await user.clear(screen.getByLabelText('Password'))
     await user.type(screen.getByLabelText('Email'), 'owner@cedarlane.example')
@@ -126,7 +127,7 @@ describe('Account forms (UI-AUTH)', () => {
   })
 
   it('offers the confirm email again when a sign in is refused for it', async () => {
-    actions.signIn.mockResolvedValueOnce({
+    actions.signInForm.mockResolvedValueOnce({
       status: 'error',
       message: 'Confirm your email first. Open the link we sent you.',
       unconfirmed: 'sam@cedarlane.example'

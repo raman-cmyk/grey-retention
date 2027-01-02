@@ -1,6 +1,6 @@
 # ONB-CLIENT-001 — Ready for a new client
 
-- Status: review
+- Status: merged (PR 1231); follow-up in review
 - Branch/worktree: `claude/project-thread-o28795`
 - Commit(s): see the pull request.
 - Owner request (31 Dec): sign up, onboarding and everything a new client needs must work now, without the paywall.
@@ -11,6 +11,7 @@
   - The website and reviews are read right after Save store, Connect Klaviyo and Read again (`readStoreSoon`, `after()`), not at the next scheduled run, which stays as the safety net.
   - Owners download the design skill on setup's Connect Claude page and in Settings, Claude. It is off until a super admin uploads its zip in Admin, New clients; only the exact version GROS checks designs against is taken.
   - Contact and Book a demo save their message; admins read and answer them in Admin, New clients, and the Dashboard counts the open ones.
+- Follow-up, found on the live app: Sign in pressed before the page's JavaScript had loaded never answered (React does not resolve a bound action argument in a plain form post). The surface is a field of the form now (`signInForm`). Do not bind arguments to an action used with `useActionState`.
 - Not built: a payment step (owner: skip the paywall), emails to the admins about a new message, and a page for the website's Preferences form (still a preview).
 - Changed contracts: `AuthActionState.unconfirmed`, `ClaudeLink.skill`, `DashboardData.websiteMessages`. `/setup` may run for 300 seconds.
 - Also fixed: three PICK-99 tests that failed from 1 January 2027, because they read the real year.

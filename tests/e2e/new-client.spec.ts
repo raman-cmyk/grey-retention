@@ -52,3 +52,15 @@ test('a message from the website reaches the admin', async ({ page }) => {
   await row.getByRole('button', { name: 'Mark answered' }).click()
   await expect(row.getByRole('button', { name: 'Open again' })).toBeVisible()
 })
+
+test('a sign in sent before the page is ready still gets its answer', async ({
+  page
+}) => {
+  // The page's own scripts never arrive, as on a slow connection.
+  await page.route(/\.js(\?|$)/, (route) => route.abort())
+  await page.goto('/login')
+  await page.getByLabel('Email').fill('nobody@grey-retention.test')
+  await page.getByLabel('Password').fill('not-the-password')
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+  await expect(page.getByText('Email or password is incorrect.')).toBeVisible()
+})
