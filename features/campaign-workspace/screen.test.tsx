@@ -1899,9 +1899,7 @@ describe('Campaigns workspace', () => {
     fireEvent.change(within(dialog).getByLabelText('Anything else'), {
       target: { value: 'Focus on gifts' }
     })
-    fireEvent.click(
-      within(dialog).getByRole('button', { name: '5', exact: true })
-    )
+    fireEvent.click(within(dialog).getByRole('button', { name: '5' }))
     fireEvent.change(within(dialog).getByLabelText('Month to plan'), {
       target: { value: '2027-02' }
     })
@@ -1918,13 +1916,9 @@ describe('Campaigns workspace', () => {
       0
     )
     expect(mixTotal).toBe(20)
-    fireEvent.click(
-      within(dialog).getByRole('button', { name: '4', exact: true })
-    )
+    fireEvent.click(within(dialog).getByRole('button', { name: '4' }))
     expect(within(dialog).getByText('16 emails in February')).toBeVisible()
-    fireEvent.click(
-      within(dialog).getByRole('button', { name: '5', exact: true })
-    )
+    fireEvent.click(within(dialog).getByRole('button', { name: '5' }))
     fireEvent.click(
       within(dialog).getByRole('button', { name: 'Plan my month' })
     )
@@ -1979,7 +1973,9 @@ describe('Campaigns workspace', () => {
       'Keep this note'
     )
     expect(
-      within(dialog).getByRole('checkbox', { name: 'Winter launch' })
+      within(dialog).getByRole('checkbox', {
+        name: 'Winter launch, Thu, Jan 14'
+      })
     ).toBeChecked()
     expect(within(dialog).queryByText('Christmas Day')).toBeNull()
     fireEvent.click(
@@ -2014,10 +2010,10 @@ describe('Campaigns workspace', () => {
       'Use winter stock'
     )
     expect(
-      within(dialog).getByRole('button', { name: 'Tue, Dec 8', exact: true })
+      within(dialog).getByRole('button', { name: 'Tue, Dec 8' })
     ).toBeDisabled()
     expect(
-      within(dialog).getByRole('button', { name: 'Wed, Dec 9', exact: true })
+      within(dialog).getByRole('button', { name: 'Wed, Dec 9' })
     ).toBeEnabled()
     fireEvent.click(
       within(dialog).getByRole('button', { name: 'Plan my month' })

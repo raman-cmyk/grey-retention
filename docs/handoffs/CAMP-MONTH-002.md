@@ -1,6 +1,6 @@
 # CAMP-MONTH-002: Choose the planning month and honor weekly frequency
 
-Status: implementation complete; final validation in progress.
+Status: implementation and planner verification complete; broader test run in progress.
 
 Owner request: choose the month to plan, add “Plan remaining days”, and correct the identical February totals for four and five emails per week.
 
@@ -23,4 +23,8 @@ No migration or new dependency. Authorization, closed days, occupied dates, audi
 
 - Initial focused run: 98 checks passed across range/count calculations, month setup, form preservation, plan storage, approval, design requests and prompt inventory (`--maxWorkers=2 --testTimeout=30000`).
 - Changed-file ESLint and Prettier passed; whitespace check passed.
-- Full unit suite, production build, typecheck and local browser verification are in progress. The broad parallel run has hit timing failures in existing UI tests; these will be checked separately.
+- Production build passed, including its full TypeScript check.
+- Month-selection UI checks passed, including the follow-up holiday refresh regression. Test queries use Testing Library's supported options and the complete accessible date label.
+- A headless Chromium check of the running demo app passed: real route changes preserve notes; a 28-day February shows 16/20 and a leap February 17/21; “Plan remaining days” returns to the store's current month. The primary action is fully in view at 1280×620; no browser page errors. Screenshot inspected locally.
+- The database-backed browser setup was blocked by an ECR container-registry rate limit (`toomanyrequests: Rate exceeded`). The demo check buys no credits, uses no live AI or providers, and sends nothing.
+- The full parallel unit run is still in progress and has hit timing assertions in existing UI/text-processing tests. Those cases will be checked separately after it finishes.
