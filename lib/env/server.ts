@@ -81,6 +81,8 @@ const serverEnvironmentSchema = z.object({
   INBOX_TRANSPORT: z.string().optional(),
   INBOX_IMAP_USER: z.string().optional(),
   INBOX_IMAP_APP_PASSWORD: z.string().optional(),
+  INBOX_EXTRA_IMAP_USER: z.string().optional(),
+  INBOX_EXTRA_IMAP_APP_PASSWORD: z.string().optional(),
   INBOX_MANUAL_IMAP_USER: z.string().optional(),
   INBOX_MANUAL_IMAP_APP_PASSWORD: z.string().optional()
 })
