@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   adjacentMonth,
   campaignUiSchema,
+  maxPlanCampaigns,
   monthDays,
   monthValue
 } from './contracts'
@@ -53,7 +54,7 @@ describe('Campaigns dates and durable plan cards', () => {
     const ui = {
       type: 'plan' as const,
       title: 'T'.repeat(120),
-      campaigns: Array.from({ length: 16 }, (_, i) => ({
+      campaigns: Array.from({ length: maxPlanCampaigns }, (_, i) => ({
         date: `2026-12-${String(i + 10).padStart(2, '0')}`,
         title: '"'.repeat(80),
         channel: 'email_design' as const,
@@ -75,6 +76,21 @@ describe('Campaigns dates and durable plan cards', () => {
     expect(body.length).toBeLessThanOrEqual(7900)
     const saved = readAnswer(body)?.campaignUi
     expect(saved?.type).toBe('plan')
-    if (saved?.type === 'plan') expect(saved.campaigns).toHaveLength(16)
+    if (saved?.type === 'plan') {
+      expect(saved.campaigns).toHaveLength(maxPlanCampaigns)
+      expect(
+        saved.campaigns.map(({ date, title, reference }) => ({
+          date,
+          title,
+          reference
+        }))
+      ).toEqual(
+        ui.campaigns.map(({ date, title, reference }) => ({
+          date,
+          title,
+          reference
+        }))
+      )
+    }
   })
 })

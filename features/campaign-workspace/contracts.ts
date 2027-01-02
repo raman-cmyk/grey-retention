@@ -2,6 +2,8 @@ import { z } from 'zod'
 import { mixKinds } from './month-mix'
 
 export const campaignFormats = ['email_design', 'email_text', 'sms'] as const
+/** Five emails a week across the longest month, rounded to whole emails. */
+export const maxPlanCampaigns = Math.round((5 * 31) / 7)
 export const campaignPlanSchema = z.object({
   title: z.string().min(1).max(120),
   campaigns: z
@@ -27,7 +29,7 @@ export const campaignPlanSchema = z.object({
       })
     )
     .min(1)
-    .max(16)
+    .max(maxPlanCampaigns)
 })
 export const campaignChoicesSchema = z.object({
   question: z.string().min(1).max(200),

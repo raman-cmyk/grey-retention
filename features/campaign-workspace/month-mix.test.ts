@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { mixCounts, mixKinds, mixPresets, mixStep, mixWords } from './month-mix'
+import { maxPlanCampaigns } from './contracts'
 
 const sum = (mix: Record<string, number>) =>
   Object.values(mix).reduce((a, b) => a + b, 0)
@@ -8,14 +9,14 @@ describe('the mix of a month (CAMP-MONTH-001)', () => {
   it('always adds up to the number of emails', () => {
     for (const { mix } of mixPresets) {
       expect(sum(mix)).toBe(100)
-      for (let total = 0; total <= 16; total++)
+      for (let total = 0; total <= maxPlanCampaigns; total++)
         expect(sum(mixCounts(mix, total))).toBe(total)
     }
   })
 
   it('moves one email between kinds, for every preset and number', () => {
     for (const { mix } of mixPresets)
-      for (let total = 1; total <= 16; total++)
+      for (let total = 1; total <= maxPlanCampaigns; total++)
         for (const kind of mixKinds)
           for (const by of [1, -1] as const) {
             const before = mixCounts(mix, total)

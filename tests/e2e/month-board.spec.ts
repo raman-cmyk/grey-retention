@@ -213,9 +213,24 @@ test('CAMP-MONTH-001 from set up to a design for every email of the month', asyn
 
   // Set up: an offer in his own words, a key date, and nothing leaves the page.
   await page.goto(`/plan?month=${Number(month.slice(0, 4))}-01`)
-  await page.getByRole('button', { name: 'Plan February', exact: true }).click()
+  await page.getByRole('button', { name: 'Plan my month', exact: true }).click()
+  await page.getByLabel('Month to plan').fill(month)
   const dialog = page.getByRole('dialog', { name: /^Plan February/ })
   const close = dialog.getByRole('button', { name: 'Close campaign planner' })
+  const dayCount = new Date(
+    Date.UTC(Number(month.slice(0, 4)), 2, 0)
+  ).getUTCDate()
+  for (const weekly of [4, 5]) {
+    await dialog
+      .getByRole('button', { name: String(weekly), exact: true })
+      .click()
+    await expect(
+      dialog.getByText(
+        `${Math.round((weekly * dayCount) / 7)} emails in February`
+      )
+    ).toBeVisible()
+  }
+  await dialog.getByRole('button', { name: '3', exact: true }).click()
   await expect(dialog.getByText('Autumn linen drop')).toBeVisible()
   await expect(dialog.getByText(/Nothing sends/)).toHaveCount(0)
   await dialog

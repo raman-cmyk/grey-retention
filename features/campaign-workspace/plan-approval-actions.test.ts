@@ -3,6 +3,7 @@ import { packQuestion } from '@/features/gros/message-context'
 import { openingContext } from './creation'
 import { calendarPlans } from './plan-approval'
 import { approvePlan } from './plan-approval-actions'
+import { maxPlanCampaigns } from './contracts'
 
 const mocks = vi.hoisted(() => ({
   role: 'owner',
@@ -97,4 +98,37 @@ it('refuses a member, a wrong plan and a chat that is not his', async () => {
   expect(await approvePlan(input)).toEqual({
     error: 'This plan is not available to you.'
   })
+})
+it.each([20, maxPlanCampaigns])(
+  'approves every email of a %i-email plan',
+  async (count) => {
+    const campaigns = Array.from({ length: count }, (_, i) => ({
+      ...input.plan.campaigns[0]!,
+      title: `Email ${i + 1}`,
+      date: `2027-02-${String(i + 1).padStart(2, '0')}`,
+      products: ['Linen sheets'],
+      audience: 'Engaged 90 days',
+      offer: 'WINTER10',
+      kind: 'sales'
+    }))
+    expect(
+      await approvePlan({ ...input, plan: { ...input.plan, campaigns } })
+    ).toEqual({ approved: true })
+    const answer = mocks.rpc.mock.calls[0]![1].answer
+    expect(answer.length).toBeLessThanOrEqual(7900)
+    expect(JSON.parse(answer).campaignUi.campaigns).toHaveLength(count)
+  }
+)
+it('does not send an oversized plan to durable storage', async () => {
+  const campaigns = Array.from({ length: maxPlanCampaigns }, (_, i) => ({
+    ...input.plan.campaigns[0]!,
+    date: `2027-02-${String(i + 1).padStart(2, '0')}`,
+    title: '"'.repeat(80),
+    audience: '"'.repeat(120),
+    offer: '"'.repeat(60)
+  }))
+  expect(
+    await approvePlan({ ...input, plan: { ...input.plan, campaigns } })
+  ).toEqual({ error: 'This plan is too long to save.' })
+  expect(mocks.rpc).not.toHaveBeenCalled()
 })

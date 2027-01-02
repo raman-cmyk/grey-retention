@@ -1876,9 +1876,192 @@ describe('Campaigns workspace', () => {
     ).toBeNull()
   })
 
-  it('plans the next month using store choices and custom notes', async () => {
+  it.each([
+    ['2026-12', '2026-12'],
+    ['2027-02', '2027-02'],
+    ['2026-11', '2026-12']
+  ])('opens from %s on %s instead of advancing a month', (viewed, selected) => {
+    render(
+      <CampaignScreen
+        data={{ ...data, month: viewed }}
+        chat={chat}
+        initial={null}
+      />
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Plan my month' }))
+    expect(screen.getByLabelText('Month to plan')).toHaveValue(selected)
+  })
+
+  it('keeps setup choices while changing months and sends the selected month and count', async () => {
     render(<CampaignScreen data={data} chat={chat} initial={null} />)
-    fireEvent.click(screen.getByRole('button', { name: 'Plan January' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Plan my month' }))
+    let dialog = screen.getByRole('dialog', { name: 'Plan December 2026' })
+    fireEvent.change(within(dialog).getByLabelText('Anything else'), {
+      target: { value: 'Focus on gifts' }
+    })
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: '5', exact: true })
+    )
+    fireEvent.change(within(dialog).getByLabelText('Month to plan'), {
+      target: { value: '2027-02' }
+    })
+    dialog = screen.getByRole('dialog', { name: 'Plan February 2027' })
+    expect(within(dialog).getByLabelText('Anything else')).toHaveValue(
+      'Focus on gifts'
+    )
+    expect(within(dialog).getByText('20 emails in February')).toBeVisible()
+    expect(within(dialog).queryByText('Christmas Day')).toBeNull()
+    const mixTotal = ['Sales', 'Education', 'Brand story'].reduce(
+      (sum, label) =>
+        sum +
+        Number(within(dialog).getByLabelText(label + ' emails').textContent),
+      0
+    )
+    expect(mixTotal).toBe(20)
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: '4', exact: true })
+    )
+    expect(within(dialog).getByText('16 emails in February')).toBeVisible()
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: '5', exact: true })
+    )
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: 'Plan my month' })
+    )
+    expect(mocks.reply).toHaveBeenCalledWith(
+      expect.stringContaining('Plan February: 20 emails'),
+      expect.stringMatching(
+        /2027-02-01 to 2027-02-28[^]*Plan 20 emails, about 5 a week[^]*Focus on gifts/
+      )
+    )
+    expect(mocks.conversation.mock.lastCall![0].embedded.context).toContain(
+      '2027-02'
+    )
+    expect(mocks.replace.mock.lastCall![0]).toContain('date=2027-02-01')
+  })
+
+  it('reads the selected month’s new holidays without resetting setup', () => {
+    const { rerender } = render(
+      <CampaignScreen data={data} chat={chat} initial={null} />
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Plan my month' }))
+    const dialog = screen.getByRole('dialog')
+    fireEvent.change(within(dialog).getByLabelText('Anything else'), {
+      target: { value: 'Keep this note' }
+    })
+    fireEvent.change(within(dialog).getByLabelText('Month to plan'), {
+      target: { value: '2027-01' }
+    })
+    expect(mocks.replace.mock.lastCall![0]).toContain(
+      'month=2027-01&mode=month'
+    )
+    rerender(
+      <CampaignScreen
+        data={{
+          ...data,
+          month: '2027-01',
+          holidays: {
+            ...data.holidays!,
+            dates: [
+              {
+                ...data.holidays!.dates[0]!,
+                date: '2027-01-14',
+                name: 'Winter launch'
+              }
+            ]
+          }
+        }}
+        chat={chat}
+        initial={{ mode: 'month', date: '2027-01-01' }}
+      />
+    )
+    expect(within(dialog).getByLabelText('Anything else')).toHaveValue(
+      'Keep this note'
+    )
+    expect(
+      within(dialog).getByRole('checkbox', { name: 'Winter launch' })
+    ).toBeChecked()
+    expect(within(dialog).queryByText('Christmas Day')).toBeNull()
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: 'Plan my month' })
+    )
+    expect(mocks.reply).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.stringContaining('2027-01-14 Winter launch')
+    )
+  })
+
+  it('plans the remaining future days without losing setup choices', () => {
+    render(
+      <CampaignScreen
+        data={{ ...data, month: '2027-02' }}
+        chat={chat}
+        initial={null}
+      />
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Plan my month' }))
+    const dialog = screen.getByRole('dialog')
+    fireEvent.change(within(dialog).getByLabelText('Anything else'), {
+      target: { value: 'Use winter stock' }
+    })
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: 'Plan remaining days' })
+    )
+    expect(within(dialog).getByLabelText('Month to plan')).toHaveValue(
+      '2026-12'
+    )
+    expect(within(dialog).getByLabelText('Anything else')).toHaveValue(
+      'Use winter stock'
+    )
+    expect(
+      within(dialog).getByRole('button', { name: 'Tue, Dec 8', exact: true })
+    ).toBeDisabled()
+    expect(
+      within(dialog).getByRole('button', { name: 'Wed, Dec 9', exact: true })
+    ).toBeEnabled()
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: 'Plan my month' })
+    )
+    expect(mocks.reply).toHaveBeenCalledWith(
+      expect.stringContaining('Plan December: 10 emails'),
+      expect.stringContaining('Planning dates: 2026-12-09 to 2026-12-31')
+    )
+  })
+
+  it('prevents an empty or past planning month', () => {
+    render(
+      <CampaignScreen
+        data={{ ...data, today: '2026-12-31' }}
+        chat={chat}
+        initial={null}
+      />
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Plan my month' }))
+    const dialog = screen.getByRole('dialog')
+    expect(within(dialog).getByText(/No remaining days/)).toBeVisible()
+    expect(
+      within(dialog).getByRole('button', { name: 'Plan my month' })
+    ).toBeDisabled()
+    fireEvent.change(within(dialog).getByLabelText('Month to plan'), {
+      target: { value: '2026-11' }
+    })
+    expect(within(dialog).getByLabelText('Month to plan')).toHaveValue(
+      '2026-12'
+    )
+    fireEvent.change(within(dialog).getByLabelText('Month to plan'), {
+      target: { value: '2027-01' }
+    })
+    expect(
+      within(dialog).getByRole('button', { name: 'Plan my month' })
+    ).toBeEnabled()
+  })
+
+  it('plans the selected month using store choices and custom notes', async () => {
+    render(<CampaignScreen data={data} chat={chat} initial={null} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Plan my month' }))
+    fireEvent.change(screen.getByLabelText('Month to plan'), {
+      target: { value: '2027-01' }
+    })
     const dialog = screen.getByRole('dialog', { name: 'Plan January 2027' })
     expect(
       within(dialog).getByRole('heading', { name: 'Plan January 2027' })
@@ -1939,7 +2122,10 @@ describe('Campaigns workspace', () => {
       const { rerender } = render(
         <CampaignScreen data={data} chat={null} initial={null} />
       )
-      fireEvent.click(screen.getByRole('button', { name: 'Plan January' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Plan my month' }))
+      fireEvent.change(screen.getByLabelText('Month to plan'), {
+        target: { value: '2027-01' }
+      })
       const dialog = screen.getByRole('dialog', { name: 'Plan January 2027' })
       expect(within(dialog).queryByText(/Opening/)).toBeNull()
       fireEvent.change(within(dialog).getByLabelText(/^Add an offer/), {
@@ -1969,7 +2155,11 @@ describe('Campaigns workspace', () => {
       />
     )
     expect(screen.getByText('Opening your plan')).toBeVisible()
-    expect(screen.queryByRole('button', { name: 'Plan my month' })).toBeNull()
+    expect(
+      within(screen.getByRole('dialog')).queryByRole('button', {
+        name: 'Plan my month'
+      })
+    ).toBeNull()
   })
 
   it('filters sequences on the Campaigns page without opening the planner', () => {

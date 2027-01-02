@@ -31,6 +31,7 @@ import { ReuseDialog } from './reuse-dialog'
 import { CampaignWindow } from './campaign-window'
 import { LoadingSignal } from '@/components/gros/loading-signal'
 import { MonthPlanIntro, MonthPlanSteps } from './month-plan-intro'
+import { monthPlanningRange } from './month-planning'
 import { MonthBoard } from './month-board-panel'
 import { movedPlan, planContext } from './month-board'
 import { readAnswer } from '@/features/gros/answer'
@@ -626,14 +627,26 @@ export function CampaignScreen({
   const holidays =
     data.holidays?.dates.filter((d) => d.date.startsWith(data.month)) ?? []
   const modalBase = opening ? `${base}&${openingQuery(opening)}` : base
-  const nextMonth = adjacentMonth(
-    data.month < data.today.slice(0, 7) ? data.today.slice(0, 7) : data.month,
-    1
-  )
+  const planningMonth =
+    data.month < data.today.slice(0, 7) ? data.today.slice(0, 7) : data.month
+  function changePlanningMonth(month: string) {
+    const first = `${month}-01`
+    const next: Opening = {
+      mode: 'month',
+      date: first < data.today ? data.today : first
+    }
+    setOpening(next)
+    // Read the selected month's holidays and campaigns with the same route.
+    router.replace(`${monthHref(month)}&${openingQuery(next)}` as Route, {
+      scroll: false
+    })
+  }
   function startMonth() {
     setNewChoices(false)
     setDirect(false)
-    open('month', `${nextMonth}-01`)
+    if (!opening && !selected)
+      origin.current = document.activeElement as HTMLElement | null
+    changePlanningMonth(planningMonth)
     if (newChoices) origin.current = newCampaignButton.current
   }
   function startHoliday(date: string) {
@@ -916,7 +929,7 @@ export function CampaignScreen({
                       className="campaign-plan-link"
                     >
                       <CalendarDays size={20} aria-hidden="true" />
-                      Plan {labelDate(`${nextMonth}-01`, { month: 'long' })}
+                      Plan my month
                     </button>
                     <CampaignModeControl />
                   </>
@@ -1622,7 +1635,12 @@ export function CampaignScreen({
                   >
                     <PlanBesideChat.Provider value={!!monthPlan}>
                       <Conversation
-                        key={chat.open?.id ?? openingQuery(opening)}
+                        key={
+                          chat.open?.id ??
+                          (opening.mode === 'month'
+                            ? 'month-setup'
+                            : openingQuery(opening))
+                        }
                         view={chat}
                         assistant="GROS"
                         embedded={{
@@ -1646,6 +1664,7 @@ export function CampaignScreen({
                           !chat.open && opening.mode === 'month' ? (
                             <MonthPlanIntro
                               month={opening.date.slice(0, 7)}
+                              changeMonth={changePlanningMonth}
                               today={data.today}
                               holidays={data.holidays?.dates ?? []}
                               owner={data.owner}
@@ -1681,7 +1700,10 @@ export function CampaignScreen({
                                     chat={monthChat.id}
                                     today={data.today}
                                     days={{
-                                      from: opening.date,
+                                      from: monthPlanningRange(
+                                        opening.date.slice(0, 7),
+                                        data.today
+                                      ).from,
                                       to:
                                         monthDays(opening.date.slice(0, 7))
                                           .filter((d) => d.current)
