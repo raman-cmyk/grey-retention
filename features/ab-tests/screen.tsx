@@ -1,13 +1,14 @@
 import { Check } from 'lucide-react'
 import type { Route } from 'next'
 import { ActionButton } from '@/components/gros/action'
-import { ButtonLink } from '@/components/gros/button'
+import { buttonClasses, ButtonLink } from '@/components/gros/button'
 import { Card } from '@/components/gros/card'
 import { NavigationLink as Link } from '@/components/gros/navigation-link'
 import { cn } from '@/lib/utils'
 import { findTestIdeas, makeFlowTest } from './actions'
 import type { AbGoal, AbSide, AbTest } from './contract'
 import type { Idea } from './ideas'
+import { stepsFor, type Lever } from './places'
 import styles from './tests.module.css'
 
 /** ABT-001: every A/B test of the store, and the best thing to test next. */
@@ -96,83 +97,143 @@ function Row({ test, progress }: { test: AbTest; progress?: number | null }) {
   )
 }
 
+const leverNames: Record<Lever, string> = {
+  offer: 'Offer',
+  timing: 'Timing',
+  more: 'One more email',
+  letter: 'Design or letter',
+  opening: 'First lines'
+}
+
+/** How the test is started: by GROS, in the popup's window, or in Klaviyo. */
+function Start({ idea, main }: { idea: Idea; main: boolean }) {
+  const spoken = `${leverNames[idea.lever]} in ${idea.place}`
+  const kind = main ? 'main' : 'outline'
+  if (idea.source === 'draft')
+    return (
+      <ActionButton
+        action={makeFlowTest}
+        label="Make this test"
+        spokenLabel={`Make this test: ${spoken}`}
+        kind={kind}
+        size="row"
+        fields={{ flow: idea.id, kind: 'offer', code: idea.code ?? '' }}
+      />
+    )
+  if (idea.source === 'popup')
+    return (
+      <ButtonLink
+        href={
+          `/popups/${idea.id}/offer-test?offer=${encodeURIComponent(idea.offer ?? '')}` as Route
+        }
+        label="Make this test"
+        spoken={`Make this test: ${spoken}`}
+        kind={kind}
+        size="row"
+      />
+    )
+  return (
+    <a
+      href={
+        idea.source === 'flow'
+          ? `https://www.klaviyo.com/flow/${encodeURIComponent(idea.id)}/edit`
+          : 'https://www.klaviyo.com/campaigns'
+      }
+      target="_blank"
+      rel="noopener noreferrer"
+      className={buttonClasses(kind, 'row')}
+      aria-label={`Open in Klaviyo: ${spoken}`}
+    >
+      Open in Klaviyo
+    </a>
+  )
+}
+
 export function BestToTest({
   ideas,
   canFind,
-  found
+  at
 }: {
   ideas: Idea[]
-  /** A flow is ready for a test, and the viewer is the owner. */
+  /** The viewer is the owner. */
   canFind: boolean
-  /** GROS looked before. */
-  found: boolean
+  /** The day GROS looked, in words; null: never. */
+  at: string | null
 }) {
   return (
     <Card size="small">
       <div className={styles.bar}>
-        <h2 className="type-heading">Best thing to test</h2>
+        <div>
+          <h2 className="type-heading">Best thing to test</h2>
+          {ideas.length && at ? (
+            <p className="type-caption text-[var(--stone)]">
+              {ideas.some((i) => i.sample) ? 'Sample numbers. ' : ''}GROS looked
+              on {at}
+            </p>
+          ) : null}
+        </div>
         {canFind ? (
           <ActionButton
             action={findTestIdeas}
-            label={found && ideas.length ? 'Look again' : 'Find the best test'}
+            label={ideas.length ? 'Look again' : 'Find the best test'}
             kind={ideas.length ? 'quiet' : 'main'}
             size="row"
           />
         ) : null}
       </div>
       {ideas.length ? (
-        <ul className={styles.ideas}>
-          {ideas.map(({ flow, flowName, why, change, sides }, i) => (
-            <li key={flow} className={styles.idea}>
-              <div>
-                <p className="type-body-strong">
-                  {change.kind === 'offer' ? 'Offer' : 'Subject'} in {flowName}
-                </p>
-                <p className="type-caption text-[var(--stone)]">{why}</p>
-              </div>
-              <div className={styles.versions}>
-                {sides.map((label, s) => (
-                  <p
-                    key={s}
-                    className={cn('type-body', styles.version, styles.short)}
-                  >
-                    <span className={styles.letter}>{s ? 'B' : 'A'}</span>
-                    <span className={styles.label} title={label}>
-                      {label}
-                    </span>
+        <ol className={styles.ideas}>
+          {ideas.map((idea, i) => {
+            const steps = stepsFor(idea.source, idea.lever, idea.goal, idea.b)
+            return (
+              <li key={`${idea.source}:${idea.id}`} className={styles.idea}>
+                <div className={styles.reason}>
+                  <h3 className="type-body-strong">
+                    {leverNames[idea.lever]} in {idea.place}
+                  </h3>
+                  <p className="type-body">{idea.why}</p>
+                  <p className="type-caption text-[var(--stone)]">
+                    {[
+                      ...idea.facts,
+                      ...(idea.weeks
+                        ? [`The test needs at least ${idea.weeks} weeks`]
+                        : [])
+                    ].map((fact) => (
+                      <span key={fact} className="block">
+                        {fact}
+                      </span>
+                    ))}
                   </p>
-                ))}
-              </div>
-              {canFind ? (
-                <ActionButton
-                  action={makeFlowTest}
-                  label="Make this test"
-                  spokenLabel={`Make this test: ${flowName}`}
-                  kind={i ? 'outline' : 'main'}
-                  size="row"
-                  fields={
-                    change.kind === 'offer'
-                      ? { flow, kind: 'offer', code: change.to.code }
-                      : {
-                          flow,
-                          kind: 'subject',
-                          subject: change.subject,
-                          preview: change.preview
-                        }
-                  }
-                />
-              ) : null}
-            </li>
-          ))}
-        </ul>
-      ) : canFind ? null : (
-        <p className="type-body text-[var(--stone)]">
-          Needs a flow with every email ready, before it is saved in Klaviyo.{' '}
-          <Link href="/journey" className="underline">
-            Open Flows
-          </Link>
-        </p>
-      )}
+                </div>
+                <div className={styles.versions}>
+                  {[idea.a, idea.b].map((label, s) => (
+                    <p
+                      key={s}
+                      className={cn('type-body', styles.version, styles.short)}
+                    >
+                      <span className={styles.letter}>{s ? 'B' : 'A'}</span>
+                      <span className="break-words">{label}</span>
+                    </p>
+                  ))}
+                </div>
+                {canFind ? <Start idea={idea} main={!i} /> : null}
+                {canFind && steps.length ? (
+                  <details className={styles.steps}>
+                    <summary className="type-caption">
+                      How to set it up in Klaviyo
+                    </summary>
+                    <ol className="type-body">
+                      {steps.map((step) => (
+                        <li key={step}>{step}</li>
+                      ))}
+                    </ol>
+                  </details>
+                ) : null}
+              </li>
+            )
+          })}
+        </ol>
+      ) : null}
     </Card>
   )
 }
