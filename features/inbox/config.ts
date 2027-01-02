@@ -3,6 +3,7 @@ import type { InboundCaptureTransport } from '@/lib/providers/inbound-capture'
 import { fakeInboundTransport } from './fake-transport'
 import { gmailImapTransport } from './imap'
 import { observerEnabled, observerSelection } from './observer-sheet'
+import { isCollectorRecipient } from './discovery-subscriptions'
 import { observerGmailTransport } from './observer-transport'
 
 export type InboxConfig =
@@ -90,6 +91,27 @@ export function inboxConfig(env: Env = process.env): InboxConfig {
             'INBOX_MANUAL_IMAP_APP_PASSWORD must be a 16-letter Google app password.'
         }
     }
+    const extraUser = (env.INBOX_EXTRA_IMAP_USER ?? '').trim().toLowerCase()
+    const extraPassword = (env.INBOX_EXTRA_IMAP_APP_PASSWORD ?? '').replace(
+      /\s+/g,
+      ''
+    )
+    if (extraUser || extraPassword) {
+      if (
+        !/^[^@\s+]+@(gmail|googlemail)\.com$/.test(extraUser) ||
+        [user, manualUser].some((existing) =>
+          isCollectorRecipient(extraUser, existing)
+        ) ||
+        !/^[a-z]{16}$/i.test(extraPassword)
+      ) {
+        return {
+          ready: false,
+          kind: 'gmail_imap',
+          reason:
+            'INBOX_EXTRA_IMAP_USER must be a distinct Gmail address with a 16-letter INBOX_EXTRA_IMAP_APP_PASSWORD.'
+        }
+      }
+    }
     try {
       return {
         ready: true,
@@ -99,7 +121,8 @@ export function inboxConfig(env: Env = process.env): InboxConfig {
           undefined,
           manualUser
             ? { user: manualUser, password: manualPassword }
-            : undefined
+            : undefined,
+          extraUser ? { user: extraUser, password: extraPassword } : undefined
         )
       }
     } catch {

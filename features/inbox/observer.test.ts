@@ -653,12 +653,77 @@ describe('Manual collector inbox (INB-MANUAL)', () => {
     await session.close()
   })
 
+  it('scans historical mail in three distinct inboxes and rechecks approval', async () => {
+    const third = 'additional@gmail.com'
+    const users: string[] = []
+    const brands = [{ id: 'one', domain: entry.domain }]
+    const session = await observerGmailTransport(
+      { user: 'capture@gmail.com', password: 'a'.repeat(16) },
+      {
+        read: async () => [],
+        readCatalog: async () => ({ emails: [], brands })
+      },
+      (o) => {
+        const user = (o.auth as { user: string }).user
+        users.push(user)
+        return {
+          ...fakeClient(mime(user)),
+          async *fetch() {
+            yield {
+              uid: 71,
+              emailId: '123',
+              envelope: {
+                from: [{ address: entry.sender }],
+                messageId: entry.messageId
+              },
+              internalDate: new Date('2020-01-01')
+            }
+          }
+        } as unknown as ObserverImap
+      },
+      { user: manualUser, password: 'b'.repeat(16) },
+      { user: third, password: 'c'.repeat(16) }
+    ).open()
+    const list = await session.list({ uidValidity: null, lastUid: 0 }, 25)
+    expect(users.sort()).toEqual(
+      [manualUser, 'capture@gmail.com', third].sort()
+    )
+    expect(list.messages.map((m) => m.transportId).sort()).toEqual([
+      'observer:extra-7b',
+      'observer:history-7b',
+      'observer:manual-7b'
+    ])
+    expect(new Set(list.messages.map((m) => m.uid)).size).toBe(3)
+    const uid = list.messages.find(
+      (m) => m.transportId === 'observer:extra-7b'
+    )!.uid
+    expect(Buffer.from(await session.fetchRaw(uid, 10000)).toString()).toBe(
+      mime(third)
+    )
+    brands.length = 0
+    await expect(session.fetchRaw(uid, 10000)).rejects.toThrow(
+      'observer_message_not_approved'
+    )
+    await session.close()
+  })
   it('rejects a malformed manual inbox setting in words', () => {
     const base = {
       INBOX_IMAP_USER: 'capture@gmail.com',
       INBOX_IMAP_APP_PASSWORD: 'a'.repeat(16),
       OBSERVER_SOURCE: 'sheet',
       NEXT_PUBLIC_SUPABASE_URL: 'https://example.supabase.co'
+    }
+    for (const extra of [
+      { INBOX_EXTRA_IMAP_USER: 'another@gmail.com' },
+      {
+        INBOX_EXTRA_IMAP_USER: 'cap.ture@gmail.com',
+        INBOX_EXTRA_IMAP_APP_PASSWORD: 'd'.repeat(16)
+      }
+    ]) {
+      expect(inboxConfig({ ...base, ...extra })).toMatchObject({
+        ready: false,
+        reason: expect.stringContaining('INBOX_EXTRA_IMAP_USER')
+      })
     }
     expect(
       inboxConfig({ ...base, INBOX_MANUAL_IMAP_USER: 'not-an-address' })

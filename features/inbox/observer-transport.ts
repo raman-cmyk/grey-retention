@@ -40,9 +40,13 @@ export function observerGmailTransport(
   connect: (o: ImapFlowOptions) => ObserverImap = (o) => new ImapFlow(o),
   /** INB-MANUAL: a second collector inbox. Rows whose alias is exactly its
    * address are read from it; every other row from the main inbox. */
-  manual?: ImapConfig
+  manual?: ImapConfig,
+  extra?: ImapConfig
 ): InboundCaptureTransport {
   const at = config.user.lastIndexOf('@')
+  type Collector = 'main' | 'manual' | 'extra'
+  const credentials = { main: config, manual, extra }
+  const extraUser = extra?.user.toLowerCase()
   const manualUser = manual?.user.toLowerCase()
   return {
     kind: 'gmail_imap',
@@ -65,14 +69,18 @@ export function observerGmailTransport(
         release?: () => void
         ready?: Promise<void>
       }
-      const boxes = new Map<'main' | 'manual', Box>()
+      const boxes = new Map<Collector, Box>()
       const which = (entry: ObserverEmail) =>
-        manual && entry.alias === manualUser ? 'manual' : 'main'
+        extra && entry.alias === extraUser
+          ? 'extra'
+          : manual && entry.alias === manualUser
+            ? 'manual'
+            : 'main'
       const selected = new Map<
         number,
         { entry: ObserverEmail; folder: string; uid: number; manual?: boolean }
       >()
-      const closeBox = async (name: 'main' | 'manual', b: Box) => {
+      const closeBox = async (name: Collector, b: Box) => {
         b.release?.()
         b.release = undefined
         await b.client.logout().catch(() => {})
@@ -80,15 +88,13 @@ export function observerGmailTransport(
       }
       // A second mailbox can take longer than the first socket's idle timeout.
       // Keep one live connection and reopen a closed one after approval reads.
-      const box = async (name: 'main' | 'manual') => {
+      const box = async (name: Collector) => {
         for (const [key, opened] of boxes)
           if (key !== name || opened.client.usable === false)
             await closeBox(key, opened)
         let b = boxes.get(name)
         if (!b) {
-          const client = connect(
-            gmailOptions(name === 'manual' ? manual! : config)
-          )
+          const client = connect(gmailOptions(credentials[name]!))
           client.on('error', () => {})
           b = { client, folders: [] }
           boxes.set(name, b)
@@ -123,11 +129,15 @@ export function observerGmailTransport(
         for (const [name, b] of boxes) await closeBox(name, b)
       }
       const approved = async (entry: ObserverEmail) => {
-        if (/^(manual|history)-/.test(entry.id) && selection.readCatalog) {
+        if (
+          /^(manual|history|extra)-/.test(entry.id) &&
+          selection.readCatalog
+        ) {
           // The Sheet remains the gate, including a downgrade during a poll.
           const current = await selection.readCatalog()
           if (
-            (entry.alias === manualUser ||
+            (entry.alias === extraUser ||
+              entry.alias === manualUser ||
               entry.alias === config.user.toLowerCase() ||
               (entry.alias.startsWith(
                 config.user.slice(0, at).toLowerCase() + '+greyobserver-'
@@ -226,19 +236,28 @@ export function observerGmailTransport(
                     .flatMap((s) => [s.domain, ...s.senders])
                 )
               ]
-              for (const name of [
+              const collectors: Collector[] = [
                 ...(manual ? ['manual' as const] : []),
-                'main'
-              ] as const) {
+                'main',
+                ...(extra ? ['extra' as const] : [])
+              ]
+              // Rotate the first mailbox across five-minute polls so a large
+              // backfill cannot use every poll's budget ahead of another inbox.
+              if (extra)
+                collectors.push(
+                  ...collectors.splice(
+                    0,
+                    Math.floor(Date.now() / 60000) % collectors.length
+                  )
+                )
+              for (const name of collectors) {
                 if (messages.length >= limit || Date.now() >= deadline) {
                   history.complete = false
                   break
                 }
                 const b = await box(name)
-                const prefix = name === 'manual' ? 'manual-' : 'history-'
-                const user = (
-                  name === 'manual' ? manual!.user : config.user
-                ).toLowerCase()
+                const prefix = name === 'main' ? 'history-' : name + '-'
+                const user = credentials[name]!.user.toLowerCase()
                 const alreadySelected = new Set(
                   rows
                     .filter(
@@ -312,7 +331,11 @@ export function observerGmailTransport(
                       const uid: number =
                         rows.length +
                         1 +
-                        (name === 'main' ? 2 ** 40 : 0) +
+                        (name === 'extra'
+                          ? 2 ** 41
+                          : name === 'main'
+                            ? 2 ** 40
+                            : 0) +
                         b.folders.indexOf(folder) * 2 ** 32 +
                         m.uid
                       const entry = {
@@ -379,7 +402,7 @@ export function observerGmailTransport(
             if (
               !parsed ||
               !parsed.recipients.some((address) =>
-                /^(manual|history)-/.test(match.entry.id) &&
+                /^(manual|history|extra)-/.test(match.entry.id) &&
                 selection.readCatalog
                   ? isCollectorRecipient(address, match.entry.alias)
                   : address.toLowerCase() === match.entry.alias

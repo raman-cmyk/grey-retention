@@ -63,7 +63,9 @@ export async function observerAllowed<T extends Row>(
         .in('id', list.slice(i, i + 100))
       if (result.error) throw Error('Observer provenance unavailable')
       const manualRows = (result.data ?? []).filter((r) =>
-        /^observer:(manual|history)-[a-f0-9]{1,16}$/.test(r.transport_id ?? '')
+        /^observer:(manual|history|extra)-[a-f0-9]{1,16}$/.test(
+          r.transport_id ?? ''
+        )
       )
       const domains = new Map<string, string>()
       if (manualRows.length && catalog?.brands?.length) {
@@ -84,7 +86,7 @@ export async function observerAllowed<T extends Row>(
       for (const row of result.data ?? []) {
         if (
           ids.has(row.transport_id ?? '') ||
-          (/^observer:(manual|history)-[a-f0-9]{1,16}$/.test(
+          (/^observer:(manual|history|extra)-[a-f0-9]{1,16}$/.test(
             row.transport_id ?? ''
           ) &&
             !!row.capture_id &&
