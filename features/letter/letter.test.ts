@@ -32,6 +32,19 @@ const letter = (over: Partial<Letter> = {}): Letter =>
 const brand = { ...sampleBrand, name: 'Cedar Lane' }
 
 describe('a text email drawn as a letter (TXT-001)', () => {
+  it('leaves the owner’s footer logo out of the count, never a picture of the letter (AUTO-STUCK-001)', () => {
+    const logo = 'https://cedar-lane.example/logo.png'
+    const { html } = renderLetter(letter({ signature: '<!--gros-footer-->' }), {
+      brand: { ...brand, logo, footer: { style: 'logo', socials: [] } },
+      mode: 'klaviyo',
+      logo: true
+    })
+    expect(letterHtmlProblems(html, { logo: true })).toEqual([])
+    expect(letterHtmlProblems(html, { logo: false })).toHaveLength(1)
+    // Typed marks are words: they hide nothing from the check.
+    expect(html.match(/<!--gros-footer-->/g)).toHaveLength(1)
+  })
+
   it('draws a person’s email: system font at 16 px, left aligned, no pictures, links in the words, Klaviyo’s footer', () => {
     const { html } = renderLetter(letter(), { brand, mode: 'klaviyo' })
     expect(html).toContain('font-size:16px')
