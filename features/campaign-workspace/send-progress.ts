@@ -1,6 +1,15 @@
 import { z } from 'zod'
 import { letterSchema } from '@/features/letter/letter'
 import { ruleOfferSchema } from '@/features/brand-rules/words'
+import type { SendTalk } from './send-chat'
+
+export type SendProgress = SendTalk & {
+  version: 1
+  request: string
+  design: string | null
+  check: number
+  autoBuild: boolean
+}
 
 const question = z.enum([
   'topic',
@@ -12,7 +21,7 @@ const question = z.enum([
   'detail'
 ])
 /** UI checkpoints are data only. Build authorization and all source checks stay on the server. */
-export const sendProgressSchema = z
+export const sendProgressSchema: z.ZodType<SendProgress> = z
   .object({
     version: z.literal(1),
     request: z.uuid(),
@@ -102,4 +111,7 @@ export const sendProgressSchema = z
     rewrite: z.object({ id: z.uuid(), ask: z.string().max(1000) }).nullable()
   })
   .strict()
-export type SendProgress = z.infer<typeof sendProgressSchema>
+  .transform((value) => ({
+    ...value,
+    answers: { ...value.answers, offer: value.answers.offer }
+  }))

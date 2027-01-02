@@ -637,9 +637,17 @@ export function ReferenceCampaignModal({
       />
     ) : null
   const problem =
-    error || statusError || (data?.error && !data.canAcceptDraft) ? (
+    error ||
+    statusError ||
+    (data?.error && !data.canAcceptDraft) ||
+    (embedded && data?.state === 'failed') ? (
       <div role="alert" className="reference-error">
-        <p>{error || statusError || data?.error}</p>
+        <p>
+          {error ||
+            statusError ||
+            data?.error ||
+            'Generation could not finish. Your saved draft is still available.'}
+        </p>
         {data?.clonePlanGates?.length ? (
           <ul aria-label="Design gate failures">
             {data.clonePlanGates.map((gate, index) => (
@@ -1252,6 +1260,9 @@ export function ReferenceCampaignModal({
               <summary>Change the design with GROS</summary>
               {chosenChat}
             </details>
+            {data.state === 'failed' ? (
+              <p role="alert">Failed step: {data.progress}</p>
+            ) : null}
             {extras}
           </section>
         </div>

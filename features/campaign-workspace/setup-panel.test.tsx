@@ -1,4 +1,5 @@
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -98,16 +99,18 @@ describe('saved campaign setup journey', () => {
       autoBuild: true,
       persist
     }
-    render(
-      <CampaignSetupPanel
-        opening={{ mode: 'single', date: '2027-01-12' }}
-        today="2027-01-02"
-        references={[{ id: design, subject: 'Winter duo' }]}
-        seed={{ ...setupFixture, reference: design }}
-        guided={guided}
-        onDone={vi.fn()}
-      />
-    )
+    await act(async () => {
+      render(
+        <CampaignSetupPanel
+          opening={{ mode: 'single', date: '2027-01-12' }}
+          today="2027-01-02"
+          references={[{ id: design, subject: 'Winter duo' }]}
+          seed={{ ...setupFixture, reference: design }}
+          guided={guided}
+          onDone={vi.fn()}
+        />
+      )
+    })
     expect(
       await screen.findByRole('region', { name: 'Generated email' })
     ).toBeVisible()

@@ -145,36 +145,40 @@ describe('embedded creation preview', () => {
     expect(host.container.querySelector('dialog')).toBeNull()
     expect(document.querySelectorAll('dialog')).toHaveLength(0)
   })
-  it('retries the same failed generation from the embedded preview', async () => {
-    saved = {
-      ...base,
-      state: 'failed',
-      ready: false,
-      progress: 'Checking links failed',
-      error: 'A product link could not be checked.',
-      canRetryGeneration: true
-    }
-    render(
-      <ReferenceCampaignModal
-        embedded
-        campaignId={id}
-        appearance="campaigns"
-        onClose={vi.fn()}
-      />
-    )
-    fireEvent.click(
-      await screen.findByRole('button', { name: 'Retry generation' })
-    )
-    await waitFor(() =>
-      expect(m.fetch).toHaveBeenCalledWith(
-        '/api/v1/reference-campaigns',
-        expect.objectContaining({
-          body: JSON.stringify({ op: 'retry', input: { id, revision: 1 } })
-        })
+  it.each([false, true])(
+    'retries the same failed generation from the embedded preview, with saved draft: %s',
+    async (held) => {
+      saved = {
+        ...base,
+        state: 'failed',
+        ready: held,
+        canAcceptDraft: held,
+        progress: 'Checking links failed',
+        error: 'A product link could not be checked.',
+        canRetryGeneration: true
+      }
+      render(
+        <ReferenceCampaignModal
+          embedded
+          campaignId={id}
+          appearance="campaigns"
+          onClose={vi.fn()}
+        />
       )
-    )
-    expect(document.querySelectorAll('dialog')).toHaveLength(0)
-  })
+      fireEvent.click(
+        await screen.findByRole('button', { name: 'Retry generation' })
+      )
+      await waitFor(() =>
+        expect(m.fetch).toHaveBeenCalledWith(
+          '/api/v1/reference-campaigns',
+          expect.objectContaining({
+            body: JSON.stringify({ op: 'retry', input: { id, revision: 1 } })
+          })
+        )
+      )
+      expect(document.querySelectorAll('dialog')).toHaveLength(0)
+    }
+  )
 })
 afterEach(() => {
   cleanup()
