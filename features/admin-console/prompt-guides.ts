@@ -132,6 +132,32 @@ export const promptGuides: Record<string, PromptGuide> = {
     'features/campaign-workspace/month-service.ts',
     'features/shopify/test-code.ts'
   ),
+  'winning-email-reader': guide(
+    'When Plan my month opens and one of the store’s best past emails was not taken apart yet. Each email once.',
+    [
+      'Campaign name, subject, preview and words of up to 6 of the best past emails, also those on their pictures',
+      'On a second try: what was wrong in the first answer'
+    ],
+    'For each email: the element that can be used again, the angle, the layout, the story structure, how it asks for the click, and whether it needs an offer or a deadline.',
+    'Code picks the winners by their sales, keeps the results and reads the audience names from Klaviyo. It refuses a text that still holds a discount code, price, percent, date, holiday, season or a product that is not for sale, and asks once more. The parts are kept in winning_emails.',
+    'features/winning-ideas/agents.ts',
+    'features/winning-ideas/make.ts',
+    'features/winning-ideas/clean.ts'
+  ),
+  'winning-idea-maker': guide(
+    'After the winners are taken apart, once for each month that is planned. Again only when the winners or the key dates of that month change.',
+    [
+      'The reusable element, angle and story of each winner, never the old email’s name or words',
+      'The month, the key dates, up to 30 products in stock, and whether a discount code works and ends in that month',
+      'On a second try: what was wrong in the first answer'
+    ],
+    'For each winner one new idea with a title, one sentence, a key date or none, a product or none, and what it needs; or nothing when it does not fit.',
+    'The brand book is added. Code refuses an occasion that is not in that month, a code, price, percent or date, and a product that is not for sale. An idea whose words speak of an offer or a deadline is always marked as needing one. The owner sees four at most under “Winning ideas to build on”.',
+    'features/winning-ideas/agents.ts',
+    'features/winning-ideas/make.ts',
+    'features/winning-ideas/clean.ts',
+    'features/winning-ideas/contract.ts'
+  ),
   'segment-describe': guide(
     'When the workspace owner presses the AI icon beside “Who” in a campaign window, describes the people and presses Make segment. Also by itself in the Send an email or Launch a sequence chat, when he names a group there that has no segment yet.',
     [

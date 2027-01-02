@@ -102,6 +102,7 @@ export type PastWinner = {
   orders: number
   revenue: number | null
   clickRate: number | null
+  revenuePerRecipient: number | null
   currency: string | null
 }
 const recentMs = 90 * 86_400_000
@@ -116,7 +117,8 @@ const enoughPeople = 100
  */
 export function pastWinners(
   history: Pick<HistorySnapshot, 'sent' | 'currency' | 'timezone'>,
-  now = Date.now()
+  now = Date.now(),
+  most = mostWinners
 ): PastWinner[] {
   const seen = new Set<string>()
   const sent = history.sent.filter((e) => {
@@ -145,7 +147,7 @@ export function pastWinners(
           (a, b) =>
             recent(b) - recent(a) || (b.clickRate ?? 0) - (a.clickRate ?? 0)
         )
-  return best.slice(0, mostWinners).map((e) => ({
+  return best.slice(0, most).map((e) => ({
     id: e.id,
     date: localDateTime(
       e.sentAt,
@@ -155,6 +157,7 @@ export function pastWinners(
     orders: e.orders ?? 0,
     revenue: e.revenue,
     clickRate: e.clickRate,
+    revenuePerRecipient: e.revenuePerRecipient,
     currency: history.currency
   }))
 }

@@ -58,6 +58,7 @@ import {
   emailAngleMatcher,
   emailAngleReader
 } from '@/features/angles/email-reader'
+import { winnerReader, winningIdeaMaker } from '@/features/winning-ideas/agents'
 import { emailPictureReader } from '@/features/angles/email-picture-reader'
 import { cloneObjectSegmenter } from '@/features/figma-design/clone-object-segmenter'
 import { measuredFigmaDesigner } from '@/features/figma-design/clone-designer-agent'
@@ -220,6 +221,8 @@ const tierSetPerCall = new Set([
   'email-picture-reader',
   'email-angle-reader',
   'email-angle-matcher',
+  'winning-email-reader',
+  'winning-idea-maker',
   'variant-maker',
   'email-classifier',
   'section-tagger'
@@ -325,6 +328,18 @@ const entries: AgentEntry[] = [
     locked: null,
     tierFixed: true
   },
+  from(
+    d(winnerReader),
+    'Winning email reader',
+    'Takes the best past emails apart into what can be used again: angle, layout, story and button.',
+    'Planning'
+  ),
+  from(
+    d(winningIdeaMaker),
+    'Winning idea maker',
+    'Turns each past winner into one new idea for the month that is planned.',
+    'Planning'
+  ),
   {
     key: segmentDescribePromptKey,
     label: 'Describe a segment',

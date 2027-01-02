@@ -35,12 +35,21 @@ import { prepareSetup, setupOptions } from './setup-prepare'
 import { setupPlan } from './setup-plan'
 import { previewLetter } from './letter-preview'
 import { letterSchema } from '@/features/letter/letter'
+import { makeWinningIdeas } from '@/features/winning-ideas/make'
+import { readWinningIdeas } from '@/features/winning-ideas/read'
 import { MonthProblem, readMonthOffer, readPastWinners } from './month-service'
 
 export const setupRequestSchema = z.discriminatedUnion('op', [
   z.object({ op: z.literal('options') }).strict(),
   // CAMP-MONTH-001: what "Plan my month" starts from.
   z.object({ op: z.literal('winners') }).strict(),
+  // WIN-IDEAS-001: new ideas for that month, made when they are not there yet.
+  z
+    .object({
+      op: z.literal('winningIdeas'),
+      month: z.string().regex(/^20\d{2}-(0[1-9]|1[0-2])$/)
+    })
+    .strict(),
   z
     .object({
       op: z.literal('monthOffer'),
@@ -254,6 +263,14 @@ export async function campaignSetupRequest(
     return { sms: await readSmsReadiness(client) }
   }
   if (x.op === 'winners') return readPastWinners(db, t)
+  if (x.op === 'winningIdeas') {
+    const ready = await readWinningIdeas(db, t, x.month)
+    if (ready.state !== 'waiting') return ready
+    const service = deps.service()
+    return service
+      ? makeWinningIdeas(service, t, x.month)
+      : { state: 'unavailable', why: 'failed', ideas: [] }
+  }
   if (x.op === 'monthOffer') {
     const service = deps.service()
     if (!service)
