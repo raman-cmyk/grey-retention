@@ -28,20 +28,20 @@ export function waitingDrafts(
 /** Why a draft cannot go out as it is; null: it can be called final. */
 export function notFinalYet(card: CampaignCard, today: string): string | null {
   if (card.klaviyoStatus)
-    return 'This draft lives only in Klaviyo, so I cannot send it from here. Keep the idea and I make it.'
+    return 'It is only in Klaviyo, so I cannot send it. Shall I make it new?'
   const build = card.href.startsWith('/plan/email/')
   if (
     card.state === 'failed' ||
     (!card.html && !card.text) ||
     !(build || card.referenceCampaign)
   )
-    return 'This is not a finished email yet. Keep the idea and I finish it.'
+    return 'It is not finished. Shall I make it new?'
   // Only a design made from a setup knows its audience.
   if (card.referenceCampaign && !card.setupTitle)
-    return 'This draft has no audience yet. Keep the idea and I finish it.'
+    return 'It has no audience. Shall I make it new?'
   if (!card.date || card.date <= today)
     return card.move
       ? 'Its day has passed. Give it a new day first.'
-      : 'Its day has passed. Keep the idea and I make it new.'
+      : 'Its day has passed. Shall I make it new?'
   return null
 }

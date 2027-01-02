@@ -132,7 +132,7 @@ export function NeedsHomeCard({
   const open = left.filter((n) => n.fix && mayFix(n, role))
   // Nothing waits for this person: Home stays about today.
   if (!open.length) return null
-  const shown = open.slice(0, 6)
+  const shown = open.slice(0, 3)
   const first = shown.findIndex((n) => n.state === 'needs_you')
   return (
     <Card label="What GROS needs">
@@ -154,7 +154,7 @@ export function NeedsHomeCard({
             className="flex flex-wrap items-center gap-x-[var(--space-4)] gap-y-[var(--space-3)]"
           >
             <Mark state={n.state} />
-            <Words need={n} until className="flex-[1_1_220px]" />
+            <Words need={n} className="flex-[1_1_220px]" />
             {n.fix ? (
               <ButtonLink
                 href={n.fix.href}

@@ -1,514 +1,563 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import type { Route } from 'next'
-import { useRouter } from 'next/navigation'
 import { NavigationLink as Link } from '@/components/gros/navigation-link'
+import { Check, Minus } from 'lucide-react'
 import { Button } from '@/components/gros/button'
-import { ChatSplit } from '@/components/ui/chat-split'
 import { usePressed } from '@/components/ui/use-pressed'
-import { CampaignModeControl } from '@/features/campaign-workspace/delivery-controls'
-import { moveCampaignAction } from '@/features/campaign-workspace/move-actions'
+import { LetterPaper } from '@/features/campaign-workspace/letter-paper'
 import { ReferenceCampaignModal } from '@/features/email-replica/campaign-modal'
-import { FixText } from './fix-text'
-import type { AutopilotView, DraftView, UpcomingView } from './view'
+import type { Step } from './process'
+import { plainYes, sends, type Pilot } from './pilot'
+import {
+  shortWhen,
+  takeAsked,
+  useAutopilot,
+  whenLabel,
+  type Autopilot
+} from './provider'
 import './autopilot.css'
 
-const dayLabel = (date: string) =>
-  new Date(`${date}T12:00:00Z`).toLocaleDateString('en-US', {
-    weekday: 'short',
-    month: 'short',
-    day: 'numeric',
-    timeZone: 'UTC'
-  })
 const answerWords = {
-  final: 'Final',
-  keep: 'In the strategy',
-  gros: 'Left to GROS'
+  final: 'Goes out',
+  keep: 'I make it new',
+  gros: 'Not sent'
 } as const
 
-async function call(input: unknown): Promise<AutopilotView | null> {
-  const response = await fetch('/api/v1/autopilot', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify(input),
-    cache: 'no-store'
-  })
-  const body = await response.json().catch(() => null)
-  if (!response.ok || !body || body.error)
-    throw new Error(body?.error ?? 'Autopilot could not be read. Try again.')
-  return body.autopilot
-}
-
-/**
- * AUTOPILOT-001: the main GROS of a store on Autopilot, at the top of the chat
- * on Home. First the drafts, one at a time; then everything that is coming.
- */
-export function AutopilotChat({ view: first }: { view: AutopilotView }) {
-  const router = useRouter()
-  const [given, setGiven] = useState(first)
-  const [view, setView] = useState(first)
-  // A page refresh brings a newer view.
-  if (given !== first) {
-    setGiven(first)
-    setView(first)
-  }
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-  const [note, setNote] = useState('')
-  const working = usePressed(busy)
-  const alive = useRef(true)
-  useEffect(() => {
-    alive.current = true
-    return () => {
-      alive.current = false
-    }
-  }, [])
-  // Counts his actions, so an older look never replaces a newer answer.
-  const turn = useRef(0)
-  const acting = useRef(false)
-  const show = useCallback(
-    (next: AutopilotView | null) => {
-      if (!alive.current) return
-      // He switched to Manual, maybe in another window.
-      if (next) setView(next)
-      else router.refresh()
-    },
-    [router]
-  )
-  const { draft, answers } = view
-  const current = draft?.id
-  const act = async (input: object) => {
-    if (acting.current) return
-    acting.current = true
-    setBusy(true)
-    setError('')
-    setNote('')
-    try {
-      show(await call({ ...input, current }))
-    } catch (e) {
-      if (alive.current) setError(e instanceof Error ? e.message : 'Try again.')
-    } finally {
-      acting.current = false
-      turn.current++
-      if (alive.current) setBusy(false)
-    }
-  }
-  const refresh = useCallback(async () => {
-    const mine = turn.current
-    const next = await call({ op: 'read', current }).catch(() => undefined)
-    if (next !== undefined && !acting.current && mine === turn.current)
-      show(next)
-  }, [show, current])
-  // Only while GROS works on something, and slower the longer it takes.
-  const waits = view.busy || Boolean(note)
-  useEffect(() => {
-    if (!waits) return
-    let wait = 5_000
-    let timer: ReturnType<typeof setTimeout>
-    const next = () => {
-      timer = setTimeout(async () => {
-        if (document.visibilityState === 'visible') await refresh()
-        wait = Math.min(60_000, wait * 1.3)
-        if (alive.current) next()
-      }, wait)
-    }
-    next()
-    return () => clearTimeout(timer)
-  }, [waits, refresh])
-
-  const open = answers.filter((a) => !a.used)
-  const email = draft?.html || draft?.text ? draft : null
-  const chat = (
-    <div className="autopilot-chat">
-      <CampaignModeControl />
-      <div className="autopilot-says" aria-live="polite">
-        {view.state === 'studying' ? (
-          <p>
-            I am reading your past campaigns. Then we go through your drafts.
-          </p>
-        ) : view.state === 'reviewing' ? (
-          <>
-            {view.study.map((line) => (
-              <p key={line}>{line}</p>
-            ))}
-            {draft ? null : <p>You answered for every draft.</p>}
-          </>
-        ) : view.study.length ? (
-          <details>
-            <summary>What your past campaigns showed</summary>
-            {view.study.map((line) => (
-              <p key={line}>{line}</p>
-            ))}
-          </details>
-        ) : null}
-        {view.problem ? <p>{view.problem}</p> : null}
-        {view.sendingOff && view.state === 'running' ? (
-          <p>
-            Sending from GROS to Klaviyo is switched off, so nothing goes out
-            yet.
-          </p>
-        ) : null}
-        {note ? <p>{note}</p> : null}
-      </div>
-      {error ? <p role="alert">{error}</p> : null}
-
-      {draft ? (
-        <DraftQuestion
-          key={draft.id}
-          draft={draft}
-          today={view.today}
-          waiting={view.waiting}
-          busy={busy}
-          answer={(choice, wish) =>
-            act({
-              op: 'answer',
-              card: draft.id,
-              title: Array.from(draft.title).slice(0, 200).join(''),
-              choice,
-              ...(wish ? { wish } : {}),
-              ...(choice === 'final' && draft.version
-                ? { seen: draft.version }
-                : {})
-            })
-          }
-          refresh={refresh}
-          onReplaced={(text) => {
-            setNote(text)
-            void refresh()
-          }}
-        />
-      ) : null}
-
-      {view.state === 'reviewing' ? (
-        <div className="autopilot-actions">
-          <Button
-            size="row"
-            kind={draft ? 'quiet' : 'main'}
-            label={draft ? 'Leave the rest to GROS' : 'Plan the rest'}
-            disabled={busy}
-            {...working('finish')}
-            onClick={() => void act({ op: 'finish' })}
-          />
-        </div>
-      ) : null}
-
-      {view.state === 'running' ? (
-        <div className="autopilot-list">
-          <h2>Coming campaigns</h2>
-          {view.upcoming.length ? (
-            <ul>
-              {view.upcoming.map((row) => (
-                <Upcoming
-                  key={row.key}
-                  row={row}
-                  busy={busy}
-                  working={working(row.key)}
-                  stop={() =>
-                    row.stop &&
-                    void act(
-                      'item' in row.stop
-                        ? { op: 'stop', item: row.stop.item }
-                        : {
-                            op: 'answer',
-                            card: row.stop.card,
-                            title: Array.from(row.title).slice(0, 200).join(''),
-                            choice: null
-                          }
-                    )
-                  }
-                />
-              ))}
-            </ul>
-          ) : (
-            <p>I am planning your next campaigns.</p>
-          )}
-        </div>
-      ) : null}
-
-      {open.length ? (
-        <details
-          className="autopilot-list"
-          open={
-            view.state === 'reviewing' ||
-            open.some((a) => a.problem) ||
-            undefined
-          }
-        >
-          <summary>Your answers</summary>
-          <ul>
-            {open.map((a) => (
-              <li key={a.card}>
-                <span>
-                  <strong>{a.title}</strong>
-                  {a.wish ? <small>{a.wish}</small> : null}
-                  {a.problem ? (
-                    <small className="autopilot-problem">{a.problem}</small>
-                  ) : null}
-                </span>
-                <span>{answerWords[a.answer]}</span>
-                <Button
-                  kind="quiet"
-                  size="row"
-                  label="Undo"
-                  aria-label={`Undo your answer for ${a.title}`}
-                  disabled={busy}
-                  {...working(`undo-${a.card}`)}
-                  onClick={() =>
-                    void act({
-                      op: 'answer',
-                      card: a.card,
-                      title: a.title,
-                      choice: null
-                    })
-                  }
-                />
-              </li>
-            ))}
-          </ul>
-        </details>
-      ) : null}
-
-      {view.state === 'running' && view.sent.length ? (
-        <div className="autopilot-list">
-          <h2>Sent</h2>
-          <ul>
-            {view.sent.map((s) => (
-              <li key={`${s.date}-${s.title}`}>
-                <time dateTime={s.date}>{dayLabel(s.date)}</time>
-                <span>
-                  <strong>{s.title}</strong>
-                </span>
-                {s.result ? <span>{s.result}</span> : null}
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
-    </div>
-  )
-  // The email he decides about is big on the left, the questions beside it.
+/** Something GROS says by itself, in the look of his replies. */
+function Says({ children }: { children: ReactNode }) {
   return (
-    <section
-      className="autopilot"
-      aria-label="Autopilot"
-      data-draft={email ? '' : undefined}
-    >
-      <ChatSplit
-        chat={chat}
-        panelLabel="The email"
-        panel={
-          email?.html ? (
-            <iframe
-              key={email.id}
-              title={`${email.title} email`}
-              srcDoc={email.html}
-              sandbox=""
-              referrerPolicy="no-referrer"
-            />
-          ) : email ? (
-            <p className="autopilot-text">{email.text}</p>
-          ) : null
-        }
-      />
-    </section>
-  )
-}
-
-function Upcoming({
-  row,
-  busy,
-  working,
-  stop
-}: {
-  row: UpcomingView
-  busy: boolean
-  working: ReturnType<ReturnType<typeof usePressed>>
-  stop: () => void
-}) {
-  const name = <strong>{row.title}</strong>
-  return (
-    <li>
-      <time dateTime={row.date ?? undefined}>
-        {row.date ? dayLabel(row.date) : 'No day yet'}
-        {row.time ? <small>{row.time}</small> : null}
-      </time>
-      <span>
-        {row.href ? <Link href={row.href as Route}>{name}</Link> : name}
-        {row.why ? <small>{row.why}</small> : null}
-        {row.problem ? (
-          <small className="autopilot-problem">{row.problem}</small>
-        ) : null}
-      </span>
-      <span>
-        {row.format}
-        <small>{row.status}</small>
-      </span>
-      {row.stop ? (
-        <Button
-          kind="quiet"
-          size="row"
-          label="Do not send"
-          aria-label={`Do not send ${row.title}`}
-          disabled={busy}
-          {...working}
-          onClick={stop}
-        />
-      ) : null}
+    <li className="autopilot min-w-0">
+      <p className="mb-2 text-xs font-semibold text-[var(--forest)]">GROS</p>
+      <div className="autopilot-says">{children}</div>
     </li>
   )
 }
 
-function DraftQuestion({
-  draft,
-  today,
-  waiting,
-  busy,
-  answer,
-  refresh,
-  onReplaced
-}: {
-  draft: DraftView
-  today: string
-  waiting: number
-  busy: boolean
-  answer: (choice: 'final' | 'keep' | 'gros', wish?: string) => void
-  refresh: () => Promise<void>
-  onReplaced: (note: string) => void
-}) {
-  const [wish, setWish] = useState('')
-  // New words he read but did not choose yet.
-  const [rewritten, setRewritten] = useState(false)
-  const [editing, setEditing] = useState(false)
-  const [moving, setMoving] = useState(false)
-  const [error, setError] = useState('')
+/** Every coming campaign: when, its name, and a way to stop it. */
+function ComingList({ pilot }: { pilot: Autopilot }) {
+  const { view, busy } = pilot
   const working = usePressed(busy)
-  const passed = !draft.date || draft.date <= today
-  const { setup } = draft
-  // A text email is written again right here; a design in its own window.
-  const fix = setup && draft.canDelete && !passed ? { ...draft, setup } : null
-
-  async function move(date: string) {
-    if (!draft.date || !date || moving) return
-    setMoving(true)
-    setError('')
-    const result = await moveCampaignAction({
-      id: draft.id,
-      from: draft.date,
-      date
-    }).catch(() => ({ error: 'The day was not changed. Try again.' }))
-    if ('error' in result) setError(result.error)
-    else await refresh()
-    setMoving(false)
-  }
   return (
-    <article className="autopilot-draft" aria-label={draft.title}>
-      <div>
-        <h2>
-          {draft.notFinal
-            ? 'Do you want to keep this one?'
-            : 'Is this one final?'}
-        </h2>
-        <p>
-          {[
-            draft.title,
-            draft.date
-              ? `${dayLabel(draft.date)}${draft.time ? ` at ${draft.time}` : ''}`
-              : 'No day yet',
-            draft.audienceLabel
-          ]
-            .filter(Boolean)
-            .join(', ')}
-        </p>
+    <ul className="autopilot-list" aria-label="Coming campaigns">
+      {view.upcoming.map((row) => (
+        <li key={row.key}>
+          <span>
+            <small>
+              {[shortWhen(row), row.format].filter(Boolean).join(', ')}
+            </small>
+            {row.href ? (
+              <Link href={row.href as Route}>{row.title}</Link>
+            ) : (
+              <strong>{row.title}</strong>
+            )}
+            {row.problem ? (
+              <small className="autopilot-problem">Needs you</small>
+            ) : row.status === 'Scheduled' ? (
+              <small>Scheduled in Klaviyo</small>
+            ) : null}
+          </span>
+          {row.stop ? (
+            <button
+              type="button"
+              className="autopilot-word autopilot-quiet"
+              aria-label={`Do not send ${row.title}`}
+              disabled={busy}
+              {...working(row.key)}
+              onClick={() => pilot.attempt(() => pilot.stop(row.key)!)}
+            >
+              Stop
+            </button>
+          ) : null}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+/** What goes out next, beside the chat. */
+export function AutopilotComing({ className }: { className?: string }) {
+  const pilot = useAutopilot()
+  if (!pilot) return null
+  return (
+    <section
+      aria-label="Coming up"
+      className={`autopilot flex flex-col rounded-[20px] bg-white ${className ?? ''}`}
+    >
+      <div className="flex min-h-16 items-center justify-between gap-3 px-6">
+        <h2 className="text-sm font-semibold">Coming up</h2>
+        <Link
+          href={'/plan' as Route}
+          className="text-sm font-medium underline underline-offset-4"
+        >
+          Calendar
+        </Link>
       </div>
-      {draft.notFinal ? <p>{draft.notFinal}</p> : null}
+      <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-6">
+        <ComingList pilot={pilot} />
+      </div>
+    </section>
+  )
+}
+
+const marks = { done: Check, now: null, next: null, stop: Minus } as const
+const markWords = {
+  done: 'Done',
+  now: 'Working on it',
+  next: 'Next',
+  stop: 'Stopped'
+} as const
+
+/** How GROS runs the campaigns, and where he is now. */
+function Process({ steps }: { steps: readonly Step[] }) {
+  return (
+    <ol className="autopilot-steps" aria-label="How I run your campaigns">
+      {steps.map((step) => {
+        const Icon = marks[step.state]
+        return (
+          <li key={step.label} data-state={step.state}>
+            <span role="img" aria-label={markWords[step.state]}>
+              {Icon ? <Icon aria-hidden size={13} strokeWidth={3} /> : null}
+            </span>
+            <strong>{step.label}</strong>
+            {step.note || step.fix ? (
+              <small>
+                {step.note}
+                {step.fix ? (
+                  <>
+                    {' '}
+                    <Link href={step.fix.href as Route}>{step.fix.label}</Link>
+                  </>
+                ) : null}
+              </small>
+            ) : null}
+          </li>
+        )
+      })}
+    </ol>
+  )
+}
+
+/**
+ * ASK-CHAT-001: what GROS shows first in a new chat: his five steps, and only
+ * what he cannot do alone.
+ */
+export function AutopilotOpening({
+  list = false
+}: {
+  /** The coming campaigns have no place beside the chat now. */
+  list?: boolean
+}) {
+  const pilot = useAutopilot()
+  const working = usePressed(!!pilot?.busy)
+  if (!pilot) return null
+  const { view, busy } = pilot
+  const going = view.state === 'reviewing' && !!view.draft
+  // While he goes through his drafts he can take an answer back; later only
+  // one that needs a word from him is worth reading.
+  const coming = new Set(view.upcoming.map((u) => u.key))
+  const told = view.answers.filter(
+    (a) =>
+      !a.used &&
+      (a.problem ||
+        (view.state === 'reviewing' &&
+          a.answer !== 'gros' &&
+          !coming.has(a.card)))
+  )
+  const stuck = view.upcoming.filter((u) => u.problem)
+  return (
+    <>
+      {going ? null : (
+        <Says>
+          <Process steps={view.steps} />
+        </Says>
+      )}
+      {list && view.upcoming.length ? (
+        <Says>
+          <ComingList pilot={pilot} />
+        </Says>
+      ) : null}
+      {stuck.length || told.length ? (
+        <Says>
+          <ul className="autopilot-list" aria-label="I need you for">
+            {stuck.map((row) => (
+              <li key={row.key}>
+                <span>
+                  {row.href ? (
+                    <Link href={row.href as Route}>{row.title}</Link>
+                  ) : (
+                    <strong>{row.title}</strong>
+                  )}
+                  <small>{row.problem}</small>
+                </span>
+              </li>
+            ))}
+            {told.map((a) => (
+              <li key={a.card}>
+                <span>
+                  <strong>{a.title}</strong>
+                  <small className={a.problem ? 'autopilot-problem' : ''}>
+                    {a.problem ?? answerWords[a.answer]}
+                  </small>
+                </span>
+                <button
+                  type="button"
+                  className="autopilot-word"
+                  aria-label={`Undo your answer for ${a.title}`}
+                  disabled={busy}
+                  {...working(`undo-${a.card}`)}
+                  onClick={() =>
+                    pilot.attempt(() => pilot.undo(a.card, a.title))
+                  }
+                >
+                  Undo
+                </button>
+              </li>
+            ))}
+          </ul>
+        </Says>
+      ) : null}
+    </>
+  )
+}
+
+/** What GROS needs from him now: one yes, one draft, or nothing. */
+export function AutopilotAsk() {
+  const pilot = useAutopilot()
+  if (!pilot) return null
+  const { view, note, error, editing } = pilot
+  return (
+    <>
+      {note ? (
+        <Says>
+          <p role="status">{note}</p>
+        </Says>
+      ) : null}
+      {view.draft ? (
+        <Says>
+          <DraftQuestion key={view.draft.id} pilot={pilot} />
+        </Says>
+      ) : view.state === 'reviewing' ? (
+        <Says>
+          <TakeOver pilot={pilot} />
+        </Says>
+      ) : view.waiting ? (
+        <Says>
+          <p>
+            {drafts(view.waiting)} not on my plan.{' '}
+            <button
+              type="button"
+              className="autopilot-word"
+              onClick={pilot.openDrafts}
+            >
+              Show me
+            </button>
+          </p>
+        </Says>
+      ) : null}
+      {error ? (
+        <li className="autopilot">
+          <p role="alert">{error}</p>
+        </li>
+      ) : null}
+      {editing?.referenceCampaign ? (
+        <li>
+          <ReferenceCampaignModal
+            campaignId={editing.referenceCampaign}
+            appearance="campaigns"
+            onClose={pilot.closeEditor}
+          />
+        </li>
+      ) : null}
+    </>
+  )
+}
+
+const drafts = (n: number) => (n === 1 ? '1 draft is' : `${n} drafts are`)
+
+/** The one question before GROS starts. */
+function TakeOver({ pilot }: { pilot: Autopilot }) {
+  const working = usePressed(pilot.busy)
+  const { waiting } = pilot.view
+  return (
+    <>
+      <p>
+        Shall I take over?
+        {waiting
+          ? ` I make new emails. Your ${waiting === 1 ? 'old draft is' : `${waiting} old drafts are`} not sent.`
+          : ''}
+      </p>
+      <div className="autopilot-actions">
+        <Button
+          size="row"
+          label="Yes, take over"
+          disabled={pilot.busy}
+          {...working('finish')}
+          onClick={() => pilot.attempt(pilot.finish)}
+        />
+        {waiting ? (
+          <Button
+            size="row"
+            kind="quiet"
+            label="Show me the drafts"
+            disabled={pilot.busy}
+            onClick={pilot.openDrafts}
+          />
+        ) : null}
+      </div>
+    </>
+  )
+}
+
+function DraftQuestion({ pilot }: { pilot: Autopilot }) {
+  const { view, busy, letter } = pilot
+  const working = usePressed(busy)
+  const draft = view.draft!
+  const passed = !draft.date || draft.date <= view.today
+  const others = view.waiting - 1
+  const design = draft.referenceCampaign && draft.html && !draft.notFinal
+  if (letter.letter)
+    return (
+      <>
+        <p>Here are the new words.</p>
+        <div className="autopilot-actions">
+          <Button
+            size="row"
+            label="Use the new words"
+            disabled={busy}
+            {...working('use')}
+            onClick={() => pilot.attempt(pilot.takeLetter)}
+          />
+          <Button
+            size="row"
+            kind="quiet"
+            label="Keep the old words"
+            disabled={busy}
+            onClick={letter.drop}
+          />
+        </div>
+      </>
+    )
+  return (
+    <article className="autopilot-says" aria-label={draft.title}>
+      <p>
+        {draft.notFinal ? (
+          <>
+            “{draft.title}”: {draft.notFinal}
+          </>
+        ) : (
+          <>
+            “{draft.title}” is ready for {whenLabel(draft)}
+            {draft.audienceLabel ? `, to ${draft.audienceLabel}` : ''}. Shall I
+            send it?
+          </>
+        )}
+      </p>
       {passed && draft.canMove ? (
         <label className="autopilot-day">
           New day
           <input
             type="date"
-            min={today}
-            disabled={moving}
+            min={view.today}
+            disabled={busy}
             onChange={(e) => {
-              if (e.target.value > today) void move(e.target.value)
+              const day = e.target.value
+              if (day > view.today) pilot.attempt(() => pilot.move(draft, day))
             }}
           />
         </label>
       ) : null}
-      {fix ? (
-        <FixText
-          draft={fix}
-          ask={wish}
-          setAsk={setWish}
-          onRewritten={setRewritten}
-          onDone={onReplaced}
-        />
-      ) : draft.referenceCampaign && draft.html && !draft.notFinal ? null : (
-        <div className="autopilot-say">
-          <input
-            aria-label="Tell GROS what to change"
-            placeholder="Tell GROS what to change"
-            maxLength={400}
-            value={wish}
-            disabled={busy}
-            onChange={(e) => setWish(e.target.value)}
-          />
-        </div>
-      )}
-      {error ? <p role="alert">{error}</p> : null}
       <div className="autopilot-actions">
         {draft.notFinal ? null : (
           <Button
             size="row"
-            label="It is final"
-            // Words he typed for GROS are not in the email yet.
-            disabled={busy || moving || rewritten || Boolean(wish.trim())}
+            label="Yes, send it"
+            disabled={busy}
             {...working('final')}
-            onClick={() => answer('final')}
+            onClick={() =>
+              pilot.attempt(() =>
+                pilot.answer(draft, 'final', { seen: draft.version })
+              )
+            }
           />
         )}
-        <Button
-          size="row"
-          kind={draft.notFinal ? 'main' : 'outline'}
-          label="Keep it in the strategy"
-          disabled={busy || moving || rewritten}
-          {...working('keep')}
-          onClick={() => answer('keep', wish.trim())}
-        />
-        {draft.referenceCampaign && draft.html ? (
+        {draft.notFinal ? (
           <Button
             size="row"
-            kind="outline"
-            label="Change it with GROS"
-            disabled={busy || moving}
-            onClick={() => setEditing(true)}
+            label="Make it new"
+            disabled={busy}
+            {...working('keep')}
+            onClick={() => pilot.attempt(() => pilot.answer(draft, 'keep'))}
           />
         ) : null}
         <Button
           size="row"
           kind="quiet"
-          label="Leave it to GROS"
-          disabled={busy || moving}
+          label="Skip it"
+          disabled={busy}
           {...working('gros')}
-          onClick={() => answer('gros')}
+          onClick={() => pilot.attempt(() => pilot.answer(draft, 'gros'))}
         />
       </div>
-      {waiting > 1 ? (
-        <p>
-          {waiting - 1} more {waiting === 2 ? 'draft' : 'drafts'} after this
-          one.
+      {design || others > 0 ? (
+        <p className="autopilot-more">
+          {design ? (
+            <button
+              type="button"
+              className="autopilot-word"
+              onClick={pilot.openEditor}
+            >
+              Change the design
+            </button>
+          ) : null}
+          {others > 0 ? (
+            <>
+              <span>{others} more</span>
+              <button
+                type="button"
+                className="autopilot-word"
+                disabled={busy}
+                {...working('finish')}
+                onClick={() => pilot.attempt(pilot.finish)}
+              >
+                You decide the rest
+              </button>
+            </>
+          ) : null}
         </p>
       ) : null}
-      {editing ? (
-        <ReferenceCampaignModal
-          campaignId={draft.referenceCampaign}
-          appearance="campaigns"
-          onClose={() => {
-            setEditing(false)
-            void refresh()
-          }}
-        />
-      ) : null}
     </article>
+  )
+}
+
+/** The email GROS asks about, big beside the chat; null without one. */
+export function DraftPaper({ pilot }: { pilot: Autopilot }) {
+  const { draft } = pilot.view
+  if (pilot.letter.letter)
+    return (
+      <div className="autopilot-paper">
+        <LetterPaper letter={pilot.letter.letter} busy={pilot.busy} />
+      </div>
+    )
+  if (draft?.html)
+    return (
+      <iframe
+        key={draft.id}
+        className="autopilot-frame"
+        title={`${draft.title} email`}
+        srcDoc={draft.html}
+        sandbox=""
+        referrerPolicy="no-referrer"
+      />
+    )
+  return <p className="autopilot-text">{draft?.text}</p>
+}
+/** There is an email to show beside the question. */
+export const hasPaper = (pilot: Autopilot | null) =>
+  !!(pilot?.letter.letter || pilot?.view.draft?.html || pilot?.view.draft?.text)
+
+const confirmWords = (pilot: Pilot, view: Autopilot['view']) =>
+  pilot.do === 'final'
+    ? view.draft?.id === pilot.id && !view.draft.notFinal
+      ? 'Yes, send it'
+      : null
+    : view.waiting || view.state === 'reviewing'
+      ? 'Yes, take over'
+      : null
+
+/**
+ * Under a reply: GROS does what he asked and says so. An order that lets
+ * emails go out needs his plain yes; anything less clear gets one button.
+ */
+export function PilotDone({
+  order,
+  turn,
+  said,
+  facing
+}: {
+  order: Pilot
+  turn: string
+  /** His own message. */
+  said: string
+  /** The draft GROS asks about is on his screen now. */
+  facing: boolean
+}) {
+  const pilot = useAutopilot()
+  const run = pilot?.runs[turn]
+  const start = pilot?.run
+  useEffect(() => {
+    if (!start) return
+    const seen = takeAsked(turn)
+    if (seen && (!sends(order) || (seen.facing && plainYes(said))))
+      void start(turn, order, seen)
+    // Once for this reply, whatever changes on the screen after it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [turn])
+  if (!pilot) return null
+  if (run)
+    return (
+      <p
+        role={run.state === 'failed' ? 'alert' : 'status'}
+        className="autopilot-done"
+        data-state={run.state}
+      >
+        {run.state === 'doing' ? 'One moment…' : run.words}
+      </p>
+    )
+  // A yes for an email he cannot see here is no yes.
+  if (order.do === 'final' && !facing)
+    return pilot.view.draft?.id === order.id ? (
+      <p className="autopilot-done">
+        Open a new chat to see the email first. Nothing is sent yet.
+      </p>
+    ) : null
+  const label = sends(order) ? confirmWords(order, pilot.view) : null
+  return label ? (
+    <div className="autopilot-actions my-4">
+      <Button
+        size="row"
+        label={label}
+        disabled={pilot.busy}
+        onClick={() =>
+          void pilot.run(turn, order, {
+            facing,
+            draft: pilot.view.draft?.id ?? null,
+            version: pilot.view.draft?.version ?? null
+          })
+        }
+      />
+    </div>
+  ) : null
+}
+
+/** In the header of the chat: Autopilot is on, and the way to stop it. */
+export function AutopilotSwitch() {
+  const pilot = useAutopilot()
+  const [asked, setAsked] = useState(false)
+  if (!pilot) return null
+  return (
+    <div role="group" aria-label="Autopilot" className="autopilot-switch">
+      <span>{asked ? 'Stop sending by myself?' : 'Autopilot is on'}</span>
+      {asked ? (
+        <button
+          type="button"
+          className="autopilot-word"
+          disabled={pilot.busy}
+          onClick={() => setAsked(false)}
+        >
+          Keep it on
+        </button>
+      ) : null}
+      <button
+        type="button"
+        className="autopilot-word"
+        disabled={pilot.busy}
+        aria-busy={asked && pilot.busy}
+        onClick={() => (asked ? pilot.attempt(pilot.off) : setAsked(true))}
+      >
+        Turn off
+      </button>
+    </div>
   )
 }

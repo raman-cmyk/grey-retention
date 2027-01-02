@@ -1,5 +1,5 @@
 import type { Metadata } from 'next'
-import { Suspense, type ReactNode } from 'react'
+import { Suspense } from 'react'
 import { AppPage } from '@/components/gros/nav'
 import { requireRequestContext } from '@/features/auth/application/request-context'
 import { readCustomerInsightsSoon } from '@/features/audiences/insights-live'
@@ -12,8 +12,7 @@ import { askReadModel } from '@/features/gros/read-model'
 import { readAutopilot } from '@/features/autopilot/service'
 import { AskContent } from '@/features/gros/screen'
 import { homeDashboardRead } from '@/features/home/dashboard-read'
-import { HomePromptProvider } from '@/features/home/prompt-context'
-import { HomeOverview } from '@/features/home/screen'
+import { AutopilotOffer, HomeResults } from '@/features/home/screen'
 import { Stopped } from '@/features/home/stopped'
 import { readStopped } from '@/features/home/stopped-read'
 import { mayFix } from '@/features/needs/registry'
@@ -26,50 +25,47 @@ import '@/app/styles/campaign-modals.css'
 export const metadata: Metadata = { title: 'Home' }
 export const maxDuration = 120
 type Params = { chat?: string | string[]; before?: string | string[] }
-/** Independent streams keep analytics from holding up the conversation. */
+/**
+ * ASK-CHAT-001: the chat comes first and fills the screen; what GROS needs and
+ * the results stand below it. Independent streams keep analytics from holding
+ * up the conversation.
+ */
 export default function HomePage({
   searchParams
 }: {
   searchParams: Promise<Params>
 }) {
   return (
-    <HomePromptProvider>
-      <AppPage current="home" title="Home">
-        <Suspense fallback={null}>
-          <WhatStopped />
-        </Suspense>
+    <AppPage current="home" title="Home">
+      <Suspense fallback={null}>
+        <WhatStopped />
+      </Suspense>
+      <Suspense
+        fallback={
+          <div
+            className="h-[clamp(520px,calc(100dvh-170px),860px)] rounded-[20px] bg-white p-8"
+            aria-busy="true"
+          >
+            <p role="status">Opening Ask GROS</p>
+          </div>
+        }
+      >
+        <HomeChat searchParams={searchParams} />
+      </Suspense>
+      <div className="grid items-start gap-[var(--space-5)] lg:grid-cols-2 [&>:only-child]:col-span-full">
         <Suspense fallback={null}>
           <NeedsBlock />
         </Suspense>
-        <Suspense
-          fallback={
-            <div
-              className="min-h-[430px] rounded-[20px] bg-white p-8"
-              aria-busy="true"
-            >
-              <p role="status">Opening Ask GROS</p>
-            </div>
-          }
-        >
-          <HomeChat searchParams={searchParams} />
-        </Suspense>
-        <Suspense
-          fallback={
-            <p role="status" className="py-6 text-sm text-[var(--stone)]">
-              Opening your campaign setup and results
-            </p>
-          }
-        >
-          <Overview
-            savings={
-              <Suspense fallback={null}>
-                <Savings />
-              </Suspense>
-            }
-          />
-        </Suspense>
-      </AppPage>
-    </HomePromptProvider>
+        <div className="flex flex-col gap-[var(--space-5)]">
+          <Suspense fallback={null}>
+            <Results />
+          </Suspense>
+          <Suspense fallback={null}>
+            <Savings />
+          </Suspense>
+        </div>
+      </div>
+    </AppPage>
   )
 }
 /** ONB-203: first on Home, only while something that worked has stopped. */
@@ -109,16 +105,21 @@ async function HomeChat({ searchParams }: { searchParams: Promise<Params> }) {
     // The chat opens as before when this cannot be read.
     db ? readAutopilot(db, context).catch(() => null) : null
   ])
-  return <AskContent view={view} home autopilot={autopilot} />
+  return (
+    <>
+      <AskContent view={view} home autopilot={autopilot} />
+      {!autopilot && context.tenantRole === 'owner' ? <AutopilotOffer /> : null}
+    </>
+  )
 }
-async function Overview({ savings }: { savings: ReactNode }) {
+async function Results() {
   const context = await requireRequestContext('client')
   // FLOW-SPEED-001: the Flows pages then open at once, also the first time.
   const [view] = await Promise.all([
     homeDashboardRead(context),
     keepFlowsReady(context)
   ])
-  return <HomeOverview view={view} savings={savings} />
+  return <HomeResults view={view} />
 }
 
 async function Savings() {

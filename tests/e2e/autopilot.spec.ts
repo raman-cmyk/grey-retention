@@ -11,6 +11,7 @@ test('Autopilot reads the past, goes through the drafts and then plans', async (
   page
 }) => {
   test.slow()
+  page.setDefaultTimeout(20_000)
   const owner = await newOwner(page, { prefix: 'pilot', name: 'Fern & Fold' })
   const tenant = (await owner.from('tenants').select('id').single()).data!
   const actor = (await owner.auth.getUser()).data.user!
@@ -235,22 +236,24 @@ test('Autopilot reads the past, goes through the drafts and then plans', async (
     .select('id')
   ok(drafts)
 
+  const autopilot = page.getByRole('region', { name: 'New conversation' })
   const shot = async (name: string) => {
-    if (process.env.AUTOPILOT_SHOTS)
-      await page.screenshot({
-        path: `${process.env.AUTOPILOT_SHOTS}/${name}.png`,
-        fullPage: true,
-        style: 'nextjs-portal { display: none }'
-      })
+    if (!process.env.AUTOPILOT_SHOTS) return
+    await page.waitForTimeout(600)
+    await page.screenshot({
+      path: `${process.env.AUTOPILOT_SHOTS}/${name}.png`,
+      style: 'nextjs-portal { display: none }'
+    })
   }
-  await page.setViewportSize({ width: 1280, height: 900 })
+  await page.setViewportSize({ width: 1470, height: 775 })
   // On Manual, the chat on Home is as before.
   await page.goto('/home')
   await expect(
-    page.getByRole('heading', { name: 'What can I help you do?' })
+    page.getByRole('heading', { name: 'What should we work on?' })
   ).toBeVisible()
-  const autopilot = page.getByRole('region', { name: 'Autopilot' })
-  await expect(autopilot).toHaveCount(0)
+  const turnOff = page.getByRole('button', { name: 'Turn off', exact: true })
+  await expect(turnOff).toHaveCount(0)
+  await shot('0-without-autopilot')
 
   const on = await page.request.post('/api/v1/campaign-delivery', {
     data: { op: 'setMode', mode: 'autopilot', revision: 0, confirmed: true },
@@ -258,18 +261,24 @@ test('Autopilot reads the past, goes through the drafts and then plans', async (
   })
   expect(on.ok()).toBe(true)
   await page.goto('/home')
-  await expect(autopilot).toBeVisible()
-  // The study, counted from the past campaigns.
-  await expect(autopilot).toContainText('I read 4 campaigns', {
-    timeout: 60_000
+  await expect(turnOff).toBeVisible()
+  await expect(page.getByText('Manual', { exact: true })).toHaveCount(0)
+  // The five steps; the first is counted from the past campaigns.
+  const steps = autopilot.getByRole('list', {
+    name: 'How I run your campaigns'
   })
-  await expect(autopilot).toContainText('The apron we wear every day')
+  await expect(steps).toContainText('4 read', { timeout: 30_000 })
+  await expect(steps.getByRole('listitem')).toHaveCount(5)
+  // One question, and no old draft is put in front of him.
+  await expect(autopilot).toContainText('Shall I take over?')
+  await expect(autopilot).toContainText('Your 3 old drafts are not sent.')
+  await expect(page.locator('iframe')).toHaveCount(0)
+  await shot('0-take-over')
+  await autopilot.getByRole('button', { name: 'Show me the drafts' }).click()
+  await expect(autopilot).toContainText('Shall I send it?')
+  await expect(autopilot).toContainText('2 more')
   await expect(
-    autopilot.getByRole('heading', { name: 'Is this one final?' })
-  ).toBeVisible()
-  await expect(autopilot).toContainText('2 more drafts after this one.')
-  await expect(
-    autopilot
+    page
       .frameLocator('iframe')
       .getByRole('heading', { name: 'The apron is back' })
   ).toBeVisible()
@@ -278,7 +287,7 @@ test('Autopilot reads the past, goes through the drafts and then plans', async (
     await page.waitForTimeout(1500)
   }
   // The email is on the left, the questions in a phone-width column beside it.
-  const email = (await autopilot
+  const email = (await page
     .getByRole('region', { name: 'The email' })
     .boundingBox())!
   const ask = (await autopilot
@@ -288,7 +297,7 @@ test('Autopilot reads the past, goes through the drafts and then plans', async (
   expect(ask.width).toBeLessThan(400)
   await shot('1-first-draft')
   // He changes a design by talking to GROS, over the same page.
-  await autopilot.getByRole('button', { name: 'Change it with GROS' }).click()
+  await autopilot.getByRole('button', { name: 'Change the design' }).click()
   const editor = page.getByRole('dialog')
   await expect(editor).toBeVisible()
   await expect(editor).toContainText('The apron is back')
@@ -304,32 +313,48 @@ test('Autopilot reads the past, goes through the drafts and then plans', async (
   const allowed = () =>
     service.rpc('autopilot_ready_cards', { t: tenant.id, actor: actor.id })
   expect((await allowed()).data).toEqual([])
-  await autopilot.getByRole('button', { name: 'It is final' }).click()
+  await autopilot.getByRole('button', { name: 'Yes, send it' }).click()
 
   // The second has no audience: it can be kept, with his wish.
   const second = autopilot.getByRole('article', { name: 'A gift for bakers' })
   await expect(second).toBeVisible()
-  await expect(second.getByRole('button', { name: 'It is final' })).toHaveCount(
-    0
-  )
+  await expect(
+    second.getByRole('button', { name: 'Yes, send it' })
+  ).toHaveCount(0)
   expect((await allowed()).data).toEqual([drafts.data![0]!.id])
-  await second
-    .getByLabel('Tell GROS what to change')
-    .fill('Make it about the Bread Bag')
   await shot('2-second-draft')
-  await second.getByRole('button', { name: 'Keep it in the strategy' }).click()
+  await expect(
+    second.getByRole('button', { name: 'Make it new' })
+  ).toBeVisible()
+  // What he types goes to paid AI, which is off here: his wish is sent as the
+  // chat sends it after GROS heard "make it about the Bread Bag".
+  const kept = await page.request.post('/api/v1/autopilot', {
+    data: {
+      op: 'answer',
+      card: drafts.data![1]!.id,
+      title: 'A gift for bakers',
+      choice: 'keep',
+      wish: 'Make it about the Bread Bag'
+    },
+    headers: { origin: new URL(page.url()).origin }
+  })
+  expect(kept.ok()).toBe(true)
+  await page.reload()
   const third = autopilot.getByRole('article', { name: 'Summer table ideas' })
   await expect(third).toBeVisible()
 
   // An answer can be taken back.
-  await autopilot
-    .getByRole('button', { name: 'Undo your answer for The apron is back' })
-    .click()
-  await expect(
-    autopilot.getByRole('article', { name: 'The apron is back' })
-  ).toBeVisible()
+  // A press right after the reload can come before the page listens.
+  const first = autopilot.getByRole('article', { name: 'The apron is back' })
+  await expect(async () => {
+    await autopilot
+      .getByRole('button', { name: 'Do not send The apron is back' })
+      .click({ timeout: 1_000 })
+      .catch(() => undefined)
+    await expect(first).toBeVisible({ timeout: 3_000 })
+  }).toPass({ timeout: 20_000 })
   expect((await allowed()).data).toEqual([])
-  await autopilot.getByRole('button', { name: 'It is final' }).click()
+  await autopilot.getByRole('button', { name: 'Yes, send it' }).click()
   await expect(third).toBeVisible()
 
   // GROS plans only for a store it can make emails for: his Claude is connected.
@@ -340,13 +365,16 @@ test('Autopilot reads the past, goes through the drafts and then plans', async (
       refresh_expires: new Date(Date.now() + 86_400_000).toISOString()
     })
   )
-  await autopilot
-    .getByRole('button', { name: 'Leave the rest to GROS' })
-    .click()
-  await expect(
-    autopilot.getByRole('heading', { name: 'Coming campaigns' })
-  ).toBeVisible()
-  await expect(autopilot.getByRole('listitem').first()).toBeVisible()
+  // The last one is skipped; then GROS goes on without another question.
+  await third.getByRole('button', { name: 'Skip it' }).click()
+  await expect(steps).toBeVisible()
+  // The coming campaigns stand beside the chat, not in it.
+  const coming = page.getByRole('region', { name: 'Coming up' })
+  await expect(coming.getByRole('listitem').first()).toBeVisible()
+  const chatBox = (await autopilot.boundingBox())!
+  expect((await coming.boundingBox())!.x).toBeGreaterThan(
+    chatBox.x + chatBox.width
+  )
   // The plan holds the draft he kept, on a day of its own.
   await expect
     .poll(
@@ -372,20 +400,56 @@ test('Autopilot reads the past, goes through the drafts and then plans', async (
   expect(new Set(days).size).toBe(days.length)
   expect(days).not.toContain(day(8))
   await page.reload()
-  await expect(autopilot.getByText('The apron is back').first()).toBeVisible()
-  await expect(autopilot).toContainText(
-    'Sending from GROS to Klaviyo is switched off'
-  )
-  await expect(
-    autopilot.getByRole('button', { name: 'Do not send A gift for bakers' })
-  ).toBeVisible({ timeout: 30_000 })
+  await expect(coming.getByText('The apron is back')).toBeVisible()
+  await expect(steps).toContainText('Switched off for now')
+  const stop = coming.getByRole('button', {
+    name: 'Do not send A gift for bakers'
+  })
+  await expect(stop).toBeVisible({ timeout: 30_000 })
   await shot('3-coming')
 
   // He stops one right there.
-  await autopilot
-    .getByRole('button', { name: 'Do not send A gift for bakers' })
-    .click()
+  await stop.click()
+  await expect(stop).toHaveCount(0)
+
+  // He types like to a person; the chat is then one of his past chats.
+  await page.getByLabel('Your question').fill('How did the apron email do?')
+  await page.getByRole('button', { name: 'Send', exact: true }).click()
+  await expect(page).toHaveURL(/\/home\?chat=/)
+  await page.getByRole('link', { name: 'New chat', exact: true }).click()
   await expect(
-    autopilot.getByRole('button', { name: 'Do not send A gift for bakers' })
-  ).toHaveCount(0)
+    page
+      .getByRole('navigation', { name: 'Conversations' })
+      .getByRole('link', { name: 'How did the apron email do?' })
+  ).toBeVisible()
+  await shot('4-past-chats')
+  if (process.env.AUTOPILOT_SHOTS) {
+    await page.goto('/home')
+    await expect(coming).toBeVisible()
+    await page.waitForTimeout(1500)
+    await page.screenshot({
+      path: `${process.env.AUTOPILOT_SHOTS}/5-home.png`,
+      fullPage: true,
+      style: 'nextjs-portal { display: none }'
+    })
+    await page.setViewportSize({ width: 1280, height: 620 })
+    await shot('6-small')
+    await page.setViewportSize({ width: 1470, height: 775 })
+  }
+
+  // The way to stop it is in the chat, and it is asked once.
+  await turnOff.click()
+  await page.getByRole('button', { name: 'Keep it on' }).click()
+  await turnOff.click()
+  await turnOff.click()
+  await expect(turnOff).toHaveCount(0)
+  await expect(
+    page.getByRole('heading', { name: 'What should we work on?' })
+  ).toBeVisible()
+  const mode = await service
+    .from('campaign_controls')
+    .select('mode')
+    .eq('tenant_id', tenant.id)
+    .single()
+  expect(mode.data?.mode).toBe('manual')
 })

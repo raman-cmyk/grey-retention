@@ -5,8 +5,8 @@ import { Card } from '@/components/gros/card'
 import { AppPage, defaultAssistant } from '@/components/gros/nav'
 import { ErrorState } from '@/components/gros/states'
 import { Status } from '@/components/gros/status'
-import { AutopilotChat } from '@/features/autopilot/screen'
-import { autopilotContext, type AutopilotView } from '@/features/autopilot/view'
+import { AutopilotProvider } from '@/features/autopilot/provider'
+import type { AutopilotView } from '@/features/autopilot/view'
 import { GrosButton } from './gros-button'
 import { Conversation } from './conversation'
 import type { AskView, ChatProposal } from './read-model'
@@ -15,13 +15,15 @@ export function AskScreen({
   view,
   assistant = defaultAssistant,
   brandNote = null,
-  draft
+  draft,
+  autopilot = null
 }: {
   view: AskView
   assistant?: string
   brandNote?: ReactNode
   /** A question filled in from another screen, for a new chat only. */
   draft?: string
+  autopilot?: AutopilotView | null
 }) {
   return (
     <AppPage current="ask" title={`Ask ${assistant}`} assistant={assistant}>
@@ -30,6 +32,7 @@ export function AskScreen({
         assistant={assistant}
         brandNote={brandNote}
         draft={draft}
+        autopilot={autopilot}
       />
     </AppPage>
   )
@@ -52,38 +55,37 @@ export function AskContent({
   /** AUTOPILOT-001: the store is on Autopilot, and this is its chat. */
   autopilot?: AutopilotView | null
 }) {
+  if (view.kind === 'unread')
+    return (
+      <ErrorState
+        title="Chats did not open"
+        reason={view.reason}
+        action={
+          <ButtonLink href={home ? '/home' : '/gros'} label="Try again" />
+        }
+      />
+    )
+  const chat = (
+    <Conversation
+      key={view.open?.id ?? (view.missing ? 'missing' : 'new')}
+      home={home}
+      view={view}
+      assistant={assistant}
+      draft={view.open ? undefined : draft}
+      proposals={
+        view.open?.proposals.length ? (
+          <ProposalsCard proposals={view.open.proposals} />
+        ) : null
+      }
+    />
+  )
   return (
     <>
-      {view.kind === 'unread' ? (
-        <ErrorState
-          title="Chats did not open"
-          reason={view.reason}
-          action={
-            <ButtonLink href={home ? '/home' : '/gros'} label="Try again" />
-          }
-        />
+      {brandNote}
+      {autopilot ? (
+        <AutopilotProvider view={autopilot}>{chat}</AutopilotProvider>
       ) : (
-        <>
-          {brandNote}
-          <Conversation
-            key={view.open?.id ?? (view.missing ? 'missing' : 'new')}
-            home={home}
-            view={view}
-            assistant={assistant}
-            draft={view.open ? undefined : draft}
-            {...(autopilot
-              ? {
-                  intro: <AutopilotChat view={autopilot} />,
-                  context: autopilotContext(autopilot)
-                }
-              : {})}
-            proposals={
-              view.open?.proposals.length ? (
-                <ProposalsCard proposals={view.open.proposals} />
-              ) : null
-            }
-          />
-        </>
+        chat
       )}
     </>
   )

@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { draftSchema, workflowSchema } from './agent-contract'
 import { workRefSchema } from './work-contract'
+import { pilotSchema } from '@/features/autopilot/pilot'
 import { ruleOfferSchema } from '@/features/brand-rules/words'
 import { codeOfferSchema } from './code-offer'
 import { closedOfferSchema } from './closed-offer'
@@ -90,6 +91,8 @@ export const answerSchema = z.object({
   event: dateOfferSchema.optional().catch(undefined),
   /** GROS-SMART-011: days to keep free of campaign emails. */
   closed: closedOfferSchema.optional().catch(undefined),
+  /** ASK-CHAT-001: what he asked Autopilot to do; the app does it. */
+  pilot: pilotSchema.optional().catch(undefined),
   /** He named closed days in words the app could not check. */
   closedHelp: z.literal(true).optional().catch(undefined)
 })

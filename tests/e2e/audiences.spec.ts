@@ -71,7 +71,7 @@ test('AUD-INSIGHTS-001 Audiences asks a new store to connect Klaviyo, then shows
   await expect(savings.getByText('Save $40/month')).toBeVisible()
   await expect(savings).toContainText('3,120 profiles')
   await expect(savings).toContainText(
-    'the 5,500-profile plan ($110) instead of 10,000 ($150)'
+    'Without them your plan is $110, not $150'
   )
   await expect(savings).toContainText('Sample numbers.')
   await savings.getByRole('button', { name: 'Review & suppress' }).click()

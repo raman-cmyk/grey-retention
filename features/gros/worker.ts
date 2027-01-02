@@ -411,9 +411,16 @@ export async function runGrosTurn(
               open: [],
               code: null,
               event: null,
-              closed: null
+              closed: null,
+              pilot: null
             }
-          : result.output
+          : {
+              ...result.output,
+              // ASK-CHAT-001: only where he sees the campaigns it is about.
+              pilot: /^Autopilot is on/m.test(campaignContext ?? '')
+                ? result.output.pilot
+                : null
+            }
         if (decision.replica) {
           checkpoint.replica = {
             request: decision.replica,

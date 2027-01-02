@@ -4,6 +4,7 @@ import type { AutopilotPrompts } from '@/features/autopilot-prompts/library'
 import { readAutopilotPrompts } from '@/features/autopilot-prompts/read'
 import { readKlaviyoHistory } from '@/features/onboarding/history/read'
 import { strategyAgentsFor } from '@/features/strategy/agents'
+import { worthAnotherTry } from '@/features/email-build/failure-words'
 import type { Json } from '@/lib/supabase/database.types'
 import { logger } from '@/lib/logger'
 import {
@@ -146,6 +147,18 @@ async function work(
     })
     if (saved.error) throw new Error('autopilot_plan_unsaved')
   }
+  // An email that failed is made again here, twice at most; the email worker
+  // does the work. Without room for it, he is asked as before.
+  const remade = await autopilotRpc(db)('remake_autopilot_emails', {
+    t: run.tenant_id,
+    lease: run.lease_token,
+    codes: [...worthAnotherTry]
+  })
+  if (remade.error)
+    logger.warn('autopilot.remake_refused', {
+      tenantId: run.tenant_id,
+      error: remade.error.code ?? 'unknown'
+    })
   const open = (await readItems(db, run.tenant_id))
     .filter(
       (i) =>
@@ -165,7 +178,7 @@ async function work(
   return {
     problem: null,
     attempts: 0,
-    wait: left.length ? 0 : again ? 15 * minute : 60 * minute
+    wait: left.length ? 0 : again ? 15 * minute : 30 * minute
   }
 }
 

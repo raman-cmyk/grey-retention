@@ -1,194 +1,114 @@
-import type { ReactNode } from 'react'
 import type { Route } from 'next'
-import { RefreshHome } from './refresh'
-import { ArrowRight, BarChart3 } from 'lucide-react'
-import { AppPage, defaultAssistant } from '@/components/gros/nav'
+import { ButtonLink } from '@/components/gros/button'
+import { Card } from '@/components/gros/card'
 import { NavigationLink as Link } from '@/components/gros/navigation-link'
-import { HomePromptProvider } from './prompt-context'
-import { BrandSetup } from './brand-setup'
 import type { HomeDashboardView } from './dashboard-model'
+import { RefreshHome } from './refresh'
 
-export function HomeScreen({
-  view,
-  assistant = defaultAssistant,
-  chat
-}: {
-  view: HomeDashboardView
-  chat?: ReactNode
-  assistant?: string
-}) {
-  return (
-    <HomePromptProvider>
-      <AppPage current="home" title="Home" assistant={assistant}>
-        {chat}
-        <HomeOverview view={view} />
-      </AppPage>
-    </HomePromptProvider>
-  )
-}
-
-export function HomeOverview({
-  view,
-  savings
-}: {
-  view: HomeDashboardView
-  /** Shown between the GROS hero and campaign results. */
-  savings?: ReactNode
-}) {
-  return (
-    <>
-      <BrandSetup owner={view.owner} brands={view.brands} />
-      {savings}
-      <PerformanceBreakdown view={view} />
-    </>
-  )
-}
-
-function money(value: number, currency: string | null) {
-  return new Intl.NumberFormat(
+const number = (value: number, currency: string | null = null) =>
+  new Intl.NumberFormat(
     'en-US',
     currency
       ? { style: 'currency', currency, maximumFractionDigits: 0 }
       : { maximumFractionDigits: 0 }
   ).format(value)
-}
-const count = (value: number | null | undefined) =>
-  value == null ? '—' : new Intl.NumberFormat('en-US').format(value)
 
-function PerformanceBreakdown({ view }: { view: HomeDashboardView }) {
+/** HOME-ROOM: what the emails of the last 30 days did. */
+export function HomeResults({ view }: { view: HomeDashboardView }) {
   const p = view.performance
   return (
-    <section
-      aria-label="Campaign results"
-      className="rounded-[20px] bg-white p-7 sm:p-10"
-    >
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h2 className="text-2xl font-semibold tracking-[-0.02em]">
-            Your campaigns, in numbers
-          </h2>
-          <p className="mt-2 text-sm text-[var(--stone)]">
-            Last 30 days · GROS emails · Results from Klaviyo
-          </p>
-        </div>
+    <Card label="Last 30 days">
+      <div className="flex items-baseline justify-between gap-[var(--space-6)]">
+        <h2 className="type-heading">Last 30 days</h2>
+        <Link
+          href={'/plan' as Route}
+          className="type-body-strong text-[var(--forest)] underline"
+        >
+          All campaigns
+        </Link>
       </div>
       {p === null ? (
-        <p
-          role="status"
-          className="mt-7 rounded-xl bg-[var(--mist)] p-5 text-sm leading-6 text-[var(--stone)]"
-        >
-          Campaign results couldn’t be loaded. Try again.
-          <span className="block">
-            <RefreshHome />
-          </span>
-        </p>
-      ) : p.campaigns === 0 ? (
-        <div className="mt-7 flex items-start gap-4 rounded-xl bg-[var(--mist)] p-5">
-          <BarChart3
-            size={23}
-            className="mt-1 shrink-0 text-[var(--forest)]"
-            aria-hidden
-          />
-          <div>
-            <h3 className="text-base font-semibold">
-              Your next send starts the story
-            </h3>
-            <p className="mt-2 max-w-[620px] text-sm leading-6 text-[var(--stone)]">
-              No GROS emails were sent in the last 30 days. Once a campaign is
-              sent through Klaviyo, its reported results will appear here.
-            </p>
-            <Link
-              href="/plan"
-              className="mt-3 inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-[var(--forest)]"
-            >
-              Create a campaign <ArrowRight size={16} aria-hidden />
-            </Link>
-          </div>
+        <div role="status" className="type-body mt-[var(--space-6)]">
+          <p>Your results did not load.</p>
+          <RefreshHome />
         </div>
+      ) : !p.campaigns ? (
+        <p className="type-body mt-[var(--space-6)] text-[var(--stone)]">
+          No campaign went out in the last 30 days.
+        </p>
       ) : (
         <>
-          <dl className="mt-8 grid grid-cols-2 gap-x-6 gap-y-7 border-b border-[var(--line)] pb-8 lg:grid-cols-4">
+          <dl className="mt-[var(--space-6)] grid grid-cols-2 gap-[var(--space-6)] sm:grid-cols-4">
             {[
-              [
-                'Attributed revenue',
-                p.revenue === null ? '—' : money(p.revenue, view.currency),
-                p.revenue !== null && !view.currency
-                  ? 'Currency unavailable'
-                  : `${p.revenueCampaigns} of ${p.campaigns} campaigns reported`
-              ],
-              [
-                'Recipients',
-                count(p.recipients),
-                `${p.measured} campaigns with results`
-              ],
-              ['Unique clicks', count(p.clicks), 'Summed across campaigns'],
-              [
-                'Orders',
-                count(p.orders),
-                `${p.orderCampaigns} of ${p.campaigns} campaigns reported`
-              ]
-            ].map(([label, value, detail]) => (
-              <div key={label}>
-                <dt className="text-sm text-[var(--stone)]">{label}</dt>
-                <dd className="mt-2 text-[clamp(30px,3vw,42px)] leading-tight font-medium tracking-[-0.03em]">
-                  {value}
+              ['Sales', p.revenue, p.currency],
+              ['Orders', p.orders],
+              ['Emails sent', p.recipients],
+              ['Opened', p.openRate]
+            ].map(([label, value, currency]) => (
+              <div key={label as string}>
+                <dt className="type-body text-[var(--stone)]">{label}</dt>
+                <dd className="mt-1 text-[28px] leading-tight font-medium tracking-[-0.02em]">
+                  {value == null
+                    ? '—'
+                    : label === 'Opened'
+                      ? `${Math.round(Number(value) * 100)}%`
+                      : number(Number(value), (currency as string) ?? null)}
                 </dd>
-                <dd className="mt-2 text-xs text-[var(--stone)]">{detail}</dd>
               </div>
             ))}
           </dl>
-          <div className="mt-6">
-            <div className="mb-2 flex items-center justify-between gap-4 text-sm">
-              <h3 className="font-semibold">Recent campaigns</h3>
-              <span className="text-xs text-[var(--stone)]">Revenue</span>
-            </div>
-            <ul className="divide-y divide-[var(--line)]">
-              {p.recent.map((email) => (
-                <li key={email.id}>
+          <ul
+            aria-label="Last campaigns"
+            className="mt-[var(--space-6)] flex flex-col gap-[var(--space-4)]"
+          >
+            {p.recent.map((c) => (
+              <li
+                key={c.id}
+                className="type-body flex items-baseline justify-between gap-[var(--space-6)]"
+              >
+                <span className="min-w-0">
                   <Link
-                    href={`/plan/email/${email.id}` as Route}
-                    className="flex min-h-11 items-center justify-between gap-5 rounded-lg py-4 hover:bg-[var(--mist)] focus-visible:outline-2 focus-visible:outline-[var(--forest)]"
+                    href={c.href as Route}
+                    className="font-semibold break-words hover:underline"
                   >
-                    <div className="min-w-0">
-                      <p className="text-sm font-medium break-words">
-                        {email.subject}
-                      </p>
-                      <p className="mt-1 text-xs text-[var(--stone)]">
-                        {new Intl.DateTimeFormat('en-US', {
-                          month: 'short',
-                          day: 'numeric',
-                          timeZone: view.timezone
-                        }).format(new Date(email.sentAt))}{' '}
-                        ·{' '}
-                        {email.clicks === null
-                          ? 'Clicks not reported'
-                          : `${count(email.clicks)} clicks`}
-                      </p>
-                    </div>
-                    <span className="shrink-0 text-base font-semibold">
-                      {email.revenue === null
-                        ? 'Not reported'
-                        : money(email.revenue, view.currency)}
-                    </span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-            {!p.complete ? (
-              <p className="mt-3 text-xs leading-5 text-[var(--stone)]">
-                Some campaign results are still incomplete. Totals include only
-                reported values.
-              </p>
-            ) : null}
-          </div>
-          {view.capped ? (
-            <p className="mt-4 text-xs leading-5 text-[var(--stone)]">
-              Based on the latest 200 sent campaigns in this 30-day period.
-              Earlier sends in the period may be missing.
-            </p>
-          ) : null}
+                    {c.title}
+                  </Link>{' '}
+                  <span className="whitespace-nowrap text-[var(--stone)]">
+                    {new Date(`${c.date}T12:00:00Z`).toLocaleDateString(
+                      'en-US',
+                      { month: 'short', day: 'numeric', timeZone: 'UTC' }
+                    )}
+                  </span>
+                </span>
+                <span className="shrink-0">
+                  {c.revenue === null
+                    ? 'No result yet'
+                    : number(c.revenue, p.currency)}
+                </span>
+              </li>
+            ))}
+          </ul>
         </>
       )}
-    </section>
+    </Card>
+  )
+}
+
+/** Only while Autopilot is off: one line, never a banner. */
+export function AutopilotOffer() {
+  return (
+    <Card size="small" label="Autopilot">
+      <div className="flex flex-wrap items-center justify-between gap-[var(--space-4)]">
+        <p className="type-body-strong">
+          GROS can plan, make and send your campaigns by itself.
+        </p>
+        <ButtonLink
+          href={'/plan' as Route}
+          label="See Autopilot"
+          size="row"
+          kind="outline"
+        />
+      </div>
+    </Card>
   )
 }

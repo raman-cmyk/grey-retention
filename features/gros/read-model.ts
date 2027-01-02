@@ -1,5 +1,6 @@
 import 'server-only'
 import type { ClientRequestContext } from '@/features/auth/domain/types'
+import { localDateTime } from '@/lib/local-time'
 import { formatBrandDateTime } from '@/lib/brand-time'
 import { createClient } from '@/lib/supabase/server'
 import type { Database, Json } from '@/lib/supabase/database.types'
@@ -27,6 +28,8 @@ export type ChatItem = {
   shared: boolean
   /** Started by this member (only they can share it or make it private). */
   mine: boolean
+  /** When it began, in his own days: Today, Yesterday or Dec 28. */
+  day?: string
 }
 
 export type ChatMessage = {
@@ -91,7 +94,7 @@ export type AskView =
 
 type Conversation = Pick<
   Database['public']['Tables']['conversations']['Row'],
-  'id' | 'title' | 'visibility' | 'creator_id'
+  'id' | 'title' | 'visibility' | 'creator_id' | 'created_at'
 >
 type MessageRow = Pick<
   Database['public']['Tables']['chat_messages']['Row'],
@@ -120,11 +123,30 @@ const proposalTitles: Record<string, string> = {
 const unreadReason =
   'We could not read your chats just now. They are safe. Try again in a minute.'
 
-const chatItem = (c: Conversation, userId: string): ChatItem => ({
+export function chatDay(at: string, timezone: string, now: Date) {
+  const day = (date: Date) =>
+    localDateTime(date.toISOString(), timezone).slice(0, 10)
+  const began = day(new Date(at))
+  if (began === day(now)) return 'Today'
+  if (began === day(new Date(now.getTime() - 86_400_000))) return 'Yesterday'
+  return new Date(`${began}T12:00:00Z`).toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    ...(began.slice(0, 4) === day(now).slice(0, 4) ? {} : { year: 'numeric' }),
+    timeZone: 'UTC'
+  })
+}
+
+const chatItem = (
+  c: Conversation,
+  context: Pick<ClientRequestContext, 'userId' | 'timezone'>,
+  now: Date
+): ChatItem => ({
   id: c.id,
   title: questionTitle(c.title),
   shared: c.visibility === 'shared',
-  mine: c.creator_id === userId
+  mine: c.creator_id === context.userId,
+  day: chatDay(c.created_at, context.timezone, now)
 })
 
 /** A proposal as the screen shows it (pure, for the tests). */
@@ -203,7 +225,7 @@ export async function askReadModel(
     const [chats, campaigns, selected, references] = await Promise.all([
       db
         .from('conversations')
-        .select('id,title,visibility,creator_id')
+        .select('id,title,visibility,creator_id,created_at')
         .eq('tenant_id', tenant)
         .order('created_at', { ascending: false })
         .limit(100),
@@ -217,7 +239,7 @@ export async function askReadModel(
       chatId
         ? db
             .from('conversations')
-            .select('id,title,visibility,creator_id')
+            .select('id,title,visibility,creator_id,created_at')
             .eq('tenant_id', tenant)
             .eq('id', chatId)
             .maybeSingle()
@@ -263,7 +285,7 @@ export async function askReadModel(
         )
       ).catch(() => ({}))
       open = {
-        ...chatItem(active, context.userId),
+        ...chatItem(active, context, now),
         ruleAnswers,
         messages: page.toReversed().map((m) => ({
           id: m.id,
@@ -291,7 +313,7 @@ export async function askReadModel(
     return {
       kind: 'ready',
       owner: context.tenantRole === 'owner',
-      chats: list.map((c) => chatItem(c, context.userId)),
+      chats: list.map((c) => chatItem(c, context, now)),
       open,
       missing: asked && !active,
       campaigns: (campaigns.data ?? []).map((c) => ({

@@ -4,7 +4,7 @@ select no_plan();
 select ok((select bool_and(relrowsecurity) from pg_class where oid in ('public.autopilot_runs'::regclass,'public.autopilot_items'::regclass)),'autopilot tables enforce RLS');
 select ok(not has_table_privilege('authenticated','public.autopilot_items','INSERT') and not has_table_privilege('authenticated','public.autopilot_items','UPDATE') and not has_table_privilege('authenticated','public.autopilot_runs','UPDATE'),'the browser cannot write an answer or a plan directly');
 select ok(not has_function_privilege('authenticated',f,'execute') and has_function_privilege('service_role',f,'execute'),f||' is for the worker only')
- from unnest(array['public.claim_autopilot_run(uuid)','public.save_autopilot_run(uuid,uuid,jsonb)','public.plan_autopilot_items(uuid,uuid,jsonb,text,jsonb)','public.start_autopilot_item(uuid,uuid,uuid,jsonb)','public.settle_autopilot_item(uuid,uuid,uuid,text,text)','public.autopilot_ready_cards(uuid,uuid)']) f;
+ from unnest(array['public.claim_autopilot_run(uuid)','public.save_autopilot_run(uuid,uuid,jsonb)','public.plan_autopilot_items(uuid,uuid,jsonb,text,jsonb)','public.start_autopilot_item(uuid,uuid,uuid,jsonb)','public.settle_autopilot_item(uuid,uuid,uuid,text,text)','public.autopilot_ready_cards(uuid,uuid)','public.remake_autopilot_emails(uuid,uuid,text[])']) f;
 select ok(not has_function_privilege('anon',f,'execute') and not has_function_privilege('service_role',f,'execute'),f||' is for the owner only')
  from unnest(array['public.answer_autopilot_draft(uuid,text,text,text,text,text)','public.finish_autopilot_review(uuid,jsonb)','public.stop_autopilot_item(uuid,uuid)']) f;
 
@@ -178,5 +178,42 @@ select is(pg_temp.cards(),'[]'::jsonb,'a design that failed its checks is not se
 reset role;
 select is((select count(*)::integer from public.autopilot_items where title='A design'),0,'GROS asks about it instead');
 select is((select count(*)::integer from pg_trigger where tgname='autopilot_needs_yes'),1,'the gate is on the delivery table');
+
+-- ASK-CHAT-001: an email that failed is made again, twice at most.
+update public.autopilot_runs set state='running',available_at=now()-interval '1 minute',lease_token=null,lease_until=null;
+insert into public.campaign_setups(id,tenant_id,actor_id,request_key,input,timezone,state,result) values('00000000-0000-4000-8000-000000009930','00000000-0000-4000-8000-000000000101','00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000009931','{}','UTC','submitted','{"jobs":[{"index":0,"kind":"email","id":"00000000-0000-4000-8000-000000009932"}]}');
+insert into public.strategy_runs(id,tenant_id,start_on,state,pulse,offer_pick,plan,created_by) values('00000000-0000-4000-8000-000000009933','00000000-0000-4000-8000-000000000101',current_date,'planned','{"offers":[]}','{"mode":"auto"}','{"slots":[{}]}','00000000-0000-4000-8000-000000000001');
+insert into public.email_builds(id,tenant_id,run_id,slot,state,error_code,created_by) values('00000000-0000-4000-8000-000000009932','00000000-0000-4000-8000-000000000101','00000000-0000-4000-8000-000000009933',0,'failed','copy_failed','00000000-0000-4000-8000-000000000001');
+insert into public.autopilot_items(tenant_id,actor_id,source,answer,state,card_id,title,day,plan,setup_id) values('00000000-0000-4000-8000-000000000101','00000000-0000-4000-8000-000000000001','autopilot','planned','made','00000000-0000-4000-8000-000000009932','Failed one',current_date+11,'{}','00000000-0000-4000-8000-000000009930');
+create function pg_temp.fail() returns void language sql security definer as $$update public.email_builds set state='failed',error_code='copy_failed' where run_id='00000000-0000-4000-8000-000000009933'$$;
+create function pg_temp.remake(codes text[] default '{copy_failed}') returns integer language sql as $$select public.remake_autopilot_emails('00000000-0000-4000-8000-000000000101',pg_temp.lease(),codes)$$;
+select pg_temp.worker();
+delete from lease;insert into lease values(public.claim_autopilot_run('00000000-0000-4000-8000-000000000101'));
+select throws_ok($$select public.remake_autopilot_emails('00000000-0000-4000-8000-000000000101',gen_random_uuid(),'{copy_failed}')$$,'PT409',null,'only the worker that holds the store makes an email again');
+select throws_ok($$select public.remake_autopilot_emails('00000000-0000-4000-8000-000000000102',pg_temp.lease(),'{copy_failed}')$$,null,null,'and never one of another workspace');
+select is(pg_temp.remake('{render_failed}'),0,'a reason that needs him is left alone');
+select is(pg_temp.remake(),1,'a failed email is made again');
+select is(pg_temp.remake(),0,'once at a time');
+select ok((select i.card_id<>'00000000-0000-4000-8000-000000009932' and s.result#>>'{jobs,0,id}'=i.card_id and b.state='build_queued' from public.autopilot_items i join public.campaign_setups s on s.id=i.setup_id join public.email_builds b on b.id::text=i.card_id where i.title='Failed one'),'the campaign and its setup follow the new email');
+select pg_temp.fail();
+reset role;
+-- The first try had reached Klaviyo; the second stopped before it had an email.
+update public.email_builds set step='push',email='{}' where id='00000000-0000-4000-8000-000000009932';
+insert into public.campaign_list_removals(tenant_id,actor_id,card_id,kind,state) values('00000000-0000-4000-8000-000000000101','00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000009932','build','removed');
+select pg_temp.worker();
+select is(pg_temp.remake(),0,'one he deleted never comes back');
+reset role;
+delete from public.campaign_list_removals where card_id='00000000-0000-4000-8000-000000009932';
+select pg_temp.worker();
+select is(pg_temp.remake(),1,'and a second time');
+select is((select b.push_key from public.email_builds b join public.autopilot_items i on i.card_id=b.id::text where i.title='Failed one'),(select push_key from public.email_builds where id='00000000-0000-4000-8000-000000009932'),'with the key of the try that reached Klaviyo');
+select pg_temp.fail();
+select is(pg_temp.remake(),0,'after three tries he is asked');
+reset role;
+update public.autopilot_items set answer='stopped' where title='Failed one';
+delete from public.email_builds where run_id='00000000-0000-4000-8000-000000009933' and id::text<>(select card_id from public.autopilot_items where title='Failed one');
+select pg_temp.worker();
+select is(pg_temp.remake(),0,'one he stopped is never made again');
+reset role;
 select * from finish();
 rollback;

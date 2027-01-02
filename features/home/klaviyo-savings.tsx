@@ -84,13 +84,9 @@ function Body({ card }: { card: SavingsCard }) {
             <strong className="font-semibold text-[var(--ink)]">
               {people(card.people)}
             </strong>{' '}
-            got 5+ of your emails in 180 days and never opened, clicked or
-            ordered. Suppress them and you need the {count(card.to.profiles)}
-            -profile plan ({usd(card.to.usd)}) instead of{' '}
-            {count(card.from.profiles)} ({usd(card.from.usd)}).
-          </p>
-          <p className="mt-1 text-xs text-[var(--stone)]">
-            Klaviyo Email plan list prices.{sampleNote(card.sample)}
+            never open, click or order. Without them your plan is{' '}
+            {usd(card.to.usd)}, not {usd(card.from.usd)}, at list prices.
+            {sampleNote(card.sample)}
           </p>
         </>
       )
@@ -100,10 +96,8 @@ function Body({ card }: { card: SavingsCard }) {
           <strong className="font-semibold text-[var(--ink)]">
             {people(card.people)}
           </strong>{' '}
-          got 5+ of your emails in 180 days and never opened, clicked or
-          ordered. GROS cannot price your Klaviyo plan (it is not a standard
-          US-dollar Email plan), but suppressing them lowers your active profile
-          count.{sampleNote(card.sample)}
+          never open, click or order, and count in your Klaviyo plan.
+          {sampleNote(card.sample)}
         </p>
       )
     case 'fix':

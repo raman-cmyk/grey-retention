@@ -13,7 +13,14 @@ import {
   type PlanInput
 } from './plan'
 import { studyOf, studyWords } from './study'
-import { autopilotContext, autopilotView } from './view'
+import { processSteps } from './process'
+import {
+  autopilotContext,
+  autopilotView,
+  overdue,
+  type PlanRun,
+  type UpcomingView
+} from './view'
 
 const today = '2027-03-01'
 const keepId = '00000000-0000-4000-8000-00000000000a'
@@ -287,7 +294,7 @@ describe('the drafts GROS asks about', () => {
   it('says why a draft cannot be final', () => {
     expect(notFinalYet(card(), today)).toBeNull()
     expect(notFinalYet(card({ date: today }), today)).toContain('day')
-    expect(notFinalYet(card({ html: null }), today)).toContain('not a finished')
+    expect(notFinalYet(card({ html: null }), today)).toContain('not finished')
     expect(notFinalYet(card({ klaviyoStatus: 'draft' }), today)).toContain(
       'Klaviyo'
     )
@@ -369,6 +376,188 @@ describe('what the chat shows', () => {
     expect(view.upcoming).toEqual([])
     expect(view.draft?.id).toBe('c1')
     expect(show([card()], [item({ answer: 'gros' })]).upcoming).toEqual([])
+  })
+})
+
+describe('a campaign that stopped', () => {
+  it('names the saved reason, and never only says that it needs him', () => {
+    const failed = (more: Partial<CampaignCard>) => {
+      const one = card({
+        id: 'c9',
+        state: 'failed',
+        date: '2027-03-05',
+        ...more
+      })
+      return (reasons?: Record<string, string>) =>
+        autopilotView({
+          state: 'running',
+          study: null,
+          problem: null,
+          cards: [one],
+          items: [item({ answer: 'final', card_id: 'c9' })],
+          today,
+          sendingOff: false,
+          reasons
+        }).upcoming[0]
+    }
+    const long =
+      'New Year kitchen: Keep it simple for the new year and show the Bread Bag in use.'
+    expect(
+      failed({ setupTitle: long })({ c9: 'Its words did not pass the checks.' })
+    ).toMatchObject({
+      title: 'New Year kitchen',
+      problem: 'Its words did not pass the checks.'
+    })
+    expect(failed({ statusLabel: 'Needs review' })()?.problem).toContain(
+      'The last check'
+    )
+  })
+})
+
+describe('an email that failed', () => {
+  const one = (remaking: ReadonlySet<string>) =>
+    autopilotView({
+      state: 'running',
+      study: null,
+      problem: null,
+      cards: [card({ id: 'c9', state: 'failed', date: '2027-03-05' })],
+      items: [item({ answer: 'final', card_id: 'c9' })],
+      today,
+      sendingOff: false,
+      remaking
+    })
+  it('is made again before he hears about it', () => {
+    const again = one(new Set(['c9']))
+    expect(again.upcoming[0]).toMatchObject({
+      problem: null,
+      status: 'Being made again'
+    })
+    expect(again.busy).toBe(true)
+    expect(one(new Set()).upcoming[0]!.problem).toContain('could not be made')
+  })
+})
+
+describe('the five steps', () => {
+  const row = (more: Partial<UpcomingView> = {}): UpcomingView => ({
+    key: 'u',
+    title: 'u',
+    date: '2027-03-05',
+    time: '17:00',
+    format: 'Design',
+    status: '',
+    why: null,
+    problem: null,
+    href: null,
+    stop: null,
+    ...more
+  })
+  const steps = (more: Partial<Parameters<typeof processSteps>[0]> = {}) =>
+    processSteps({
+      state: 'running',
+      read: 4,
+      problem: null,
+      planned: true,
+      again: null,
+      upcoming: [],
+      sendingOff: false,
+      ...more
+    })
+  const states = (x: ReturnType<typeof steps>) => x.map((s) => s.state)
+  it('go on one after the other', () => {
+    expect(states(steps({ state: 'studying', planned: false }))).toEqual([
+      'now',
+      'next',
+      'next',
+      'next',
+      'next'
+    ])
+    expect(states(steps({ state: 'reviewing', planned: false }))).toEqual([
+      'done',
+      'next',
+      'next',
+      'next',
+      'next'
+    ])
+    expect(states(steps({ planned: false }))).toEqual([
+      'done',
+      'now',
+      'next',
+      'next',
+      'next'
+    ])
+    const made = steps({ upcoming: [row({ ready: true }), row()] })
+    expect(states(made)).toEqual(['done', 'done', 'done', 'now', 'now'])
+    expect(made.map((s) => s.note)).toEqual([
+      '4 read',
+      null,
+      '2 campaigns',
+      '1 of 2 ready',
+      'Fri, Mar 5 at 17:00'
+    ])
+  })
+  it('stop where something is missing, with the way to put it right', () => {
+    const claude = steps({
+      problem:
+        'I cannot make emails yet: connect your Claude, or switch the writer on.',
+      planned: false
+    })
+    expect(claude[1]).toMatchObject({
+      state: 'stop',
+      fix: { href: '/settings/claude' }
+    })
+    expect(steps({ problem: 'I could not finish my plan.' })[2]!.state).toBe(
+      'stop'
+    )
+    expect(steps({ sendingOff: true })[4]).toMatchObject({
+      state: 'stop',
+      note: 'Switched off for now'
+    })
+    expect(steps({ again: 'Tuesday at 6:00 AM' })[2]!.note).toBe(
+      'No campaign yet. I look again Tuesday at 6:00 AM'
+    )
+  })
+})
+
+describe('where the plan stands', () => {
+  const now = Date.parse('2027-03-01T12:00:00Z')
+  const run = (more: Partial<PlanRun> = {}): PlanRun => ({
+    plannedAt: '2027-03-01T10:00:00Z',
+    nextAt: '2027-03-01T12:30:00Z',
+    working: false,
+    timezone: 'UTC',
+    now,
+    ...more
+  })
+  const shown = (at: PlanRun, problem: string | null = null) =>
+    autopilotView({
+      state: 'running',
+      study: null,
+      problem,
+      cards: [],
+      items: [],
+      today,
+      sendingOff: false,
+      run: at
+    })
+  it('says it plans only while it plans, and otherwise when it looks again', () => {
+    expect(shown(run({ plannedAt: null }))).toMatchObject({
+      busy: true,
+      status: expect.stringContaining('I am planning')
+    })
+    expect(shown(run())).toMatchObject({
+      busy: false,
+      status: expect.stringContaining('I look again on Tuesday')
+    })
+  })
+  it('knows a late visit, and says when a problem is tried again', () => {
+    expect(overdue(run())).toBe(false)
+    expect(overdue(run({ nextAt: '2027-03-01T11:00:00Z' }))).toBe(true)
+    expect(
+      overdue(run({ nextAt: '2027-03-01T11:00:00Z', working: true }))
+    ).toBe(false)
+    expect(shown(run(), 'Connect your Claude.').problem).toContain(
+      'I try again on Monday'
+    )
   })
 })
 

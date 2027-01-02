@@ -56,6 +56,30 @@ export const buildFailureWords = {
 } as const satisfies Record<string, string>
 
 /**
+ * ASK-CHAT-001: another try can make these right, so Autopilot tries again by
+ * itself before it asks the owner. The rest needs him, or its day is over.
+ */
+export const worthAnotherTry: readonly (keyof typeof buildFailureWords)[] = [
+  'offers_unreadable',
+  'copy_failed',
+  'render_failed',
+  'offer_unsafe',
+  'built_email_invalid',
+  'email_too_large',
+  'hard_check_failed',
+  'step_output_invalid',
+  'step_progress_invalid',
+  'step_unknown',
+  'step_timed_out',
+  'step_error',
+  'store_changed',
+  'format_changed',
+  'store_data_invalid',
+  'klaviyo_rate_limited',
+  'klaviyo_unavailable'
+]
+
+/**
  * REL-084c: why the app's own checks, before or while the draft goes into
  * Klaviyo, refused it, by the pusher's reason (`Refused`, also kept on the
  * push row, PSH-001), in place of the one word `klaviyo_rejected` gives a

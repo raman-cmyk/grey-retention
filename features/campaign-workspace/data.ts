@@ -46,6 +46,7 @@ import {
   readMirrorCampaigns,
   readMirrorSync
 } from '@/features/klaviyo-mirror/read'
+import { plainSubject } from '@/lib/plain-subject'
 import { klaviyoOnlyCards } from '@/features/klaviyo-mirror/cards'
 import { applyEmailLooks } from '@/features/klaviyo-mirror/looks'
 
@@ -738,7 +739,7 @@ export async function campaignCalendar(
       if (!months.includes(local.slice(0, 7))) continue
       cards.push({
         id: `klaviyo-sent-${email.id}`,
-        title: email.name ?? email.subject ?? 'Klaviyo campaign',
+        title: plainSubject(email.name ?? email.subject ?? 'Klaviyo campaign'),
         channel: 'email_design',
         formatUnknown: true,
         state: 'sent',
