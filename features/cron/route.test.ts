@@ -244,7 +244,9 @@ describe('GET /api/internal/jobs (scheduled sweep)', () => {
     const db = service.createServiceClient.mock.results.at(-1)?.value
     expect(notices.sendNoticeEmails).toHaveBeenCalledWith(
       db,
-      expect.objectContaining({ deliver: expect.any(Function) })
+      expect.objectContaining({ deliver: expect.any(Function) }),
+      10,
+      expect.any(Number)
     )
     notices.sendNoticeEmails.mockRejectedValueOnce(
       Object.assign(new Error('claim detail'), { code: 'PGRST301' })

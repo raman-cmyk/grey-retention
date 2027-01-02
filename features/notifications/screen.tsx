@@ -20,9 +20,8 @@ import type { Notice, NoticeKind } from './view'
  * Notifications (PICK-107): the person's notices, latest first, each one
  * plain line and an Open button that marks it read and opens its page;
  * how many are new, and Mark all read. Beside it, the owner's email
- * switch (off unless he turns it on; this build only records the emails).
- * Opened from the bell in the top bar, which is then current. Email is
- * the owner's only, for a ready plan and drafts (results stay in the app).
+ * switch (off unless he turns it on). Opened from the bell in the top bar,
+ * which is then current. Email is the owner's only.
  */
 export function NotificationsScreen({
   view,
@@ -61,7 +60,11 @@ export function NotificationsScreen({
           ) : (
             <ListCard items={view.items} unread={view.unread} />
           )}
-          <EmailCard on={view.emailOn} owner={view.owner} />
+          <EmailCard
+            on={view.emailOn}
+            sends={view.emailSends}
+            owner={view.owner}
+          />
         </ActionAnswers>
       )}
     </AppPage>
@@ -131,7 +134,15 @@ function KindThumb({ kind }: { kind: NoticeKind }) {
 }
 
 /** The owner's email switch. Staff see how it is set. */
-function EmailCard({ on, owner }: { on: boolean; owner: boolean }) {
+function EmailCard({
+  on,
+  sends,
+  owner
+}: {
+  on: boolean
+  sends: boolean
+  owner: boolean
+}) {
   return (
     <Card size="small" label="Email">
       <div className="flex flex-col gap-[var(--space-5)]">
@@ -139,9 +150,11 @@ function EmailCard({ on, owner }: { on: boolean; owner: boolean }) {
         <div className="flex flex-col gap-[var(--space-1)]">
           <p className="type-number-lg">{on ? 'On' : 'Off'}</p>
           <p className="type-caption text-[var(--stone)]">
-            {on
-              ? 'A ready plan and new drafts are also emailed to you. This build records the emails but sends none yet.'
-              : 'Notifications stay in the app. Turn on to also email you when a plan or drafts are ready.'}
+            {!on
+              ? 'Notifications stay in the app. Turn on to also get them by email.'
+              : sends
+                ? 'Your notifications also come by email: plans, drafts, results, popups, connections and credits.'
+                : 'On, but GROS does not send emails yet. They start when email sending is set up.'}
           </p>
         </div>
         {owner ? (

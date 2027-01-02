@@ -14,6 +14,12 @@ vi.mock('@/features/auth/application/request-context', () => ({
   activeTenantCookieName: 'active_tenant',
   ...auth
 }))
+const mail = vi.hoisted(() => ({
+  emailSoon: (work: () => unknown) => void work(),
+  emailAdmins: vi.fn(),
+  emailSupportAnswer: vi.fn()
+}))
+vi.mock('@/features/gros-emails/send', () => mail)
 
 import { operationAction } from './actions'
 

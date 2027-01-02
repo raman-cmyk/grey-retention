@@ -130,8 +130,7 @@ export function TeamScreen({ team }: { team: AdminTeam | null }) {
             <div className="flex flex-col gap-[var(--space-1)]">
               <h2 className="type-heading">Open invites</h2>
               <p className="type-body text-[var(--stone)]">
-                Email sending is not switched on. Tell each person yourself:
-                they create an account with this email, then sign in at
+                They create an account with this email, then sign in at
                 /admin/login.
               </p>
             </div>

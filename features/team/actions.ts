@@ -3,9 +3,10 @@ import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 import { requireRequestContext } from '@/features/auth/application/request-context'
 import type { FormResult } from '@/components/ui/action-form'
-import { clientEnvironment } from '@/lib/env/client'
+import { teamInvite } from '@/features/gros-emails/emails'
+import { emailOrigin } from '@/features/gros-emails/send'
 import { getServerEnvironment } from '@/lib/env/server'
-import { inviteMailer } from '@/lib/providers/invite-email'
+import { emailSender } from '@/lib/providers/email'
 import { createClient } from '@/lib/supabase/server'
 import { inviteLink } from './invite-link'
 import {
@@ -106,12 +107,10 @@ async function emailInvite(
   { context, db }: Session,
   invite: string
 ): Promise<'off' | 'sent' | 'limit' | 'failed'> {
-  const mailer = inviteMailer()
+  const mailer = emailSender()
   if (!mailer) return 'off'
-  const app = clientEnvironment.NEXT_PUBLIC_APP_URL
-  // An app address left unset would email people a link to localhost.
-  if (process.env.NODE_ENV === 'production' && !app.startsWith('https://'))
-    return 'failed'
+  const app = emailOrigin()
+  if (!app) return 'failed'
   try {
     const [row, day] = await Promise.all([
       db
@@ -134,9 +133,12 @@ async function emailInvite(
     if (day.count > dailyInviteEmails) return 'limit'
     const sent = await mailer.send({
       to: row.data.email,
-      workspace: context.tenantName,
-      role: roleLabel[row.data.role],
-      link: inviteLink(app, row.data.email),
+      ...teamInvite(app, {
+        to: row.data.email,
+        store: context.tenantName,
+        role: roleLabel[row.data.role],
+        link: inviteLink(app, row.data.email)
+      }),
       // A resend moves the expiry, so it is a new email; a retry is not.
       idempotencyKey: `invite-${invite}-${Date.parse(row.data.expires_at)}`
     })

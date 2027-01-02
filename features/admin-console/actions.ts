@@ -11,6 +11,7 @@ import {
 } from '@/features/auth/application/request-context'
 import { getServerEnvironment } from '@/lib/env/server'
 import { createClient } from '@/lib/supabase/server'
+import { emailAdminInvite, emailStoreInvite } from '@/features/gros-emails/send'
 import { blockTypes } from '@/features/blocks/catalog'
 import { editableAgent } from './agents'
 import { tierModels } from './tiers'
@@ -20,8 +21,9 @@ import { adminRoleLabel, refusal, storeRoleLabel } from './words'
  * ADM-CONSOLE: the admin team, stores and users. Each action checks the
  * admin session first, checks its input, then calls one admin command;
  * the database checks the admin again (and the super admin where only a
- * super admin may act) and writes the admin log. Invites are saved only:
- * email sending is not switched on, and each answer says so.
+ * super admin may act) and writes the admin log. An invite is saved, then
+ * emailed when email sending is set up (EMAIL-SET-001); each answer says
+ * which.
  */
 type Rpc = (
   fn: string,
@@ -80,6 +82,11 @@ async function run(
   return error ? { error } : { message: done }
 }
 
+const notEmailed = {
+  off: 'Email sending is not switched on',
+  failed: 'The email did not go out'
+}
+
 export async function inviteAdmin(
   _: ActionResult,
   form: FormData
@@ -89,12 +96,22 @@ export async function inviteAdmin(
     .safeParse({ email: text(form, 'email'), role: text(form, 'role') })
   if (!v.success)
     return { error: v.error.issues[0]?.message ?? 'Check the invite.' }
-  const answer = await run(
-    'invite_platform_admin',
-    v.data,
-    `Invite saved for ${v.data.email} as ${adminRoleLabel[v.data.role]}. Email sending is not switched on, so tell them yourself: they create an account with this email, then sign in at /admin/login.`
-  )
-  return answer
+  const { error, data } = await call('invite_platform_admin', v.data)
+  if (error) return { error }
+  const role = adminRoleLabel[v.data.role]
+  const emailed = id.safeParse(data).success
+    ? await emailAdminInvite({
+        to: v.data.email,
+        role,
+        invite: data as string
+      })
+    : 'failed'
+  return {
+    message:
+      emailed === 'sent'
+        ? `Invite emailed to ${v.data.email} as ${role}.`
+        : `Invite saved for ${v.data.email} as ${role}. ${notEmailed[emailed]}, so tell them yourself: they create an account with this email, then sign in at /admin/login.`
+  }
 }
 
 export async function cancelAdminInvite(
@@ -188,6 +205,12 @@ export async function createStore(
   if (answer.error) return { error: answer.error }
   const store = id.safeParse(answer.data)
   if (!store.success) return { message: 'Store created.' }
+  // Only someone without an account was invited; an owner who has one was
+  // added, and then there is no invite to email.
+  await emailStoreInvite(
+    { store: store.data, email: v.data.owner_email },
+    storeRoleLabel
+  )
   redirect(`/admin/clients/${store.data}?created=1` as Route)
 }
 
@@ -239,11 +262,14 @@ export async function addMember(
   ])
   if (answer.error) return { error: answer.error }
   const label = storeRoleLabel[v.data.role]
+  if (answer.data === 'added')
+    return { message: `${v.data.email} is now ${label} of this store.` }
+  const emailed = await emailStoreInvite(v.data, storeRoleLabel)
   return {
     message:
-      answer.data === 'added'
-        ? `${v.data.email} is now ${label} of this store.`
-        : `Invite saved for ${v.data.email} as ${label}. Email sending is not switched on, so tell them yourself: they sign up with this email and accept the invite.`
+      emailed === 'sent'
+        ? `Invite emailed to ${v.data.email} as ${label}.`
+        : `Invite saved for ${v.data.email} as ${label}. ${notEmailed[emailed]}, so tell them yourself: they sign up with this email and accept the invite.`
   }
 }
 
@@ -294,15 +320,18 @@ export async function changeInvite(
     })
   if (!v.success) return { error: 'Reload the page and try again.' }
   const { store, ...args } = v.data
-  const answer = await run(
-    'admin_change_invite',
-    args,
-    args.renew
-      ? 'Invite renewed for 7 more days. No email was sent.'
-      : 'Invite cancelled.',
-    ['/admin/clients', `/admin/clients/${store}`]
+  const answer = await run('admin_change_invite', args, 'Invite cancelled.', [
+    '/admin/clients',
+    `/admin/clients/${store}`
+  ])
+  if (answer.error || !args.renew) return answer
+  const emailed = await emailStoreInvite(
+    { store, invite: args.invite },
+    storeRoleLabel
   )
-  return answer
+  return {
+    message: `Invite renewed for 7 more days. ${emailed === 'sent' ? 'It was emailed again.' : 'No email was sent.'}`
+  }
 }
 
 export async function setUserStatus(

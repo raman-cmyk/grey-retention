@@ -54,6 +54,7 @@ const ready = (over: Partial<NoticesView & { state: 'ready' }> = {}) =>
     ],
     unread: 1,
     emailOn: false,
+    emailSends: true,
     owner: true,
     ...over
   }) as NoticesView
@@ -102,7 +103,7 @@ describe('NotificationsScreen (PICK-107)', () => {
     expect(screen.queryByRole('button', { name: 'Mark all read' })).toBeNull()
   })
 
-  it('lets the owner turn emails on, and says the build sends none', async () => {
+  it('lets the owner turn emails on, and says when nothing is sent yet', async () => {
     render(<NotificationsScreen view={ready()} />)
     const email = screen.getByRole('region', { name: 'Email' })
     expect(email).toHaveTextContent('Off')
@@ -114,9 +115,11 @@ describe('NotificationsScreen (PICK-107)', () => {
       (vi.mocked(setNoticeEmail).mock.calls[0]![1] as FormData).get('turn')
     ).toBe('on')
     cleanup()
-    render(<NotificationsScreen view={ready({ emailOn: true })} />)
+    render(
+      <NotificationsScreen view={ready({ emailOn: true, emailSends: false })} />
+    )
     expect(screen.getByRole('region', { name: 'Email' })).toHaveTextContent(
-      'This build records the emails but sends none yet.'
+      'On, but GROS does not send emails yet.'
     )
     expect(
       screen.getByRole('button', { name: 'Turn off emails' })

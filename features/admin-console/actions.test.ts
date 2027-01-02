@@ -58,6 +58,7 @@ describe('the admin console actions (ADM-CONSOLE)', () => {
   })
 
   it('invites an admin with a clean address and says no email was sent', async () => {
+    rpc.mockResolvedValue({ data: other, error: null })
     const r = await inviteAdmin(
       {},
       form({ email: ' Ops@Example.TEST ', role: 'super_admin' })

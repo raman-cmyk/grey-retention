@@ -2,6 +2,7 @@ import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { ClientRequestContext } from '@/features/auth/domain/types'
 import { validTimezone } from '@/lib/brand-time'
+import { emailSender } from '@/lib/providers/email'
 import type { Database } from '@/lib/supabase/database.types'
 import { createClient } from '@/lib/supabase/server'
 import {
@@ -26,6 +27,8 @@ export type NoticesView =
       unread: number
       /** The owner's email switch, as stored (off when never set). */
       emailOn: boolean
+      /** Email sending is set up, so "on" really emails. */
+      emailSends: boolean
       /** Only the owner turns email on or off. */
       owner: boolean
     }
@@ -86,5 +89,10 @@ export async function noticesReadModel(
     () => null
   )
   if (!read) return { state: 'unread' }
-  return { state: 'ready', ...read, owner: context.tenantRole === 'owner' }
+  return {
+    state: 'ready',
+    ...read,
+    emailSends: emailSender() !== null,
+    owner: context.tenantRole === 'owner'
+  }
 }
